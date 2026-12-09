@@ -3,6 +3,8 @@
 mod app;
 mod archive;
 mod background;
+mod backups;
+mod backupwin;
 mod config;
 mod shellwin;
 mod copier;

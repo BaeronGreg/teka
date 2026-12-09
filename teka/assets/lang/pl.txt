@@ -3799,3 +3799,101 @@ uk: Налаштування «Теки» (*.json)
 pl: Ustawienia Teki (*.json)
 uk: Зберегти резервну копію налаштувань
 pl: Zapisz kopię zapasową ustawień
+uk: Вкладки, вікна й розкладки
+pl: Karty, okna i układy
+uk: Мітки, значки стану й колекції
+pl: Etykiety, ikony stanu i kolekcje
+uk: Фільтри, пошук і завдання синхронізації
+pl: Filtry, wyszukiwanie i zadania synchronizacji
+uk: Кнопки, панелі, меню й клавіші
+pl: Przyciski, paski, menu i skróty
+uk: Сервери й хмарні сховища
+pl: Serwery i chmury
+uk: Інші налаштування (тема, формати тек, поведінка)
+pl: Pozostałe ustawienia (motyw, formaty folderów, zachowanie)
+uk: Не вибрано, що зберігати
+pl: Nie wybrano, co zapisać
+uk: Не вибрано, що відновлювати
+pl: Nie wybrano, co przywrócić
+uk: Не вдалося скопіювати програму: {}
+pl: Nie udało się skopiować programu: {}
+uk: На флешку
+pl: Na pendrive
+uk: Тека копій:
+pl: Folder kopii:
+uk: Тека резервних копій
+pl: Folder kopii zapasowych
+uk: Копії поза теками програми переживуть перевстановлення «Теки» й Windows (напр. інший диск чи хмарна тека).
+pl: Kopie poza folderami programu przetrwają ponowną instalację Teki i Windows (np. inny dysk lub folder w chmurze).
+uk: Куди зберегти
+pl: Gdzie zapisać
+uk: Назва копії:
+pl: Nazwa kopii:
+uk: Що зберегти
+pl: Co zapisać
+uk: необов'язково — напр. «перед зміною панелей»
+pl: opcjonalnie — np. „przed zmianą pasków”
+uk: Звідки відновити
+pl: Skąd przywrócić
+uk: У цій теці копій немає.
+pl: W tym folderze nie ma kopii.
+uk: {} (автоматична)
+pl: {} (automatyczna)
+uk: Інший файл…
+pl: Inny plik…
+uk: Що відновити
+pl: Co przywrócić
+uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
+pl: Zastąp ustawienia całkowicie (czego brak w kopii, stanie się domyślne)
+uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.
+pl: Teka uruchomi się ponownie z ustawieniami z kopii; bieżące zostaną najpierw zapisane w kopii.
+uk: Відновити…
+pl: Przywróć…
+uk: Куди записати
+pl: Gdzie zapisać
+uk: Флешок і знімних дисків не знайдено.
+pl: Nie znaleziono pendrive'ów ani dysków wymiennych.
+uk: {} вільно
+pl: {} wolne
+uk: Інша тека…
+pl: Inny folder…
+uk: Куди записати портативну «Теку»
+pl: Gdzie zapisać przenośną Tekę
+uk: Що взяти з собою
+pl: Co zabrać ze sobą
+uk: Без позначок — чиста «Тека» з типовими налаштуваннями. Автозапуск, фоновий режим і заміна Провідника стосуються цього ПК і не переносяться.
+pl: Bez zaznaczeń — czysta Teka z ustawieniami domyślnymi. Autostart, tryb w tle i zastępowanie Eksploratora dotyczą tego komputera i nie są przenoszone.
+uk: Буде створено «{}» — портативна «Тека»: налаштування поруч з програмою, на іншому ПК нічого встановлювати не треба.
+pl: Zostanie utworzony „{}” — przenośna Teka: ustawienia obok programu, na innym komputerze nic nie trzeba instalować.
+uk: Потрібно місця: {}
+pl: Wymagane miejsce: {}
+uk: Копіювання…
+pl: Kopiowanie…
+uk: Готово: {}
+pl: Gotowe: {}
+uk: Відкрити теку
+pl: Otwórz folder
+uk: Записати
+pl: Zapisz
+uk: Скинути налаштування
+pl: Resetuj ustawienia
+uk: Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься.
+pl: Wszystkie ustawienia poza zaznaczonymi poniżej wrócą do domyślnych, a Teka uruchomi się ponownie.
+uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
+pl: Bieżące ustawienia zostaną najpierw zapisane w kopii — reset można cofnąć w sekcji „Przywróć”.
+uk: Лишити як є
+pl: Zachowaj bez zmian
+uk: Окрему сторінку налаштувань можна скинути кнопкою «↺ Типові для сторінки» у вікні «Налаштування».
+pl: Pojedynczą stronę ustawień można zresetować przyciskiem „↺ Domyślne dla strony” w oknie Ustawienia.
+uk: Скинути все до заводських?
+pl: Przywrócić wszystko do ustawień fabrycznych?
+uk: Скинути решту налаштувань до заводських?
+pl: Przywrócić pozostałe ustawienia do fabrycznych?
+uk: Скинути…
+pl: Resetuj…
+uk: Резервні копії налаштувань…
+pl: Kopie zapasowe ustawień…
+uk: Зберегти частину налаштувань, відновити з копії, портативна «Тека» на флешку, скидання
+pl: Zapisz część ustawień, przywróć z kopii, przenośna Teka na pendrive, reset
+uk: Тека копій: {}
+pl: Folder kopii: {}

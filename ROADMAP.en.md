@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.43** (2026-12-09). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.44** (2026-12-09). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -43,11 +43,12 @@ Everything from the original plan (columns, filters, synchronization, duplicates
 Limitation: of the cloud services, only Google Drive, OneDrive, Dropbox and Nextcloud are supported (the owner's decision).
 
 ### Not planned (for now)
-Secure erase and wiping free space, export to USB, crash logs.
+Secure erase and wiping free space, crash logs, password-encrypted backups (if needed).
 
 ---
 
 ## History of completed plans
+- 0.44: the Settings backups window — saving and restoring parts of the settings, a list of backups with descriptions, portable Teka on a USB drive, a reset with a choice of what to keep; your own backup folder.
 - 0.43: automatic settings backups, “Save as…”/“Browse…”, a fixed backup folder, keeping a damaged teka.json; property column names from Windows; Windows dialogs on top of the window; animations in the README.
 - 0.42: interface languages (English, Polish, German, Spanish, French; the Windows language by default); built-in menu items on custom toolbars; the pane split remembered between launches; English README and bilingual release notes; Explorer replacement modes; column resizing that changes only one column; system folder names in the Windows language; English documentation.
 - 0.41: Teka's own Properties window (dimensions, dates, attributes, unblocking, SHA-256); Yes/No prompts in Teka's style; viewer: new look, several windows; windows without a white flash; warming up the Windows menu.

@@ -13,6 +13,7 @@ impl App {
         crate::i18n::set(&cfg.nav.lang);
         crate::evalcol::set_cols(&cfg.nav.custom_cols);
         crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
+        crate::settings::set_backup_dir(&cfg.nav.backup_dir);
         if cfg.nav.backup_auto {
             let keep = cfg.nav.backup_keep as usize;
             std::thread::spawn(move || crate::settings::auto_backup(keep, false));
@@ -228,6 +229,7 @@ impl App {
             sync: None,
             dupes: None,
             props: None,
+            backup_win: None,
             wins: if cfg.nav.restore_windows { wins::restore(&cfg.extra_windows, &deff) } else { Vec::new() },
             parked: None,
             cur_win: 0,

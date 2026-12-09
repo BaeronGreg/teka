@@ -197,6 +197,7 @@ impl App {
                     w.page = pg;
                 }
             }
+            Action::OpenBackups => self.backup_win = Some(crate::backupwin::BackupWin::new(&self.nav.backup_dir)),
             Action::OpenSettings => {
                 self.settings = Some(crate::settings::SettingsWin::new(crate::settings::Settings {
                     theme: self.theme.clone(),

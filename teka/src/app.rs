@@ -217,6 +217,8 @@ pub struct App {
     dupes: Option<DupWin>,
     /// Власне вікно «Властивості» (`propwin.rs`).
     props: Option<crate::propwin::PropWin>,
+    /// Вікно «Резервні копії налаштувань» (`backupwin.rs`, 0.44).
+    backup_win: Option<crate::backupwin::BackupWin>,
     /// Кілька вікон (0.28, `app/wins.rs`): інші вікна, стан головного, поки малюється друге,
     /// номер вікна, що малюється, лічильник номерів, «закрити це вікно», вікно для діалогів.
     wins: Vec<WinState>,

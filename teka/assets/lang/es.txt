@@ -3799,3 +3799,101 @@ uk: Налаштування «Теки» (*.json)
 es: Configuración de Teka (*.json)
 uk: Зберегти резервну копію налаштувань
 es: Guardar una copia de seguridad de la configuración
+uk: Вкладки, вікна й розкладки
+es: Pestañas, ventanas y diseños
+uk: Мітки, значки стану й колекції
+es: Etiquetas, iconos de estado y colecciones
+uk: Фільтри, пошук і завдання синхронізації
+es: Filtros, búsqueda y tareas de sincronización
+uk: Кнопки, панелі, меню й клавіші
+es: Botones, barras, menús y teclas
+uk: Сервери й хмарні сховища
+es: Servidores y almacenamiento en la nube
+uk: Інші налаштування (тема, формати тек, поведінка)
+es: Otros ajustes (tema, formatos de carpeta, comportamiento)
+uk: Не вибрано, що зберігати
+es: No se ha elegido qué guardar
+uk: Не вибрано, що відновлювати
+es: No se ha elegido qué restaurar
+uk: Не вдалося скопіювати програму: {}
+es: No se pudo copiar el programa: {}
+uk: На флешку
+es: A memoria USB
+uk: Тека копій:
+es: Carpeta de copias:
+uk: Тека резервних копій
+es: Carpeta de copias de seguridad
+uk: Копії поза теками програми переживуть перевстановлення «Теки» й Windows (напр. інший диск чи хмарна тека).
+es: Las copias fuera de las carpetas del programa sobreviven a reinstalar Teka y Windows (p. ej. otra unidad o una carpeta en la nube).
+uk: Куди зберегти
+es: Dónde guardar
+uk: Назва копії:
+es: Nombre de la copia:
+uk: Що зберегти
+es: Qué guardar
+uk: необов'язково — напр. «перед зміною панелей»
+es: opcional — p. ej. «antes de cambiar las barras»
+uk: Звідки відновити
+es: Restaurar desde
+uk: У цій теці копій немає.
+es: No hay copias en esta carpeta.
+uk: {} (автоматична)
+es: {} (automática)
+uk: Інший файл…
+es: Otro archivo…
+uk: Що відновити
+es: Qué restaurar
+uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
+es: Reemplazar los ajustes por completo (lo que falte en la copia será predeterminado)
+uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.
+es: Teka se reiniciará con los ajustes de la copia; los actuales se guardarán antes en una copia.
+uk: Відновити…
+es: Restaurar…
+uk: Куди записати
+es: Dónde escribir
+uk: Флешок і знімних дисків не знайдено.
+es: No se encontraron memorias USB ni discos extraíbles.
+uk: {} вільно
+es: {} libres
+uk: Інша тека…
+es: Otra carpeta…
+uk: Куди записати портативну «Теку»
+es: Dónde escribir Teka portátil
+uk: Що взяти з собою
+es: Qué llevar
+uk: Без позначок — чиста «Тека» з типовими налаштуваннями. Автозапуск, фоновий режим і заміна Провідника стосуються цього ПК і не переносяться.
+es: Sin marcar nada — Teka limpia con ajustes predeterminados. El inicio automático, el modo en segundo plano y el reemplazo del Explorador son de este PC y no se trasladan.
+uk: Буде створено «{}» — портативна «Тека»: налаштування поруч з програмою, на іншому ПК нічого встановлювати не треба.
+es: Se creará «{}» — Teka portátil: ajustes junto al programa, no hay que instalar nada en otro PC.
+uk: Потрібно місця: {}
+es: Espacio necesario: {}
+uk: Копіювання…
+es: Copiando…
+uk: Готово: {}
+es: Listo: {}
+uk: Відкрити теку
+es: Abrir carpeta
+uk: Записати
+es: Escribir
+uk: Скинути налаштування
+es: Restablecer ajustes
+uk: Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься.
+es: Todos los ajustes salvo los marcados abajo volverán a los predeterminados y Teka se reiniciará.
+uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
+es: Los ajustes actuales se guardan antes en una copia: puedes deshacer el restablecimiento en «Restaurar».
+uk: Лишити як є
+es: Mantener como está
+uk: Окрему сторінку налаштувань можна скинути кнопкою «↺ Типові для сторінки» у вікні «Налаштування».
+es: Una sola página de ajustes se puede restablecer con el botón «↺ Predeterminados de la página» en la ventana Ajustes.
+uk: Скинути все до заводських?
+es: ¿Restablecer todo a los valores de fábrica?
+uk: Скинути решту налаштувань до заводських?
+es: ¿Restablecer el resto de ajustes a los valores de fábrica?
+uk: Скинути…
+es: Restablecer…
+uk: Резервні копії налаштувань…
+es: Copias de seguridad de los ajustes…
+uk: Зберегти частину налаштувань, відновити з копії, портативна «Тека» на флешку, скидання
+es: Guardar parte de los ajustes, restaurar desde una copia, Teka portátil en USB, restablecer
+uk: Тека копій: {}
+es: Carpeta de copias: {}

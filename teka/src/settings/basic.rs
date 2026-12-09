@@ -93,7 +93,8 @@ impl SettingsWin {
         });
     }
 
-    /// Сторінка «Скидання й резервна копія».
+    /// Сторінка «Скидання й резервна копія»: швидка копія й автоматичні копії; решта — у вікні
+    /// «Резервні копії налаштувань» (`backupwin.rs`).
     pub(super) fn backup_page(&mut self, ui: &mut egui::Ui) -> Option<SettingsOut> {
         let dim = crate::theme::pal().dim;
         let mut out = None;
@@ -103,13 +104,8 @@ impl SettingsWin {
             if crate::menuicons::gbtn(ui, crate::i18n::t("💾 Зберегти резервну копію")).clicked() {
                 out = Some(SettingsOut::Export);
             }
-            if crate::menuicons::gbtn(ui, crate::i18n::t("💾 Зберегти як…")).on_hover_text(crate::i18n::t("Зберегти копію в будь-яке місце — напр. щоб перенести налаштування на інший ПК")).clicked() {
-                out = Some(SettingsOut::ExportAs);
-            }
-            if crate::menuicons::gbtn(ui, crate::i18n::t("📁 Відкрити теку копій")).clicked() {
-                let d = backup_dir();
-                let _ = std::fs::create_dir_all(&d);
-                crate::win::run_verb("open", &d.to_string_lossy(), "", None);
+            if ui.button(crate::i18n::t("Резервні копії налаштувань…")).on_hover_text(crate::i18n::t("Зберегти частину налаштувань, відновити з копії, портативна «Тека» на флешку, скидання")).clicked() {
+                out = Some(SettingsOut::OpenBackups);
             }
         });
         {
@@ -121,66 +117,7 @@ impl SettingsWin {
                 ui.label(crate::i18n::t("останніх"));
             });
             ui.label(RichText::new(crate::i18n::t("Автоматичні копії — файли «teka-auto-…»; старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються.")).small().color(dim));
-        }
-        ui.add_space(6.0);
-        ui.label(RichText::new(crate::i18n::t("Відновити з копії")).strong());
-        ui.label(RichText::new(crate::i18n::t("«Тека» перезапуститься з налаштуваннями з копії; поточні перед цим теж збережуться копією.")).small().color(dim));
-        if self.backups.is_empty() {
-            ui.label(RichText::new(crate::i18n::t("Копій ще немає.")).color(dim));
-        }
-        egui::ScrollArea::vertical().id_salt("backups").max_height(180.0).show(ui, |ui| {
-            for p in self.backups.clone() {
-                ui.horizontal(|ui| {
-                    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let key = p.display().to_string();
-                    if self.confirm.as_deref() == Some(key.as_str()) {
-                        ui.label(RichText::new(crate::tr!("Відновити «{name}»?", name)).color(crate::theme::pal().error));
-                        if ui.button(crate::i18n::t("Так, відновити")).clicked() {
-                            out = Some(SettingsOut::Import(p.clone()));
-                            self.confirm = None;
-                        }
-                        if ui.button(crate::i18n::t("Ні")).clicked() {
-                            self.confirm = None;
-                        }
-                    } else {
-                        if ui.button(crate::i18n::t("Відновити")).clicked() {
-                            self.confirm = Some(key);
-                        }
-                        ui.label(name);
-                    }
-                });
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label(crate::i18n::t("Інший файл:"));
-            ui.add(TextEdit::singleline(&mut self.import_path).hint_text(r"D:\teka.json").desired_width(300.0));
-            if ui.button(crate::i18n::t("Огляд…")).clicked() {
-                if let Some(p) = crate::win::open_file_dialog(crate::i18n::t("Відновити налаштування з копії"), Some(&backup_dir()), &[(crate::i18n::t("Налаштування «Теки» (*.json)"), "*.json")]) {
-                    self.import_path = p.display().to_string();
-                }
-            }
-            let p = std::path::PathBuf::from(self.import_path.trim().trim_matches('"'));
-            if ui.add_enabled(p.is_file(), egui::Button::new(crate::i18n::t("Відновити"))).clicked() {
-                self.confirm = Some(p.display().to_string());
-                self.backups.insert(0, p);
-            }
-        });
-        ui.add_space(10.0);
-        ui.label(RichText::new(crate::i18n::t("Заводські налаштування")).strong());
-        ui.label(RichText::new(crate::i18n::t("Повертає тему, кнопки, клавіші, поведінку й вигляд до типових. Вкладки, мітки, колекції, фільтри й власні кнопки лишаються.")).small().color(dim));
-        if self.confirm.as_deref() == Some("reset-all") {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(crate::i18n::t("Скинути всі налаштування?")).color(crate::theme::pal().error));
-                if ui.button(crate::i18n::t("Так, скинути")).clicked() {
-                    self.s = Settings::defaults(&self.s);
-                    self.confirm = None;
-                }
-                if ui.button(crate::i18n::t("Ні")).clicked() {
-                    self.confirm = None;
-                }
-            });
-        } else if crate::menuicons::gbtn(ui, crate::i18n::t("↺ Скинути все до заводських")).on_hover_text(crate::i18n::t("Діє після «Застосувати» або «OK»")).clicked() {
-            self.confirm = Some("reset-all".into());
+            ui.label(RichText::new(crate::tr!("Тека копій: {}", backup_dir().display())).small().color(dim));
         }
         out
     }

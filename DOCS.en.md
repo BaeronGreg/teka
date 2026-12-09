@@ -12,7 +12,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.43)
+## Features (version 0.44)
 
 ### Window
 - **Folder tree** on the left: Favorites, Desktop, Documents, Downloads, Pictures, Music, Videos, This PC → drives → subfolders (expanded on demand), Recycle Bin.
@@ -103,6 +103,14 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): categories on the left, search at the bottom, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.44
+- **The Settings backups window** (Settings → Settings backups…, or a button on the Reset and backup page) with four sections:
+  - **Save** — your own backup name, a description and what to save: tabs and windows; labels, status icons and collections; filters, search and sync tasks; buttons, toolbars, menus and keys; servers and cloud storage; other settings (theme, folder formats, behavior).
+  - **Restore** — the backups in the folder with dates, descriptions and automatic backups marked; restore only the chosen parts (the rest stays as is) or replace everything; “Other file…” for a backup from anywhere. The current settings are backed up before restoring.
+  - **To USB drive** — portable Teka on a USB stick, memory card or USB disk (including USB disks that Windows shows as ordinary drives) or in any folder: `Teka\Teka.exe` with its settings next to it. Take only part of the settings or none (a clean Teka). Autostart, background mode, Explorer replacement and the window size belong to this PC and are not carried over.
+  - **Reset** — to factory defaults, choosing what to keep (tabs, labels, filters, buttons and servers by default). The current settings are backed up first, so a reset can be undone.
+- **Your own backup folder** — e.g. on another drive or in a cloud folder, so backups survive reinstalling Windows. Automatic backups go there too.
 
 ### What's new in 0.43
 - **Automatic settings backups.** Once a day at startup and every time before an update, Teka saves a copy of its settings (tabs, folder formats, labels, collections, filters, custom buttons and toolbars). It keeps the chosen number of the latest automatic backups (10 by default) and sends older ones to the Recycle Bin; manual backups are never removed. Settings → Interface → Reset and backup.
@@ -301,7 +309,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings → Label definitions**: your own names and colors for each of the 7 labels (labeled files are not lost — labels are stored by number).
 - **Settings → Folder sizes**: compute automatically, optionally only on local drives (not network, not USB sticks).
 - **Settings → Copying**: what to do when a file already exists (ask / replace / skip / rename the new one / replace older), clear “read-only” on copies.
-- The **“Defaults for this page”** button at the bottom of the settings window and the **“Reset and backup”** page: save a copy of all settings (a “Backups” folder next to the settings; since 0.43 also “Save as…” anywhere and automatic backups), restore from a copy (the program restarts), reset everything to factory defaults (tabs, labels, collections, filters and custom buttons are kept).
+- The **“Defaults for this page”** button at the bottom of the settings window and the **“Reset and backup”** page: save a copy of all settings (a “Backups” folder next to the settings; since 0.43 also “Save as…” anywhere and automatic backups), restore from a copy (the program restarts), reset everything to factory defaults (tabs, labels, collections, filters and custom buttons are kept). Since 0.44 saving and restoring parts, the list of backups, the portable copy on a USB drive and a reset with a choice are in the Settings backups window.
 - **Photo viewer**: Ctrl+1…8 — zoom 100…800 %; **F10** or the info button — file data over the photo; **B** or Background — dark / black / white / checkerboard (shows transparency); **T** or the pin — always on top. The choice is remembered (and is also in Settings → Viewer).
 - **Duplicates in archives**: the “In archives” checkbox in the duplicate finder — files inside ZIP, 7z, RAR… are compared with the rest (they can be shown, but not deleted from there). MD5 hashes are now remembered between launches.
 
@@ -484,6 +492,7 @@ Ctrl+L — path · Ctrl+Shift+L — filter and search in the folder (the field i
 The full list (including your changes) is in the program: Help → Keyboard shortcuts. Change them in Settings → Keys.
 
 ## Release history (short)
+- **2026-12-09 — 0.44.** The Settings backups window: saving and restoring parts of the settings, a list of backups with descriptions, portable Teka on a USB drive, a reset that keeps what you choose; your own backup folder.
 - **2026-12-09 — 0.43.** Automatic settings backups (daily and before updates), “Save as…” and “Browse…” for backups, a fixed “Backups” folder, keeping a damaged teka.json; property column names from Windows; Windows dialogs on top of the window; translated drop-down lists; animations in the README.
 - **2026-12-09 — 0.42.** Interface languages: English, Polish, German, Spanish, French; by default the Windows language (English if there is no translation); built-in menu items on custom toolbars; the pane split is remembered; Explorer replacement modes and Win+E; “Show in folder”; column resizing that affects only one column; system folder names in the Windows language.
 - **2026-12-09 — 0.41.** Teka's own Properties window, Yes/No prompts in Teka's style, a new viewer look and several viewer windows, no white flash, a faster context menu.

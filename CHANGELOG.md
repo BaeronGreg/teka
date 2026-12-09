@@ -2,6 +2,14 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44
+- **The Settings backups window** (Settings → Settings backups…, or a button on the Reset and backup page) with four sections:
+  - **Save** — your own backup name, a description and what to save: tabs and windows; labels, status icons and collections; filters, search and sync tasks; buttons, toolbars, menus and keys; servers and cloud storage; other settings (theme, folder formats, behavior).
+  - **Restore** — the backups in the folder with dates, descriptions and automatic backups marked; restore only the chosen parts (the rest stays as is) or replace everything; “Other file…” for a backup from anywhere. The current settings are backed up before restoring.
+  - **To USB drive** — portable Teka on a USB stick, memory card or USB disk (including USB disks that Windows shows as ordinary drives) or in any folder: `Teka\Teka.exe` with its settings next to it. Take only part of the settings or none (a clean Teka). Autostart, background mode, Explorer replacement and the window size belong to this PC and are not carried over.
+  - **Reset** — to factory defaults, choosing what to keep (tabs, labels, filters, buttons and servers by default). The current settings are backed up first, so a reset can be undone.
+- **Your own backup folder** — e.g. on another drive or in a cloud folder, so backups survive reinstalling Windows. Automatic backups go there too.
+
 ### What's new in 0.43
 - **Automatic settings backups.** Once a day at startup and every time before an update, Teka saves a copy of its settings (tabs, folder formats, labels, collections, filters, custom buttons and toolbars). It keeps the chosen number of the latest automatic backups (10 by default) and sends older ones to the Recycle Bin; manual backups are never removed. Settings → Interface → Reset and backup.
 - **“Save as…”** saves a settings backup anywhere (a USB stick, a cloud folder — to move Teka to another PC); **“Browse…”** picks a backup file to restore instead of typing its path.

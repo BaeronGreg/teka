@@ -540,6 +540,7 @@ impl App {
                 });
                 msub(ui, "Налаштування", |ui| {
                     mii(ui, a, i_ctl, "Налаштування…", "Ctrl+,", Action::OpenSettings);
+                    mii(ui, a, None, "Резервні копії налаштувань…", "", Action::OpenBackups);
                     mii(ui, a, None, "Гарячі клавіші", "", Action::ShowDialog(Dialog::Hotkeys));
                     mii(ui, a, None, MENU_EDIT_LABEL, "", Action::ToggleMenuEdit);
                     msub(ui, "Розкладки", |ui| {

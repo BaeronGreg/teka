@@ -169,6 +169,8 @@ pub enum Action {
     CopyNames,
     OpenDupesAt(PathBuf),
     OpenSettings,
+    /// Вікно «Резервні копії налаштувань» (0.44).
+    OpenBackups,
     /// Нове вікно «Теки» (Ctrl+N) і закриття поточного.
     NewWindow,
     CloseWindow,

@@ -79,6 +79,24 @@ impl Settings {
 /// Тека резервних копій налаштувань (у теці даних). Назва стала, однакова для всіх мов
 /// (до 0.43 вона перекладалася — після зміни мови копії «губилися»); стару теку перейменовує.
 pub fn backup_dir() -> std::path::PathBuf {
+    let own = BACKUP_OWN.lock().map(|s| s.clone()).unwrap_or_default();
+    if !own.trim().is_empty() {
+        return std::path::PathBuf::from(own.trim());
+    }
+    default_backup_dir()
+}
+
+/// Власна тека копій (`NavPrefs::backup_dir`), задає `set_backup_dir`.
+static BACKUP_OWN: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub fn set_backup_dir(d: &str) {
+    if let Ok(mut s) = BACKUP_OWN.lock() {
+        *s = d.to_string();
+    }
+}
+
+/// Типова тека копій — «Backups» поруч з налаштуваннями.
+pub fn default_backup_dir() -> std::path::PathBuf {
     let dir = crate::config::path().with_file_name(BACKUP_DIR);
     if !dir.exists() {
         for old in ["Резервні копії налаштувань", crate::i18n::t("Резервні копії налаштувань")] {
@@ -121,11 +139,6 @@ fn export_named(prefix: &str) -> Result<std::path::PathBuf, String> {
     Ok(to)
 }
 
-/// Зберегти копію налаштувань у вибраний файл (напр. на флешку чи в хмару — для іншого ПК).
-pub fn export_to(to: &std::path::Path) -> Result<(), String> {
-    std::fs::copy(crate::config::path(), to).map(|_| ()).map_err(|e| crate::tr!("Не вдалося зберегти копію: {}", crate::model::io_err(&e)))
-}
-
 /// Автоматична копія: якщо `force` або останній автоматичній копії понад 20 годин. Потім лишає
 /// `keep` найновіших автоматичних копій, старіші — у Кошик. Ручні копії не чіпає.
 pub fn auto_backup(keep: usize, force: bool) -> Result<Option<std::path::PathBuf>, String> {
@@ -152,32 +165,6 @@ pub fn auto_backup(keep: usize, force: bool) -> Result<Option<std::path::PathBuf
     Ok(made)
 }
 
-/// Відновити налаштування з копії: перевірити, що це справді налаштування «Теки», і записати в teka.json
-/// (поточні перед цим теж зберігаються копією).
-pub fn import_backup(p: &std::path::Path) -> Result<(), String> {
-    let text = std::fs::read_to_string(p).map_err(|e| crate::tr!("Не вдалося прочитати «{}»: {}", p.display(), crate::model::io_err(&e)))?;
-    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| crate::tr!("Це не файл налаштувань: {e}", e))?;
-    if !v.get("tabs").is_some_and(|t| t.is_array()) || !v.get("nav").is_some_and(|t| t.is_object()) {
-        return Err(crate::i18n::t("Це не файл налаштувань «Теки»").into());
-    }
-    serde_json::from_value::<crate::config::Config>(v).map_err(|e| crate::tr!("Файл налаштувань пошкоджено: {e}", e))?;
-    let _ = export_backup();
-    std::fs::write(crate::config::path(), text).map_err(|e| crate::tr!("Не вдалося записати teka.json: {}", crate::model::io_err(&e)))
-}
-
-/// Копії в теці резервних копій, найновіші першими.
-fn list_backups() -> Vec<std::path::PathBuf> {
-    let mut v: Vec<(std::time::SystemTime, std::path::PathBuf)> = std::fs::read_dir(backup_dir())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("json")))
-        .map(|e| (e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), e.path()))
-        .collect();
-    v.sort_by(|a, b| b.0.cmp(&a.0));
-    v.into_iter().map(|x| x.1).collect()
-}
-
 pub enum SettingsOut {
     /// Налаштування змінено (застосувати й зберегти).
     Changed(Settings),
@@ -187,10 +174,8 @@ pub enum SettingsOut {
     RestartAdmin,
     /// Зберегти резервну копію налаштувань.
     Export,
-    /// Зберегти копію у вибраний файл.
-    ExportAs,
-    /// Відновити налаштування з копії (з перезапуском).
-    Import(std::path::PathBuf),
+    /// Відкрити вікно «Резервні копії налаштувань».
+    OpenBackups,
 }
 
 pub struct SettingsWin {
@@ -208,11 +193,6 @@ pub struct SettingsWin {
     search: String,
     /// «OK» натиснуто: головне вікно закриє налаштування після застосування.
     pub close_after: bool,
-    /// Резервні копії (сторінка «Скидання й резервна копія») і що чекає підтвердження.
-    backups: Vec<std::path::PathBuf>,
-    confirm: Option<String>,
-    /// Шлях до копії поза текою копій.
-    import_path: String,
     /// Нова тека для індексу файлів (поле введення).
     index_new: String,
 }
@@ -240,7 +220,7 @@ const CATS: &[(&str, &str, &str, u8)] = &[
     ("Запуск і навігація", "Індекс файлів для пошуку", "індекс індексація індексувати пошук миттєвий швидкий everything диски назви файлів", 26),
     ("Запуск і навігація", "Система", "ctrl+alt+e глобальна клавіша провідник заміна адміністратор фон трей автозапуск windows робочий стіл", 5),
     ("Інтерфейс", "Анімації й розташування", "анімація тривалість одна над одною вертикально вкладки зверху знизу смуга", 12),
-    ("Інтерфейс", "Скидання й резервна копія", "скинути заводські типові резервна копія експорт імпорт відновити", 17),
+    ("Інтерфейс", "Скидання й резервна копія", "скинути заводські типові резервна копія експорт імпорт відновити флешка портативна backup", 17),
     ("Панелі інструментів", "Кнопки панелі", "кнопки панель інструментів порядок розмір", 1),
     ("Панелі інструментів", "Власні кнопки й сценарії", "власні кнопки програма аргументи сценарій скрипт меню", 2),
     ("Панелі інструментів", "Власні панелі й меню", "панелі інструментів плаваюча ліворуч знизу меню команди кнопки власні", 21),
@@ -261,16 +241,10 @@ impl SettingsWin {
             key_filter: String::new(),
             search: String::new(),
             close_after: false,
-            backups: list_backups(),
-            confirm: None,
-            import_path: String::new(),
             index_new: String::new(),
         }
     }
 
-    pub fn refresh_backups(&mut self) {
-        self.backups = list_backups();
-    }
 
     /// Повернути типові значення лише поточної сторінки.
     fn reset_page(&mut self) {
@@ -957,9 +931,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let bad = dir.join("інше.json");
         std::fs::write(&bad, r#"{"name": "не Тека"}"#).unwrap();
-        assert!(import_backup(&bad).unwrap_err().contains("не файл налаштувань"));
+        assert!(crate::backups::restore(&bad, &[], true).unwrap_err().contains("не файл налаштувань"));
         std::fs::write(&bad, "не json").unwrap();
-        assert!(import_backup(&bad).is_err());
+        assert!(crate::backups::restore(&bad, &[], true).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

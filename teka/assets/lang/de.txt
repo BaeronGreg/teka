@@ -3799,3 +3799,101 @@ uk: Налаштування «Теки» (*.json)
 de: Teka-Einstellungen (*.json)
 uk: Зберегти резервну копію налаштувань
 de: Sicherung der Einstellungen speichern
+uk: Вкладки, вікна й розкладки
+de: Tabs, Fenster und Layouts
+uk: Мітки, значки стану й колекції
+de: Markierungen, Statussymbole und Sammlungen
+uk: Фільтри, пошук і завдання синхронізації
+de: Filter, Suche und Synchronisierungsaufgaben
+uk: Кнопки, панелі, меню й клавіші
+de: Schaltflächen, Leisten, Menüs und Tasten
+uk: Сервери й хмарні сховища
+de: Server und Cloud-Speicher
+uk: Інші налаштування (тема, формати тек, поведінка)
+de: Weitere Einstellungen (Design, Ordnerformate, Verhalten)
+uk: Не вибрано, що зберігати
+de: Nichts zum Speichern ausgewählt
+uk: Не вибрано, що відновлювати
+de: Nichts zum Wiederherstellen ausgewählt
+uk: Не вдалося скопіювати програму: {}
+de: Programm konnte nicht kopiert werden: {}
+uk: На флешку
+de: Auf USB-Stick
+uk: Тека копій:
+de: Sicherungsordner:
+uk: Тека резервних копій
+de: Ordner für Sicherungen
+uk: Копії поза теками програми переживуть перевстановлення «Теки» й Windows (напр. інший диск чи хмарна тека).
+de: Sicherungen außerhalb der Programmordner überstehen eine Neuinstallation von Teka und Windows (z. B. ein anderes Laufwerk oder ein Cloud-Ordner).
+uk: Куди зберегти
+de: Speicherort
+uk: Назва копії:
+de: Name der Sicherung:
+uk: Що зберегти
+de: Was gespeichert wird
+uk: необов'язково — напр. «перед зміною панелей»
+de: optional – z. B. „vor dem Ändern der Leisten“
+uk: Звідки відновити
+de: Wiederherstellen aus
+uk: У цій теці копій немає.
+de: In diesem Ordner gibt es keine Sicherungen.
+uk: {} (автоматична)
+de: {} (automatisch)
+uk: Інший файл…
+de: Andere Datei…
+uk: Що відновити
+de: Was wiederhergestellt wird
+uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
+de: Einstellungen vollständig ersetzen (was in der Sicherung fehlt, wird Standard)
+uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.
+de: Teka startet mit den Einstellungen aus der Sicherung neu; die aktuellen werden vorher gesichert.
+uk: Відновити…
+de: Wiederherstellen…
+uk: Куди записати
+de: Ziel
+uk: Флешок і знімних дисків не знайдено.
+de: Keine USB-Sticks oder Wechseldatenträger gefunden.
+uk: {} вільно
+de: {} frei
+uk: Інша тека…
+de: Anderer Ordner…
+uk: Куди записати портативну «Теку»
+de: Ziel für die portable Teka
+uk: Що взяти з собою
+de: Was mitgenommen wird
+uk: Без позначок — чиста «Тека» з типовими налаштуваннями. Автозапуск, фоновий режим і заміна Провідника стосуються цього ПК і не переносяться.
+de: Ohne Häkchen – eine leere Teka mit Standardeinstellungen. Autostart, Hintergrundmodus und Explorer-Ersatz gehören zu diesem PC und werden nicht übernommen.
+uk: Буде створено «{}» — портативна «Тека»: налаштування поруч з програмою, на іншому ПК нічого встановлювати не треба.
+de: Es wird „{}“ erstellt – eine portable Teka: Einstellungen neben dem Programm, auf einem anderen PC muss nichts installiert werden.
+uk: Потрібно місця: {}
+de: Benötigter Platz: {}
+uk: Копіювання…
+de: Kopieren…
+uk: Готово: {}
+de: Fertig: {}
+uk: Відкрити теку
+de: Ordner öffnen
+uk: Записати
+de: Schreiben
+uk: Скинути налаштування
+de: Einstellungen zurücksetzen
+uk: Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься.
+de: Alle Einstellungen außer den unten angehakten werden zurückgesetzt, und Teka startet neu.
+uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
+de: Die aktuellen Einstellungen werden vorher gesichert – das Zurücksetzen lässt sich unter „Wiederherstellen“ rückgängig machen.
+uk: Лишити як є
+de: Unverändert lassen
+uk: Окрему сторінку налаштувань можна скинути кнопкою «↺ Типові для сторінки» у вікні «Налаштування».
+de: Eine einzelne Einstellungsseite lässt sich mit „↺ Standard für diese Seite“ im Fenster Einstellungen zurücksetzen.
+uk: Скинути все до заводських?
+de: Alles auf Werkseinstellungen zurücksetzen?
+uk: Скинути решту налаштувань до заводських?
+de: Die übrigen Einstellungen auf Werkseinstellungen zurücksetzen?
+uk: Скинути…
+de: Zurücksetzen…
+uk: Резервні копії налаштувань…
+de: Sicherungen der Einstellungen…
+uk: Зберегти частину налаштувань, відновити з копії, портативна «Тека» на флешку, скидання
+de: Teil der Einstellungen sichern, aus Sicherung wiederherstellen, portable Teka auf USB-Stick, Zurücksetzen
+uk: Тека копій: {}
+de: Sicherungsordner: {}

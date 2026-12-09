@@ -3799,3 +3799,101 @@ uk: Налаштування «Теки» (*.json)
 en: Teka settings (*.json)
 uk: Зберегти резервну копію налаштувань
 en: Save a settings backup
+uk: Вкладки, вікна й розкладки
+en: Tabs, windows and layouts
+uk: Мітки, значки стану й колекції
+en: Labels, status icons and collections
+uk: Фільтри, пошук і завдання синхронізації
+en: Filters, search and sync tasks
+uk: Кнопки, панелі, меню й клавіші
+en: Buttons, toolbars, menus and keys
+uk: Сервери й хмарні сховища
+en: Servers and cloud storage
+uk: Інші налаштування (тема, формати тек, поведінка)
+en: Other settings (theme, folder formats, behavior)
+uk: Не вибрано, що зберігати
+en: Nothing is selected to save
+uk: Не вибрано, що відновлювати
+en: Nothing is selected to restore
+uk: Не вдалося скопіювати програму: {}
+en: Could not copy the program: {}
+uk: На флешку
+en: To USB drive
+uk: Тека копій:
+en: Backup folder:
+uk: Тека резервних копій
+en: Backup folder
+uk: Копії поза теками програми переживуть перевстановлення «Теки» й Windows (напр. інший диск чи хмарна тека).
+en: Backups outside the program folders survive reinstalling Teka and Windows (e.g. another drive or a cloud folder).
+uk: Куди зберегти
+en: Where to save
+uk: Назва копії:
+en: Backup name:
+uk: Що зберегти
+en: What to save
+uk: необов'язково — напр. «перед зміною панелей»
+en: optional — e.g. “before changing the toolbars”
+uk: Звідки відновити
+en: Restore from
+uk: У цій теці копій немає.
+en: There are no backups in this folder.
+uk: {} (автоматична)
+en: {} (automatic)
+uk: Інший файл…
+en: Other file…
+uk: Що відновити
+en: What to restore
+uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
+en: Replace the settings completely (what the backup lacks becomes default)
+uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.
+en: Teka will restart with the settings from the backup; the current ones are backed up first.
+uk: Відновити…
+en: Restore…
+uk: Куди записати
+en: Where to write
+uk: Флешок і знімних дисків не знайдено.
+en: No USB drives or removable disks found.
+uk: {} вільно
+en: {} free
+uk: Інша тека…
+en: Other folder…
+uk: Куди записати портативну «Теку»
+en: Where to write portable Teka
+uk: Що взяти з собою
+en: What to take along
+uk: Без позначок — чиста «Тека» з типовими налаштуваннями. Автозапуск, фоновий режим і заміна Провідника стосуються цього ПК і не переносяться.
+en: With nothing checked — a clean Teka with default settings. Autostart, background mode and Explorer replacement belong to this PC and are not carried over.
+uk: Буде створено «{}» — портативна «Тека»: налаштування поруч з програмою, на іншому ПК нічого встановлювати не треба.
+en: “{}” will be created — portable Teka: settings next to the program, nothing to install on another PC.
+uk: Потрібно місця: {}
+en: Space required: {}
+uk: Копіювання…
+en: Copying…
+uk: Готово: {}
+en: Done: {}
+uk: Відкрити теку
+en: Open folder
+uk: Записати
+en: Write
+uk: Скинути налаштування
+en: Reset settings
+uk: Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься.
+en: All settings except those checked below return to defaults, and Teka restarts.
+uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
+en: The current settings are backed up first — you can undo the reset in the Restore section.
+uk: Лишити як є
+en: Keep as is
+uk: Окрему сторінку налаштувань можна скинути кнопкою «↺ Типові для сторінки» у вікні «Налаштування».
+en: A single settings page can be reset with the “↺ Defaults for this page” button in the Settings window.
+uk: Скинути все до заводських?
+en: Reset everything to factory defaults?
+uk: Скинути решту налаштувань до заводських?
+en: Reset the other settings to factory defaults?
+uk: Скинути…
+en: Reset…
+uk: Резервні копії налаштувань…
+en: Settings backups…
+uk: Зберегти частину налаштувань, відновити з копії, портативна «Тека» на флешку, скидання
+en: Save part of the settings, restore from a backup, portable Teka on a USB drive, reset
+uk: Тека копій: {}
+en: Backup folder: {}

@@ -176,6 +176,29 @@ pub fn drives() -> Vec<DriveInfo> {
     v
 }
 
+/// Диск підключено через USB чи це картка пам'яті (SD/MMC) — і для «незнімних» USB-дисків,
+/// які Windows показує як звичайні (StorageDeviceProperty → BusType).
+pub fn is_usb(letter: char) -> bool {
+    unsafe {
+        let p = wide(&format!("\\\\.\\{letter}:"));
+        let h = CreateFileW(p.as_ptr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, 0, null_mut());
+        if h == INVALID_HANDLE_VALUE {
+            return false;
+        }
+        let q: [u32; 3] = [0, 0, 0]; // StorageDeviceProperty, PropertyStandardQuery
+        let mut buf = [0u8; 1024];
+        let mut ret = 0u32;
+        let ok = DeviceIoControl(h, 0x002D_1400, q.as_ptr() as *const c_void, 12, buf.as_mut_ptr() as *mut c_void, buf.len() as u32, &mut ret, null_mut());
+        CloseHandle(h);
+        if ok == 0 || ret < 32 {
+            return false;
+        }
+        // STORAGE_DEVICE_DESCRIPTOR.BusType — зсув 28: 7 — USB, 12 — SD, 13 — MMC
+        let bus = u32::from_le_bytes([buf[28], buf[29], buf[30], buf[31]]);
+        matches!(bus, 7 | 12 | 13)
+    }
+}
+
 /// true — диск має «штраф за позиціонування» (HDD), false — SSD.
 fn seek_penalty(letter: char) -> Option<bool> {
     #[repr(C)]

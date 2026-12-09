@@ -202,7 +202,7 @@ impl App {
                 let e = if tab.loc == Loc::ThisPc { None } else { tab.cursor_entry() };
                 let pending = e.is_some_and(|e| e.is_dir && self.sizes.is_wanted(&e.path));
                 let mut tf = false;
-                let overlay = self.dialog.is_some() || self.settings.is_some() || self.sync.is_some() || self.dupes.is_some() || self.props.is_some();
+                let overlay = self.dialog.is_some() || self.settings.is_some() || self.sync.is_some() || self.dupes.is_some() || self.props.is_some() || self.backup_win.is_some();
                 let save = self.viewer.ui(ui, e, &mut self.thumbs, pending, &mut tf, overlay);
                 self.text_focus |= tf;
                 if let Some(m) = save {
@@ -337,7 +337,7 @@ impl App {
 
 
         // Кнопки не повинні тримати фокус: Enter/пробіл мають іти до списку файлів.
-        if self.dialog.is_none() && self.sync.is_none() && self.dupes.is_none() && self.props.is_none() && self.settings.is_none() && self.filter_win.is_none() && !self.text_focus {
+        if self.dialog.is_none() && self.sync.is_none() && self.dupes.is_none() && self.props.is_none() && self.backup_win.is_none() && self.settings.is_none() && self.filter_win.is_none() && !self.text_focus {
             if let Some(id) = ctx.memory(|m| m.focused()) {
                 ctx.memory_mut(|m| m.surrender_focus(id));
             }
@@ -345,6 +345,60 @@ impl App {
     }
 
     /// Діалоги й вікна інструментів (синхронізація, фільтри, налаштування, дублікати).
+    /// Вікно «Резервні копії налаштувань» (0.44): записує налаштування перед копією, після
+    /// відновлення чи скидання перезапускає програму без `save_config` (інакше старі налаштування
+    /// перезаписали б щойно відновлені).
+    fn backup_window(&mut self, ctx: &egui::Context) {
+        use crate::backupwin::BackupOut;
+        let Some(w) = &mut self.backup_win else { return };
+        let out = w.ui(ctx, &mut self.text_focus);
+        match out {
+            Some(BackupOut::Close) => self.backup_win = None,
+            Some(BackupOut::Save { name, note, groups }) => {
+                self.save_config();
+                let r = crate::backups::save(&crate::settings::backup_dir(), &name, &groups, &note);
+                if let Some(w) = &mut self.backup_win {
+                    w.msg = Some(match &r {
+                        Ok(p) => (crate::tr!("Резервну копію збережено: {}", p.display()), true),
+                        Err(e) => (e.clone(), false),
+                    });
+                    w.refresh();
+                }
+            }
+            Some(BackupOut::Restore { path, groups, replace }) => match crate::backups::restore(&path, &groups, replace) {
+                Ok(()) => crate::system::restart(),
+                Err(e) => {
+                    if let Some(w) = &mut self.backup_win {
+                        w.msg = Some((e, false));
+                    }
+                }
+            },
+            Some(BackupOut::Reset(keep)) => {
+                self.save_config();
+                match crate::backups::reset(&keep) {
+                    Ok(()) => crate::system::restart(),
+                    Err(e) => {
+                        if let Some(w) = &mut self.backup_win {
+                            w.msg = Some((e, false));
+                        }
+                    }
+                }
+            }
+            Some(BackupOut::Portable(dest, groups)) => {
+                self.save_config();
+                if let Some(w) = &mut self.backup_win {
+                    w.start_portable(dest, groups);
+                }
+            }
+            Some(BackupOut::SetDir(d)) => {
+                crate::settings::set_backup_dir(&d);
+                self.nav.backup_dir = d;
+                self.save_config();
+            }
+            None => {}
+        }
+    }
+
     pub(super) fn tool_windows(&mut self, ctx: &egui::Context) {
         self.dialogs(ctx);
         if let Some(w) = self.sync.as_mut().filter(|w| !w.docked) {
@@ -423,40 +477,23 @@ impl App {
                     for v in &mut self.imgviews {
                         v.set_prefs(s.nav.viewer_bg, s.nav.viewer_top, s.nav.viewer_info);
                     }
-                    let bg = s.nav.clone();
-                    self.nav = s.nav;
+                    let mut nav = s.nav;
+                    nav.backup_dir = self.nav.backup_dir.clone();
+                    let bg = nav.clone();
+                    self.nav = nav;
                     if let Err(e) = self.apply_background(ctx, bg.background, bg.autostart, bg.desktop_dbl) {
                         self.status(e);
                     }
                     self.save_config();
                 }
-                Some(crate::settings::SettingsOut::ExportAs) => {
-                    self.save_config();
-                    let name = format!("teka-{}.json", crate::win::local_parts(std::time::SystemTime::now()).map_or(String::new(), |[y, m, d, _, _]| format!("{y}-{m:02}-{d:02}")));
-                    if let Some(to) = crate::win::save_file_dialog(crate::i18n::t("Зберегти резервну копію налаштувань"), &name, None, &[(crate::i18n::t("Налаштування «Теки» (*.json)"), "*.json")], "json") {
-                        match crate::settings::export_to(&to) {
-                            Ok(()) => self.status(crate::tr!("Резервну копію збережено: {}", to.display())),
-                            Err(e) => self.status(e),
-                        }
-                    }
-                }
+                Some(crate::settings::SettingsOut::OpenBackups) => self.actions.push(Action::OpenBackups),
                 Some(crate::settings::SettingsOut::Export) => {
                     self.save_config();
                     match crate::settings::export_backup() {
-                        Ok(p) => {
-                            self.status(crate::tr!("Резервну копію збережено: {}", p.display()));
-                            if let Some(w) = &mut self.settings {
-                                w.refresh_backups();
-                            }
-                        }
+                        Ok(p) => self.status(crate::tr!("Резервну копію збережено: {}", p.display())),
                         Err(e) => self.status(e),
                     }
                 }
-                Some(crate::settings::SettingsOut::Import(p)) => match crate::settings::import_backup(&p) {
-                    // нові налаштування вже в teka.json: перезапуск без збереження поточних
-                    Ok(()) => crate::system::restart(),
-                    Err(e) => self.status(e),
-                },
                 Some(crate::settings::SettingsOut::ExplorerReplace(on)) => match crate::system::set_explorer_replacement(on) {
                     Ok(()) => self.status(if on { crate::i18n::t("Теки тепер відкриваються в «Теці»") } else { crate::i18n::t("Повернуто Провідник Windows") }),
                     Err(e) => self.status(e),
@@ -483,6 +520,7 @@ impl App {
             self.settings = None;
         }
         self.update_ui(ctx);
+        self.backup_window(ctx);
         if let Some(w) = &mut self.props {
             use crate::propwin::PropOut;
             match w.ui(ctx, &mut self.text_focus) {

@@ -3799,3 +3799,101 @@ uk: Налаштування «Теки» (*.json)
 fr: Paramètres de Teka (*.json)
 uk: Зберегти резервну копію налаштувань
 fr: Enregistrer une sauvegarde des paramètres
+uk: Вкладки, вікна й розкладки
+fr: Onglets, fenêtres et dispositions
+uk: Мітки, значки стану й колекції
+fr: Étiquettes, icônes d'état et collections
+uk: Фільтри, пошук і завдання синхронізації
+fr: Filtres, recherche et tâches de synchronisation
+uk: Кнопки, панелі, меню й клавіші
+fr: Boutons, barres, menus et raccourcis
+uk: Сервери й хмарні сховища
+fr: Serveurs et stockage cloud
+uk: Інші налаштування (тема, формати тек, поведінка)
+fr: Autres paramètres (thème, formats de dossier, comportement)
+uk: Не вибрано, що зберігати
+fr: Rien n'est sélectionné à enregistrer
+uk: Не вибрано, що відновлювати
+fr: Rien n'est sélectionné à restaurer
+uk: Не вдалося скопіювати програму: {}
+fr: Impossible de copier le programme : {}
+uk: На флешку
+fr: Sur clé USB
+uk: Тека копій:
+fr: Dossier des sauvegardes :
+uk: Тека резервних копій
+fr: Dossier des sauvegardes
+uk: Копії поза теками програми переживуть перевстановлення «Теки» й Windows (напр. інший диск чи хмарна тека).
+fr: Les sauvegardes hors des dossiers du programme survivent à une réinstallation de Teka et de Windows (p. ex. un autre disque ou un dossier cloud).
+uk: Куди зберегти
+fr: Où enregistrer
+uk: Назва копії:
+fr: Nom de la sauvegarde :
+uk: Що зберегти
+fr: Quoi enregistrer
+uk: необов'язково — напр. «перед зміною панелей»
+fr: facultatif — p. ex. « avant de modifier les barres »
+uk: Звідки відновити
+fr: Restaurer depuis
+uk: У цій теці копій немає.
+fr: Aucune sauvegarde dans ce dossier.
+uk: {} (автоматична)
+fr: {} (automatique)
+uk: Інший файл…
+fr: Autre fichier…
+uk: Що відновити
+fr: Quoi restaurer
+uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
+fr: Remplacer entièrement les paramètres (ce qui manque dans la sauvegarde redevient par défaut)
+uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.
+fr: Teka redémarrera avec les paramètres de la sauvegarde ; les paramètres actuels sont d'abord sauvegardés.
+uk: Відновити…
+fr: Restaurer…
+uk: Куди записати
+fr: Où écrire
+uk: Флешок і знімних дисків не знайдено.
+fr: Aucune clé USB ni disque amovible trouvé.
+uk: {} вільно
+fr: {} libres
+uk: Інша тека…
+fr: Autre dossier…
+uk: Куди записати портативну «Теку»
+fr: Où écrire Teka portable
+uk: Що взяти з собою
+fr: Quoi emporter
+uk: Без позначок — чиста «Тека» з типовими налаштуваннями. Автозапуск, фоновий режим і заміна Провідника стосуються цього ПК і не переносяться.
+fr: Sans rien coché — un Teka vierge aux paramètres par défaut. Le démarrage automatique, le mode arrière-plan et le remplacement de l'Explorateur concernent ce PC et ne sont pas repris.
+uk: Буде створено «{}» — портативна «Тека»: налаштування поруч з програмою, на іншому ПК нічого встановлювати не треба.
+fr: « {} » sera créé — Teka portable : paramètres à côté du programme, rien à installer sur un autre PC.
+uk: Потрібно місця: {}
+fr: Espace requis : {}
+uk: Копіювання…
+fr: Copie…
+uk: Готово: {}
+fr: Terminé : {}
+uk: Відкрити теку
+fr: Ouvrir le dossier
+uk: Записати
+fr: Écrire
+uk: Скинути налаштування
+fr: Réinitialiser les paramètres
+uk: Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься.
+fr: Tous les paramètres sauf ceux cochés ci-dessous reviennent aux valeurs par défaut, et Teka redémarre.
+uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
+fr: Les paramètres actuels sont d'abord sauvegardés — la réinitialisation peut être annulée dans « Restaurer ».
+uk: Лишити як є
+fr: Conserver tel quel
+uk: Окрему сторінку налаштувань можна скинути кнопкою «↺ Типові для сторінки» у вікні «Налаштування».
+fr: Une seule page de paramètres peut être réinitialisée avec le bouton « ↺ Valeurs par défaut de la page » dans la fenêtre Paramètres.
+uk: Скинути все до заводських?
+fr: Tout réinitialiser aux paramètres d'usine ?
+uk: Скинути решту налаштувань до заводських?
+fr: Réinitialiser les autres paramètres aux valeurs d'usine ?
+uk: Скинути…
+fr: Réinitialiser…
+uk: Резервні копії налаштувань…
+fr: Sauvegardes des paramètres…
+uk: Зберегти частину налаштувань, відновити з копії, портативна «Тека» на флешку, скидання
+fr: Enregistrer une partie des paramètres, restaurer depuis une sauvegarde, Teka portable sur clé USB, réinitialiser
+uk: Тека копій: {}
+fr: Dossier des sauvegardes : {}
