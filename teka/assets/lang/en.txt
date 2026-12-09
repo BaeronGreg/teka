@@ -3915,3 +3915,31 @@ uk: розширення малими
 en: lower-case extension
 uk: Запит прав адміністратора…
 en: Requesting administrator rights…
+uk: Встановлення «Теки» {}…
+en: Installing Teka {}…
+uk: Якщо Windows питає дозволу на зміни — підтвердіть; після цього «Тека» перезапуститься сама.
+en: If Windows asks for permission to make changes, confirm it; Teka will then restart by itself.
+uk: Перевіряти нові версії на GitHub під час запуску
+en: Check for new versions on GitHub at startup
+uk: Приватність: «Тека» не збирає й не надсилає даних про вас чи ваші файли. Без вашої дії вона звертається лише до GitHub — по опис нової версії (цей пункт; потім — «Налаштування → Запуск і навігація → Додому, запуск, вкладки»). Сервери й хмарні сховища — лише ті, що ви підключаєте самі.
+en: Privacy: Teka does not collect or send any data about you or your files. Without your action it only contacts GitHub, for the description of a new version (this option; later — Settings → Startup and navigation → Home, startup, tabs). Servers and cloud storage — only those you connect yourself.
+uk: Журнал збоїв
+en: Crash log
+uk: «Тека» минулого разу закрилася через помилку
+en: Teka closed because of an error last time
+uk: Запис про збій збережено лише на цьому комп'ютері. Якщо хочете допомогти виправити помилку — скопіюйте звіт і додайте його до повідомлення на GitHub (перегляньте, чи немає в ньому нічого особистого).
+en: The crash record is saved only on this computer. If you want to help fix the error, copy the report and add it to an issue on GitHub (check that it contains nothing personal).
+uk: Збоїв не було.
+en: No crashes.
+uk: Копіювати звіт
+en: Copy report
+uk: Звіт скопійовано
+en: Report copied
+uk: Повідомити на GitHub
+en: Report on GitHub
+uk: Копіює звіт і відкриває сторінку нового повідомлення про помилку — вставте звіт туди (Ctrl+V).
+en: Copies the report and opens the new issue page — paste the report there (Ctrl+V).
+uk: Відкрити теку журналу
+en: Open log folder
+uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
+en: Collapse everything except the path to the current folder.\nDouble-click — collapse the whole tree.

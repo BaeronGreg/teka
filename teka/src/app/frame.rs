@@ -19,7 +19,11 @@ impl App {
                         if ui.add(Button::new(RichText::new("✕").small()).frame(false)).on_hover_text(crate::i18n::t("Сховати дерево")).clicked() {
                             self.actions.push(Action::ToggleTree);
                         }
-                        if ui.add(Button::new(RichText::new("⊟").small()).frame(false)).on_hover_text(crate::i18n::t("Згорнути все, крім шляху до поточної теки")).clicked() {
+                        // клік — усе, крім шляху до поточної теки; подвійний клік — усе дерево (0.44.4)
+                        let r = ui.add(Button::new(RichText::new("⊟").small()).frame(false)).on_hover_text(crate::i18n::t("Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево."));
+                        if r.double_clicked() {
+                            self.actions.push(Action::TreeCollapseAll);
+                        } else if r.clicked() {
                             self.actions.push(Action::TreeCollapseOthers);
                         }
                     });
@@ -525,7 +529,7 @@ impl App {
                     self.save_config();
                     crate::config::flush();
                     self.status(crate::i18n::t("Запит прав адміністратора…"));
-                    crate::system::restart_as_admin();
+                    crate::system::restart_as_admin(ctx);
                 }
                 None => {}
             }
@@ -534,6 +538,7 @@ impl App {
             self.settings = None;
         }
         self.update_ui(ctx);
+        self.crash_ui(ctx);
         self.backup_window(ctx);
         if let Some(w) = &mut self.props {
             use crate::propwin::PropOut;

@@ -240,6 +240,9 @@ impl App {
                 }
                 self.save_config();
             }
+            Action::TreeCollapseAll => {
+                self.tree.collapse_all(ctx);
+            }
             Action::TreeCollapseOthers => {
                 let keep = self.panes[self.active].tab().loc.dir().map(Path::to_path_buf);
                 self.tree.collapse_except(ctx, keep.as_deref());

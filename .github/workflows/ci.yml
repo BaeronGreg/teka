@@ -81,7 +81,41 @@ jobs:
         if: steps.need.outputs.build == 'true'
         run: ./build.ps1
 
-      # установник — той самий exe під іншою назвою (install.rs)
+      # Підпис (SignPath Foundation). Вмикається, коли в налаштуваннях репозиторію задано змінні
+      # SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG і секрет SIGNPATH_API_TOKEN;
+      # без них реліз іде без підпису, як раніше. Кожен запит підтверджується вручну на signpath.io.
+      - uses: actions/upload-artifact@v6
+        id: unsigned
+        if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        with:
+          name: Teka-unsigned-${{ steps.ver.outputs.version }}
+          path: Teka.exe
+          if-no-files-found: error
+
+      - name: Підпис (SignPath)
+        if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: SignPath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Підписаний Teka.exe
+        if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        run: |
+          $f = Get-ChildItem signed -Recurse -Filter Teka.exe | Select-Object -First 1
+          if (-not $f) { throw 'SignPath не повернув Teka.exe' }
+          Copy-Item $f.FullName Teka.exe -Force
+          $sig = Get-AuthenticodeSignature Teka.exe
+          Write-Host "Підпис: $($sig.Status) — $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw 'Підпис недійсний' }
+
+      # установник — той самий exe під іншою назвою (install.rs); копіюється вже підписаний
       - name: TekaSetup.exe
         if: steps.need.outputs.build == 'true'
         run: Copy-Item Teka.exe TekaSetup.exe
@@ -140,6 +174,7 @@ jobs:
           notes += "Download one of the files below:\n- `TekaSetup.exe` installs Teka for your user (Start menu shortcut, uninstall via Settings → Apps);\n- `Teka.exe` is the portable version, no installation needed.\n\n"
           notes += (f"## Нове в {short}\n\n{body}\n\n" if body else "")
           notes += "Завантажте один з файлів нижче:\n- `TekaSetup.exe` — встановлює «Теку» для вашого користувача (ярлик у меню «Пуск», видалення через «Параметри → Програми»);\n- `Teka.exe` — портативна версія, встановлення не потрібне.\n"
+          notes += "\n[Code signing policy](https://github.com/BaeronGreg/teka#code-signing-policy) · [Privacy policy](https://github.com/BaeronGreg/teka/blob/main/PRIVACY.md)\n"
           open("notes.md", "w", encoding="utf-8").write(notes)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
               f.write(f"TITLE=Тека {short}\n")

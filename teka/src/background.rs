@@ -263,7 +263,21 @@ impl Tray {
             })
             .map_err(|e| e.to_string())?;
         let hwnd = rx.recv().map_err(|e| e.to_string())??;
+        TRAY_HWND.store(hwnd, Ordering::Relaxed);
         Ok(Tray { hwnd })
+    }
+}
+
+static TRAY_HWND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Прибрати значок із трею перед `process::exit` (перезапуск, оновлення): Drop тоді не викликається,
+/// і в треї лишався «привид», що зникав лише під курсором (0.44.4).
+pub fn remove_tray() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageTimeoutW;
+    let h = TRAY_HWND.swap(0, Ordering::Relaxed);
+    if h != 0 {
+        let mut r = 0usize;
+        unsafe { SendMessageTimeoutW(h as _, 0x0010, 0, 0, 0x2, 1000, &mut r) }; // WM_CLOSE, SMTO_ABORTIFHUNG
     }
 }
 

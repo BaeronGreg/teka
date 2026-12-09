@@ -113,6 +113,7 @@ impl App {
             hover_pane: None,
             focus_quick: false,
             update_win: false,
+            crash_report: crate::crashlog::take_new().map(|s| (s, true)),
             text_focus: false,
             paste_was_down: false,
             window: cfg.window,

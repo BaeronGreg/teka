@@ -4,6 +4,51 @@ use super::*;
 use crate::update::State;
 
 impl App {
+    /// Вікно журналу збоїв (0.44.4): після збою — запис минулого запуску, з меню — увесь журнал.
+    /// Нічого не надсилається: «Повідомити на GitHub» копіює звіт і відкриває сторінку нового issue.
+    pub(super) fn crash_ui(&mut self, ctx: &egui::Context) {
+        let Some((text, fresh)) = &self.crash_report else { return };
+        let (text, fresh) = (text.clone(), *fresh);
+        let mut open = true;
+        let mut close = false;
+        let title = if fresh { crate::i18n::t("«Тека» минулого разу закрилася через помилку") } else { crate::i18n::t("Журнал збоїв") };
+        egui::Window::new(title).collapsible(false).resizable(true).default_width(560.0).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
+            if fresh {
+                ui.add(Label::new(crate::i18n::t("Запис про збій збережено лише на цьому комп'ютері. Якщо хочете допомогти виправити помилку — скопіюйте звіт і додайте його до повідомлення на GitHub (перегляньте, чи немає в ньому нічого особистого).")).wrap());
+                ui.add_space(6.0);
+            }
+            if text.trim().is_empty() {
+                ui.label(RichText::new(crate::i18n::t("Збоїв не було.")).color(dim()));
+            } else {
+                egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+                    ui.add(Label::new(RichText::new(&text).monospace().small()).wrap());
+                });
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if !text.trim().is_empty() {
+                    if ui.button(crate::i18n::t("Копіювати звіт")).clicked() {
+                        ctx.copy_text(text.clone());
+                        self.status(crate::i18n::t("Звіт скопійовано"));
+                    }
+                    if ui.button(crate::i18n::t("Повідомити на GitHub")).on_hover_text(crate::i18n::t("Копіює звіт і відкриває сторінку нового повідомлення про помилку — вставте звіт туди (Ctrl+V).")).clicked() {
+                        ctx.copy_text(text.clone());
+                        ctx.open_url(egui::OpenUrl::new_tab("https://github.com/BaeronGreg/teka/issues/new"));
+                    }
+                }
+                if ui.button(crate::i18n::t("Відкрити теку журналу")).clicked() {
+                    let _ = std::process::Command::new("explorer").arg(crate::config::data_dir()).spawn();
+                }
+                if ui.button(crate::i18n::t("Закрити")).clicked() {
+                    close = true;
+                }
+            });
+        });
+        if !open || close {
+            self.crash_report = None;
+        }
+    }
+
     pub(super) fn update_ui(&mut self, ctx: &egui::Context) {
         if crate::update::take_fresh() {
             // перевірка під час запуску показує вікно лише коли є нова версія, яку не просили пропустити
@@ -18,18 +63,18 @@ impl App {
         }
         let st = crate::update::state();
         // файл готовий: зберегти налаштування, замінити exe, запустити нову версію
-        if let State::Ready(_) = &st {
+        if let State::Ready(r) = &st {
             self.save_config();
+            crate::config::flush();
             if self.nav.backup_auto {
                 let _ = crate::settings::auto_backup(self.nav.backup_keep as usize, true);
             }
-            match crate::update::apply() {
-                Ok(()) => crate::system::restart(),
-                Err(e) => {
-                    crate::update::fail(crate::tr!("Не вдалося оновити: {e}", e));
-                    return;
-                }
-            }
+            crate::update::apply_async(r.clone());
+        }
+        if let State::Applied = &st {
+            self.save_config();
+            crate::config::flush();
+            crate::system::restart();
         }
         let mut open = true;
         let mut close = false;
@@ -87,7 +132,14 @@ impl App {
                     }
                     ui.label(RichText::new(crate::i18n::t("Після завантаження «Тека» перезапуститься сама; вкладки збережуться.")).small().color(dim()));
                 }
-                State::Ready(_) => {}
+                State::Ready(_) | State::Applied => {}
+                State::Applying(r) => {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Spinner::new());
+                        ui.label(crate::tr!("Встановлення «Теки» {}…", r.version));
+                    });
+                    ui.label(RichText::new(crate::i18n::t("Якщо Windows питає дозволу на зміни — підтвердіть; після цього «Тека» перезапуститься сама.")).small().color(dim()));
+                }
                 State::Failed(e) => {
                     crate::menuicons::glabel(ui, &format!("⚠ {e}"), Some(crate::theme::pal().status), |t| RichText::new(t));
                     ui.add_space(8.0);

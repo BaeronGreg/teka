@@ -45,7 +45,7 @@ Ready-made files are in **Releases** (built automatically by GitHub Actions for 
 - **`TekaSetup.exe`** — the installer: choose a folder (by default `C:\Program Files\Teka`), Start menu and desktop shortcuts, background mode with an icon by the clock; uninstall via Settings → Apps → Installed apps.
 - **`Teka.exe`** — the portable version: put the file in any folder and run it.
 
-Requires Windows 10 1903 or later (x64).
+Requires Windows 10 1903 or later (x64). Release files are built by GitHub Actions from this repository and signed — see the [Code signing policy](#code-signing-policy).
 
 ## Building from source
 1. [Rust](https://rustup.rs) (the **MSVC** toolchain; the version is set by `teka/rust-toolchain.toml`).
@@ -64,6 +64,16 @@ uk: Копіювати
 en: Copy
 ```
 Available: `en`, `pl`, `de`, `es`, `fr` (Ukrainian is the source). To add a language, copy `en.txt`, replace `en:` with the language code, translate those lines, add the language to `LANGS` and its Windows language ID to `system_lang` in `teka/src/i18n.rs`. The test `languages_match_english` checks that every language has all lines and the same `{}` placeholders. Corrections of the translations are welcome.
+
+## Code signing policy
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Signed files: `Teka.exe` and `TekaSetup.exe` from [Releases](https://github.com/BaeronGreg/teka/releases). They are built from this repository by [GitHub Actions](.github/workflows/ci.yml); every signing request is approved manually.
+- Committers and reviewers: [BaeronGreg](https://github.com/BaeronGreg)
+- Approvers: [BaeronGreg](https://github.com/BaeronGreg)
+
+## Privacy policy
+See [PRIVACY.md](PRIVACY.md). In short: Teka collects no data about you or your files and has no telemetry. This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it; the only request made without an explicit action is the check for a new version on GitHub, which can be turned off in the installer and in the settings.
 
 ## License
 MIT — see [LICENSE](LICENSE).

@@ -61,6 +61,8 @@ pub enum Action {
     RenamePath(PathBuf),
     /// Дерево: згорнути все, крім шляху до поточної теки.
     TreeCollapseOthers,
+    /// Згорнути все дерево (подвійний клік по «⊟»)
+    TreeCollapseAll,
     /// Перенести стовпець: (панель, який, перед/після якого, після?).
     MoveCol(usize, SortKey, SortKey, bool),
     SetColWidths(usize, Vec<(SortKey, f32)>),
@@ -163,6 +165,8 @@ pub enum Action {
     ShowJobs,
     /// «Довідка → Перевірити оновлення»
     CheckUpdate,
+    /// «Довідка → Журнал збоїв»
+    ShowCrashLog,
     // --- фаза 3
     /// Спільне контекстне меню: пункти Windows + пункти «Теки».
     ContextMenu(usize, crate::ctxmenu::MenuTarget),

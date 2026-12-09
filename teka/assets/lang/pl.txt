@@ -3915,3 +3915,31 @@ uk: розширення малими
 pl: rozszerzenie małymi
 uk: Запит прав адміністратора…
 pl: Żądanie uprawnień administratora…
+uk: Встановлення «Теки» {}…
+pl: Instalowanie Teki {}…
+uk: Якщо Windows питає дозволу на зміни — підтвердіть; після цього «Тека» перезапуститься сама.
+pl: Jeśli Windows poprosi o zgodę na zmiany, potwierdź; potem Teka uruchomi się ponownie sama.
+uk: Перевіряти нові версії на GitHub під час запуску
+pl: Sprawdzaj nowe wersje na GitHubie przy uruchomieniu
+uk: Приватність: «Тека» не збирає й не надсилає даних про вас чи ваші файли. Без вашої дії вона звертається лише до GitHub — по опис нової версії (цей пункт; потім — «Налаштування → Запуск і навігація → Додому, запуск, вкладки»). Сервери й хмарні сховища — лише ті, що ви підключаєте самі.
+pl: Prywatność: Teka nie zbiera ani nie wysyła żadnych danych o Tobie ani Twoich plikach. Bez Twojego działania łączy się tylko z GitHubem po opis nowej wersji (ta opcja; później — Ustawienia → Uruchamianie i nawigacja → Strona domowa, uruchamianie, karty). Serwery i chmury — tylko te, które podłączysz sam.
+uk: Журнал збоїв
+pl: Dziennik awarii
+uk: «Тека» минулого разу закрилася через помилку
+pl: Ostatnio Teka zamknęła się z powodu błędu
+uk: Запис про збій збережено лише на цьому комп'ютері. Якщо хочете допомогти виправити помилку — скопіюйте звіт і додайте його до повідомлення на GitHub (перегляньте, чи немає в ньому нічого особистого).
+pl: Zapis awarii jest przechowywany tylko na tym komputerze. Jeśli chcesz pomóc naprawić błąd, skopiuj raport i dodaj go do zgłoszenia na GitHubie (sprawdź, czy nie zawiera nic osobistego).
+uk: Збоїв не було.
+pl: Nie było awarii.
+uk: Копіювати звіт
+pl: Kopiuj raport
+uk: Звіт скопійовано
+pl: Raport skopiowany
+uk: Повідомити на GitHub
+pl: Zgłoś na GitHubie
+uk: Копіює звіт і відкриває сторінку нового повідомлення про помилку — вставте звіт туди (Ctrl+V).
+pl: Kopiuje raport i otwiera stronę nowego zgłoszenia — wklej tam raport (Ctrl+V).
+uk: Відкрити теку журналу
+pl: Otwórz folder dziennika
+uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
+pl: Zwiń wszystko oprócz ścieżki do bieżącego folderu.\nPodwójne kliknięcie — zwiń całe drzewo.

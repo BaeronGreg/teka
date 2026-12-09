@@ -3915,3 +3915,31 @@ uk: розширення малими
 es: extensión en minúsculas
 uk: Запит прав адміністратора…
 es: Solicitando permisos de administrador…
+uk: Встановлення «Теки» {}…
+es: Instalando Teka {}…
+uk: Якщо Windows питає дозволу на зміни — підтвердіть; після цього «Тека» перезапуститься сама.
+es: Si Windows pide permiso para realizar cambios, confírmelo; después Teka se reiniciará sola.
+uk: Перевіряти нові версії на GitHub під час запуску
+es: Buscar nuevas versiones en GitHub al iniciar
+uk: Приватність: «Тека» не збирає й не надсилає даних про вас чи ваші файли. Без вашої дії вона звертається лише до GitHub — по опис нової версії (цей пункт; потім — «Налаштування → Запуск і навігація → Додому, запуск, вкладки»). Сервери й хмарні сховища — лише ті, що ви підключаєте самі.
+es: Privacidad: Teka no recopila ni envía datos sobre usted ni sus archivos. Sin su intervención solo contacta con GitHub para obtener la descripción de una nueva versión (esta opción; después — Configuración → Inicio y navegación → Inicio, arranque, pestañas). Servidores y almacenamiento en la nube: solo los que usted conecte.
+uk: Журнал збоїв
+es: Registro de fallos
+uk: «Тека» минулого разу закрилася через помилку
+es: La última vez Teka se cerró por un error
+uk: Запис про збій збережено лише на цьому комп'ютері. Якщо хочете допомогти виправити помилку — скопіюйте звіт і додайте його до повідомлення на GitHub (перегляньте, чи немає в ньому нічого особистого).
+es: El registro del fallo se guarda solo en este equipo. Si quiere ayudar a corregir el error, copie el informe y añádalo a una incidencia en GitHub (compruebe que no contenga nada personal).
+uk: Збоїв не було.
+es: No hubo fallos.
+uk: Копіювати звіт
+es: Copiar informe
+uk: Звіт скопійовано
+es: Informe copiado
+uk: Повідомити на GitHub
+es: Informar en GitHub
+uk: Копіює звіт і відкриває сторінку нового повідомлення про помилку — вставте звіт туди (Ctrl+V).
+es: Copia el informe y abre la página de nueva incidencia: pegue el informe allí (Ctrl+V).
+uk: Відкрити теку журналу
+es: Abrir carpeta del registro
+uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
+es: Contraer todo excepto la ruta a la carpeta actual.\nDoble clic: contraer todo el árbol.

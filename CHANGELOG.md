@@ -2,6 +2,14 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.4
+- **Updates no longer hang.** The program file is replaced in the background, so Teka does not freeze while the Windows permission prompt (UAC) is open, and the prompt appears on top of Teka. The old copy exits right away after an update or Admin restart, and the new one stops it if it still has not closed — before, the old process sometimes stayed and the new version did not start. No more ghost icons in the tray.
+- **Crash log.** If Teka crashes (a program error or an abnormal termination), a record is saved in `teka-crash.log` next to the settings — only on your computer, nothing is sent. On the next start a window shows the record with “Copy report”, “Report on GitHub” (copies the report and opens the new issue page) and “Open log folder”. The whole log — Help → Crash log.
+- **Collapse the whole tree.** A double-click on the “⊟” button in the folder tree header collapses everything: folders, This PC and the groups (Favourites, Servers…). A single click still collapses everything except the path to the current folder.
+- **Privacy in the installer.** A new option “Check for new versions on GitHub at startup” and a short note: Teka collects no data and contacts only GitHub without your action. Full text — [PRIVACY.md](PRIVACY.md).
+- **Preparing for code signing.** A “Code signing policy” section in the README, product name `Teka` in the exe properties, a SignPath signing step in the build (works once the application is approved) — then Windows will stop warning about an unknown publisher.
+- **DirectX 12 (trial).** The environment variable `TEKA_RENDERER=dx12` draws the window with DirectX 12 instead of OpenGL (no resize ghosting with some NVIDIA settings); OpenGL stays the default for now.
+
 ### What's new in 0.44.3
 - **The Admin button no longer closes Teka.** The new copy with administrator rights sometimes saw the old one that had not closed yet and quit, so the program disappeared altogether. Now the new copy waits for the old one to exit. While the Windows confirmation (UAC) is open, Teka no longer freezes, and the UAC window appears on top of it; declining shows “Restart cancelled” in the status bar.
 - **Documents without a white flash.** Markdown, PDF and other documents in the built-in viewer no longer show a white rectangle while the Windows preview handler prepares the content: the background is in the theme colour right away.
