@@ -52,7 +52,9 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
                 return;
             }
             unsafe {
-                let ok = ConnectNamedPipe(h, null_mut()) != 0 || std::io::Error::last_os_error().raw_os_error() == Some(535);
+                // клієнт міг під'єднатися ще до ConnectNamedPipe: 535 (ERROR_PIPE_CONNECTED) — він на зв'язку,
+                // 232 (ERROR_NO_DATA) — уже записав і закрив канал, але дані ще можна прочитати
+                let ok = ConnectNamedPipe(h, null_mut()) != 0 || matches!(std::io::Error::last_os_error().raw_os_error(), Some(535 | 232));
                 if ok {
                     let mut buf = vec![0u8; 8192];
                     let mut n = 0u32;
