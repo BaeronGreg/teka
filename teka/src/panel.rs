@@ -1,0 +1,986 @@
+//! Панель файлів: рядок навігації, хлібні крихти, вкладки, рядок стану, «Цей ПК».
+//! Вміст теки малює list.rs.
+
+use std::path::{Path, PathBuf};
+
+use eframe::egui::{
+    self, pos2, vec2, Align, Align2, Button, Color32, CornerRadius, Frame, Id, Key, Label, Layout, Margin,
+    Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui,
+};
+
+use crate::app::{check, mi, nav_btn, Action, accent, BAR_BLUE, BAR_RED, dim};
+use crate::format::FolderFormat;
+use egui_extras::{Column, TableBuilder};
+use crate::icons::Icons;
+use crate::model::{fmt_size, list_subdirs, plural, SortKey};
+use crate::pane::{Loc, Pane, Tab};
+use crate::sizes::DirSizes;
+use crate::thumbs::Thumbs;
+use crate::win::{DriveInfo, DriveKind};
+
+
+pub struct Cx<'a> {
+    pub icons: &'a mut Icons,
+    pub thumbs: &'a mut Thumbs,
+    pub sizes: &'a DirSizes,
+    pub drives: &'a [DriveInfo],
+    pub actions: &'a mut Vec<Action>,
+    pub active: usize,
+    pub dual: bool,
+    pub hover: &'a mut Option<usize>,
+    pub text_focus: &'a mut bool,
+    /// Прямокутники панелей (для підказки пошуку під час набору).
+    pub rects: &'a mut [Rect; 2],
+    /// Поточна вкладка — колекція (виставляється в pane_ui).
+    pub in_coll: bool,
+    /// Анімація переходу для кожної панелі: (прогрес 0…1 з пом'якшенням, напрямок −1/0/1, прогрес смуг дисків).
+    pub anim: [(f32, f32, f32); 2],
+    /// Показувати підказки при наведенні на файли.
+    pub info_tips: bool,
+    /// Режим прапорців (галочки для виділення).
+    pub checkboxes: bool,
+    /// Значення додаткових стовпців, яких ще немає: (шлях, стовпець) — App передає їх `ColLoader`.
+    pub col_req: &'a mut Vec<(PathBuf, SortKey)>,
+    /// Як показувати мітки (див. NavPrefs::label_style).
+    pub label_style: u8,
+    pub slow_rename: bool,
+    /// Шрифт списку: розмір (%) і моноширинний.
+    pub list_font: u32,
+    pub list_mono: bool,
+    /// Режим Power (виділення не скидається кліком).
+    pub power: bool,
+    /// Кнопки дисків над списком; панелі пов'язані (гортаються разом).
+    pub drive_buttons: bool,
+    /// Типи файлів (свої рядки підказки).
+    pub file_types: &'a [crate::filetypes::FileType],
+    /// Смуга вкладок над списком.
+    pub tabs_top: bool,
+    /// Назви збережених груп вкладок (меню вкладки).
+    pub tab_groups: &'a [String],
+}
+
+pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
+    let rect = ui.max_rect();
+    cx.rects[pi] = rect;
+    if ui.rect_contains_pointer(rect) {
+        *cx.hover = Some(pi);
+        if ui.input(|i| i.pointer.any_pressed()) && cx.active != pi {
+            cx.actions.push(Action::Activate(pi));
+        }
+    }
+    let is_active = cx.active == pi;
+    let pl = crate::theme::pal();
+    let head = if is_active && cx.dual { pl.head_active } else { pl.head };
+
+    egui::Panel::top(Id::unique(("nav", pi)))
+        .frame(Frame::default().fill(head).inner_margin(Margin::symmetric(4, 3)))
+        .show(ui, |ui| nav_bar(ui, pi, pane.tab_mut(), cx));
+    if cx.drive_buttons {
+        egui::Panel::top(Id::unique(("drives", pi)))
+            .frame(Frame::default().fill(head).inner_margin(Margin::symmetric(4, 1)))
+            .show(ui, |ui| drive_bar(ui, pi, pane.tab(), cx));
+    }
+
+    if cx.tabs_top {
+        // вкладки над списком, рядок стану лишається внизу
+        egui::Panel::top(Id::unique(("tabs-top", pi)))
+            .frame(Frame::default().fill(pl.tabs).inner_margin(Margin::symmetric(4, 2)))
+            .show(ui, |ui| tabs_bar(ui, pi, pane, cx));
+        egui::Panel::bottom(Id::unique(("tabs", pi)))
+            .frame(Frame::default().fill(pl.tabs).inner_margin(Margin::symmetric(4, 2)))
+            .show(ui, |ui| status_line(ui, pane.tab(), cx));
+    } else {
+        egui::Panel::bottom(Id::unique(("tabs", pi)))
+            .frame(Frame::default().fill(pl.tabs).inner_margin(Margin::symmetric(4, 2)))
+            .show(ui, |ui| {
+                tabs_bar(ui, pi, pane, cx);
+                status_line(ui, pane.tab(), cx);
+            });
+    }
+
+    egui::CentralPanel::default().frame(Frame::default().fill(pl.list_bg)).show(ui, |ui| {
+        // анімація відкриття: вміст в'їжджає збоку й проявляється
+        let (t, dir, _) = cx.anim[pi];
+        let full = ui.max_rect();
+        let dx = (1.0 - t) * 36.0 * dir;
+        if t < 1.0 {
+            ui.multiply_opacity(0.15 + 0.85 * t);
+        }
+        // вміст лише стискається всередині панелі, а не зсувається за її межі:
+        // інакше ліва панель (resizable) розширюється до вмісту й лишається ширшою
+        let dy = (1.0 - t) * if dir == 0.0 { 10.0 } else { 0.0 };
+        let mut inner = full;
+        if dx > 0.0 {
+            inner.min.x += dx;
+        } else {
+            inner.max.x += dx;
+        }
+        inner.min.y += dy;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+        ui.set_clip_rect(full);
+        let tab = pane.tab_mut();
+        match tab.loc.clone() {
+            Loc::ThisPc => drives_view(ui, pi, tab, cx),
+            Loc::Search(s, _) => {
+                cx.in_coll = false;
+                crate::list::list_view(ui, pi, tab, cx, &s.root, true)
+            }
+            Loc::Collection(_) => {
+                cx.in_coll = true;
+                crate::list::list_view(ui, pi, tab, cx, Path::new(""), true);
+                cx.in_coll = false;
+            }
+            Loc::Archive(z, _) => {
+                if let Some(e) = &tab.error {
+                    ui.add_space(24.0);
+                    ui.vertical_centered(|ui| {
+                        ui.colored_label(crate::theme::pal().error, format!("⚠ {e}"));
+                    });
+                } else {
+                    crate::list::list_view(ui, pi, tab, cx, z.parent().unwrap_or(Path::new("")), true)
+                }
+            }
+            Loc::Ftp(..) => {
+                match tab.error.clone() {
+                    Some(e) if e == crate::ftp::LOADING => {
+                        ui.add_space(24.0);
+                        ui.vertical_centered(|ui| {
+                            ui.add(egui::Spinner::new());
+                            ui.weak(e);
+                        });
+                    }
+                    Some(e) => {
+                        ui.add_space(24.0);
+                        ui.vertical_centered(|ui| {
+                            ui.colored_label(crate::theme::pal().error, format!("⚠ {e}"));
+                            if ui.button(crate::i18n::t("Спробувати ще раз")).clicked() {
+                                cx.actions.push(Action::Refresh(pi));
+                            }
+                        });
+                    }
+                    None => crate::list::list_view(ui, pi, tab, cx, Path::new(""), true),
+                }
+            }
+            Loc::Dir(dir) => {
+                if let Some(e) = &tab.error {
+                    ui.add_space(24.0);
+                    ui.vertical_centered(|ui| {
+                        ui.colored_label(crate::theme::pal().error, crate::tr!("⚠ Не вдалося відкрити теку\n{e}", e));
+                    });
+                } else {
+                    crate::list::list_view(ui, pi, tab, cx, &dir, false);
+                }
+            }
+        }
+    });
+    });
+
+    if is_active && cx.dual {
+        ui.painter().hline(rect.x_range(), rect.top() + 1.0, Stroke::new(2.0_f32, accent()));
+    }
+}
+
+/// Кнопки дисків: клік — перейти в корінь диска, правий клік — меню диска.
+fn drive_bar(ui: &mut Ui, pi: usize, tab: &Tab, cx: &mut Cx) {
+    let cur = tab.loc.dir().and_then(|d| d.components().next()).map(|c| c.as_os_str().to_string_lossy().to_uppercase());
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        for d in cx.drives {
+            let letter = d.root.to_string_lossy().trim_end_matches('\\').to_uppercase();
+            let on = cur.as_deref() == Some(letter.as_str());
+            let used = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
+            let tip = crate::tr!("{} — вільно {} з {}", d.name, crate::model::fmt_size(d.free), crate::model::fmt_size(d.total));
+            let r = ui.add(Button::new(RichText::new(&letter).small()).selected(on).min_size(vec2(30.0, 18.0))).on_hover_text(tip);
+            // смужка заповнення під літерою
+            if d.total > 0 {
+                let b = egui::Rect::from_min_size(egui::pos2(r.rect.left() + 3.0, r.rect.bottom() - 3.0), vec2((r.rect.width() - 6.0) * used, 2.0));
+                ui.painter().rect_filled(b, 0.0, if used > 0.9 { BAR_RED } else { accent() });
+            }
+            if r.clicked() {
+                cx.actions.push(Action::Navigate(pi, Loc::Dir(d.root.clone())));
+            }
+            if r.secondary_clicked() {
+                cx.actions.push(Action::ContextMenu(pi, crate::ctxmenu::MenuTarget::Drive(d.root.clone())));
+            }
+        }
+    });
+}
+
+fn nav_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
+    // рядок сталої висоти з вирівнюванням посередині: у звичайному `horizontal` перші кнопки
+    // лишалися вгорі, бо рядок виростав уже після них (через вище поле шляху)
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), Layout::left_to_right(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        if nav_btn(ui, "⬅", crate::i18n::t("Назад (Alt+←)"), !tab.back.is_empty()) {
+            cx.actions.push(Action::Back(pi));
+        }
+        if nav_btn(ui, "➡", crate::i18n::t("Вперед (Alt+→)"), !tab.fwd.is_empty()) {
+            cx.actions.push(Action::Fwd(pi));
+        }
+        if nav_btn(ui, "⬆", crate::i18n::t("Вгору (Backspace)"), tab.loc.parent().is_some()) {
+            cx.actions.push(Action::Up(pi));
+        }
+        if nav_btn(ui, "🔄", if tab.loc.is_search() { crate::i18n::t("Шукати знову (F5)") } else { crate::i18n::t("Оновити (F5)") }, true) {
+            cx.actions.push(Action::Refresh(pi));
+        }
+        if nav_btn(ui, "🏠", crate::i18n::t("Додому (налаштовується: Налаштування → Запуск і навігація)"), true) {
+            cx.actions.push(Action::Home(pi));
+        }
+        if let (Loc::Search(_, id), Some(si)) = (&tab.loc, &tab.search) {
+            if si.running && ui.add(crate::menuicons::gbutton_c(ui, crate::i18n::t("⏹ Зупинити"), Some(BAR_RED)).frame(false)).clicked() {
+                cx.actions.push(Action::StopSearch(*id));
+            }
+        }
+        ui.add_space(6.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // кнопки панелі: закрити, поміняти місцями, показати цю теку в іншій панелі
+            if cx.dual {
+                ui.spacing_mut().item_spacing.x = 1.0;
+                if pane_btn(ui, "x", crate::i18n::t("Закрити цю панель (лишити одну)")) {
+                    cx.actions.push(Action::ClosePane(pi));
+                }
+                if pane_btn(ui, "arrow-left-right", crate::i18n::t("Поміняти панелі місцями")) {
+                    cx.actions.push(Action::SwapPanes);
+                }
+                let (ic, side) = if pi == 0 { ("arrow-right-to-line", crate::i18n::t("правій")) } else { ("arrow-left-to-line", crate::i18n::t("лівій")) };
+                if pane_btn(ui, ic, &crate::tr!("Показати цю теку в {side} панелі", side)) {
+                    cx.actions.push(Action::Navigate(1 - pi, tab.loc.clone()));
+                }
+            }
+            ui.add_space(4.0);
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| path_bar(ui, pi, tab, cx));
+        });
+    });
+}
+
+/// Маленька кнопка зі значком Lucide в рядку шляху.
+fn pane_btn(ui: &mut Ui, icon: &'static str, tip: &str) -> bool {
+    let b = match crate::menuicons::icon(ui.ctx(), icon, crate::menuicons::Tone::Text) {
+        Some(t) => Button::image(egui::Image::new(egui::load::SizedTexture::new(t, vec2(17.0, 17.0)))),
+        None => Button::new("?"),
+    };
+    ui.add(b.frame(false).min_size(vec2(26.0, 26.0))).on_hover_text(tip).clicked()
+}
+
+fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
+    let pl = crate::theme::pal();
+    let h = 26.0;
+    // рядок шляху активної панелі залитий кольором акценту, текст білий
+    let active = cx.active == pi && tab.path_edit.is_none();
+    let a = pl.accent;
+    let dark = |c: u8| (c as f32 * 0.62) as u8;
+    let fill = if active { Color32::from_rgb(dark(a.r()), dark(a.g()), dark(a.b())) } else { pl.list_bg };
+    let txt = if active { Color32::WHITE } else { pl.text };
+    let sep = if active { Color32::from_white_alpha(190) } else { dim() };
+    let ghost_c = if active { Color32::from_white_alpha(120) } else { pl.hidden };
+    let hov_fill = if active { Color32::from_white_alpha(38) } else { pl.hover };
+    let hov_line = if active { Color32::from_white_alpha(110) } else { pl.line };
+    let frame = Frame::default()
+        .fill(fill)
+        .stroke(Stroke::new(1.0_f32, if tab.path_edit.is_some() || active { pl.accent } else { pl.line }))
+        .corner_radius(CornerRadius::same(3))
+        .inner_margin(Margin::symmetric(4, 0));
+    frame.show(ui, |ui| {
+        ui.set_min_height(h);
+        ui.set_width(ui.available_width());
+        if let Some(text) = &mut tab.path_edit {
+            let out = TextEdit::singleline(text)
+                .id(Id::unique(("pathedit", pi)))
+                .frame(egui::Frame::NONE)
+                .align(egui::Align2::LEFT_CENTER)
+                .desired_width(ui.available_width())
+                .show(ui);
+            let r = out.response.clone();
+            if tab.focus_path_edit {
+                r.request_focus();
+                *cx.text_focus = true;
+                tab.focus_path_edit = false;
+                // виділити весь шлях, щоб новий введений текст його замінив
+                let mut st = out.state.clone();
+                st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
+                    egui::text::CCursor::new(0),
+                    egui::text::CCursor::new(text.chars().count()),
+                )));
+                st.store(ui.ctx(), r.id);
+            }
+            if r.has_focus() {
+                *cx.text_focus = true;
+            }
+            if r.lost_focus() {
+                if ui.input(|i| i.key_pressed(Key::Enter)) {
+                    cx.actions.push(Action::GoPath(pi, text.clone()));
+                }
+                tab.path_edit = None;
+            }
+            return;
+        }
+        let (segs, ghost) = crumbs(tab);
+        // частини шляху й стрілки — без фону; рамка з підсвіткою лише при наведенні
+        {
+            let v = ui.visuals_mut();
+            for w in [&mut v.widgets.inactive, &mut v.widgets.noninteractive] {
+                w.weak_bg_fill = Color32::TRANSPARENT;
+                w.bg_fill = Color32::TRANSPARENT;
+                w.bg_stroke = Stroke::NONE;
+                w.fg_stroke.color = txt;
+            }
+            for w in [&mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+                w.weak_bg_fill = hov_fill;
+                w.bg_fill = hov_fill;
+                w.bg_stroke = Stroke::new(1.0_f32, hov_line);
+                w.fg_stroke.color = txt;
+                w.expansion = 0.0;
+            }
+        }
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            // іконка місця
+            let ic = match &tab.loc {
+                Loc::Dir(p) => cx.icons.real(ui.ctx(), p),
+                Loc::Archive(z, _) => cx.icons.real(ui.ctx(), z),
+                _ => None,
+            };
+            if ic.is_some() {
+                crate::app::icon(ui, ic);
+            } else {
+                let g = match &tab.loc {
+                    Loc::ThisPc => "🖥",
+                    Loc::Ftp(..) => "🌐",
+                    Loc::Search(..) => "🔎",
+                    Loc::Collection(_) => "📚",
+                    _ => "📁",
+                };
+                let c = ui.visuals().widgets.inactive.fg_stroke.color;
+                if let Some(im) = crate::menuicons::gimage(ui.ctx(), g, c, 15.0) {
+                    ui.add(im);
+                }
+            }
+            ui.add_space(4.0);
+            let maxw = (ui.available_width() - 26.0).max(40.0);
+            ScrollArea::horizontal()
+                .id_salt(("crumbs", pi))
+                .max_width(maxw)
+                // зі «слідом» не притискати вправо: інакше сірий хвіст виштовхує поточну теку («Цей ПК») за край
+                .stick_to_right(ghost.is_empty())
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.spacing_mut().button_padding = egui::vec2(3.0, 1.0);
+                        let mut last_left = 0.0_f32;
+                        for (name, loc) in &segs {
+                            last_left = ui.cursor().left();
+                            let r = ui
+                                .add(Button::new(RichText::new(name).color(txt)).min_size(egui::vec2(0.0, h - 4.0)))
+                                .on_hover_text(crate::i18n::t("Клік — перейти; середня кнопка — у новій вкладці"));
+                            if r.clicked() {
+                                cx.actions.push(Action::Navigate(pi, loc.clone()));
+                            }
+                            if r.middle_clicked() {
+                                cx.actions.push(Action::NewTab(pi, loc.clone()));
+                            }
+                            // стрілка — ширша зона наведення; підменю підтек
+                            ui.scope(|ui| {
+                                ui.spacing_mut().button_padding = egui::vec2(5.0, 3.0);
+                                ui.menu_button(RichText::new("›").color(sep), |ui| {
+                                    restore_menu_visuals(ui);
+                                    crumb_menu(ui, pi, loc, cx)
+                                })
+                                .response
+                                .on_hover_text(crate::i18n::t("Підтеки"));
+                            });
+                        }
+                        // «майбутній» шлях з історії «Вперед» — сірим курсивом
+                        for (name, loc) in &ghost {
+                            if ui.add(Button::new(RichText::new(name).italics().color(ghost_c)).min_size(egui::vec2(0.0, h - 4.0))).clicked() {
+                                cx.actions.push(Action::Navigate(pi, loc.clone()));
+                            }
+                            ui.label(RichText::new(" › ").color(ghost_c));
+                        }
+                        if !ghost.is_empty() {
+                            // видно поточну теку й скільки влізе сліду після неї
+                            let m = ui.min_rect();
+                            let r = Rect::from_x_y_ranges(last_left..=m.right().min(last_left + maxw * 0.4), m.y_range());
+                            ui.scroll_to_rect(r, None);
+                        }
+                    });
+                });
+            // порожнє місце поля — перейти до редагування шляху
+            let rest_w = (ui.available_width() - 22.0).max(0.0);
+            let (_, resp) = ui.allocate_exact_size(egui::vec2(rest_w, h), Sense::click());
+            if resp.clicked() {
+                cx.actions.push(Action::EditPath(pi));
+            }
+            if resp.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+            }
+            // історія тек
+            ui.menu_button(RichText::new("▾").color(sep), |ui| {
+                restore_menu_visuals(ui);
+                history_menu(ui, pi, tab, cx)
+            })
+            .response
+            .on_hover_text(crate::i18n::t("Історія тек"));
+        });
+    });
+}
+
+/// Меню зі стрілок рядка шляху — зі звичайним виглядом (рядок шляху міняє стилі кнопок).
+fn restore_menu_visuals(ui: &mut Ui) {
+    let v = ui.ctx().global_style().visuals.clone();
+    *ui.visuals_mut() = v;
+}
+
+/// Частини шляху (назва, куди веде) і «примарні» частини з історії «Вперед».
+fn crumbs(tab: &Tab) -> (Vec<(String, Loc)>, Vec<(String, Loc)>) {
+    let mut segs: Vec<(String, Loc)> = vec![(crate::i18n::t("Цей ПК").into(), Loc::ThisPc)];
+    let base = match &tab.loc {
+        Loc::Dir(p) => Some(p.clone()),
+        Loc::Search(s, _) => Some(s.root.clone()),
+        Loc::Archive(z, _) => z.parent().map(Path::to_path_buf),
+        Loc::ThisPc | Loc::Collection(_) | Loc::Ftp(..) => None,
+    };
+    let name_of = |a: &Path| {
+        a.file_name()
+            .map(|n| crate::icons::shown_name(a, None, &n.to_string_lossy()).into_owned())
+            .unwrap_or_else(|| a.to_string_lossy().trim_end_matches('\\').to_string())
+    };
+    if let Some(p) = &base {
+        let anc: Vec<&Path> = p.ancestors().collect();
+        for a in anc.into_iter().rev() {
+            segs.push((name_of(a), Loc::Dir(a.to_path_buf())));
+        }
+    }
+    match &tab.loc {
+        Loc::Archive(z, inner) => {
+            segs.push((name_of(z), Loc::Archive(z.clone(), String::new())));
+            let mut acc = String::new();
+            for part in inner.split('/').filter(|s| !s.is_empty()) {
+                if !acc.is_empty() {
+                    acc.push('/');
+                }
+                acc.push_str(part);
+                segs.push((part.to_string(), Loc::Archive(z.clone(), acc.clone())));
+            }
+        }
+        Loc::Ftp(b, p) => {
+            segs.clear();
+            segs.push((crate::ftp::strip_scheme(b).to_string(), Loc::Ftp(b.clone(), "/".into())));
+            let mut acc = String::new();
+            for part in p.split('/').filter(|s| !s.is_empty()) {
+                acc.push('/');
+                acc.push_str(part);
+                segs.push((part.to_string(), Loc::Ftp(b.clone(), acc.clone())));
+            }
+        }
+        l if l.is_virtual() => segs.push((tab.loc.title(), tab.loc.clone())),
+        _ => {}
+    }
+    let mut ghost = Vec::new();
+    let cur: Option<PathBuf> = match &tab.loc {
+        Loc::Dir(p) => Some(p.clone()),
+        Loc::ThisPc => None,
+        _ => return (segs, ghost),
+    };
+    // «слід»: найглибша тека, у якій побували на цьому шляху, інакше — ланцюжок «Вперед»
+    let mut best: Option<&PathBuf> = tab.trail.as_ref().filter(|t| match &cur {
+        Some(c) => t.starts_with(c) && *t != c,
+        None => true,
+    });
+    if best.is_none() {
+        for l in tab.fwd.iter().rev() {
+            match (l, &cur) {
+                (Loc::Dir(f), Some(c)) if f.starts_with(c) && f != c => best = Some(f),
+                (Loc::Dir(f), None) => best = Some(f),
+                _ => break,
+            }
+        }
+    }
+    if let Some(f) = best {
+        let targets: Vec<&Path> = match &cur {
+            Some(c) if f.starts_with(c) && f != c => {
+                let mut v: Vec<&Path> = f.ancestors().take_while(|a| a != c).collect();
+                v.reverse();
+                v
+            }
+            None => {
+                let mut v: Vec<&Path> = f.ancestors().collect();
+                v.reverse();
+                v
+            }
+            _ => Vec::new(),
+        };
+        for a in targets {
+            ghost.push((name_of(a), Loc::Dir(a.to_path_buf())));
+        }
+    }
+    (segs, ghost)
+}
+
+fn history_menu(ui: &mut Ui, pi: usize, tab: &Tab, cx: &mut Cx) {
+    let mut seen: Vec<&Loc> = Vec::new();
+    for l in tab.fwd.iter().chain(tab.back.iter().rev()) {
+        if *l == tab.loc || seen.contains(&l) || seen.len() >= 20 {
+            continue;
+        }
+        seen.push(l);
+        if ui.button(l.full()).clicked() {
+            cx.actions.push(Action::Navigate(pi, l.clone()));
+            ui.close();
+        }
+    }
+    if seen.is_empty() {
+        ui.weak(crate::i18n::t("Історія порожня"));
+    }
+}
+
+fn crumb_menu(ui: &mut Ui, pi: usize, loc: &Loc, cx: &mut Cx) {
+    ScrollArea::vertical().max_height(420.0).show(ui, |ui| match loc {
+        Loc::ThisPc => {
+            for d in cx.drives {
+                if ui.button(&d.name).clicked() {
+                    cx.actions.push(Action::Navigate(pi, Loc::Dir(d.root.clone())));
+                    ui.close();
+                }
+            }
+        }
+        Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) => {
+            ui.weak(crate::i18n::t("Віртуальна панель"));
+        }
+        Loc::Dir(p) => {
+            let subs = list_subdirs(p, false);
+            if subs.is_empty() {
+                ui.weak(crate::i18n::t("Немає підтек"));
+            }
+            for (n, sp) in subs {
+                if ui.button(n).clicked() {
+                    cx.actions.push(Action::Navigate(pi, Loc::Dir(sp)));
+                    ui.close();
+                }
+            }
+        }
+    });
+}
+
+/// Вкладка, яку перетягують (панель, номер).
+pub struct DragTab {
+    pub pane: usize,
+    pub idx: usize,
+}
+
+/// Підменю «Групи вкладок»: відкрити (замінити вкладки панелі) / додати / видалити, зберегти поточні.
+fn tab_groups_menu(ui: &mut Ui, pi: usize, groups: &[String], a: &mut Vec<Action>) {
+    crate::menuicons::submenu(ui, crate::i18n::t("Групи вкладок"), |ui| {
+        mi(ui, a, crate::i18n::t("Зберегти вкладки панелі як групу…"), "", Action::SaveTabGroup(pi));
+        if !groups.is_empty() {
+            ui.separator();
+        }
+        for g in groups {
+            crate::menuicons::submenu(ui, g, |ui| {
+                mi(ui, a, crate::i18n::t("Відкрити (замість вкладок панелі)"), "", Action::OpenTabGroup(pi, g.clone(), true));
+                mi(ui, a, crate::i18n::t("Додати до вкладок панелі"), "", Action::OpenTabGroup(pi, g.clone(), false));
+                mi(ui, a, crate::i18n::t("Відкрити в іншій панелі"), "", Action::OpenTabGroup(1 - pi, g.clone(), true));
+                ui.separator();
+                mi(ui, a, crate::i18n::t("Видалити групу"), "", Action::DeleteTabGroup(g.clone()));
+            });
+        }
+    });
+}
+
+fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let n = pane.tabs.len();
+        for (i, t) in pane.tabs.iter().enumerate() {
+            let label = match &t.loc {
+                Loc::ThisPc => format!("🖥 {}", t.loc.title()),
+                Loc::Dir(_) => format!("📁 {}", t.loc.title()),
+                Loc::Search(s, _) if s.flat => format!("⧉ {}", t.loc.title()),
+                Loc::Search(..) => format!("🔎 {}", t.loc.title()),
+                Loc::Collection(_) => format!("📚 {}", t.loc.title()),
+                Loc::Archive(..) => format!("📦 {}", t.loc.title()),
+                Loc::Ftp(..) => format!("🌐 {}", t.loc.title()),
+            };
+            let label = if t.label.trim().is_empty() { label } else { t.label.clone() };
+            let label = if t.locked { format!("🔒 {label}") } else { label };
+            let col = crate::tools::label_color(t.color);
+            let tint = col.filter(|_| i != pane.active);
+            let r = crate::menuicons::gtab(ui, &label, i == pane.active, |s| match tint {
+                Some(c) => RichText::new(s).color(c),
+                None => RichText::new(s),
+            })
+            .interact(egui::Sense::click_and_drag());
+            // колір вкладки — смужка знизу
+            if let Some(c) = col {
+                let rr = r.rect;
+                ui.painter().line_segment([egui::pos2(rr.left() + 3.0, rr.bottom() - 1.0), egui::pos2(rr.right() - 3.0, rr.bottom() - 1.0)], Stroke::new(3.0_f32, c));
+            }
+            let ctx = ui.ctx().clone();
+            // перетягування самої вкладки: інше місце в смузі або інша панель
+            if r.dragged() && ctx.input(|i| i.pointer.is_decidedly_dragging()) && !egui::DragAndDrop::has_any_payload(&ctx) {
+                egui::DragAndDrop::set_payload(&ctx, DragTab { pane: pi, idx: i });
+            }
+            if let Some(pl) = egui::DragAndDrop::payload::<DragTab>(&ctx) {
+                ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                if r.contains_pointer() && !(pl.pane == pi && pl.idx == i) {
+                    let after = ctx.pointer_hover_pos().is_some_and(|p| p.x > r.rect.center().x);
+                    let x = if after { r.rect.right() + 1.0 } else { r.rect.left() - 1.0 };
+                    ui.painter().vline(x, r.rect.y_range(), Stroke::new(2.5_f32, accent()));
+                    if ctx.input(|i| i.pointer.any_released()) {
+                        if let Some(pl) = egui::DragAndDrop::take_payload::<DragTab>(&ctx) {
+                            cx.actions.push(Action::MoveTab { from: (pl.pane, pl.idx), to: (pi, i + after as usize) });
+                        }
+                    }
+                }
+            }
+            let r = r.on_hover_text(t.loc.full());
+            if r.clicked() {
+                cx.actions.push(Action::SelectTab(pi, i));
+            }
+            if r.middle_clicked() {
+                cx.actions.push(Action::CloseTab(pi, i));
+            }
+            // «пружинна» вкладка (будь-яка): затримати над нею файли — перемкнутися на неї
+            if i != pane.active && r.contains_pointer() && egui::DragAndDrop::has_payload_of_type::<crate::app::DragFiles>(&ctx) {
+                if crate::app::spring_hover(&ctx, crate::app::spring_key(("tab", pi, i))) {
+                    cx.actions.push(Action::SelectTab(pi, i));
+                }
+            }
+            // файли, кинуті на вкладку, копіюються в її теку (Shift — переміщуються)
+            if let Loc::Dir(d) = &t.loc {
+                let ctx = ui.ctx().clone();
+                if egui::DragAndDrop::has_payload_of_type::<crate::app::DragFiles>(&ctx) && r.contains_pointer() {
+                    ui.painter().rect_stroke(r.rect, 3.0, Stroke::new(1.5_f32, accent()), egui::StrokeKind::Inside);
+                    if ctx.input(|i| i.pointer.any_released()) {
+                        if let Some(pl) = egui::DragAndDrop::take_payload::<crate::app::DragFiles>(&ctx) {
+                            let mv = ctx.input(|i| i.modifiers.shift);
+                            if !pl.paths.iter().any(|p| p == d) {
+                                cx.actions.push(Action::Transfer { paths: pl.paths.clone(), dest: d.clone(), mv });
+                            }
+                        }
+                    }
+                }
+            }
+            r.context_menu(|ui| {
+                let a = &mut *cx.actions;
+                mi(ui, a, crate::i18n::t("Нова вкладка"), "Ctrl+T", Action::NewTabDefault(pi));
+                mi(ui, a, crate::i18n::t("Дублювати вкладку"), "", Action::NewTab(pi, t.loc.clone()));
+                mi(ui, a, crate::i18n::t("Дублювати в іншій панелі"), "", Action::NewTab(1 - pi, t.loc.clone()));
+                if let Some(par) = t.loc.parent() {
+                    mi(ui, a, crate::i18n::t("Відкрити батьківську теку у вкладці"), "", Action::NewTab(pi, par));
+                }
+                ui.separator();
+                mi(ui, a, &crate::app::check(t.locked, crate::i18n::t("Закріпити вкладку 🔒")), "", Action::ToggleLockTab(pi, i));
+                mi(ui, a, crate::i18n::t("Перейменувати вкладку…"), "", Action::StartTabLabel(pi, i));
+                tab_groups_menu(ui, pi, cx.tab_groups, a);
+                crate::menuicons::submenu(ui, crate::i18n::t("Колір вкладки"), |ui| {
+                    for (k, (n, c)) in crate::tools::labels().iter().enumerate() {
+                        let on = t.color == k as u8 + 1;
+                        if ui.button(RichText::new(format!("{} ●  {n}", if on { "✓" } else { "  " })).color(*c)).clicked() {
+                            a.push(Action::SetTabColor(pi, i, k as u8 + 1));
+                            ui.close();
+                        }
+                    }
+                    ui.separator();
+                    if ui.button(crate::tr!("{}    Без кольору", if t.color == 0 { "✓" } else { "  " })).clicked() {
+                        a.push(Action::SetTabColor(pi, i, 0));
+                        ui.close();
+                    }
+                });
+                if n > 1 {
+                    ui.separator();
+                    mi(ui, a, crate::i18n::t("Закрити вкладку"), "Ctrl+W", Action::CloseTab(pi, i));
+                    mi(ui, a, crate::i18n::t("Закрити інші вкладки"), "", Action::CloseOthers(pi, i));
+                    if i > 0 {
+                        mi(ui, a, crate::i18n::t("Закрити вкладки ліворуч"), "", Action::CloseSide(pi, i, true));
+                    }
+                    if i + 1 < n {
+                        mi(ui, a, crate::i18n::t("Закрити вкладки праворуч"), "", Action::CloseSide(pi, i, false));
+                    }
+                }
+                ui.separator();
+                mi(ui, a, crate::i18n::t("Відновити закриту вкладку"), "Ctrl+Shift+T", Action::RestoreTab);
+            });
+        }
+        if ui.small_button("+").on_hover_text(crate::i18n::t("Нова вкладка (Ctrl+T; або подвійний клік по смузі вкладок)")).clicked() {
+            cx.actions.push(Action::NewTabDefault(pi));
+        }
+        // подвійний клік по порожньому місцю смуги — нова вкладка
+        let rest = ui.allocate_response(egui::vec2(ui.available_width().max(0.0), 18.0), egui::Sense::click());
+        if rest.double_clicked() {
+            cx.actions.push(Action::NewTabDefault(pi));
+        }
+        // вкладку кинуто на порожнє місце смуги — у кінець
+        let ctx = ui.ctx().clone();
+        if egui::DragAndDrop::has_payload_of_type::<DragTab>(&ctx) && rest.contains_pointer() {
+            ui.painter().vline(rest.rect.left() + 1.0, rest.rect.y_range(), Stroke::new(2.5_f32, accent()));
+            if ctx.input(|i| i.pointer.any_released()) {
+                if let Some(pl) = egui::DragAndDrop::take_payload::<DragTab>(&ctx) {
+                    cx.actions.push(Action::MoveTab { from: (pl.pane, pl.idx), to: (pi, n) });
+                }
+            }
+        }
+    });
+}
+
+fn status_line(ui: &mut Ui, tab: &Tab, cx: &Cx) {
+    let s = match &tab.loc {
+        Loc::ThisPc => {
+            let local: Vec<&DriveInfo> = cx.drives.iter().filter(|d| d.kind != DriveKind::Network).collect();
+            let total: u64 = local.iter().map(|d| d.total).sum();
+            let free: u64 = local.iter().map(|d| d.free).sum();
+            crate::tr!("{}  ·  {} / {} вільно на локальних дисках", plural(cx.drives.len(), crate::i18n::t("диск"), crate::i18n::t("диски"), crate::i18n::t("дисків")), fmt_size(free), fmt_size(total))
+        }
+        Loc::Dir(_) | Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) => {
+            let (mut dirs, mut files, mut size) = (0usize, 0usize, 0u64);
+            let (mut sn, mut ssize) = (0usize, 0u64);
+            for e in tab.view_paths() {
+                let sz = e.size_val().unwrap_or(0);
+                if e.is_dir {
+                    dirs += 1;
+                } else {
+                    files += 1;
+                }
+                size += sz;
+                if tab.selected.contains(&e.path) {
+                    sn += 1;
+                    ssize += sz;
+                }
+            }
+            let mut s = format!(
+                "{}, {} ({})",
+                plural(dirs, crate::i18n::t("тека"), crate::i18n::t("теки"), crate::i18n::t("тек")),
+                plural(files, crate::i18n::t("файл"), crate::i18n::t("файли"), crate::i18n::t("файлів")),
+                fmt_size(size)
+            );
+            if sn > 0 {
+                s += &crate::tr!("  ·  обрано {} ({})", sn, fmt_size(ssize));
+            }
+            if !tab.filter.is_empty() {
+                s += &crate::tr!("  ·  фільтр «{}»", tab.filter);
+            }
+            if !matches!(tab.fmt_src, crate::format::FmtSource::Tab) {
+                s += crate::i18n::t("  ·  формат теки");
+            }
+            if let Some(si) = &tab.search {
+                let flat = matches!(&tab.loc, Loc::Search(sp, _) if sp.flat);
+                s = format!("{}: {s}", if flat { crate::i18n::t("Усі файли") } else { crate::i18n::t("Знайдено") });
+                s += &if si.running {
+                    crate::tr!("  ·  шукаю… переглянуто {}", plural(si.dirs as usize, crate::i18n::t("теку"), crate::i18n::t("теки"), crate::i18n::t("тек")))
+                } else {
+                    crate::tr!("  ·  пошук завершено, переглянуто {}", plural(si.dirs as usize, crate::i18n::t("теку"), crate::i18n::t("теки"), crate::i18n::t("тек")))
+                };
+                if let Some(e) = &si.error {
+                    s += &format!("  ·  {e}");
+                }
+            }
+            s
+        }
+    };
+    ui.add(Label::new(RichText::new(s).small().color(dim())).truncate());
+}
+
+/// Частка заповнення диска (0…1).
+fn drive_used(d: &DriveInfo) -> f32 {
+    if d.total == 0 {
+        0.0
+    } else {
+        1.0 - d.free as f32 / d.total as f32
+    }
+}
+
+/// Текст клітинки «Цей ПК» (і для автоширини стовпця).
+fn drive_text(k: SortKey, d: &DriveInfo) -> String {
+    match k {
+        SortKey::Name => d.name.clone(),
+        SortKey::Size if d.total > 0 => fmt_size(d.total),
+        SortKey::Size => "—".into(),
+        SortKey::DriveFree if d.total > 0 => fmt_size(d.free),
+        SortKey::DriveUsed if d.total > 0 => format!("{}%", (100.0 * drive_used(d)).round()),
+        SortKey::Type => d.kind.type_name().into(),
+        SortKey::FileSys => d.fs.clone(),
+        _ => String::new(),
+    }
+}
+
+/// Меню заголовка «Цей ПК»: стовпці дисків, сортування, типова ширина.
+fn drives_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) {
+    ui.add_enabled(false, Button::new(crate::i18n::t("✓  Назва")));
+    for k in [SortKey::Size, SortKey::Type, SortKey::DriveFree, SortKey::DriveUsed, SortKey::FileSys] {
+        mi(ui, a, &check(fmt.cols.contains(&k), k.title()), "", Action::ToggleCol(pi, k));
+    }
+    ui.separator();
+    crate::menuicons::submenu(ui, crate::i18n::t("Сортувати за"), |ui| {
+        for k in [SortKey::Name, SortKey::Size, SortKey::DriveFree, SortKey::DriveUsed, SortKey::FileSys] {
+            mi(ui, a, &check(fmt.sort == k, k.title()), "", Action::Sort(pi, k));
+        }
+        ui.separator();
+        mi(ui, a, &check(!fmt.asc, crate::i18n::t("Зворотний порядок")), "", Action::ReverseSort(pi));
+    });
+    mi(ui, a, crate::i18n::t("Типова ширина стовпців"), "", Action::SetColWidths(pi, Vec::new()));
+}
+
+/// «Цей ПК»: та сама таблиця й заголовок, що й у теках (клік — сортування, межа — ширина,
+/// перетягування — порядок, правий клік — стовпці); диски згруповано за типом.
+pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
+    use std::cmp::Ordering;
+    let ctx = ui.ctx().clone();
+    let fmt = tab.fmt.clone();
+    let cols = fmt.cols.clone();
+    let mut resize: Option<(SortKey, f32, bool)> = None;
+    let mut autofit: Option<SortKey> = None;
+    let mut name_w = 0.0_f32;
+
+    enum DRow {
+        Group(DriveKind, usize, bool),
+        Drive(usize),
+    }
+    let grp_id = |kind: DriveKind| Id::unique(("drv-grp-closed", pi, kind.group()));
+    let mut rows = Vec::new();
+    for kind in DriveKind::ORDER {
+        let mut ds: Vec<usize> = (0..cx.drives.len()).filter(|&i| cx.drives[i].kind == kind).collect();
+        if ds.is_empty() {
+            continue;
+        }
+        ds.sort_by(|&a, &b| {
+            let (x, y) = (&cx.drives[a], &cx.drives[b]);
+            let o = match fmt.sort {
+                SortKey::Size => x.total.cmp(&y.total),
+                SortKey::DriveFree => x.free.cmp(&y.free),
+                SortKey::DriveUsed => drive_used(x).partial_cmp(&drive_used(y)).unwrap_or(Ordering::Equal),
+                SortKey::FileSys => x.fs.to_lowercase().cmp(&y.fs.to_lowercase()),
+                _ => Ordering::Equal,
+            }
+            .then_with(|| x.root.cmp(&y.root));
+            if fmt.asc { o } else { o.reverse() }
+        });
+        let open = !ctx.data(|d| d.get_temp::<bool>(grp_id(kind)).unwrap_or(false));
+        rows.push(DRow::Group(kind, ds.len(), open));
+        if open {
+            rows.extend(ds.into_iter().map(DRow::Drive));
+        }
+    }
+
+    let pane_clip = ui.clip_rect();
+    ui.push_id(("drives", tab.uid), |ui| {
+        // відступ від лівого краю панелі: значки дисків не впираються в межу
+        Frame::default().inner_margin(Margin { left: 6, ..Margin::ZERO }).show(ui, |ui| {
+        ScrollArea::horizontal().auto_shrink([false; 2]).show(ui, |ui| {
+            ui.visuals_mut().widgets.noninteractive.bg_stroke = Stroke::NONE;
+            name_w = fmt.name_width(ui.available_width(), &cols, 0.0);
+            let mut tb = TableBuilder::new(ui)
+                .striped(false)
+                .resizable(false)
+                .sense(Sense::click())
+                .cell_layout(Layout::left_to_right(Align::Center))
+                .auto_shrink([false; 2]);
+            for k in &cols {
+                tb = tb.column(Column::exact(if *k == SortKey::Name { name_w } else { fmt.width_of(*k) }).clip(true));
+            }
+            tb.header(24.0, |mut h| {
+                for k in &cols {
+                    h.col(|ui| crate::list::header_cell(ui, pi, *k, &fmt, cx, &mut resize, &mut autofit, drives_menu));
+                }
+            })
+            .body(|body| {
+                let heights: Vec<f32> = rows.iter().map(|r| if matches!(r, DRow::Group(..)) { 26.0 } else { 22.0 }).collect();
+                body.heterogeneous_rows(heights.into_iter(), |mut row| match rows[row.index()] {
+                    DRow::Group(kind, n, open) => {
+                        let txt = format!("{} {}  ({n})", if open { "⏷" } else { "⏵" }, kind.group());
+                        // підпис і лінія групи — на всю ширину рядка (як групи в теках)
+                        row.col(|ui| {
+                            let cell = ui.max_rect();
+                            let clip = Rect::from_x_y_ranges(cell.left()..=pane_clip.right(), cell.y_range()).intersect(pane_clip);
+                            let font = egui::TextStyle::Body.resolve(ui.style());
+                            let p = ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(clip);
+                            let g = p.text(pos2(cell.left() + 4.0, cell.center().y), Align2::LEFT_CENTER, txt, font, accent());
+                            p.hline((g.right() + 10.0)..=(clip.right() - 8.0), cell.center().y, Stroke::new(1.0_f32, accent().gamma_multiply(0.6)));
+                        });
+                        for _ in 1..cols.len() {
+                            row.col(|_| {});
+                        }
+                        if row.response().clicked() {
+                            ctx.data_mut(|d| d.insert_temp(grp_id(kind), open));
+                        }
+                    }
+                    DRow::Drive(i) => {
+                        let d = cx.drives[i].clone();
+                        row.set_selected(tab.selected.contains(&d.root));
+                        for k in &cols {
+                            row.col(|ui| match *k {
+                                SortKey::Name => {
+                                    if let Some(t) = cx.icons.real(&ctx, &d.root) {
+                                        ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))));
+                                    }
+                                    ui.add(Label::new(&d.name).selectable(false).truncate());
+                                }
+                                SortKey::DriveUsed if d.total > 0 => {
+                                    let w = (ui.available_width() - 8.0).max(10.0);
+                                    let (br, _) = ui.allocate_exact_size(vec2(w, 14.0), Sense::hover());
+                                    let p = ui.painter();
+                                    p.rect_filled(br, CornerRadius::ZERO, crate::theme::pal().bar_bg);
+                                    let used = drive_used(&d);
+                                    let mut fr = br.shrink(1.0);
+                                    fr.set_width(fr.width() * used.clamp(0.0, 1.0) * cx.anim[pi].2);
+                                    p.rect_filled(fr, CornerRadius::ZERO, if used >= 0.88 { BAR_RED } else { BAR_BLUE });
+                                    p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(1.0_f32, crate::theme::pal().bar_border), StrokeKind::Inside);
+                                }
+                                k => {
+                                    let s = drive_text(k, &d);
+                                    let rt = if d.total == 0 && k == SortKey::Size { RichText::new(s).color(dim()) } else { RichText::new(s) };
+                                    if k.right() {
+                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                            ui.add_space(6.0);
+                                            ui.add(Label::new(rt).selectable(false).truncate());
+                                        });
+                                    } else {
+                                        ui.add(Label::new(rt).selectable(false).truncate());
+                                    }
+                                }
+                            });
+                        }
+                        let mut resp = row.response();
+                        if d.total > 0 {
+                            let pct = (100.0 * drive_used(&d)).round();
+                            resp = resp.on_hover_text(crate::tr!("Заповнено {pct}%  ·  вільно {} з {}", pct, fmt_size(d.free), fmt_size(d.total)));
+                        }
+                        if resp.double_clicked() {
+                            cx.actions.push(Action::Open(pi, d.root.clone(), true));
+                        } else if resp.clicked() || resp.secondary_clicked() {
+                            tab.selected = [d.root.clone()].into();
+                            tab.cursor = Some(d.root.clone());
+                            tab.anchor = Some(d.root.clone());
+                        }
+                        if resp.secondary_clicked() {
+                            cx.actions.push(Action::ContextMenu(pi, crate::ctxmenu::MenuTarget::Drive(d.root.clone())));
+                        }
+                    }
+                });
+            });
+        });
+        });
+    });
+
+    // межа в заголовку: ширина (як у теках)
+    if let Some((k, d, done)) = resize {
+        // «Назва» тримає свою теперішню ширину: межа іншого стовпця зсуває лише стовпці праворуч
+        let cur = if k == SortKey::Name { name_w } else { tab.fmt.width_of(k) };
+        tab.fmt.set_width(SortKey::Name, name_w);
+        tab.fmt.set_width(k, cur + d);
+        if done {
+            cx.actions.push(Action::SetColWidths(pi, tab.fmt.widths.clone()));
+        }
+    }
+    // подвійний клік по межі: ширина за вмістом
+    if let Some(k) = autofit.filter(|k| *k != SortKey::DriveUsed) {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let tw = |s: String| ctx.fonts_mut(|f| f.layout_no_wrap(s, font.clone(), Color32::WHITE).size().x);
+        let lead = if k == SortKey::Name { 30.0 } else { 0.0 };
+        let w = cx.drives.iter().map(|d| tw(drive_text(k, d))).fold(tw(format!("{}  ⏷", k.title())), f32::max) + 20.0 + lead;
+        let mut f = tab.fmt.clone();
+        f.set_width(SortKey::Name, name_w);
+        f.set_width(k, w);
+        cx.actions.push(Action::SetColWidths(pi, f.widths));
+    }
+}
+

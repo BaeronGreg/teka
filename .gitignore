@@ -1,0 +1,29 @@
+# Зібрана програма — у GitHub Releases, не в репозиторії
+Teka.exe
+TekaSetup.exe
+teka.ico
+*.pdb
+
+# Особисті налаштування й дані, що програма пише поруч з exe
+teka.json
+teka.json.bak
+teka-md5.cache
+teka-journal.csv
+known_hosts
+teka-cloud.dat
+teka-index.dat
+Резервні копії налаштувань/
+
+# Кеш збирання (якщо збирати без build.ps1)
+teka/target/
+target/
+
+# Оновлення: завантажена й попередня версії exe
+*.exe.new
+*.exe.old
+
+# Службове
+.claude/settings.local.json
+*.tmp
+Thumbs.db
+desktop.ini

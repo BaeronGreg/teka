@@ -1,0 +1,55 @@
+# Teka
+
+**English** · [Українська](README.uk.md)
+
+A two-pane file manager for Windows, written in Rust ([egui](https://github.com/emilk/egui)).
+The interface is available in **English, Ukrainian, Polish, German, Spanish and French**. By default it follows the Windows display language (any other language falls back to English); it can be changed in Settings → Colors and fonts → Interface scale → Interface language.
+It is a single file: the portable `Teka.exe` (settings are kept in `teka.json` next to it) or the installer `TekaSetup.exe`.
+
+![Teka: thumbnails in the left pane, details in the right one](docs/teka-en.png)
+
+## Features at a glance
+- Two panes with tabs, a folder tree, This PC with drive groups and usage bars.
+- Columns: Windows properties, checksums, custom columns with expressions; grouping by any column and manual sorting; thumbnails, tiles, list.
+- Search in the bottom panel (AND/OR conditions, a filter library, an optional built-in file index for instant name search), folder synchronization, duplicate finder (MD5, including inside archives).
+- Color labels, status icons, collections, batch rename, attributes and dates, links, splitting and joining files.
+- An operation queue with its own copy engine (pause, replace dialog with thumbnails), a log with Ctrl+Z undo and CSV export.
+- Archives as folders (ZIP built in; 7z/RAR via 7-Zip or NanaZip), FTP, SFTP and WebDAV (Nextcloud, NAS; Basic/Digest/NTLM sign-in, files over 4 GB), Google Drive, OneDrive and Dropbox (sign-in in the browser; needs your own client ID).
+- A viewer for photos (zoom, rotate, crop, slideshow, several windows), documents (Windows preview handlers), text, Markdown and hex; PSD and TGA thumbnails, external decoders (ImageMagick, ffmpeg…).
+- Its own Properties window, the full Windows context menu plus Teka items, dark and light themes, remappable keys.
+- Scripts: simple `@commands` and the Rhai language, event scripts (startup, entering a folder, selection, tab, new files, finished operation).
+- Customizable menus and toolbars: hide, reorder and move built-in menu items, custom buttons, toolbars and menus; several windows (Ctrl+N).
+- Windows integration (all optional): replace File Explorer for folders and Win+E, background mode with a tray icon, start with Windows, double-click on the desktop.
+- Updates from GitHub Releases.
+
+Menu icons come from [Lucide](https://lucide.dev) (ISC license, see `teka/assets/menuicons/LICENSE`).
+
+Full user guide (in Ukrainian for now): [DOCS.md](DOCS.md); plans: [ROADMAP.md](ROADMAP.md); code map: [STRUCTURE.md](STRUCTURE.md).
+
+## Download
+Ready-made files are in **Releases** (built automatically by GitHub Actions for every new version in `main`):
+- **`TekaSetup.exe`** — the installer: choose a folder (by default `C:\Program Files\Teka`), Start menu and desktop shortcuts, background mode with an icon by the clock; uninstall via Settings → Apps → Installed apps.
+- **`Teka.exe`** — the portable version: put the file in any folder and run it.
+
+Requires Windows 10 1903 or later (x64).
+
+## Building from source
+1. [Rust](https://rustup.rs) (the **MSVC** toolchain; the version is set by `teka/rust-toolchain.toml`).
+2. Visual Studio Build Tools 2022 with the “C++” and “Windows SDK” components.
+3. In PowerShell, in the repository root:
+   ```powershell
+   .\build.ps1
+   ```
+   The script builds the release, puts `Teka.exe` next to it and embeds the icon and version.
+   Tests: `cargo test` in the `teka` folder.
+
+## Translations
+The source text in the code is Ukrainian and doubles as the translation key. Translations live in `teka/assets/lang/<code>.txt` as line pairs:
+```text
+uk: Копіювати
+en: Copy
+```
+Available: `en`, `pl`, `de`, `es`, `fr` (Ukrainian is the source). To add a language, copy `en.txt`, replace `en:` with the language code, translate those lines, add the language to `LANGS` and its Windows language ID to `system_lang` in `teka/src/i18n.rs`. The test `languages_match_english` checks that every language has all lines and the same `{}` placeholders. Corrections of the translations are welcome.
+
+## License
+MIT — see [LICENSE](LICENSE).

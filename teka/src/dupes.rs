@@ -1,0 +1,709 @@
+//! Пошук дублікатів: збір файлів у фоні, групування за розміром,
+//! потім за 128-бітним хешем початку й усього файлу (або за назвою); позначення й видалення в Кошик.
+
+use std::collections::HashMap;
+use std::hash::{BuildHasher, Hasher};
+use std::io::Read;
+use std::os::windows::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
+
+use eframe::egui::{self, Align, Color32, Layout, RichText, TextEdit};
+use egui_extras::{Column, TableBuilder};
+
+use crate::model::{fmt_size, fmt_time, plural, ATTR_DIRECTORY, ATTR_HIDDEN, ATTR_SYSTEM};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Method {
+    /// Однаковий вміст (розмір + хеш).
+    Content,
+    /// Однакова назва.
+    Name,
+    /// Однакові назва й розмір.
+    NameSize,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Opts {
+    pub root: PathBuf,
+    pub recursive: bool,
+    pub hidden: bool,
+    pub min_size: u64,
+    pub method: Method,
+    /// Точність порівняння вмісту: скільки МБ від початку файлу хешувати (0 — увесь файл).
+    pub precision_mb: u32,
+    /// Заглядати в архіви (ZIP, 7z…): їхні файли порівнюються з рештою.
+    pub archives: bool,
+}
+
+type CacheKey = (PathBuf, u64, Option<u64>, Option<u64>);
+/// Кеш MD5: (шлях, розмір, час зміни в с, межа) → хеш; зберігається між запусками (`teka-md5.cache` поруч з exe).
+static CACHE: std::sync::Mutex<Option<(HashMap<CacheKey, Vec<u8>>, bool)>> = std::sync::Mutex::new(None);
+
+fn cache_path() -> PathBuf {
+    crate::config::path().with_file_name("teka-md5.cache")
+}
+
+fn secs(t: Option<SystemTime>) -> Option<u64> {
+    t.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map(|d| d.as_secs())
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    (0..s.len()).step_by(2).map(|i| s.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok())).collect()
+}
+
+/// Рядок кешу: розмір \t час \t межа \t md5 \t шлях.
+fn parse_cache(text: &str) -> HashMap<CacheKey, Vec<u8>> {
+    let mut m = HashMap::new();
+    for l in text.lines() {
+        let f: Vec<&str> = l.splitn(5, '\t').collect();
+        if f.len() < 5 {
+            continue;
+        }
+        let num = |x: &str| if x == "-" { Some(None) } else { x.parse::<u64>().ok().map(Some) };
+        if let (Ok(size), Some(t), Some(lim), Some(h)) = (f[0].parse::<u64>(), num(f[1]), num(f[2]), unhex(f[3])) {
+            m.insert((PathBuf::from(f[4]), size, t, lim), h);
+        }
+    }
+    m
+}
+
+fn with_cache<R>(f: impl FnOnce(&mut HashMap<CacheKey, Vec<u8>>, &mut bool) -> R) -> R {
+    let mut g = CACHE.lock().unwrap();
+    let c = g.get_or_insert_with(|| (std::fs::read_to_string(cache_path()).map(|t| parse_cache(&t)).unwrap_or_default(), false));
+    f(&mut c.0, &mut c.1)
+}
+
+/// Записати кеш на диск, якщо він змінився (наприкінці пошуку). Файлів, яких уже немає, не пишемо.
+fn save_cache() {
+    let text = with_cache(|m, dirty| {
+        if !*dirty {
+            return None;
+        }
+        *dirty = false;
+        let o = |x: Option<u64>| x.map_or("-".to_string(), |v| v.to_string());
+        let mut s = String::new();
+        for ((p, size, t, lim), h) in m.iter() {
+            if p.exists() {
+                s.push_str(&format!("{size}\t{}\t{}\t{}\t{}\n", o(*t), o(*lim), hex(h), p.display()));
+            }
+        }
+        Some(s)
+    });
+    if let Some(t) = text {
+        let _ = std::fs::write(cache_path(), t);
+    }
+}
+
+/// MD5 байтів (перші `limit`).
+fn md5_bytes(b: &[u8], limit: Option<u64>) -> Option<Vec<u8>> {
+    let n = limit.map_or(b.len(), |l| b.len().min(l as usize));
+    let mut h = crate::win::Hasher::new(1)?;
+    h.update(&b[..n])?;
+    h.finish()
+}
+
+/// Файл усередині архіву (шлях «архів\\всередині»).
+fn is_virtual(p: &Path) -> bool {
+    !p.exists()
+}
+
+/// MD5 файлу на диску чи в архіві.
+fn md5_any(f: &DupFile, limit: Option<u64>) -> Option<Vec<u8>> {
+    if is_virtual(&f.path) {
+        let (arc, inner) = crate::archive::virtual_parts(&f.path)?;
+        let b = crate::archive::read_bytes(&arc, &inner).ok()?;
+        md5_bytes(&b, limit)
+    } else {
+        md5_cached(&f.path, f.size, limit)
+    }
+}
+
+/// MD5 (Windows CNG) перших `limit` байтів файлу (None — увесь), з кешем (і між запусками):
+/// повторний пошук тих самих файлів не читає їх знову.
+fn md5_cached(p: &Path, size: u64, limit: Option<u64>) -> Option<Vec<u8>> {
+    let mtime = secs(std::fs::metadata(p).ok().and_then(|m| m.modified().ok()));
+    let key = (p.to_path_buf(), size, mtime, limit);
+    if let Some(h) = with_cache(|c, _| c.get(&key).cloned()) {
+        return Some(h);
+    }
+    let mut f = std::fs::File::open(p).ok()?;
+    let mut h = crate::win::Hasher::new(1)?;
+    let mut left = limit.unwrap_or(u64::MAX);
+    let mut buf = vec![0u8; 1 << 20];
+    while left > 0 {
+        let want = buf.len().min(left.min(usize::MAX as u64) as usize);
+        let n = f.read(&mut buf[..want]).ok()?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n])?;
+        left -= n as u64;
+    }
+    let d = h.finish()?;
+    with_cache(|c, dirty| {
+        if c.len() > 200_000 {
+            c.clear();
+        }
+        c.insert(key, d.clone());
+        *dirty = true;
+    });
+    Some(d)
+}
+
+pub const PRECISIONS: [(u32, &str); 4] = [(0, "увесь файл"), (100, "перші 100 МБ"), (10, "перші 10 МБ"), (1, "перші 1 МБ")];
+
+#[derive(Clone, Debug)]
+pub struct DupFile {
+    pub path: PathBuf,
+    pub size: u64,
+    pub mtime: Option<SystemTime>,
+    pub marked: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub files: Vec<DupFile>,
+}
+
+impl Group {
+    /// Скільки місця звільниться, якщо лишити один файл.
+    pub fn wasted(&self) -> u64 {
+        let total: u64 = self.files.iter().map(|f| f.size).sum();
+        total - self.files.iter().map(|f| f.size).max().unwrap_or(0)
+    }
+}
+
+#[derive(Default)]
+struct Shared {
+    cancel: AtomicBool,
+    done: AtomicBool,
+    files: AtomicU64,
+    /// 0 — збір файлів, 1 — порівняння вмісту.
+    phase: AtomicU64,
+    checked: AtomicU64,
+    to_check: AtomicU64,
+    result: Mutex<Option<Vec<Group>>>,
+}
+
+/// 128-бітний хеш: два незалежні SipHash з різними ключами.
+fn hash_file(p: &Path, limit: Option<u64>, keys: &(std::hash::RandomState, std::hash::RandomState)) -> Option<(u64, u64)> {
+    let f = std::fs::File::open(p).ok()?;
+    let mut r: Box<dyn Read> = match limit {
+        Some(n) => Box::new(f.take(n)),
+        None => Box::new(f),
+    };
+    let (mut a, mut b) = (keys.0.build_hasher(), keys.1.build_hasher());
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = r.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        a.write(&buf[..n]);
+        b.write(&buf[..n]);
+    }
+    Some((a.finish(), b.finish()))
+}
+
+fn regroup<K: std::hash::Hash + Eq>(files: Vec<DupFile>, key: impl Fn(&DupFile) -> Option<K>) -> Vec<Vec<DupFile>> {
+    let mut m: HashMap<K, Vec<DupFile>> = HashMap::new();
+    for f in files {
+        if let Some(k) = key(&f) {
+            m.entry(k).or_default().push(f);
+        }
+    }
+    m.into_values().filter(|v| v.len() > 1).collect()
+}
+
+/// Знайти групи дублікатів.
+fn scan(o: &Opts, sh: &Shared) -> Vec<Group> {
+    const REPARSE: u32 = 0x400;
+    let mut all = Vec::new();
+    let mut stack = vec![o.root.clone()];
+    while let Some(d) = stack.pop() {
+        if sh.cancel.load(Ordering::Relaxed) {
+            return Vec::new();
+        }
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let Ok(md) = e.metadata() else { continue };
+            let a = md.file_attributes();
+            if !o.hidden && a & (ATTR_HIDDEN | ATTR_SYSTEM) != 0 {
+                continue;
+            }
+            if a & ATTR_DIRECTORY != 0 {
+                if o.recursive && a & REPARSE == 0 {
+                    stack.push(e.path());
+                }
+                continue;
+            }
+            let path = e.path();
+            if o.archives && crate::archive::is_archive(&path) {
+                if let Ok(items) = crate::archive::items(&path) {
+                    for (inner, is_dir, size, mtime) in items {
+                        if is_dir || size < o.min_size {
+                            continue;
+                        }
+                        all.push(DupFile { path: path.join(inner.replace('/', "\\")), size, mtime, marked: false });
+                        sh.files.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            }
+            if md.len() < o.min_size {
+                continue;
+            }
+            all.push(DupFile { path, size: md.len(), mtime: md.modified().ok(), marked: false });
+            sh.files.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    let name = |f: &DupFile| f.path.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    let groups: Vec<Vec<DupFile>> = match o.method {
+        Method::Name => regroup(all, |f| name(f)),
+        Method::NameSize => regroup(all, |f| name(f).map(|n| (n, f.size))),
+        Method::Content => {
+            sh.phase.store(1, Ordering::Relaxed);
+            let by_size = regroup(all, |f| Some(f.size));
+            sh.to_check.store(by_size.iter().map(|g| g.len() as u64).sum(), Ordering::Relaxed);
+            let keys = (std::hash::RandomState::new(), std::hash::RandomState::new());
+            let mut out = Vec::new();
+            for g in by_size {
+                if sh.cancel.load(Ordering::Relaxed) {
+                    return Vec::new();
+                }
+                let n = g.len() as u64;
+                let limit = (o.precision_mb > 0).then(|| o.precision_mb as u64 * (1 << 20));
+                if g.iter().any(|f| is_virtual(&f.path)) {
+                    // є файли з архівів: їх читаємо один раз цілком — одразу MD5
+                    out.extend(regroup(g, |f| md5_any(f, limit)));
+                } else {
+                    // спершу перші 64 КБ, потім — увесь файл лише для тих, що збіглися
+                    for g2 in regroup(g, |f| hash_file(&f.path, Some(1 << 16), &keys)) {
+                        if g2[0].size <= 1 << 16 {
+                            out.push(g2);
+                        } else {
+                            out.extend(regroup(g2, |f| md5_cached(&f.path, f.size, limit)));
+                        }
+                    }
+                }
+                sh.checked.fetch_add(n, Ordering::Relaxed);
+            }
+            out
+        }
+    };
+    let mut groups: Vec<Group> = groups
+        .into_iter()
+        .map(|mut v| {
+            v.sort_by(|a, b| a.path.cmp(&b.path));
+            Group { files: v }
+        })
+        .collect();
+    groups.sort_by(|a, b| b.wasted().cmp(&a.wasted()).then_with(|| a.files[0].path.cmp(&b.files[0].path)));
+    groups
+}
+
+// ---------------------------------------------------------------- вікно
+
+pub enum DupOut {
+    Close,
+    Reveal(PathBuf),
+    /// Видалено в Кошик: текст для рядка стану.
+    Deleted(Result<String, String>),
+}
+
+#[derive(Clone, Copy)]
+enum Keep {
+    Oldest,
+    Newest,
+    ShortestPath,
+}
+
+pub struct DupWin {
+    root: String,
+    opts: Opts,
+    min_kb: String,
+    groups: Vec<Group>,
+    scanned: bool,
+    job: Option<Arc<Shared>>,
+    exec: Option<Arc<Mutex<Option<Result<usize, String>>>>>,
+}
+
+impl DupWin {
+    pub fn new(root: PathBuf, hidden: bool) -> Self {
+        DupWin {
+            root: root.to_string_lossy().into_owned(),
+            opts: Opts { root, recursive: true, hidden, min_size: 1, method: Method::Content, precision_mb: 0, archives: false },
+            min_kb: "0".into(),
+            groups: Vec::new(),
+            scanned: false,
+            job: None,
+            exec: None,
+        }
+    }
+
+    fn start(&mut self, ctx: &egui::Context) -> Result<(), String> {
+        let root = PathBuf::from(crate::win::expand_env(self.root.trim().trim_matches('"')));
+        if !root.is_dir() {
+            return Err(crate::i18n::t("Теку не знайдено").into());
+        }
+        let kb: f64 = self.min_kb.trim().replace(',', ".").parse().map_err(|_| crate::i18n::t("Мінімальний розмір має бути числом").to_string())?;
+        self.opts.root = root;
+        self.opts.min_size = ((kb * 1024.0) as u64).max(1);
+        if let Some(j) = &self.job {
+            j.cancel.store(true, Ordering::Relaxed);
+        }
+        let sh = Arc::new(Shared::default());
+        let (s2, o, c) = (sh.clone(), self.opts.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let g = scan(&o, &s2);
+            save_cache();
+            *s2.result.lock().unwrap() = Some(g);
+            s2.done.store(true, Ordering::Relaxed);
+            c.request_repaint();
+        });
+        self.job = Some(sh);
+        self.groups.clear();
+        self.scanned = false;
+        Ok(())
+    }
+
+    fn poll(&mut self) -> Option<DupOut> {
+        if let Some(j) = &self.job {
+            if j.done.load(Ordering::Relaxed) {
+                if let Some(g) = j.result.lock().unwrap().take() {
+                    if !j.cancel.load(Ordering::Relaxed) {
+                        self.groups = g;
+                        self.scanned = true;
+                    }
+                }
+                self.job = None;
+            }
+        }
+        let finished = self.exec.as_ref().and_then(|e| e.lock().unwrap().take());
+        if let Some(r) = finished {
+            self.exec = None;
+            // прибрати зі списку те, чого вже немає на диску
+            for g in &mut self.groups {
+                g.files.retain(|f| f.path.exists());
+            }
+            self.groups.retain(|g| g.files.len() > 1);
+            return Some(DupOut::Deleted(
+                r.map(|n| crate::tr!("У Кошик переміщено {}", plural(n, crate::i18n::t("дублікат"), crate::i18n::t("дублікати"), crate::i18n::t("дублікатів")))),
+            ));
+        }
+        None
+    }
+
+    fn auto_mark(&mut self, keep: Keep) {
+        for g in &mut self.groups {
+            let k = match keep {
+                Keep::Oldest => (0..g.files.len()).min_by_key(|&i| g.files[i].mtime),
+                Keep::Newest => (0..g.files.len()).max_by_key(|&i| g.files[i].mtime),
+                Keep::ShortestPath => (0..g.files.len()).min_by_key(|&i| g.files[i].path.as_os_str().len()),
+            }
+            .unwrap_or(0);
+            for (i, f) in g.files.iter_mut().enumerate() {
+                f.marked = i != k;
+            }
+        }
+    }
+
+    fn marked(&self) -> (Vec<PathBuf>, u64, bool) {
+        let mut v = Vec::new();
+        let mut size = 0;
+        let mut all_in_group = false;
+        for g in &self.groups {
+            let m: Vec<&DupFile> = g.files.iter().filter(|f| f.marked && !is_virtual(&f.path)).collect();
+            all_in_group |= m.len() == g.files.len();
+            size += m.iter().map(|f| f.size).sum::<u64>();
+            v.extend(m.into_iter().map(|f| f.path.clone()));
+        }
+        (v, size, all_in_group)
+    }
+
+    pub fn ui(&mut self, ctx: &egui::Context) -> Option<DupOut> {
+        let mut out = self.poll();
+        let mut open = true;
+        let busy = self.job.is_some() || self.exec.is_some();
+        if busy {
+            ctx.request_repaint_after(Duration::from_millis(200));
+        }
+        let mut err: Option<String> = None;
+        egui::Window::new(crate::i18n::t("Пошук дублікатів")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            ui.set_width(980.0);
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::t("Де шукати:"));
+                ui.add(TextEdit::singleline(&mut self.root).desired_width(560.0));
+                ui.checkbox(&mut self.opts.recursive, crate::i18n::t("У підтеках"));
+                ui.checkbox(&mut self.opts.hidden, crate::i18n::t("Приховані"));
+                ui.checkbox(&mut self.opts.archives, crate::i18n::t("В архівах")).on_hover_text(crate::i18n::t("Файли всередині ZIP, 7z, RAR… теж порівнюються (їх не можна видалити звідси — лише показати)"));
+            });
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::t("Однакові за:"));
+                ui.radio_value(&mut self.opts.method, Method::Content, crate::i18n::t("вмістом")).on_hover_text(crate::i18n::t("Найточніше: розмір, потім хеш вмісту"));
+                ui.radio_value(&mut self.opts.method, Method::NameSize, crate::i18n::t("назвою й розміром"));
+                ui.radio_value(&mut self.opts.method, Method::Name, crate::i18n::t("назвою"));
+                if self.opts.method == Method::Content {
+                    let cur = PRECISIONS.iter().find(|p| p.0 == self.opts.precision_mb).map_or(crate::i18n::t("увесь файл"), |p| p.1);
+                    egui::ComboBox::from_id_salt("dup-prec").selected_text(cur).show_ui(ui, |ui| {
+                        for (v, n) in PRECISIONS {
+                            ui.selectable_value(&mut self.opts.precision_mb, v, n);
+                        }
+                    })
+                    .response
+                    .on_hover_text(crate::i18n::t("Точність: MD5 усього файлу або лише початку (швидше для великих відео й образів, але менш точно). Хеші запам'ятовуються — повторний пошук швидший."));
+                }
+                ui.separator();
+                ui.label(crate::i18n::t("Не менше"));
+                ui.add(TextEdit::singleline(&mut self.min_kb).desired_width(50.0));
+                ui.label(crate::i18n::t("КБ"));
+                ui.separator();
+                if ui.add_enabled(!busy, crate::menuicons::gbutton(ui, crate::i18n::t("🔍 Шукати"))).clicked() {
+                    if let Err(e) = self.start(ctx) {
+                        err = Some(e);
+                    }
+                }
+            });
+            ui.separator();
+            if let Some(j) = &self.job {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Spinner::new());
+                    if j.phase.load(Ordering::Relaxed) == 0 {
+                        ui.label(crate::tr!("Збираю файли… {}", j.files.load(Ordering::Relaxed)));
+                    } else {
+                        ui.label(crate::tr!("Порівнюю вміст… {} з {}", j.checked.load(Ordering::Relaxed), j.to_check.load(Ordering::Relaxed)));
+                    }
+                    if crate::menuicons::gbtn(ui, crate::i18n::t("⏹ Зупинити")).clicked() {
+                        j.cancel.store(true, Ordering::Relaxed);
+                    }
+                });
+            } else if self.scanned && self.groups.is_empty() {
+                ui.add_space(20.0);
+                ui.vertical_centered(|ui| ui.label(RichText::new(crate::i18n::t("Дублікатів не знайдено")).size(16.0)));
+                ui.add_space(20.0);
+            } else if !self.scanned {
+                ui.add_space(12.0);
+                ui.weak(crate::i18n::t("Виберіть умови й натисніть «Шукати»."));
+                ui.add_space(12.0);
+            } else {
+                ui.horizontal(|ui| {
+                    ui.label(crate::i18n::t("Позначити все, крім:"));
+                    if ui.button(crate::i18n::t("найстарішого")).clicked() {
+                        self.auto_mark(Keep::Oldest);
+                    }
+                    if ui.button(crate::i18n::t("найновішого")).clicked() {
+                        self.auto_mark(Keep::Newest);
+                    }
+                    if ui.button(crate::i18n::t("з найкоротшим шляхом")).clicked() {
+                        self.auto_mark(Keep::ShortestPath);
+                    }
+                    if ui.button(crate::i18n::t("Зняти позначки")).clicked() {
+                        for g in &mut self.groups {
+                            g.files.iter_mut().for_each(|f| f.marked = false);
+                        }
+                    }
+                });
+                if let Some(p) = self.table(ui) {
+                    out = Some(DupOut::Reveal(p));
+                }
+            }
+            ui.separator();
+            let (marked, msize, all_in_group) = self.marked();
+            ui.horizontal(|ui| {
+                if self.scanned {
+                    let wasted: u64 = self.groups.iter().map(Group::wasted).sum();
+                    let files: usize = self.groups.iter().map(|g| g.files.len()).sum();
+                    ui.label(crate::tr!("Груп: {} · файлів: {} · можна звільнити: {}", self.groups.len(), files, fmt_size(wasted)));
+                }
+                if let Some(e) = &err {
+                    ui.colored_label(Color32::from_rgb(240, 110, 110), e);
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button(crate::i18n::t("Закрити")).clicked() {
+                        out = Some(DupOut::Close);
+                    }
+                    if self.exec.is_some() {
+                        ui.add(egui::Spinner::new());
+                    } else {
+                        let txt = crate::tr!("🗑 Позначені в Кошик ({}, {})", marked.len(), fmt_size(msize));
+                        let r = ui.add_enabled(!marked.is_empty() && !all_in_group && !busy, crate::menuicons::gbutton(ui, &txt));
+                        if all_in_group {
+                            crate::menuicons::glabel(ui, crate::i18n::t("⚠ у якійсь групі позначено всі файли"), Some(Color32::from_rgb(240, 200, 120)), |t| RichText::new(t));
+                        }
+                        if r.clicked() {
+                            let slot: Arc<Mutex<Option<Result<usize, String>>>> = Arc::default();
+                            let (s2, c, n) = (slot.clone(), ctx.clone(), marked.len());
+                            std::thread::spawn(move || {
+                                let r = crate::win::file_op(crate::win::FileOp::Recycle, &marked, None).map(|_| n);
+                                *s2.lock().unwrap() = Some(r);
+                                c.request_repaint();
+                            });
+                            self.exec = Some(slot);
+                        }
+                    }
+                });
+            });
+        });
+        if !open {
+            out = Some(DupOut::Close);
+        }
+        out
+    }
+
+    /// Таблиця груп; повертає шлях, якщо попросили «Відкрити теку з файлом».
+    fn table(&mut self, ui: &mut egui::Ui) -> Option<PathBuf> {
+        let mut rows: Vec<(usize, Option<usize>)> = Vec::new();
+        for (gi, g) in self.groups.iter().enumerate() {
+            rows.push((gi, None));
+            rows.extend((0..g.files.len()).map(|fi| (gi, Some(fi))));
+        }
+        let mut reveal = None;
+        let root = self.opts.root.clone();
+        TableBuilder::new(ui)
+            .striped(false)
+            .resizable(true)
+            .auto_shrink([false; 2])
+            .max_scroll_height(400.0)
+            .min_scrolled_height(400.0)
+            .cell_layout(Layout::left_to_right(Align::Center))
+            .column(Column::initial(30.0))
+            .column(Column::initial(560.0).at_least(200.0).clip(true))
+            .column(Column::initial(90.0))
+            .column(Column::remainder().at_least(110.0))
+            .header(22.0, |mut h| {
+                for t in ["", crate::i18n::t("Файл"), crate::i18n::t("Розмір"), crate::i18n::t("Змінено")] {
+                    h.col(|ui| {
+                        ui.label(RichText::new(t).color(Color32::from_gray(160)));
+                    });
+                }
+            })
+            .body(|body| {
+                body.rows(22.0, rows.len(), |mut row| {
+                    let (gi, fi) = rows[row.index()];
+                    match fi {
+                        None => {
+                            let g = &self.groups[gi];
+                            row.col(|_| {});
+                            row.col(|ui| {
+                                ui.label(
+                                    RichText::new(crate::tr!("Група {} · {} × {} · зайве {}", gi + 1, g.files.len(), fmt_size(g.files[0].size), fmt_size(g.wasted())))
+                                    .color(crate::app::accent())
+                                    .strong(),
+                                );
+                            });
+                            row.col(|_| {});
+                            row.col(|_| {});
+                        }
+                        Some(fi) => {
+                            let f = &mut self.groups[gi].files[fi];
+                            row.col(|ui| {
+                                ui.checkbox(&mut f.marked, "");
+                            });
+                            row.col(|ui| {
+                                let shown = f.path.strip_prefix(&root).map(|p| format!(".\\{}", p.display())).unwrap_or_else(|_| f.path.display().to_string());
+                                let c = if f.marked { Color32::from_rgb(240, 130, 130) } else { ui.visuals().text_color() };
+                                let r = ui.add(egui::Label::new(RichText::new(shown).color(c)).truncate().sense(egui::Sense::click()));
+                                if r.double_clicked() {
+                                    let _ = crate::win::open(&f.path);
+                                }
+                                r.context_menu(|ui| {
+                                    if ui.button(crate::i18n::t("Відкрити")).clicked() {
+                                        let _ = crate::win::open(&f.path);
+                                        ui.close();
+                                    }
+                                    if ui.button(crate::i18n::t("Відкрити теку з файлом")).clicked() {
+                                        reveal = Some(f.path.clone());
+                                        ui.close();
+                                    }
+                                    if ui.button(crate::i18n::t("Властивості")).clicked() {
+                                        crate::win::properties(&f.path);
+                                        ui.close();
+                                    }
+                                });
+                            });
+                            row.col(|ui| {
+                                ui.label(fmt_size(f.size));
+                            });
+                            row.col(|ui| {
+                                ui.label(RichText::new(fmt_time(f.mtime)).color(Color32::from_gray(170)));
+                            });
+                        }
+                    }
+                });
+            });
+        reveal
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_duplicates() {
+        let base = std::env::temp_dir().join(format!("teka-dupes-{}", std::process::id()));
+        std::fs::create_dir_all(base.join("a")).unwrap();
+        let big: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let mut big2 = big.clone();
+        *big2.last_mut().unwrap() ^= 1; // той самий розмір і початок, інший кінець
+        std::fs::write(base.join("x.bin"), &big).unwrap();
+        std::fs::write(base.join("a").join("копія.bin"), &big).unwrap();
+        std::fs::write(base.join("a").join("майже.bin"), &big2).unwrap();
+        std::fs::write(base.join("t1.txt"), "привіт").unwrap();
+        std::fs::write(base.join("a").join("t1.txt"), "інше!!").unwrap();
+        let sh = Shared::default();
+        let mut o = Opts { root: base.clone(), recursive: true, hidden: false, min_size: 1, method: Method::Content, precision_mb: 0, archives: false };
+        let g = scan(&o, &sh);
+        assert_eq!(g.len(), 1, "{g:?}");
+        let names: Vec<String> = g[0].files.iter().map(|f| f.path.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["копія.bin", "x.bin"]);
+        assert_eq!(g[0].wasted(), 200_000);
+        o.method = Method::Name;
+        let g = scan(&o, &sh);
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0].files.len(), 2);
+        o.method = Method::NameSize;
+        o.min_size = 1024;
+        assert!(scan(&o, &sh).is_empty());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn duplicates_in_archives() {
+        let base = std::env::temp_dir().join(format!("teka-dupes-arc-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let data: Vec<u8> = (0..100_000u32).map(|i| (i % 249) as u8).collect();
+        std::fs::write(base.join("фото.bin"), &data).unwrap();
+        {
+            let f = std::fs::File::create(base.join("архів.zip")).unwrap();
+            let mut z = zip::ZipWriter::new(f);
+            z.start_file("всередині/фото-копія.bin", zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut z, &data).unwrap();
+            z.finish().unwrap();
+        }
+        let sh = Shared::default();
+        let mut o = Opts { root: base.clone(), recursive: true, hidden: false, min_size: 1, method: Method::Content, precision_mb: 0, archives: false };
+        assert!(scan(&o, &sh).is_empty());
+        o.archives = true;
+        let g = scan(&o, &sh);
+        assert_eq!(g.len(), 1, "{g:?}");
+        assert_eq!(g[0].files.len(), 2);
+        assert!(g[0].files.iter().any(|f| f.path.ends_with("архів.zip\\всередині\\фото-копія.bin")));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn md5_cache_text_roundtrip() {
+        let line = format!("123\t1700000000\t-\t{}\tC:\\Тека\\файл.bin\n", hex(&[0xde, 0xad, 0x01]));
+        let m = parse_cache(&line);
+        let k = (PathBuf::from("C:\\Тека\\файл.bin"), 123, Some(1_700_000_000), None);
+        assert_eq!(m.get(&k), Some(&vec![0xde, 0xad, 0x01]));
+        assert!(parse_cache("зламаний рядок").is_empty());
+    }
+}

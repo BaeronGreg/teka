@@ -1,0 +1,568 @@
+//! Власні декодери зображень (0.30) — для форматів, яких немає у WIC Windows без сторонніх
+//! кодеків: PSD/PSB (Photoshop, зведене зображення) і TGA. Працюють і для мініатюр, і для
+//! переглядача (`imaging::decode_file/decode_for`), і для файлів в архівах.
+
+use crate::imaging::Image;
+use std::path::Path;
+
+/// Розширення, які декодуються тут, а не через WIC.
+pub const EXT: &[&str] = &["psd", "psb", "tga", "icb", "vda", "vst"];
+
+pub fn handles(p: &Path) -> bool {
+    p.extension().is_some_and(|e| EXT.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+/// Декодувати за розширенням. `max` — найбільша сторона результату (None — до 8192).
+pub fn decode(path: &Path, data: &[u8], max: Option<u32>) -> Result<Image, String> {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let (w, h, rgba) = if ext.starts_with("ps") || data.starts_with(b"8BPS") { psd(data)? } else { tga(data)? };
+    let orig = (w, h);
+    let (w, h, rgba) = downscale(rgba, w, h, max.unwrap_or(8192));
+    Ok(Image { width: w, height: h, rgba, orig, frames: 1, anim: Vec::new() })
+}
+
+/// Зменшити усередненням (сторона не більша за `max`).
+pub fn downscale(rgba: Vec<u8>, w: u32, h: u32, max: u32) -> (u32, u32, Vec<u8>) {
+    if w.max(h) <= max || w == 0 || h == 0 {
+        return (w, h, rgba);
+    }
+    let k = max as f64 / w.max(h) as f64;
+    let (nw, nh) = (((w as f64 * k).round() as u32).max(1), ((h as f64 * k).round() as u32).max(1));
+    let mut out = vec![0u8; (nw * nh * 4) as usize];
+    for y in 0..nh {
+        let y0 = (y as u64 * h as u64 / nh as u64) as u32;
+        let y1 = (((y + 1) as u64 * h as u64 / nh as u64) as u32).max(y0 + 1);
+        for x in 0..nw {
+            let x0 = (x as u64 * w as u64 / nw as u64) as u32;
+            let x1 = (((x + 1) as u64 * w as u64 / nw as u64) as u32).max(x0 + 1);
+            let mut acc = [0u64; 4];
+            for sy in y0..y1 {
+                let row = (sy * w) as usize * 4;
+                for sx in x0..x1 {
+                    let i = row + sx as usize * 4;
+                    let a = rgba[i + 3] as u64;
+                    // усереднення з урахуванням прозорості (інакше по краях — темна облямівка)
+                    acc[0] += rgba[i] as u64 * a;
+                    acc[1] += rgba[i + 1] as u64 * a;
+                    acc[2] += rgba[i + 2] as u64 * a;
+                    acc[3] += a;
+                }
+            }
+            let n = ((y1 - y0) * (x1 - x0)) as u64;
+            let o = ((y * nw + x) * 4) as usize;
+            if acc[3] > 0 {
+                for c in 0..3 {
+                    out[o + c] = (acc[c] / acc[3]) as u8;
+                }
+            }
+            out[o + 3] = (acc[3] / n) as u8;
+        }
+    }
+    (nw, nh, out)
+}
+
+// ---------- PSD / PSB ----------
+
+struct Rd<'a> {
+    d: &'a [u8],
+    p: usize,
+}
+
+impl<'a> Rd<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
+        let e = self.p.checked_add(n).filter(|&e| e <= self.d.len()).ok_or("файл обрізаний")?;
+        let s = &self.d[self.p..e];
+        self.p = e;
+        Ok(s)
+    }
+    fn u16(&mut self) -> Result<u16, String> {
+        let b = self.take(2)?;
+        Ok(u16::from_be_bytes([b[0], b[1]]))
+    }
+    fn u32(&mut self) -> Result<u32, String> {
+        let b = self.take(4)?;
+        Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    }
+    fn u64(&mut self) -> Result<u64, String> {
+        Ok(((self.u32()? as u64) << 32) | self.u32()? as u64)
+    }
+}
+
+/// PackBits (RLE Photoshop/TIFF) одного рядка.
+fn packbits(src: &[u8], out: &mut Vec<u8>, want: usize) {
+    let mut i = 0;
+    let start = out.len();
+    while i < src.len() && out.len() - start < want {
+        let n = src[i] as i8;
+        i += 1;
+        if n >= 0 {
+            let c = n as usize + 1;
+            let e = (i + c).min(src.len());
+            out.extend_from_slice(&src[i..e]);
+            i = e;
+        } else if n != -128 {
+            if let Some(&b) = src.get(i) {
+                out.extend(std::iter::repeat_n(b, (1 - n as isize) as usize));
+            }
+            i += 1;
+        }
+    }
+    out.resize(start + want, 0);
+}
+
+/// Зведене зображення PSD/PSB → (ширина, висота, RGBA).
+pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+    let mut r = Rd { d: data, p: 0 };
+    if r.take(4)? != b"8BPS" {
+        return Err("не PSD".into());
+    }
+    let ver = r.u16()?;
+    if ver != 1 && ver != 2 {
+        return Err(format!("PSD: невідома версія {ver}"));
+    }
+    let big = ver == 2;
+    r.take(6)?;
+    let channels = r.u16()? as usize;
+    let h = r.u32()?;
+    let w = r.u32()?;
+    let depth = r.u16()?;
+    let mode = r.u16()?;
+    if w == 0 || h == 0 || w > 300_000 || h > 300_000 || (w as u64 * h as u64) > 400_000_000 {
+        return Err("PSD: неправильний розмір".into());
+    }
+    if !matches!(depth, 1 | 8 | 16 | 32) {
+        return Err(format!("PSD: глибина {depth} біт не підтримується"));
+    }
+    let cmlen = r.u32()? as usize;
+    let palette = r.take(cmlen)?.to_vec();
+    let irlen = r.u32()? as usize;
+    r.take(irlen)?;
+    // шари: лише щоб дізнатися, чи перший додатковий канал — прозорість
+    let lmlen = if big { r.u64()? as usize } else { r.u32()? as usize };
+    let lm_start = r.p;
+    let mut alpha_first = false;
+    if lmlen >= 6 {
+        let lilen = if big { r.u64()? } else { r.u32()? as u64 };
+        if lilen >= 2 {
+            alpha_first = (r.u16()? as i16) < 0;
+        }
+    }
+    r.p = lm_start;
+    r.take(lmlen)?;
+    let comp = r.u16()?;
+    let bpc = match depth {
+        1 => 0,
+        d => d as usize / 8,
+    };
+    let row_bytes = if depth == 1 { (w as usize).div_ceil(8) } else { w as usize * bpc };
+    let plane = row_bytes * h as usize;
+    // скільки каналів потрібно
+    let base = match mode {
+        0 | 1 | 2 | 8 => 1,
+        3 | 9 => 3,
+        4 => 4,
+        7 => channels.min(3),
+        m => return Err(format!("PSD: колірний режим {m} не підтримується")),
+    };
+    let base = base.min(channels);
+    let use_alpha = channels > base && alpha_first;
+    let need = if use_alpha { base + 1 } else { base };
+    let mut planes: Vec<Vec<u8>> = Vec::with_capacity(need);
+    match comp {
+        0 => {
+            for _ in 0..need {
+                planes.push(r.take(plane)?.to_vec());
+            }
+        }
+        1 => {
+            let rows = channels * h as usize;
+            let mut counts = Vec::with_capacity(rows);
+            for _ in 0..rows {
+                counts.push(if big { r.u32()? as usize } else { r.u16()? as usize });
+            }
+            for c in 0..need {
+                let mut pl = Vec::with_capacity(plane);
+                for y in 0..h as usize {
+                    let src = r.take(counts[c * h as usize + y])?;
+                    packbits(src, &mut pl, row_bytes);
+                }
+                planes.push(pl);
+            }
+        }
+        c => return Err(format!("PSD: стиснення {c} (ZIP) не підтримується")),
+    }
+    // значення каналу 0..255
+    let val = |pl: &[u8], i: usize| -> u8 {
+        match depth {
+            1 => {
+                let (y, x) = (i / w as usize, i % w as usize);
+                if pl[y * row_bytes + x / 8] & (0x80 >> (x % 8)) != 0 {
+                    0
+                } else {
+                    255
+                }
+            }
+            8 => pl[i],
+            16 => pl[i * 2],
+            _ => {
+                let b = &pl[i * 4..i * 4 + 4];
+                let f = f32::from_be_bytes([b[0], b[1], b[2], b[3]]);
+                // 32-біт — лінійне світло, приблизна гамма
+                (f.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0).round() as u8
+            }
+        }
+    };
+    let n = w as usize * h as usize;
+    let mut out = vec![255u8; n * 4];
+    for i in 0..n {
+        let o = i * 4;
+        match mode {
+            3 | 7 if base >= 3 => {
+                out[o] = val(&planes[0], i);
+                out[o + 1] = val(&planes[1], i);
+                out[o + 2] = val(&planes[2], i);
+            }
+            4 if base == 4 => {
+                // CMYK у PSD збережено інвертованим (255 — без фарби)
+                let k = val(&planes[3], i) as u32;
+                for c in 0..3 {
+                    out[o + c] = (val(&planes[c], i) as u32 * k / 255) as u8;
+                }
+            }
+            2 if palette.len() >= 768 => {
+                let ix = val(&planes[0], i) as usize;
+                out[o] = palette[ix];
+                out[o + 1] = palette[256 + ix];
+                out[o + 2] = palette[512 + ix];
+            }
+            9 if base >= 3 => {
+                let (l, a, b) = (val(&planes[0], i) as f32 * 100.0 / 255.0, val(&planes[1], i) as f32 - 128.0, val(&planes[2], i) as f32 - 128.0);
+                let [rr, gg, bb] = lab_to_rgb(l, a, b);
+                out[o] = rr;
+                out[o + 1] = gg;
+                out[o + 2] = bb;
+            }
+            _ => {
+                let g = val(&planes[0], i);
+                out[o] = g;
+                out[o + 1] = g;
+                out[o + 2] = g;
+            }
+        }
+        if use_alpha {
+            out[o + 3] = val(&planes[base], i);
+        }
+    }
+    Ok((w, h, out))
+}
+
+fn lab_to_rgb(l: f32, a: f32, b: f32) -> [u8; 3] {
+    let fy = (l + 16.0) / 116.0;
+    let fx = fy + a / 500.0;
+    let fz = fy - b / 200.0;
+    let f = |t: f32| if t > 0.206_897 { t * t * t } else { (t - 16.0 / 116.0) / 7.787 };
+    let (x, y, z) = (0.950_47 * f(fx), f(fy), 1.088_83 * f(fz));
+    let lin = [3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z, 0.0557 * x - 0.2040 * y + 1.0570 * z];
+    lin.map(|c| {
+        let c = c.clamp(0.0, 1.0);
+        let s = if c <= 0.003_130_8 { 12.92 * c } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
+        (s * 255.0).round() as u8
+    })
+}
+
+// ---------- TGA ----------
+
+/// TGA (без стиснення й RLE; кольорова карта, 8/15/16/24/32 біти) → (ширина, висота, RGBA).
+pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+    if d.len() < 18 {
+        return Err("TGA: файл обрізаний".into());
+    }
+    let le = |i: usize| u16::from_le_bytes([d[i], d[i + 1]]) as usize;
+    let (idlen, cmtype, kind) = (d[0] as usize, d[1], d[2]);
+    let (cm_first, cm_len, cm_bits) = (le(3), le(5), d[7] as usize);
+    let (w, h, bpp, desc) = (le(12), le(14), d[16] as usize, d[17]);
+    if !matches!(kind, 1 | 2 | 3 | 9 | 10 | 11) {
+        return Err(format!("TGA: тип {kind} не підтримується"));
+    }
+    if w == 0 || h == 0 || !matches!(bpp, 8 | 15 | 16 | 24 | 32) {
+        return Err("TGA: неправильний заголовок".into());
+    }
+    let mut p = 18 + idlen;
+    let px = |b: &[u8], bits: usize| -> [u8; 4] {
+        match bits {
+            15 | 16 => {
+                let v = u16::from_le_bytes([b[0], b[1]]);
+                let c = |s: u16| (((v >> s) & 31) as u32 * 255 / 31) as u8;
+                [c(10), c(5), c(0), 255]
+            }
+            24 => [b[2], b[1], b[0], 255],
+            32 => [b[2], b[1], b[0], b[3]],
+            _ => [b[0], b[0], b[0], 255],
+        }
+    };
+    // кольорова карта
+    let mut cmap = Vec::new();
+    if cmtype == 1 {
+        let eb = cm_bits.div_ceil(8);
+        let len = cm_len * eb;
+        let src = d.get(p..p + len).ok_or("TGA: файл обрізаний")?;
+        cmap = src.chunks_exact(eb).map(|c| px(c, cm_bits)).collect();
+        p += len;
+    }
+    let pb = bpp.div_ceil(8);
+    let n = w * h;
+    // сирі пікселі (розпакування RLE)
+    let mut raw = Vec::with_capacity(n * pb);
+    if kind >= 9 {
+        while raw.len() < n * pb {
+            let Some(&hd) = d.get(p) else { break };
+            p += 1;
+            let cnt = (hd & 0x7f) as usize + 1;
+            if hd & 0x80 != 0 {
+                let Some(v) = d.get(p..p + pb) else { break };
+                for _ in 0..cnt {
+                    raw.extend_from_slice(v);
+                }
+                p += pb;
+            } else {
+                let Some(v) = d.get(p..p + cnt * pb) else { break };
+                raw.extend_from_slice(v);
+                p += cnt * pb;
+            }
+        }
+        raw.resize(n * pb, 0);
+    } else {
+        raw.extend_from_slice(d.get(p..p + n * pb).ok_or("TGA: файл обрізаний")?);
+    }
+    let alpha_bits = desc & 15;
+    let top = desc & 0x20 != 0;
+    let rtl = desc & 0x10 != 0;
+    let mut out = vec![0u8; n * 4];
+    let mut any_alpha = false;
+    for y in 0..h {
+        for x in 0..w {
+            let s = &raw[(y * w + x) * pb..(y * w + x) * pb + pb];
+            let c = match kind {
+                1 | 9 => {
+                    let ix = if pb == 2 { u16::from_le_bytes([s[0], s[1]]) as usize } else { s[0] as usize };
+                    cmap.get(ix.wrapping_sub(cm_first)).copied().unwrap_or([0, 0, 0, 255])
+                }
+                3 | 11 => [s[0], s[0], s[0], if pb == 2 { s[1] } else { 255 }],
+                _ => px(s, bpp),
+            };
+            any_alpha |= c[3] != 0;
+            let dy = if top { y } else { h - 1 - y };
+            let dx = if rtl { w - 1 - x } else { x };
+            out[(dy * w + dx) * 4..(dy * w + dx) * 4 + 4].copy_from_slice(&c);
+        }
+    }
+    // 32 біти без бітів прозорості (або вся прозорість нульова) — непрозоре
+    if (bpp == 32 && alpha_bits == 0) || !any_alpha {
+        out.chunks_exact_mut(4).for_each(|c| c[3] = 255);
+    }
+    Ok((w as u32, h as u32, out))
+}
+
+// ---------- зовнішні декодери (0.31) ----------
+
+/// Зовнішня програма, що перетворює файл на PNG: аргументи з {in}, {out}, {size}.
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct ExtDecoder {
+    /// Розширення через кому або пробіл: «heic, mp4».
+    pub exts: String,
+    pub program: String,
+    pub args: String,
+    pub on: bool,
+}
+
+impl ExtDecoder {
+    pub fn matches(&self, p: &Path) -> bool {
+        let Some(e) = p.extension().map(|e| e.to_string_lossy().to_lowercase()) else { return false };
+        self.on && !self.program.trim().is_empty() && self.exts.split([',', ' ', ';']).any(|x| x.trim().trim_start_matches("*.").trim_start_matches('.').eq_ignore_ascii_case(&e))
+    }
+}
+
+static EXT_DEC: std::sync::RwLock<Vec<ExtDecoder>> = std::sync::RwLock::new(Vec::new());
+
+pub fn set_ext(v: &[ExtDecoder]) {
+    *EXT_DEC.write().unwrap() = v.to_vec();
+}
+
+/// Зовнішній декодер для файлу (власні PSD/TGA мають перевагу).
+pub fn ext_for(p: &Path) -> Option<ExtDecoder> {
+    if handles(p) {
+        return None;
+    }
+    EXT_DEC.read().unwrap().iter().find(|d| d.matches(p)).cloned()
+}
+
+/// Готові зразки для налаштувань.
+pub fn presets() -> Vec<ExtDecoder> {
+    let mk = |e: &str, p: &str, a: &str| ExtDecoder { exts: e.into(), program: p.into(), args: a.into(), on: true };
+    vec![
+        mk("heic, avif, jxl, exr, hdr, xcf, kra", "magick", r#""{in}[0]" -thumbnail {size}x{size} "{out}""#),
+        mk("mp4, mkv, avi, mov, webm", "ffmpeg", r#"-v error -y -ss 3 -i "{in}" -frames:v 1 -vf "scale='min({size},iw)':-2" "{out}""#),
+        mk("blend, ai, eps", "inkscape", r#""{in}" --export-type=png --export-width={size} --export-filename="{out}""#),
+    ]
+}
+
+fn tmp_dir() -> std::path::PathBuf {
+    let d = std::env::temp_dir().join("teka-decoders");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+fn uniq() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    format!("{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed))
+}
+
+/// Запустити декодер для файлу на диску: PNG у тимчасову теку → WIC.
+pub fn run_ext(d: &ExtDecoder, path: &Path, max: Option<u32>) -> Result<Image, String> {
+    use std::os::windows::process::CommandExt;
+    let out = tmp_dir().join(format!("{}.png", uniq()));
+    let size = max.unwrap_or(2048).to_string();
+    let args = d.args.replace("{in}", &path.to_string_lossy()).replace("{out}", &out.to_string_lossy()).replace("{size}", &size);
+    let prog = crate::win::expand_env(d.program.trim().trim_matches('"'));
+    let mut child = std::process::Command::new(&prog)
+        .raw_arg(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        .spawn()
+        .map_err(|e| format!("не вдалося запустити «{prog}»: {e}"))?;
+    let t0 = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if t0.elapsed().as_secs() >= 30 => {
+                let _ = child.kill();
+                let _ = std::fs::remove_file(&out);
+                return Err(format!("«{prog}»: перевищено 30 с"));
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(30)),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    if !out.is_file() {
+        return Err(format!("«{prog}» не створив зображення"));
+    }
+    let r = crate::imaging::decode_file(&out, max);
+    let _ = std::fs::remove_file(&out);
+    r
+}
+
+/// Те саме для байтів (файл в архіві): спершу — тимчасовий файл з тим самим розширенням.
+pub fn run_ext_bytes(d: &ExtDecoder, path: &Path, data: &[u8], max: Option<u32>) -> Result<Image, String> {
+    let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+    let inp = tmp_dir().join(format!("{}.{ext}", uniq()));
+    std::fs::write(&inp, data).map_err(|e| e.to_string())?;
+    let r = run_ext(d, &inp, max);
+    let _ = std::fs::remove_file(&inp);
+    r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn psd_file(rle: bool, alpha: bool) -> Vec<u8> {
+        // 2×2 RGB(+A), 8 біт
+        let mut v = b"8BPS".to_vec();
+        v.extend(1u16.to_be_bytes());
+        v.extend([0; 6]);
+        let ch: u16 = if alpha { 4 } else { 3 };
+        v.extend(ch.to_be_bytes());
+        v.extend(2u32.to_be_bytes());
+        v.extend(2u32.to_be_bytes());
+        v.extend(8u16.to_be_bytes());
+        v.extend(3u16.to_be_bytes());
+        v.extend(0u32.to_be_bytes()); // кольори
+        v.extend(0u32.to_be_bytes()); // ресурси
+        if alpha {
+            // шари: довжина 6, інформація про шари: довжина 2, кількість −1
+            v.extend(6u32.to_be_bytes());
+            v.extend(2u32.to_be_bytes());
+            v.extend((-1i16).to_be_bytes());
+        } else {
+            v.extend(0u32.to_be_bytes());
+        }
+        let planes: [[u8; 4]; 4] = [[255, 0, 10, 20], [0, 255, 10, 20], [0, 0, 10, 20], [255, 255, 128, 0]];
+        if rle {
+            v.extend(1u16.to_be_bytes());
+            for _ in 0..ch * 2 {
+                v.extend(3u16.to_be_bytes());
+            }
+            for p in planes.iter().take(ch as usize) {
+                for y in 0..2 {
+                    v.extend([1u8, p[y * 2], p[y * 2 + 1]]);
+                }
+            }
+        } else {
+            v.extend(0u16.to_be_bytes());
+            for p in planes.iter().take(ch as usize) {
+                v.extend(p);
+            }
+        }
+        v
+    }
+
+    #[test]
+    fn psd_and_tga() {
+        for rle in [false, true] {
+            let (w, h, px) = psd(&psd_file(rle, false)).unwrap();
+            assert_eq!((w, h), (2, 2));
+            assert_eq!(&px[..8], &[255, 0, 0, 255, 0, 255, 0, 255]);
+            assert_eq!(&px[8..], &[10, 10, 10, 255, 20, 20, 20, 255]);
+            let (_, _, px) = psd(&psd_file(rle, true)).unwrap();
+            assert_eq!(px[11], 128);
+            assert_eq!(px[15], 0);
+        }
+        // TGA 2×2, 24 біти, знизу вгору: нижній рядок — червоний, зелений
+        let mut t = vec![0u8, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 24, 0];
+        t.extend([0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255]);
+        let (w, h, px) = tga(&t).unwrap();
+        assert_eq!((w, h), (2, 2));
+        assert_eq!(&px[..8], &[0, 0, 255, 255, 255, 255, 255, 255]);
+        assert_eq!(&px[8..], &[255, 0, 0, 255, 0, 255, 0, 255]);
+        // те саме з RLE (тип 10), верхній лівий кут: один пакет повтору й один сирий
+        let mut t = vec![0u8, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 32, 0x28];
+        t.extend([0x81, 1, 2, 3, 200, 0x01, 9, 9, 9, 50, 7, 7, 7, 60]);
+        let (_, _, px) = tga(&t).unwrap();
+        assert_eq!(&px[..8], &[3, 2, 1, 200, 3, 2, 1, 200]);
+        assert_eq!(&px[12..], &[7, 7, 7, 60]);
+        // зменшення
+        let (w, h, px) = downscale(vec![255; 4 * 4 * 4], 4, 4, 2);
+        assert_eq!((w, h, px.len()), (2, 2, 16));
+        assert!(handles(Path::new("a.PSD")) && handles(Path::new("b.tga")) && !handles(Path::new("c.png")));
+    }
+
+    #[test]
+    fn external_decoder() {
+        // «декодер» — cmd copy: PNG з чужим розширенням копіюється у {out}
+        const PNG: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0xDA, 0x63, 0xF8, 0xCF, 0xC0, 0xF0,
+            0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+        let dir = std::env::temp_dir().join(format!("teka-dec-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("знімок.xyz");
+        std::fs::write(&f, PNG).unwrap();
+        let d = ExtDecoder { exts: "xyz, qqq".into(), program: "cmd".into(), args: r#"/c copy /y "{in}" "{out}" >nul"#.into(), on: true };
+        assert!(d.matches(&f) && !d.matches(Path::new("a.png")));
+        set_ext(&[d.clone()]);
+        assert!(ext_for(&f).is_some() && ext_for(Path::new("a.psd")).is_none());
+        let img = crate::imaging::decode_file(&f, Some(64)).unwrap();
+        assert_eq!((img.width, img.height), (1, 1));
+        let img = crate::imaging::decode_for(&f, PNG, Some(64)).unwrap();
+        assert_eq!(img.width, 1);
+        let bad = ExtDecoder { program: "немає-такої-програми.exe".into(), ..d };
+        assert!(run_ext(&bad, &f, None).is_err());
+        set_ext(&[]);
+        let _ = std::fs::remove_file(&f);
+        let _ = std::fs::remove_dir(&dir);
+    }
+}

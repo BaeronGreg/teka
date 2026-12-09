@@ -1,0 +1,559 @@
+//! Архіви як теки (лише читання): перелік вмісту, розпакування, відкриття файлу з архіву,
+//! створення ZIP/7z з вибраного. ZIP — вбудовано (crate `zip`); 7z, RAR, TAR, GZ, ISO, CAB… —
+//! через зовнішній `7z.exe` (7-Zip або NanaZip), якщо він є. Шляхи елементів архіву — «віртуальні»: `<архів.zip>\<шлях усередині>`.
+
+use std::collections::BTreeMap;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use crate::jobs::Undo;
+use crate::model::Entry;
+use crate::win;
+
+pub fn is_zip(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+}
+
+/// Розширення, які відкриваються через 7z.exe.
+const SEVEN_EXT: &[&str] = &[
+    "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz", "zst", "lzma", "cab", "iso", "wim", "arj", "lzh",
+    "lha", "z", "cpio", "rpm", "deb", "jar", "apk", "vhd", "vhdx", "msi", "001",
+];
+
+/// Чи можна відкрити файл як архів (ZIP — завжди, інші — якщо знайдено 7z.exe).
+pub fn is_archive(p: &Path) -> bool {
+    is_zip(p) || (is_seven(p) && seven::exe().is_some())
+}
+
+fn is_seven(p: &Path) -> bool {
+    p.extension().is_some_and(|e| SEVEN_EXT.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+/// Чи є 7z.exe (для пунктів меню «Стиснути в 7z»).
+pub fn seven_available() -> bool {
+    seven::exe().is_some()
+}
+
+fn io(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+fn open(zip: &Path) -> Result<zip::ZipArchive<std::fs::File>, String> {
+    let f = std::fs::File::open(zip).map_err(|e| crate::model::io_err(&e))?;
+    zip::ZipArchive::new(f).map_err(|e| crate::tr!("Не вдалося прочитати архів: {e}", e))
+}
+
+fn to_time(d: Option<zip::DateTime>) -> Option<SystemTime> {
+    let d = d?;
+    win::local_to_system(d.year(), d.month() as u16, d.day() as u16, d.hour() as u16, d.minute() as u16, d.second() as u16)
+}
+
+/// Для віртуального шляху елемента архіву: (файл архіву, внутрішній шлях «a/b»).
+pub fn virtual_parts(p: &Path) -> Option<(PathBuf, String)> {
+    if p.exists() {
+        return None;
+    }
+    let arc = p.ancestors().skip(1).find(|a| a.is_file() && is_archive(a))?.to_path_buf();
+    let inner = inner_of(&arc, p);
+    Some((arc, inner))
+}
+
+/// Вміст одного файлу архіву в пам'ять (без розпакування на диск).
+pub fn read_bytes(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
+    if is_zip(arc) {
+        let mut a = open(arc)?;
+        let mut f = a.by_name(inner).map_err(|e| format!("«{inner}»: {e}"))?;
+        let mut v = Vec::with_capacity(f.size() as usize);
+        f.read_to_end(&mut v).map_err(io)?;
+        Ok(v)
+    } else {
+        seven::read(arc, inner)
+    }
+}
+
+/// Внутрішній шлях («a/b») для віртуального шляху елемента архіву.
+pub fn inner_of(zip: &Path, p: &Path) -> String {
+    p.strip_prefix(zip).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default()
+}
+
+/// Елементи теки `inner` усередині архіву (безпосередні нащадки; неявні теки теж показуються).
+pub fn list(arc: &Path, inner: &str) -> Result<Vec<Entry>, String> {
+    let all = if is_zip(arc) { zip_items(arc)? } else { seven::items(arc)? };
+    Ok(children(all, arc, inner))
+}
+
+/// Усі елементи архіву (будь-якого формату): (шлях через «/», тека?, розмір, час).
+pub fn items(arc: &Path) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>, String> {
+    if is_zip(arc) { zip_items(arc) } else { seven::items(arc) }
+}
+
+/// Усі елементи ZIP: (шлях через «/», тека?, розмір, час).
+fn zip_items(zip: &Path) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>, String> {
+    let mut a = open(zip)?;
+    let mut v = Vec::new();
+    for i in 0..a.len() {
+        let Ok(f) = a.by_index_raw(i) else { continue };
+        let name = f.name().replace('\\', "/");
+        let is_dir = name.ends_with('/');
+        v.push((name.trim_end_matches('/').to_string(), is_dir, f.size(), to_time(f.last_modified())));
+    }
+    Ok(v)
+}
+
+fn children(all: Vec<(String, bool, u64, Option<SystemTime>)>, arc: &Path, inner: &str) -> Vec<Entry> {
+    let prefix = if inner.is_empty() { String::new() } else { format!("{}/", inner.trim_end_matches('/')) };
+    // назва → (тека?, розмір, час)
+    let mut items: BTreeMap<String, (bool, u64, Option<SystemTime>)> = BTreeMap::new();
+    for (name, is_dir, size, mtime) in all {
+        let Some(rest) = name.strip_prefix(&prefix) else { continue };
+        if rest.is_empty() {
+            continue;
+        }
+        match rest.split_once('/') {
+            Some((dir, _)) => {
+                items.entry(dir.to_string()).or_insert((true, 0, None)).0 = true;
+            }
+            None if is_dir => {
+                let e = items.entry(rest.to_string()).or_insert((true, 0, None));
+                e.0 = true;
+                e.2 = mtime;
+            }
+            None => {
+                items.insert(rest.to_string(), (false, size, mtime));
+            }
+        }
+    }
+    let base = if inner.is_empty() { arc.to_path_buf() } else { arc.join(inner.replace('/', "\\")) };
+    items
+        .into_iter()
+        .map(|(name, (is_dir, size, mtime))| {
+            let ext = if is_dir {
+                String::new()
+            } else {
+                Path::new(&name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default()
+            };
+            Entry {
+                wname: win::wide(&name),
+                path: base.join(&name),
+                is_dir,
+                size,
+                modified: mtime,
+                created: None,
+                dir_size: None,
+                depth: 0,
+                label: 0,
+                status: 0,
+                attrs: if is_dir { 0x10 } else { 0x20 },
+                ext,
+                type_name: String::new(),
+                accessed: None,
+                extra: Vec::new(),
+                name,
+            }
+        })
+        .collect()
+}
+
+/// Розпакувати вибране (внутрішні шляхи; порожній список — увесь архів) у `dest`.
+/// Структура зберігається відносно теки, з якої вибрано.
+pub fn extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Option<Undo>, String> {
+    if is_zip(arc) {
+        zip_extract(arc, selected, dest)
+    } else {
+        seven::extract(arc, selected, dest)
+    }
+}
+
+fn zip_extract(zip: &Path, selected: &[String], dest: &Path) -> Result<Option<Undo>, String> {
+    let mut a = open(zip)?;
+    let mut created_top: Vec<PathBuf> = Vec::new();
+    for i in 0..a.len() {
+        let mut f = a.by_index(i).map_err(io)?;
+        let Some(safe) = f.enclosed_name() else { continue }; // захист від «../» у назвах
+        let name = safe.to_string_lossy().replace('\\', "/");
+        let base = if selected.is_empty() {
+            Some(String::new())
+        } else {
+            selected
+                .iter()
+                .find(|s| name == **s || name.starts_with(&format!("{}/", s.trim_end_matches('/'))))
+                .map(|s| s.rsplit_once('/').map(|(p, _)| format!("{p}/")).unwrap_or_default())
+        };
+        let Some(base) = base else { continue };
+        let rel = name.strip_prefix(&base).unwrap_or(&name).trim_end_matches('/');
+        if rel.is_empty() {
+            continue;
+        }
+        let out = dest.join(rel.replace('/', "\\"));
+        let top = dest.join(rel.split('/').next().unwrap_or(rel));
+        if !top.exists() && !created_top.contains(&top) {
+            created_top.push(top);
+        }
+        if f.is_dir() {
+            std::fs::create_dir_all(&out).map_err(|e| crate::model::io_err(&e))?;
+            continue;
+        }
+        if let Some(p) = out.parent() {
+            std::fs::create_dir_all(p).map_err(|e| crate::model::io_err(&e))?;
+        }
+        let mut o = std::fs::File::create(&out).map_err(|e| format!("«{}»: {}", out.display(), crate::model::io_err(&e)))?;
+        std::io::copy(&mut f, &mut o).map_err(io)?;
+        drop(o);
+        let mt = to_time(f.last_modified());
+        let _ = win::set_times(&out, mt, None);
+    }
+    Ok((!created_top.is_empty()).then_some(Undo::Recycle(created_top)))
+}
+
+/// Розпакувати один файл у тимчасову теку й повернути шлях (для відкриття).
+pub fn extract_temp(zip: &Path, inner: &str) -> Result<PathBuf, String> {
+    let dir = std::env::temp_dir().join("teka-arc").join(format!(
+        "{}",
+        SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&dir).map_err(|e| crate::model::io_err(&e))?;
+    extract(zip, &[inner.to_string()], &dir)?;
+    let name = inner.rsplit('/').next().unwrap_or(inner);
+    Ok(dir.join(name))
+}
+
+/// Створити ZIP з файлів і тек (назви в архіві — відносно їхньої спільної теки).
+/// Формат — за розширенням `out`: .zip вбудовано, решта (.7z…) — через 7z.exe.
+pub fn create(files: &[PathBuf], out: &Path) -> Result<Option<Undo>, String> {
+    if out.exists() {
+        return Err(crate::tr!("«{}» уже існує", out.display()));
+    }
+    if !is_zip(out) {
+        return seven::create(files, out);
+    }
+    let f = std::fs::File::create(out).map_err(|e| crate::model::io_err(&e))?;
+    let mut w = zip::ZipWriter::new(f);
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .large_file(true);
+    let mut buf = vec![0u8; 1 << 16];
+    let res: Result<(), String> = (|| {
+        for src in files {
+            let base = src.parent().unwrap_or(Path::new(""));
+            let mut stack = vec![src.clone()];
+            while let Some(p) = stack.pop() {
+                if p == out {
+                    continue;
+                }
+                let rel = p.strip_prefix(base).map_err(io)?.to_string_lossy().replace('\\', "/");
+                if p.is_dir() {
+                    w.add_directory(format!("{rel}/"), opts).map_err(io)?;
+                    let mut kids: Vec<PathBuf> = std::fs::read_dir(&p).map_err(|e| crate::model::io_err(&e))?.flatten().map(|e| e.path()).collect();
+                    kids.sort();
+                    stack.extend(kids.into_iter().rev());
+                } else {
+                    w.start_file(rel, opts).map_err(io)?;
+                    let mut r = std::fs::File::open(&p).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
+                    loop {
+                        let n = r.read(&mut buf).map_err(io)?;
+                        if n == 0 {
+                            break;
+                        }
+                        w.write_all(&buf[..n]).map_err(io)?;
+                    }
+                }
+            }
+        }
+        w.finish().map_err(io)?;
+        Ok(())
+    })();
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(out);
+        return Err(e);
+    }
+    Ok(Some(Undo::Recycle(vec![out.to_path_buf()])))
+}
+
+/// Архіви через зовнішній 7z.exe (7-Zip / NanaZip): `7z l -slt`, `7z x`, `7z a`.
+mod seven {
+    use std::os::windows::process::CommandExt;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+    use std::sync::OnceLock;
+    use std::time::SystemTime;
+
+    use crate::jobs::Undo;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    /// Шлях до 7z.exe: PATH (зокрема псевдонім NanaZip у WindowsApps) або типові теки встановлення.
+    pub fn exe() -> Option<&'static Path> {
+        static EXE: OnceLock<Option<PathBuf>> = OnceLock::new();
+        EXE.get_or_init(|| {
+            let mut cands: Vec<PathBuf> = std::env::var_os("PATH")
+                .map(|p| std::env::split_paths(&p).map(|d| d.join("7z.exe")).collect())
+                .unwrap_or_default();
+            for pf in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
+                if let Some(d) = std::env::var_os(pf) {
+                    cands.push(PathBuf::from(&d).join("7-Zip").join("7z.exe"));
+                    cands.push(PathBuf::from(&d).join("NanaZip").join("7z.exe"));
+                }
+            }
+            // псевдонім програми (WindowsApps) — точка повторного аналізу: `is_file()` може бути хибним, тому `symlink_metadata`
+            cands.into_iter().find(|p| std::fs::symlink_metadata(p).is_ok())
+        })
+        .as_deref()
+    }
+
+    fn run(args: &[std::ffi::OsString], cwd: Option<&Path>) -> Result<String, String> {
+        let exe = exe().ok_or(crate::i18n::t("Не знайдено 7z.exe — встановіть 7-Zip або NanaZip"))?;
+        let mut c = Command::new(exe);
+        c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(CREATE_NO_WINDOW);
+        if let Some(d) = cwd {
+            c.current_dir(d);
+        }
+        let out = c.output().map_err(|e| format!("7z.exe: {}", crate::model::io_err(&e)))?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        if out.status.success() {
+            return Ok(text);
+        }
+        let err = String::from_utf8_lossy(&out.stderr);
+        let msg: Vec<&str> = err
+            .lines()
+            .chain(text.lines())
+            .map(str::trim)
+            .filter(|l| l.starts_with("ERROR") || l.contains("Wrong password") || l.starts_with("Can not") || l.starts_with("Cannot"))
+            .take(3)
+            .collect();
+        Err(if msg.is_empty() {
+            crate::tr!("7z.exe завершився з кодом {}", out.status.code().unwrap_or(-1))
+        } else if msg.iter().any(|m| m.contains("password") || m.contains("Wrong password")) {
+            crate::i18n::t("Архів захищено паролем — відкрийте його в 7-Zip").into()
+        } else {
+            format!("7z: {}", msg.join("; "))
+        })
+    }
+
+    fn os(s: impl AsRef<std::ffi::OsStr>) -> std::ffi::OsString {
+        s.as_ref().to_os_string()
+    }
+
+    /// «2024-05-01 12:30:15.1234567» (місцевий час) → SystemTime.
+    fn parse_time(s: &str) -> Option<SystemTime> {
+        let s = s.get(..19)?;
+        let n = |a: usize, b: usize| s.get(a..b)?.parse::<u16>().ok();
+        crate::win::local_to_system(n(0, 4)?, n(5, 7)?, n(8, 10)?, n(11, 13)?, n(14, 16)?, n(17, 19)?)
+    }
+
+    /// Усі елементи: (шлях через «/», тека?, розмір, час).
+    pub fn items(arc: &Path) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>, String> {
+        let out = run(&[os("l"), os("-slt"), os("-sccUTF-8"), os("-p"), os("--"), os(arc)], None)?;
+        Ok(parse_list(&out))
+    }
+
+    pub(super) fn parse_list(out: &str) -> Vec<(String, bool, u64, Option<SystemTime>)> {
+        let mut v = Vec::new();
+        // блоки після рядка «----------»
+        let Some(body) = out.split_once("\n----------").map(|x| x.1) else { return v };
+        let mut cur: Option<(String, bool, u64, Option<SystemTime>)> = None;
+        for line in body.lines().map(|l| l.trim_end_matches('\r')) {
+            if line.is_empty() {
+                if let Some(c) = cur.take() {
+                    v.push(c);
+                }
+                continue;
+            }
+            let Some((k, val)) = line.split_once(" = ").or_else(|| line.strip_suffix(" =").map(|k| (k, ""))) else { continue };
+            match k {
+                "Path" => {
+                    if let Some(c) = cur.take() {
+                        v.push(c);
+                    }
+                    cur = Some((val.replace('\\', "/").trim_end_matches('/').to_string(), false, 0, None));
+                }
+                "Folder" => {
+                    if let Some(c) = &mut cur {
+                        c.1 |= val == "+";
+                    }
+                }
+                "Attributes" => {
+                    if let Some(c) = &mut cur {
+                        c.1 |= val.starts_with('D');
+                    }
+                }
+                "Size" => {
+                    if let Some(c) = &mut cur {
+                        c.2 = val.parse().unwrap_or(0);
+                    }
+                }
+                "Modified" => {
+                    if let Some(c) = &mut cur {
+                        c.3 = parse_time(val);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(c) = cur {
+            v.push(c);
+        }
+        v.retain(|c| !c.0.is_empty());
+        v
+    }
+
+    /// Один файл архіву в пам'ять: `7z e -so`.
+    pub fn read(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
+        let exe = exe().ok_or(crate::i18n::t("Не знайдено 7z.exe — встановіть 7-Zip або NanaZip"))?;
+        let out = Command::new(exe)
+            .args([os("e"), os("-so"), os("-sccUTF-8"), os("-p"), os("--"), os(arc), os(inner.replace('/', "\\"))])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("7z.exe: {}", crate::model::io_err(&e)))?;
+        if !out.status.success() || out.stdout.is_empty() {
+            return Err(crate::tr!("Не вдалося прочитати «{inner}» з архіву", inner));
+        }
+        Ok(out.stdout)
+    }
+
+    /// Перемістити `src` у `dst`; якщо тека вже є — злити вміст (файли замінюються).
+    fn move_merge(src: &Path, dst: &Path) -> Result<(), String> {
+        if !dst.exists() {
+            return std::fs::rename(src, dst).map_err(|e| format!("«{}»: {}", dst.display(), crate::model::io_err(&e)));
+        }
+        if src.is_dir() && dst.is_dir() {
+            for e in std::fs::read_dir(src).map_err(|e| crate::model::io_err(&e))?.flatten() {
+                move_merge(&e.path(), &dst.join(e.file_name()))?;
+            }
+            Ok(())
+        } else {
+            let _ = std::fs::remove_file(dst);
+            std::fs::rename(src, dst).map_err(|e| format!("«{}»: {}", dst.display(), crate::model::io_err(&e)))
+        }
+    }
+
+    /// Розпакувати вибране (внутрішні шляхи через «/»; порожній список — усе) у `dest`.
+    /// 7z зберігає повні шляхи, тому спершу розпаковуємо в тимчасову теку всередині `dest`, потім переносимо.
+    pub fn extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Option<Undo>, String> {
+        std::fs::create_dir_all(dest).map_err(|e| crate::model::io_err(&e))?;
+        let ms = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let stage = dest.join(format!(".teka-7z-{ms}"));
+        let mut args = vec![os("x"), os("-y"), os("-sccUTF-8"), os("-p"), {
+            let mut o = os("-o");
+            o.push(&stage);
+            o
+        }, os("--"), os(arc)];
+        for s in selected {
+            args.push(os(s.replace('/', "\\")));
+        }
+        let res = run(&args, None).and_then(|_| {
+            let tops: Vec<PathBuf> = if selected.is_empty() {
+                std::fs::read_dir(&stage).map_err(|e| crate::model::io_err(&e))?.flatten().map(|e| e.path()).collect()
+            } else {
+                selected.iter().map(|s| stage.join(s.replace('/', "\\"))).filter(|p| p.exists()).collect()
+            };
+            let mut created = Vec::new();
+            for t in tops {
+                let Some(name) = t.file_name() else { continue };
+                let to = dest.join(name);
+                if !to.exists() {
+                    created.push(to.clone());
+                }
+                move_merge(&t, &to)?;
+            }
+            Ok(created)
+        });
+        let _ = std::fs::remove_dir_all(&stage);
+        let created = res?;
+        Ok((!created.is_empty()).then_some(Undo::Recycle(created)))
+    }
+
+    /// Створити архів (формат — за розширенням `out`, напр. .7z) з файлів однієї теки.
+    pub fn create(files: &[PathBuf], out: &Path) -> Result<Option<Undo>, String> {
+        let base = files.first().and_then(|f| f.parent()).ok_or(crate::i18n::t("Нічого стискати"))?;
+        let mut args = vec![os("a"), os("-sccUTF-8"), os("-y"), os("--"), os(out)];
+        for f in files {
+            args.push(os(f.strip_prefix(base).unwrap_or(f)));
+        }
+        if let Err(e) = run(&args, Some(base)) {
+            let _ = std::fs::remove_file(out);
+            return Err(e);
+        }
+        Ok(Some(Undo::Recycle(vec![out.to_path_buf()])))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn create_list_extract() {
+        let base = std::env::temp_dir().join(format!("teka-zip-{}", std::process::id()));
+        let src = base.join("src");
+        std::fs::create_dir_all(src.join("Тека").join("глибше")).unwrap();
+        std::fs::write(src.join("а.txt"), "перший").unwrap();
+        std::fs::write(src.join("Тека").join("б.txt"), "другий").unwrap();
+        std::fs::write(src.join("Тека").join("глибше").join("в.txt"), "третій").unwrap();
+        let z = base.join("архів.zip");
+        create(&[src.join("а.txt"), src.join("Тека")], &z).unwrap();
+        let root: Vec<(String, bool)> = list(&z, "").unwrap().into_iter().map(|e| (e.name, e.is_dir)).collect();
+        assert_eq!(root, vec![("Тека".to_string(), true), ("а.txt".to_string(), false)]);
+        let inner: Vec<String> = list(&z, "Тека").unwrap().into_iter().map(|e| e.name).collect();
+        assert_eq!(inner, vec!["б.txt", "глибше"]);
+        let out = base.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        extract(&z, &["Тека/глибше".into()], &out).unwrap();
+        assert_eq!(std::fs::read_to_string(out.join("глибше").join("в.txt")).unwrap(), "третій");
+        let t = extract_temp(&z, "а.txt").unwrap();
+        assert_eq!(std::fs::read_to_string(&t).unwrap(), "перший");
+        assert_eq!(read_bytes(&z, "Тека/б.txt").unwrap(), "другий".as_bytes());
+        assert_eq!(virtual_parts(&z.join("Тека").join("б.txt")), Some((z.clone(), "Тека/б.txt".to_string())));
+        assert_eq!(inner_of(&z, &z.join("Тека").join("б.txt")), "Тека/б.txt");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn seven_parse_and_roundtrip() {
+        let out = r"7-Zip
+
+--
+Path = x.7z
+Type = 7z
+
+----------
+Path = Тека
+Size = 0
+Modified = 2026-11-30 23:47:52.1040000
+Attributes = D
+
+Path = Тека\в.txt
+Size = 14
+Modified = 2026-11-30 23:47:52.1080000
+Attributes = A
+";
+        let v = seven::parse_list(out);
+        assert_eq!(v.len(), 2);
+        assert_eq!((v[0].0.as_str(), v[0].1), ("Тека", true));
+        assert_eq!((v[1].0.as_str(), v[1].1, v[1].2), ("Тека/в.txt", false, 14));
+        assert!(v[1].3.is_some());
+        if !seven_available() {
+            return;
+        }
+        let base = std::env::temp_dir().join(format!("teka-7z-{}", std::process::id()));
+        let src = base.join("src");
+        std::fs::create_dir_all(src.join("Тека").join("глибше")).unwrap();
+        std::fs::write(src.join("а.txt"), "перший").unwrap();
+        std::fs::write(src.join("Тека").join("глибше").join("в.txt"), "третій").unwrap();
+        let z = base.join("архів.7z");
+        create(&[src.join("а.txt"), src.join("Тека")], &z).unwrap();
+        assert!(is_archive(&z));
+        let root: Vec<(String, bool)> = list(&z, "").unwrap().into_iter().map(|e| (e.name, e.is_dir)).collect();
+        assert_eq!(root, vec![("Тека".to_string(), true), ("а.txt".to_string(), false)]);
+        let out = base.join("out");
+        extract(&z, &["Тека/глибше".into()], &out).unwrap();
+        assert_eq!(std::fs::read_to_string(out.join("глибше").join("в.txt")).unwrap(), "третій");
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 1);
+        let t = extract_temp(&z, "а.txt").unwrap();
+        assert_eq!(std::fs::read_to_string(&t).unwrap(), "перший");
+        assert_eq!(read_bytes(&z, "Тека/глибше/в.txt").unwrap(), "третій".as_bytes());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+}

@@ -1,0 +1,313 @@
+//! Панель перегляду (Viewer pane): відомості про вибраний файл, зображення/мініатюра, текст.
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use eframe::egui::{self, RichText, ScrollArea, Ui};
+
+use crate::model::{attrs_str, fmt_size, fmt_time, Entry};
+use crate::thumbs::{mtime_key, Thumbs};
+
+const TEXT_EXT: &[&str] = &[
+    "txt", "md", "log", "ini", "cfg", "conf", "json", "xml", "yaml", "yml", "toml", "csv", "tsv", "html", "htm", "css",
+    "js", "ts", "jsx", "tsx", "rs", "py", "c", "h", "cpp", "hpp", "cs", "java", "kt", "go", "lua", "rb", "php", "sh",
+    "bat", "cmd", "ps1", "psm1", "sql", "srt", "ass", "nfo", "reg", "gitignore", "properties", "gradle", "vue",
+];
+const MAX_TEXT: u64 = 256 * 1024;
+
+enum Text {
+    Shown(String, bool),
+    Binary,
+    Failed(String),
+}
+
+#[derive(Default)]
+pub struct Viewer {
+    cache: Option<(PathBuf, Option<SystemTime>, Text)>,
+    /// Метадані (властивості Windows) вибраного файлу.
+    props: Option<(PathBuf, Option<SystemTime>, Vec<(String, String)>)>,
+    /// Редагування метаданих: файл, початкові значення, змінені значення.
+    edit: Option<(PathBuf, Vec<String>, Vec<String>)>,
+    /// Обробник перегляду Windows (PDF, Office…) і помилка для файлу.
+    host: Option<crate::preview::PreviewHost>,
+    host_err: Option<(PathBuf, String)>,
+    /// Чи потрібен обробник для файлу (кеш пошуку в реєстрі).
+    wanted: Option<(PathBuf, bool)>,
+    /// Обробник показано в цьому кадрі.
+    used: bool,
+}
+
+/// Запит на збереження метаданих: файл, нові значення (індекс поля, значення), старі значення (для відміни).
+pub struct MetaSave {
+    pub path: PathBuf,
+    pub vals: Vec<(usize, String)>,
+    pub old: Vec<(usize, String)>,
+}
+
+impl Viewer {
+    pub fn ui(&mut self, ui: &mut Ui, e: Option<&Entry>, thumbs: &mut Thumbs, dir_size_pending: bool, text_focus: &mut bool, overlay: bool) -> Option<MetaSave> {
+        let Some(e) = e else {
+            ui.add_space(30.0);
+            ui.vertical_centered(|ui| ui.weak(crate::i18n::t("Виберіть файл, щоб переглянути його")));
+            return None;
+        };
+        let mut save = None;
+        ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+            ui.set_max_width(ui.available_width());
+            ui.add(egui::Label::new(RichText::new(&e.name).strong().size(16.0)).wrap());
+            ui.add_space(4.0);
+            let w = ui.available_width();
+            let is_text = !e.is_dir && (TEXT_EXT.contains(&e.ext.as_str()) || (e.ext.is_empty() && e.size < MAX_TEXT));
+
+            // документ з обробником Windows (PDF, Office…) — справжній перегляд
+            let doc = (!is_text || matches!(e.ext.as_str(), "md" | "markdown" | "html" | "htm")) && !e.is_dir && e.path.exists() && {
+                if self.wanted.as_ref().is_none_or(|(p, _)| p != &e.path) {
+                    self.wanted = Some((e.path.clone(), crate::preview::wanted(&e.path)));
+                }
+                self.wanted.as_ref().is_some_and(|w| w.1)
+            };
+            if doc && self.host_err.as_ref().is_none_or(|(p, _)| p != &e.path) {
+                let h = (ui.available_height() * 0.62).max(280.0);
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+                let vis = rect.intersect(ui.clip_rect());
+                let ppp = ui.ctx().pixels_per_point();
+                let r = [(vis.min.x * ppp) as i32, (vis.min.y * ppp) as i32, (vis.max.x * ppp) as i32, (vis.max.y * ppp) as i32];
+                if self.host.as_ref().is_none_or(|hst| hst.path != e.path) {
+                    self.host = None;
+                    let main = crate::system::main_window();
+                    if !main.is_null() {
+                        match crate::preview::PreviewHost::open(main, &e.path, r) {
+                            Ok(hst) => self.host = Some(hst),
+                            Err(er) => self.host_err = Some((e.path.clone(), er)),
+                        }
+                    }
+                }
+                if let Some(hst) = &mut self.host {
+                    hst.place(r);
+                    hst.show(!overlay && vis.height() > 20.0);
+                    self.used = true;
+                }
+                ui.add_space(6.0);
+            } else if !is_text {
+                let px = (w * ui.ctx().pixels_per_point()).clamp(64.0, 768.0) as u32;
+                let px = px.next_power_of_two().min(1024);
+                match thumbs.get(&e.path, px, mtime_key(e.modified)) {
+                    Some((id, size)) => {
+                        let ppp = ui.ctx().pixels_per_point();
+                        let mut s = size / ppp;
+                        if s.x > w {
+                            s *= w / s.x;
+                        }
+                        if s.y > 520.0 {
+                            s *= 520.0 / s.y;
+                        }
+                        ui.vertical_centered(|ui| ui.image(egui::load::SizedTexture::new(id, s)));
+                    }
+                    None => {
+                        ui.add_space(8.0);
+                        ui.vertical_centered(|ui| ui.add(egui::Spinner::new()));
+                    }
+                }
+                ui.add_space(6.0);
+            }
+
+            {
+                // рядки «назва: значення»; довгі значення обрізаються, щоб панель не розширювалась
+                let row = |ui: &mut Ui, k: &str, v: String| {
+                    ui.horizontal(|ui| {
+                        ui.add_sized([72.0, 18.0], egui::Label::new(RichText::new(k).color(crate::theme::pal().dim)));
+                        ui.add(egui::Label::new(v.as_str()).truncate()).on_hover_text(v.as_str());
+                    });
+                };
+                row(ui, crate::i18n::t("Тип"), e.type_name.clone());
+                let size = match e.size_val() {
+                    Some(s) => crate::tr!("{} ({} байт)", fmt_size(s), group_digits(s)),
+                    None if dir_size_pending => crate::i18n::t("обчислюється…").into(),
+                    None => "—".into(),
+                };
+                row(ui, crate::i18n::t("Розмір"), size);
+                row(ui, crate::i18n::t("Змінено"), fmt_time(e.modified));
+                row(ui, crate::i18n::t("Створено"), fmt_time(e.created));
+                let a = attrs_str(e.attrs);
+                if !a.is_empty() {
+                    row(ui, crate::i18n::t("Атрибути"), a);
+                }
+                if let Some(p) = e.path.parent() {
+                    row(ui, crate::i18n::t("Тека"), p.to_string_lossy().into_owned());
+                }
+            }
+
+            // метадані Windows: розміри зображення, камера, тривалість, виконавець, автор…
+            if e.path.exists() {
+                let fresh = matches!(&self.props, Some((p, m, _)) if p == &e.path && *m == e.modified);
+                if !fresh {
+                    self.props = Some((e.path.clone(), e.modified, crate::win::file_properties(&e.path)));
+                }
+                // те, що вже показано вище, і службовий «шум» не дублюємо (Windows пише апостроф як ’)
+                const SKIP: &[&str] = &[
+                    "Ім'я", "Назва елемента", "Ім'я файлу", "Ім'я папки", "Розмір", "Тип елемента", "Тип", "Тип файлів",
+                    "Розширення файлу", "Дата змінення", "Дата створення", "Дата доступу", "Дата звернення", "Дата",
+                    "Вміст створено", "Атрибути", "Шлях до папки", "Папка", "Шлях", "Розташування", "Розташування папки",
+                    "Комп'ютер", "Спільний ресурс", "Стан спільного доступу", "Вид", "Дата імпортування",
+                ];
+                let list: Vec<&(String, String)> = self.props.as_ref().unwrap().2.iter()
+                    .filter(|(n, v)| !SKIP.contains(&n.replace('\u{2019}', "'").as_str()) && !v.starts_with('{'))
+                    .collect();
+                if !list.is_empty() {
+                    ui.add_space(4.0);
+                    egui::CollapsingHeader::new(RichText::new(crate::tr!("Властивості ({})", list.len())).strong())
+                        .id_salt("viewer-props")
+                        .default_open(true)
+                        .show(ui, |ui| {
+                            for (k, v) in list {
+                                ui.horizontal(|ui| {
+                                    ui.add_sized([120.0, 18.0], egui::Label::new(RichText::new(k).color(crate::theme::pal().dim)).truncate());
+                                    ui.add(egui::Label::new(v.as_str()).truncate()).on_hover_text(v.as_str());
+                                });
+                            }
+                        });
+                }
+                if !e.is_dir {
+                    save = self.meta_editor(ui, &e.path, text_focus);
+                }
+            }
+
+            if is_text && !doc {
+                ui.separator();
+                let fresh = matches!(&self.cache, Some((p, m, _)) if p == &e.path && *m == e.modified);
+                if !fresh {
+                    self.cache = Some((e.path.clone(), e.modified, load_text(&e.path)));
+                }
+                match &self.cache.as_ref().unwrap().2 {
+                    Text::Shown(s, cut) => {
+                        ui.add(egui::Label::new(RichText::new(s.as_str()).monospace().size(12.5)).wrap());
+                        if *cut {
+                            ui.weak(crate::tr!("… показано перші {}", fmt_size(MAX_TEXT)));
+                        }
+                    }
+                    Text::Binary => {
+                        ui.weak(crate::i18n::t("Двійковий файл — текст не показується"));
+                    }
+                    Text::Failed(err) => {
+                        ui.colored_label(crate::theme::pal().error, err);
+                    }
+                }
+            }
+        });
+        save
+    }
+
+    /// Наприкінці кадру: прибрати вікно обробника, якщо його не показували (панель сховано, інший файл).
+    pub fn end_frame(&mut self) {
+        if !std::mem::take(&mut self.used) {
+            self.host = None;
+        }
+    }
+
+    /// Поля «Назва / Теги / Оцінка…» з кнопкою «Зберегти».
+    fn meta_editor(&mut self, ui: &mut Ui, path: &Path, text_focus: &mut bool) -> Option<MetaSave> {
+        let mut out = None;
+        egui::CollapsingHeader::new(RichText::new(crate::i18n::t("Змінити властивості")).strong())
+            .id_salt("viewer-meta-edit")
+            .default_open(false)
+            .show(ui, |ui| {
+                if self.edit.as_ref().is_none_or(|(p, _, _)| p != path) {
+                    let v = crate::win::read_meta(path);
+                    self.edit = Some((path.to_path_buf(), v.clone(), v));
+                }
+                let (_, orig, cur) = self.edit.as_mut().unwrap();
+                for (i, (name, _, _, kind)) in crate::win::META_FIELDS.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.add_sized([72.0, 20.0], egui::Label::new(RichText::new(*name).color(crate::theme::pal().dim)));
+                        if *kind == 2 {
+                            let n: u32 = cur[i].parse().unwrap_or(0);
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            for s in 1..=5u32 {
+                                let on = s <= n;
+                                let (name, c) = if on { ("star-filled", crate::theme::pal().accent) } else { ("star", crate::theme::pal().dim) };
+                                let star = match crate::menuicons::icon_color(ui.ctx(), name, c) {
+                                    Some(t) => egui::Button::image(egui::Image::new(egui::load::SizedTexture::new(t, egui::vec2(16.0, 16.0)))),
+                                    None => egui::Button::new("*"),
+                                };
+                                if ui.add(star.frame(false)).on_hover_text(crate::tr!("{s} з 5 (повторний клік — прибрати)", s)).clicked() {
+                                    cur[i] = if n == s { String::new() } else { s.to_string() };
+                                }
+                            }
+                        } else {
+                            let hint = if *kind == 1 { crate::i18n::t("через «;»") } else { "" };
+                            let r = ui.add(egui::TextEdit::singleline(&mut cur[i]).hint_text(hint).desired_width(ui.available_width()));
+                            if r.has_focus() {
+                                *text_focus = true;
+                            }
+                        }
+                    });
+                }
+                let changed: Vec<(usize, String)> = cur
+                    .iter()
+                    .zip(orig.iter())
+                    .enumerate()
+                    .filter(|(_, (c, o))| c.trim() != o.trim() && !(c.trim().is_empty() && *o == "0"))
+                    .map(|(i, (c, _))| (i, c.trim().to_string()))
+                    .collect();
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(!changed.is_empty(), egui::Button::new(crate::i18n::t("Зберегти"))).clicked() {
+                        out = Some(MetaSave { path: path.to_path_buf(), vals: changed.clone(), old: changed.iter().map(|(i, _)| (*i, orig[*i].clone())).collect() });
+                    }
+                    if ui.add_enabled(!changed.is_empty(), egui::Button::new(crate::i18n::t("Скасувати"))).clicked() {
+                        *cur = orig.clone();
+                    }
+                });
+            });
+        if out.is_some() {
+            // після збереження перечитати значення з файлу
+            self.edit = None;
+            self.props = None;
+        }
+        out
+    }
+}
+
+fn group_digits(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push('\u{202F}');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn load_text(p: &Path) -> Text {
+    let mut f = match std::fs::File::open(p) {
+        Ok(f) => f,
+        Err(e) => return Text::Failed(crate::model::io_err(&e)),
+    };
+    let mut buf = Vec::new();
+    if let Err(e) = f.by_ref().take(MAX_TEXT + 1).read_to_end(&mut buf) {
+        return Text::Failed(crate::model::io_err(&e));
+    }
+    let cut = buf.len() as u64 > MAX_TEXT;
+    buf.truncate(MAX_TEXT as usize);
+    // UTF-16 з BOM
+    if buf.starts_with(&[0xFF, 0xFE]) {
+        let u: Vec<u16> = buf[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        return Text::Shown(String::from_utf16_lossy(&u), cut);
+    }
+    if buf.starts_with(&[0xFE, 0xFF]) {
+        let u: Vec<u16> = buf[2..].chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+        return Text::Shown(String::from_utf16_lossy(&u), cut);
+    }
+    let body = buf.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&buf);
+    if body.iter().take(8192).filter(|&&b| b == 0).count() > 0 {
+        return Text::Binary;
+    }
+    match std::str::from_utf8(body) {
+        Ok(s) => Text::Shown(s.to_string(), cut),
+        // обрізаний посеред символу UTF-8 — це теж UTF-8
+        Err(e) if cut && e.valid_up_to() + 4 >= body.len() => Text::Shown(String::from_utf8_lossy(body).into_owned(), cut),
+        Err(_) => Text::Shown(crate::win::decode_ansi(body), cut),
+    }
+}

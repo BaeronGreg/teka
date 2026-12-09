@@ -1,0 +1,407 @@
+//! Головне вікно: меню, панель інструментів, дерево, дві панелі зі вкладками, діалоги, гарячі клавіші.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use eframe::egui::{
+    self, pos2, vec2, Align, Align2, Button, Color32, DragAndDrop, Frame, Id, Key, Label, Layout, Margin, Modifiers,
+    Rect, RichText, ScrollArea, Sense, TextEdit, TextureId, Ui,
+};
+use notify::Watcher;
+
+mod chrome;
+mod menubar;
+mod update;
+mod wins;
+mod events;
+mod load;
+mod find;
+mod input;
+mod scripting;
+mod apply;
+mod act_nav;
+mod act_view;
+mod act_files;
+mod act_tools;
+mod ops;
+mod frame;
+mod dialogs;
+mod action;
+mod init;
+mod helpers;
+mod util;
+pub use action::*;
+pub use util::*;
+use wins::{all_panes, WinState};
+pub(crate) use menubar::menu_catalog;
+
+use crate::config::Config;
+use crate::format::{FmtSource, FolderFormat, Formats, GroupKey, ViewMode};
+use crate::icons::Icons;
+use crate::model::{io_err, plural, SortKey, TypeNames};
+use crate::pane::{search_format, wild_match, InlineRename, Loc, Pane, SearchInfo, Tab};
+use crate::panel::{pane_ui, Cx};
+use crate::rename::{BatchRename, Outcome};
+use crate::findpanel::{FindCx, FindOut, FindPanel, Output};
+use crate::search::{SearchJob, SearchSpec};
+use crate::sync::{SyncOut, SyncWin};
+use crate::dupes::{DupOut, DupWin};
+use crate::jobs::{copy_job, move_job, Jobs, JobsOut, Undo};
+use crate::tools::{AttrDlg, DlgOut, LinkKind, SplitDlg};
+use crate::sizes::DirSizes;
+use crate::thumbs::Thumbs;
+use crate::tree::{Tree, TreeCx};
+use crate::viewer::Viewer;
+use crate::win::{self, folders, DriveInfo, FileOp};
+
+pub fn accent() -> Color32 {
+    crate::theme::pal().accent
+}
+pub const BAR_BLUE: Color32 = Color32::from_rgb(30, 144, 255);
+pub const BAR_RED: Color32 = Color32::from_rgb(235, 85, 85);
+/// Шрифти й базовий стиль «Теки» для окремих вікон поза `App` (установник).
+pub fn base_style(ctx: &egui::Context) {
+    setup_style(ctx);
+}
+
+pub fn dim() -> Color32 {
+    crate::theme::pal().dim
+}
+pub fn hidden() -> Color32 {
+    crate::theme::pal().hidden
+}
+
+pub struct App {
+    panes: [Pane; 2],
+    active: usize,
+    dual: bool,
+    show_tree: bool,
+    show_hidden: bool,
+    favorites: Vec<PathBuf>,
+    known: Vec<(String, PathBuf)>,
+    icons: Icons,
+    types: TypeNames,
+    drives: Vec<DriveInfo>,
+    tree: Tree,
+    actions: Vec<Action>,
+    dialog: Option<Dialog>,
+    status: Option<(String, Instant)>,
+    jobs: Jobs,
+    labels: std::collections::HashMap<String, u8>,
+    status_marks: std::collections::HashMap<String, u8>,
+    collections: Vec<crate::config::Collection>,
+    watcher: Option<notify::RecommendedWatcher>,
+    watched: HashSet<PathBuf>,
+    changed: Arc<Mutex<HashSet<PathBuf>>>,
+    last_reload: Instant,
+    typeahead: (String, Instant),
+    /// Пов'язані панелі (гортаються разом) і теки панелей у минулому кадрі.
+    linked: bool,
+    link_prev: [Option<PathBuf>; 2],
+    hover_pane: Option<usize>,
+    /// Поставити фокус у поле пошуку рядка меню (Ctrl+Shift+L).
+    focus_quick: bool,
+    /// відкрито вікно оновлення (`app/update.rs`)
+    update_win: bool,
+    text_focus: bool,
+    paste_was_down: bool,
+    window: Option<(f32, f32, bool)>,
+    formats: Formats,
+    sizes: DirSizes,
+    folder_sizes: bool,
+    manual_sizes: HashSet<PathBuf>,
+    sizes_dirty: bool,
+    thumbs: Thumbs,
+    viewer: Viewer,
+    show_viewer: bool,
+    rects: [Rect; 2],
+    searches: std::collections::HashMap<u64, SearchJob>,
+    next_search: u64,
+    /// Панель пошуку внизу вікна (Ctrl+F).
+    find: FindPanel,
+    find_open: bool,
+    find_height: f32,
+    /// Поділ панелей (частка першої): поруч і одна над одною; зберігається в teka.json.
+    split_h: f32,
+    split_v: f32,
+    find_resize: Option<f32>,
+    /// Пошуки, що виводять результати в колекцію: id → (пошук, назва колекції).
+    coll_jobs: std::collections::HashMap<u64, (SearchJob, String)>,
+    /// Значення додаткових стовпців (властивості Windows, контрольні суми).
+    cols: crate::columns::ColLoader,
+    col_req: Vec<(PathBuf, SortKey)>,
+    /// Бібліотека збережених фільтрів і її вікно.
+    filters: Vec<crate::filters::Filter>,
+    filter_win: Option<crate::filters::FilterWin>,
+    sync_tasks: Vec<crate::sync::SyncTask>,
+    /// Діалог «Файл уже існує»: (для якого файлу, власна назва).
+    replace_name: Option<(PathBuf, String)>,
+    manual_orders: std::collections::HashMap<String, Vec<String>>,
+    /// Формат «Цей ПК» (окремо від форматів тек).
+    drives_fmt: FolderFormat,
+    /// Контекстне меню викликане з клавіатури (Shift+F10) — тоді Shift не означає «розширене».
+    menu_from_key: bool,
+    /// Режим редагування вбудованих меню (0.30).
+    menu_edit: bool,
+    /// Події Rhai (0.31): запуск уже оброблено; останні теки панелей (вікно, панель); час спрацювань.
+    ev_started: bool,
+    ev_prev: std::collections::HashMap<(u32, usize), PathBuf>,
+    ev_times: Vec<std::time::Instant>,
+    /// Подія виділення: (вікно, панель, відбиток виділення), коли змінилося, чи вже спрацювала.
+    ev_sel: Option<((u32, usize, u64), std::time::Instant, bool)>,
+    /// Завершені операції, що чекають на подію «op».
+    ev_ops: Vec<(String, String, f32)>,
+    /// Подія «вкладка»: (вікно, uid активної вкладки) минулого кадру.
+    ev_tab: Option<(u32, u64)>,
+    /// Подія «нові файли»: тека й шляхи, що були в ній до зміни на диску.
+    ev_new: Vec<(PathBuf, std::collections::HashSet<PathBuf>)>,
+    theme: crate::theme::Theme,
+    toolbar_hidden: Vec<String>,
+    toolbar_order: Vec<String>,
+    custom: Vec<crate::system::CustomCmd>,
+    hotkey_on: bool,
+    /// Перепризначені гарячі клавіші (id → поєднання).
+    keymap: std::collections::BTreeMap<String, String>,
+    /// Вікно перегляду зображень.
+    /// Вікна перегляду (фото, документи): кожен відкритий файл — у своєму вікні.
+    imgviews: Vec<crate::imgview::ImgView>,
+    image_viewer: bool,
+    /// Поле «Пошук у …» у рядку меню.
+    quick_search: String,
+    ftp_sites: Vec<crate::config::FtpSite>,
+    fav_bar: bool,
+    toolbar_size: u8,
+    nav: crate::config::NavPrefs,
+    /// Анімація вмісту панелей: (момент переходу, напрямок: 1 — глибше, -1 — назад/вгору).
+    pub(crate) anim: [(Instant, f32); 2],
+    /// Попереднє місце кожної панелі (щоб помітити перехід).
+    anim_loc: [Loc; 2],
+    /// Закриті вкладки (для «Відновити закриту вкладку»): (панель, місце).
+    closed_tabs: Vec<(usize, Loc)>,
+    title_themed: bool,
+    cloak_frames: u8,
+    home: Option<PathBuf>,
+    /// Хмарні сховища (OneDrive тощо).
+    clouds: Vec<(String, PathBuf)>,
+    /// Кроки сценарію власної кнопки, що ще виконуються.
+    script: std::collections::VecDeque<crate::script::Step>,
+    /// Змінні сценаріїв (@set) і стек умов (@if): (батьківська гілка виконується, умова, у @else).
+    script_vars: std::collections::HashMap<String, String>,
+    script_if: Vec<(bool, bool, bool)>,
+    /// Поточний елемент @foreach (0.29).
+    script_item: Option<PathBuf>,
+    /// Шлях для наступного сценарію Rhai замість виділення (кнопка з меню дерева/диска, 0.35).
+    rhai_target: Option<PathBuf>,
+    /// Перелік FTP-тек, що завантажуються у фоні: (панель, тека, результат).
+    ftp_lists: Vec<(usize, Loc, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>)>,
+    hotkey: Option<crate::system::Hotkey>,
+    /// Фоновий режим (0.26): значок у треї, хук подвійного кліку по робочому столу, вікно першого запуску.
+    tray: Option<crate::background::Tray>,
+    desk: Option<crate::background::DesktopHook>,
+    /// Хук Win+E (коли ввімкнено «Win+E відкриває «Теку»»).
+    wine: Option<crate::background::WinEHook>,
+    /// Запущено з «--background» (автозапуск) — трей потрібен, навіть якщо фоновий режим вимкнено.
+    started_bg: bool,
+    /// Скільки перших кадрів ще ховати вікно (eframe показує його після першого кадру сам).
+    hide_frames: u8,
+    welcome: Option<crate::background::Welcome>,
+    inbox: Arc<Mutex<Vec<String>>>,
+    /// Відбиток вкладок головного вікна для `autosave_tabs`.
+    tabs_sig: u64,
+    settings: Option<crate::settings::SettingsWin>,
+    layouts: Vec<crate::config::LayoutSave>,
+    tab_groups: Vec<crate::config::TabGroup>,
+    sync: Option<SyncWin>,
+    dupes: Option<DupWin>,
+    /// Власне вікно «Властивості» (`propwin.rs`).
+    props: Option<crate::propwin::PropWin>,
+    /// Кілька вікон (0.28, `app/wins.rs`): інші вікна, стан головного, поки малюється друге,
+    /// номер вікна, що малюється, лічильник номерів, «закрити це вікно», вікно для діалогів.
+    wins: Vec<WinState>,
+    parked: Option<WinState>,
+    cur_win: u32,
+    next_win: u32,
+    close_cur: bool,
+    ui_win: u32,
+}
+
+impl App {
+    fn status(&mut self, s: impl Into<String>) {
+        let s: String = s.into();
+        let s = crate::i18n::t(&s).to_string();
+        self.status = Some((s, Instant::now()));
+    }
+
+    fn visible_panes(&self) -> Vec<usize> {
+        if self.dual {
+            vec![0, 1]
+        } else {
+            vec![self.active]
+        }
+    }
+
+    fn tab(&self, p: usize) -> &Tab {
+        self.panes[p].tab()
+    }
+
+    fn tab_mut(&mut self, p: usize) -> &mut Tab {
+        self.panes[p].tab_mut()
+    }
+
+    fn cur_dir(&self, p: usize) -> Option<PathBuf> {
+        self.tab(p).loc.dir().map(Path::to_path_buf)
+    }
+
+    fn sel(&self) -> Vec<PathBuf> {
+        self.tab(self.active).selection()
+    }
+
+    /// Елементи активної вкладки в порядку показу: (шлях, тека?, назва).
+    fn items(&self, p: usize) -> Vec<(PathBuf, bool, String)> {
+        let t = self.tab(p);
+        match t.loc {
+            Loc::ThisPc => self.drives.iter().map(|d| (d.root.clone(), true, d.name.clone())).collect(),
+            _ => t.view_paths().map(|e| (e.path.clone(), e.is_dir, e.name.clone())).collect(),
+        }
+    }
+
+    // ------------------------------------------------------------ фонові події
+}
+
+impl eframe::App for App {
+    /// Колір вікна до першого намальованого кадру — у тон теми (не білий).
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        crate::theme::pal().list_bg.to_normalized_gamma_f32()
+    }
+
+    fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = &root.ctx().clone();
+        // заголовок вікна в тон теми (вікно з'являється вже після App::new)
+        if !self.title_themed {
+            let h = crate::system::main_window();
+            if !h.is_null() {
+                win::set_dark_titlebar(h, crate::theme::is_dark());
+                win::cloak(h, true);
+                self.title_themed = true;
+                self.cloak_frames = 4;
+            }
+        }
+        // вікно «накрите» перші кадри: eframe показує його раніше, ніж на екрані є перший кадр
+        if self.cloak_frames > 0 {
+            self.cloak_frames -= 1;
+            if self.cloak_frames == 0 {
+                win::cloak(crate::system::main_window(), false);
+            }
+            ctx.request_repaint();
+        }
+        // масштаб інтерфейсу з налаштувань
+        let z = self.nav.ui_scale.clamp(0.7, 2.0);
+        if (ctx.zoom_factor() - z).abs() > 0.001 {
+            ctx.set_zoom_factor(z);
+        }
+        self.poll_ops();
+        self.poll_inbox();
+        self.poll_searches(ctx);
+        self.poll_columns();
+        self.poll_ftp(ctx);
+        self.poll_changes(ctx);
+        self.request_sizes();
+        self.apply_sizes();
+        self.thumbs.poll(ctx);
+        self.sync_watches();
+        if !self.wins.iter().any(|w| w.id == self.ui_win) {
+            self.ui_win = 0;
+        }
+
+        self.window_body(root, ctx, true);
+        let mut vi = 0;
+        while vi < self.imgviews.len() {
+            let outs = self.imgviews[vi].show(ctx);
+            for o in outs {
+                match o {
+                    crate::imgview::ViewOut::Delete(p) => {
+                        self.run_op(FileOp::Recycle, vec![p], None);
+                        self.imgviews[vi].remove_current();
+                    }
+                    crate::imgview::ViewOut::Rename(p, name) => {
+                        let new = p.with_file_name(&name);
+                        if self.rename_one(p.clone(), name) {
+                            for v in &mut self.imgviews {
+                                v.renamed(&p, new.clone());
+                            }
+                        }
+                    }
+                    crate::imgview::ViewOut::Reveal(p) => {
+                        self.actions.push(Action::Reveal(self.active, p));
+                        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+                    }
+                    crate::imgview::ViewOut::Prefs(bg, top, info) => {
+                        self.nav.viewer_bg = bg;
+                        self.nav.viewer_top = top;
+                        self.nav.viewer_info = info;
+                        self.save_config();
+                    }
+                    crate::imgview::ViewOut::Wallpaper(p) => match set_wallpaper(&p) {
+                        Ok(()) => self.status(crate::i18n::t("Шпалери змінено")),
+                        Err(e) => self.status(e),
+                    },
+                    crate::imgview::ViewOut::OpenExternal(p) => {
+                        if let Err(e) = win::open(&p) {
+                            self.status(e);
+                        }
+                    }
+                }
+            }
+            if self.imgviews[vi].open {
+                vi += 1;
+            } else {
+                self.imgviews.remove(vi);
+            }
+        }
+        self.secondary_windows(ctx);
+        self.track_window(ctx);
+        crate::shellmenu::warm_ui(ctx);
+        let shown = crate::system::take_shown();
+        if shown {
+            self.hide_frames = 0; // уже показали з трею
+        } else if self.hide_frames > 0 {
+            self.hide_frames -= 1;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
+        if shown {
+            // вікно показано ззовні (трей, робочий стіл) — повідомити winit, щоб його стан збігався
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        if let Some(w) = &mut self.welcome {
+            if w.ui(ctx) {
+                let w = self.welcome.take().unwrap();
+                self.finish_welcome(ctx, w);
+            }
+        }
+        if ctx.input(|i| i.viewport().close_requested()) {
+            self.save_config();
+            if self.tray.is_some() && !crate::background::quitting() {
+                // фоновий режим: вікно лише ховається, «Тека» лишається в треї
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            } else {
+                self.tray = None; // прибрати значок до виходу процесу
+                self.desk = None;
+                crate::shellwin::revoke_all();
+            }
+        }
+        self.autosave_tabs();
+        // «Показати в теці» з інших програм (якщо «Тека» замінює Провідник)
+        let folders = {
+            let (panes, active, dual, ..) = self.main_state();
+            std::array::from_fn(|i| match &panes[i].tab().loc {
+                Loc::Dir(d) if dual || i == active => Some(d.clone()),
+                _ => None,
+            })
+        };
+        crate::shellwin::sync(ctx, &self.inbox, folders);
+    }
+}

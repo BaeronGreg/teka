@@ -1,0 +1,357 @@
+//! Додаткові стовпці: властивості Windows (розміри фото, тривалість,
+//! виконавець, автор, версія…) і контрольні суми. Значення читаються у фонових потоках,
+//! кешуються й записуються в `Entry::extra`, тож за ними можна сортувати.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
+
+use eframe::egui;
+
+use crate::model::{ColVal, SortKey};
+
+/// Категорії підменю «Стовпці».
+pub const CATS: [&str; 12] = [
+    "Назва й шлях",
+    "Дата й час",
+    "Розмір і кількість",
+    "Загальні",
+    "Контрольні суми",
+    "Документи",
+    "Відео",
+    "Музика",
+    "Розміри зображень",
+    "Метадані фото",
+    "Програми",
+    "Власні",
+];
+
+/// Номер категорії «Власні» (стовпці з виразами, `evalcol`).
+pub const CAT_CUSTOM: usize = 11;
+
+/// Властивість Windows: (канонічна назва, підпис, категорія, ширина, праворуч?).
+/// Порядок лише доповнювати: номер зберігається в `teka.json` (`SortKey::Prop`).
+pub const PROPS: &[(&str, &str, u8, f32, bool)] = &[
+    ("System.Comment", "Опис", 3, 180.0, false),
+    ("System.FileOwner", "Власник", 3, 140.0, false),
+    ("System.Rating", "Оцінка", 3, 80.0, false),
+    ("System.Keywords", "Теги", 3, 140.0, false),
+    ("System.Title", "Заголовок", 3, 160.0, false),
+    ("System.Author", "Автори", 5, 140.0, false),
+    ("System.Subject", "Тема", 5, 140.0, false),
+    ("System.Company", "Компанія", 5, 120.0, false),
+    ("System.Document.PageCount", "Сторінок", 5, 70.0, true),
+    ("System.Document.WordCount", "Слів", 5, 70.0, true),
+    ("System.Document.LastAuthor", "Останній автор", 5, 130.0, false),
+    ("System.Media.Duration", "Тривалість", 6, 80.0, true),
+    ("System.Video.FrameWidth", "Ширина кадру", 6, 90.0, true),
+    ("System.Video.FrameHeight", "Висота кадру", 6, 90.0, true),
+    ("System.Video.FrameRate", "Частота кадрів", 6, 100.0, true),
+    ("System.Video.EncodingBitrate", "Бітрейт відео", 6, 100.0, true),
+    ("System.Music.Artist", "Виконавець", 7, 150.0, false),
+    ("System.Music.AlbumTitle", "Альбом", 7, 150.0, false),
+    ("System.Music.Genre", "Жанр", 7, 100.0, false),
+    ("System.Music.TrackNumber", "№ доріжки", 7, 70.0, true),
+    ("System.Media.Year", "Рік", 7, 60.0, true),
+    ("System.Audio.EncodingBitrate", "Бітрейт", 7, 90.0, true),
+    ("System.Audio.SampleRate", "Частота дискретизації", 7, 120.0, true),
+    ("System.Audio.ChannelCount", "Канали", 7, 70.0, true),
+    ("System.Image.Dimensions", "Розміри", 8, 100.0, true),
+    ("System.Image.HorizontalSize", "Ширина", 8, 70.0, true),
+    ("System.Image.VerticalSize", "Висота", 8, 70.0, true),
+    ("System.Image.BitDepth", "Глибина кольору", 8, 100.0, true),
+    ("System.Image.HorizontalResolution", "Роздільність", 8, 90.0, true),
+    ("System.Photo.DateTaken", "Дата зйомки", 9, 120.0, false),
+    ("System.Photo.CameraManufacturer", "Виробник камери", 9, 120.0, false),
+    ("System.Photo.CameraModel", "Модель камери", 9, 130.0, false),
+    ("System.Photo.FNumber", "Діафрагма", 9, 80.0, true),
+    ("System.Photo.ExposureTime", "Витримка", 9, 80.0, true),
+    ("System.Photo.ISOSpeed", "ISO", 9, 60.0, true),
+    ("System.Photo.FocalLength", "Фокусна відстань", 9, 100.0, true),
+    ("System.FileVersion", "Версія файлу", 10, 110.0, false),
+    ("System.Software.ProductVersion", "Версія продукту", 10, 110.0, false),
+    ("System.FileDescription", "Опис файлу", 10, 180.0, false),
+    ("System.Software.ProductName", "Продукт", 10, 150.0, false),
+    ("System.Copyright", "Авторські права", 10, 160.0, false),
+];
+
+pub const HASHES: [&str; 4] = ["CRC32", "MD5", "SHA-1", "SHA-256"];
+
+/// Стовпці категорії в порядку показу в меню.
+pub fn cat_keys(cat: usize) -> Vec<SortKey> {
+    let mut v = match cat {
+        0 => vec![SortKey::Name, SortKey::NameNoExt, SortKey::Ext, SortKey::FullPath, SortKey::Location],
+        1 => vec![SortKey::Modified, SortKey::Created, SortKey::Accessed, SortKey::Age],
+        2 => vec![SortKey::Size, SortKey::SizeOnDisk, SortKey::DirCount],
+        3 => vec![SortKey::Type, SortKey::Attrs, SortKey::Label, SortKey::Status],
+        4 => (0..HASHES.len() as u8).map(SortKey::Checksum).collect(),
+        CAT_CUSTOM => crate::evalcol::ids().into_iter().map(SortKey::Custom).collect(),
+        _ => Vec::new(),
+    };
+    v.extend(PROPS.iter().enumerate().filter(|(_, p)| p.2 as usize == cat).map(|(i, _)| SortKey::Prop(i as u16)));
+    v
+}
+
+/// Усі стовпці.
+pub fn all_keys() -> Vec<SortKey> {
+    (0..CATS.len()).flat_map(cat_keys).collect()
+}
+
+/// Стовпець, значення якого читаються у фоні.
+pub fn is_lazy(k: SortKey) -> bool {
+    matches!(k, SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount)
+}
+
+/// Чи має стовпець значення для такого елемента (хеш і розмір на диску — файли, вміст — теки).
+pub fn applies(k: SortKey, is_dir: bool) -> bool {
+    match k {
+        SortKey::Checksum(_) | SortKey::SizeOnDisk => !is_dir,
+        SortKey::DirCount => is_dir,
+        _ => true,
+    }
+}
+
+type Req = (PathBuf, SortKey);
+
+#[derive(Default)]
+struct Q {
+    props: Vec<Req>,
+    hashes: Vec<Req>,
+    done: Vec<(Req, ColVal)>,
+}
+
+pub struct ColLoader {
+    q: Arc<(Mutex<Q>, Condvar)>,
+    pending: HashSet<Req>,
+    cache: HashMap<Req, ColVal>,
+}
+
+impl ColLoader {
+    pub fn new(ctx: egui::Context) -> Self {
+        let q: Arc<(Mutex<Q>, Condvar)> = Arc::default();
+        for hashes in [false, true] {
+            let (q2, ctx2) = (q.clone(), ctx.clone());
+            std::thread::Builder::new().name(if hashes { "col-hash" } else { "col-props" }.into()).spawn(move || worker(q2, ctx2, hashes)).expect("thread");
+        }
+        ColLoader { q, pending: HashSet::new(), cache: HashMap::new() }
+    }
+
+    /// Поставити в чергу (або одразу віддати з кешу через `poll`).
+    pub fn request(&mut self, path: PathBuf, key: SortKey) {
+        let r = (path, key);
+        if self.pending.contains(&r) {
+            return;
+        }
+        self.pending.insert(r.clone());
+        let mut q = self.q.0.lock().unwrap();
+        if let Some(v) = self.cache.get(&r) {
+            q.done.push((r, v.clone()));
+            return;
+        }
+        match key {
+            SortKey::Checksum(_) => q.hashes.push(r),
+            _ => q.props.push(r),
+        }
+        self.q.1.notify_all();
+    }
+
+    /// Готові значення: (шлях, стовпець, значення).
+    pub fn poll(&mut self) -> Vec<(PathBuf, SortKey, ColVal)> {
+        let done = std::mem::take(&mut self.q.0.lock().unwrap().done);
+        if self.cache.len() > 50_000 {
+            self.cache.clear();
+        }
+        done.into_iter()
+            .map(|(r, v)| {
+                self.pending.remove(&r);
+                self.cache.insert(r.clone(), v.clone());
+                (r.0, r.1, v)
+            })
+            .collect()
+    }
+
+}
+
+fn worker(q: Arc<(Mutex<Q>, Condvar)>, ctx: egui::Context, hashes: bool) {
+    crate::win::com_init();
+    loop {
+        let batch: Vec<Req> = {
+            let mut g = q.0.lock().unwrap();
+            loop {
+                let list = if hashes { &mut g.hashes } else { &mut g.props };
+                if !list.is_empty() {
+                    // хеші — по одному (довгі), властивості — пачкою
+                    break if hashes { vec![list.remove(0)] } else { std::mem::take(list) };
+                }
+                g = q.1.wait(g).unwrap();
+            }
+        };
+        let mut out: Vec<(Req, ColVal)> = Vec::new();
+        if hashes {
+            for (p, k) in batch {
+                let SortKey::Checksum(a) = k else { continue };
+                let v = hash_file(&p, a as usize).map(|h| ColVal { text: h, num: None }).unwrap_or_default();
+                out.push(((p, k), v));
+            }
+        } else {
+            // згрупувати за файлом: одне сховище властивостей на файл
+            let mut by: Vec<(PathBuf, Vec<u16>)> = Vec::new();
+            for (p, k) in batch {
+                let i = match k {
+                    SortKey::Prop(i) => i,
+                    SortKey::SizeOnDisk => {
+                        let v = crate::win::size_on_disk(&p).map(|n| ColVal { text: crate::model::fmt_size(n), num: Some(n as f64) }).unwrap_or_default();
+                        out.push(((p, k), v));
+                        continue;
+                    }
+                    SortKey::DirCount => {
+                        out.push(((p.clone(), k), dir_count(&p)));
+                        continue;
+                    }
+                    _ => continue,
+                };
+                match by.iter_mut().find(|(x, _)| *x == p) {
+                    Some((_, v)) => v.push(i),
+                    None => by.push((p, vec![i])),
+                }
+            }
+            for (p, ids) in by {
+                let names: Vec<&str> = ids.iter().map(|&i| PROPS.get(i as usize).map(|x| x.0).unwrap_or("")).collect();
+                let vals = crate::win::props_by_name(&p, &names);
+                for (i, v) in ids.into_iter().zip(vals) {
+                    out.push(((p.clone(), SortKey::Prop(i)), v.map(|(text, num)| ColVal { text, num }).unwrap_or_default()));
+                }
+                if out.len() >= 64 {
+                    q.0.lock().unwrap().done.append(&mut out);
+                    ctx.request_repaint();
+                }
+            }
+        }
+        q.0.lock().unwrap().done.append(&mut out);
+        ctx.request_repaint();
+    }
+}
+
+/// Вміст теки: «12 файлів, 3 теки» (без підтек).
+fn dir_count(p: &Path) -> ColVal {
+    let Ok(rd) = std::fs::read_dir(p) else { return ColVal::default() };
+    let (mut f, mut d) = (0usize, 0usize);
+    for e in rd.flatten() {
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            d += 1;
+        } else {
+            f += 1;
+        }
+    }
+    let text = match (f, d) {
+        (0, 0) => crate::i18n::t("порожньо").to_string(),
+        (f, 0) => crate::model::plural(f, crate::i18n::t("файл"), crate::i18n::t("файли"), crate::i18n::t("файлів")),
+        (0, d) => crate::model::plural(d, crate::i18n::t("тека"), crate::i18n::t("теки"), crate::i18n::t("тек")),
+        (f, d) => format!("{}, {}", crate::model::plural(f, crate::i18n::t("файл"), crate::i18n::t("файли"), crate::i18n::t("файлів")), crate::model::plural(d, crate::i18n::t("тека"), crate::i18n::t("теки"), crate::i18n::t("тек"))),
+    };
+    ColVal { text, num: Some((f + d) as f64) }
+}
+
+/// Контрольна сума файлу: 0 — CRC32, 1 — MD5, 2 — SHA-1, 3 — SHA-256 (малими шістнадцятковими).
+pub fn hash_file(p: &Path, algo: usize) -> Option<String> {
+    if !p.is_file() {
+        return None;
+    }
+    let mut f = std::fs::File::open(p).ok()?;
+    let mut buf = vec![0u8; 1 << 20];
+    if algo == 0 {
+        let mut c = Crc32::new();
+        loop {
+            let n = f.read(&mut buf).ok()?;
+            if n == 0 {
+                break;
+            }
+            c.update(&buf[..n]);
+        }
+        return Some(format!("{:08x}", c.finish()));
+    }
+    let mut h = crate::win::Hasher::new(algo)?;
+    loop {
+        let n = f.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n])?;
+    }
+    h.finish().map(|d| d.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+struct Crc32 {
+    t: [u32; 256],
+    c: u32,
+}
+
+impl Crc32 {
+    fn new() -> Self {
+        let mut t = [0u32; 256];
+        for (i, x) in t.iter_mut().enumerate() {
+            let mut c = i as u32;
+            for _ in 0..8 {
+                c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            }
+            *x = c;
+        }
+        Crc32 { t, c: 0xFFFF_FFFF }
+    }
+    fn update(&mut self, b: &[u8]) {
+        for &x in b {
+            self.c = self.t[((self.c ^ x as u32) & 0xFF) as usize] ^ (self.c >> 8);
+        }
+    }
+    fn finish(&self) -> u32 {
+        self.c ^ 0xFFFF_FFFF
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashes_and_catalog() {
+        let p = std::env::temp_dir().join(format!("teka-hash-{}.txt", std::process::id()));
+        std::fs::write(&p, "abc").unwrap();
+        assert_eq!(hash_file(&p, 0).unwrap(), "352441c2");
+        assert_eq!(hash_file(&p, 1).unwrap(), "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(hash_file(&p, 2).unwrap(), "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert_eq!(hash_file(&p, 3).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        std::fs::remove_file(&p).unwrap();
+        // кожен стовпець — рівно в одній категорії
+        let all = all_keys();
+        let mut uniq = all.clone();
+        uniq.dedup();
+        assert_eq!(all.len(), uniq.len());
+        assert!(all.contains(&SortKey::Prop(PROPS.len() as u16 - 1)));
+        // вміст теки
+        let d = std::env::temp_dir().join(format!("teka-dc-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("sub")).unwrap();
+        std::fs::write(d.join("a.txt"), "1").unwrap();
+        assert_eq!(dir_count(&d).text, "1 файл, 1 тека");
+        assert!(crate::win::size_on_disk(&d.join("a.txt")).is_some_and(|n| n >= 1));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn image_dimensions_property() {
+        // властивості Windows: справжній PNG 3×2
+        let p = std::env::temp_dir().join(format!("teka-prop-{}.png", std::process::id()));
+        let png: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 3, 0, 0, 0, 2, 8, 2, 0, 0, 0, 0x12, 0x16,
+            0xF1, 0x4D, 0, 0, 0, 0x14, b'I', b'D', b'A', b'T', 0x78, 0x9C, 0x63, 0x60, 0x40, 0x06, 0x0C, 0x50, 0x0C, 0x00, 0x00, 0x24, 0x00, 0x01,
+            0x7A, 0x0A, 0x9A, 0x3A, 0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82,
+        ];
+        std::fs::write(&p, png).unwrap();
+        crate::win::com_init();
+        let v = crate::win::props_by_name(&p, &["System.Image.HorizontalSize", "System.Image.VerticalSize", "System.Нема.Такої"]);
+        std::fs::remove_file(&p).unwrap();
+        assert_eq!(v[0].as_ref().and_then(|x| x.1), Some(3.0));
+        assert_eq!(v[1].as_ref().and_then(|x| x.1), Some(2.0));
+        assert!(v[2].is_none());
+    }
+}

@@ -1,0 +1,462 @@
+//! Власне вікно «Властивості» (0.41): назва, тип, розміри, дати, атрибути, програма, що
+//! відкриває файл, зняття позначки «з інтернету», SHA-256. Повільне (розмір теки, мініатюра,
+//! властивості Windows, хеш) рахується у фонових потоках. Стандартне вікно Windows — кнопкою.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+
+use eframe::egui::{self, vec2, Color32, RichText};
+
+use crate::menuicons::Tone;
+use crate::model::{fmt_size, fmt_time, plural};
+
+pub enum PropOut {
+    Close,
+    Rename(PathBuf, String),
+    Reveal(PathBuf),
+    /// Встановити / зняти біти атрибутів (через чергу операцій — зі скасуванням).
+    Attrs(PathBuf, u32, u32),
+    Status(String),
+}
+
+#[derive(Default)]
+struct Slow {
+    on_disk: Option<u64>,
+    dims: Option<String>,
+    app: Option<String>,
+    thumb: Option<(usize, usize, Vec<u8>, bool)>,
+    /// Тека: розмір, файлів, тек, чи ще рахується.
+    total: u64,
+    files: usize,
+    dirs: usize,
+    counting: bool,
+    hash: Option<Result<String, String>>,
+    hashing: bool,
+}
+
+pub struct PropWin {
+    path: PathBuf,
+    name: String,
+    is_dir: bool,
+    type_name: String,
+    size: u64,
+    created: String,
+    modified: String,
+    accessed: String,
+    attrs: u32,
+    blocked: bool,
+    slow: Arc<Mutex<Slow>>,
+    cancel: Arc<AtomicBool>,
+    thumb: Option<egui::TextureHandle>,
+    first: bool,
+}
+
+impl Drop for PropWin {
+    fn drop(&mut self) {
+        self.cancel.store(true, Relaxed);
+    }
+}
+
+const RO: u32 = 0x1;
+const HIDDEN: u32 = 0x2;
+
+/// «46 864» — число з пробілами між трійками цифр.
+pub fn grouped(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push('\u{a0}');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// «45,8 КБ (46 864 байти)».
+pub fn size_text(b: u64) -> String {
+    if b < 1024 {
+        return plural(b as usize, crate::i18n::t("байт"), crate::i18n::t("байти"), crate::i18n::t("байтів"));
+    }
+    let (m10, m100) = (b % 10, b % 100);
+    let word = if m10 == 1 && m100 != 11 {
+        crate::i18n::t("байт")
+    } else if (2..=4).contains(&m10) && !(12..=14).contains(&m100) {
+        crate::i18n::t("байти")
+    } else {
+        crate::i18n::t("байтів")
+    };
+    format!("{} ({} {word})", fmt_size(b), grouped(b))
+}
+
+fn zone_stream(p: &Path) -> PathBuf {
+    PathBuf::from(format!("{}:Zone.Identifier", p.display()))
+}
+
+/// Чи позначено файл як завантажений з інтернету (потік NTFS `Zone.Identifier`).
+pub fn is_blocked(p: &Path) -> bool {
+    std::fs::File::open(zone_stream(p)).is_ok()
+}
+
+pub fn unblock(p: &Path) -> Result<(), String> {
+    std::fs::remove_file(zone_stream(p)).map_err(|e| crate::tr!("Не вдалося зняти позначку: {}", crate::model::io_err(&e)))
+}
+
+/// Назва програми, якою Windows відкриває такі файли.
+fn assoc_app(path: &Path) -> Option<String> {
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_INIT_DEFAULTTOSTAR, ASSOCSTR_FRIENDLYAPPNAME};
+    let ext = format!(".{}", path.extension()?.to_string_lossy());
+    let assoc = crate::win::wide(&ext);
+    let mut buf = vec![0u16; 260];
+    let mut n = buf.len() as u32;
+    unsafe {
+        AssocQueryStringW(ASSOCF_INIT_DEFAULTTOSTAR, ASSOCSTR_FRIENDLYAPPNAME, PCWSTR(assoc.as_ptr()), PCWSTR::null(), Some(PWSTR(buf.as_mut_ptr())), &mut n).ok().ok()?;
+    }
+    let s = String::from_utf16_lossy(&buf[..(n as usize).saturating_sub(1)]);
+    (!s.is_empty()).then_some(s)
+}
+
+fn walk(dir: &Path, slow: &Mutex<Slow>, cancel: &AtomicBool, ctx: &egui::Context, tick: &mut u32) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        if cancel.load(Relaxed) {
+            return;
+        }
+        let Ok(ft) = e.file_type() else { continue };
+        if ft.is_dir() && !ft.is_symlink() {
+            slow.lock().unwrap().dirs += 1;
+            walk(&e.path(), slow, cancel, ctx, tick);
+        } else {
+            let len = e.metadata().map(|m| m.len()).unwrap_or(0);
+            let mut s = slow.lock().unwrap();
+            s.files += 1;
+            s.total += len;
+        }
+        *tick += 1;
+        if *tick % 2000 == 0 {
+            ctx.request_repaint();
+        }
+    }
+}
+
+fn sha256(path: &Path, cancel: &AtomicBool) -> Result<String, String> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(path).map_err(|e| crate::model::io_err(&e))?;
+    let mut h = crate::win::Hasher::new(3).ok_or(crate::i18n::t("SHA-256 недоступний"))?;
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        if cancel.load(Relaxed) {
+            return Err(String::new());
+        }
+        let n = f.read(&mut buf).map_err(|e| crate::model::io_err(&e))?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]).ok_or(crate::i18n::t("помилка обчислення"))?;
+    }
+    let d = h.finish().ok_or(crate::i18n::t("помилка обчислення"))?;
+    Ok(d.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+impl PropWin {
+    pub fn new(path: PathBuf, ctx: &egui::Context) -> Self {
+        use std::os::windows::fs::MetadataExt;
+        let md = std::fs::metadata(&path).ok();
+        let is_dir = md.as_ref().is_some_and(|m| m.is_dir());
+        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let slow = Arc::new(Mutex::new(Slow { counting: is_dir, ..Default::default() }));
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let (path, slow, cancel, ctx) = (path.clone(), slow.clone(), cancel.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                crate::win::com_init();
+                if !is_dir {
+                    let on_disk = crate::win::size_on_disk(&path);
+                    let app = assoc_app(&path);
+                    let dims = crate::win::props_by_name(&path, &["System.Image.Dimensions"]).into_iter().next().flatten().map(|(t, _)| t.replace(['\u{202a}', '\u{202c}', '\u{200e}', '\u{200f}'], "")).filter(|t| !t.trim().is_empty());
+                    let mut s = slow.lock().unwrap();
+                    s.on_disk = on_disk;
+                    s.app = app;
+                    s.dims = dims;
+                }
+                ctx.request_repaint();
+                let th = crate::win::thumbnail(&path, 192);
+                slow.lock().unwrap().thumb = th;
+                ctx.request_repaint();
+                if is_dir {
+                    let mut tick = 0;
+                    walk(&path, &slow, &cancel, &ctx, &mut tick);
+                    slow.lock().unwrap().counting = false;
+                    ctx.request_repaint();
+                }
+            });
+        }
+        PropWin {
+            name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string_lossy().into_owned()),
+            type_name: crate::win::type_name(&ext, is_dir),
+            size: md.as_ref().map_or(0, |m| m.len()),
+            created: fmt_time(md.as_ref().and_then(|m| m.created().ok())),
+            modified: fmt_time(md.as_ref().and_then(|m| m.modified().ok())),
+            accessed: fmt_time(md.as_ref().and_then(|m| m.accessed().ok())),
+            attrs: md.as_ref().map_or(0, |m| m.file_attributes()),
+            blocked: !is_dir && is_blocked(&path),
+            is_dir,
+            path,
+            slow,
+            cancel,
+            thumb: None,
+            first: true,
+        }
+    }
+
+    fn start_hash(&self, ctx: &egui::Context) {
+        let (path, slow, cancel, ctx) = (self.path.clone(), self.slow.clone(), self.cancel.clone(), ctx.clone());
+        slow.lock().unwrap().hashing = true;
+        std::thread::spawn(move || {
+            let r = sha256(&path, &cancel);
+            let mut s = slow.lock().unwrap();
+            s.hashing = false;
+            s.hash = Some(r);
+            drop(s);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Вікно. `text_focus` — щоб поле назви не втрачало фокус наприкінці кадру.
+    pub fn ui(&mut self, ctx: &egui::Context, text_focus: &mut bool) -> Option<PropOut> {
+        let pl = crate::theme::pal();
+        let mut out = None;
+        let mut open = true;
+        if let Some((w, h, px, premul)) = self.slow.lock().unwrap().thumb.take() {
+            let img = if premul { egui::ColorImage::from_rgba_premultiplied([w, h], &px) } else { egui::ColorImage::from_rgba_unmultiplied([w, h], &px) };
+            self.thumb = Some(ctx.load_texture("prop-thumb", img, egui::TextureOptions::LINEAR));
+        }
+        let (on_disk, dims, app, total, files, dirs, counting, hash, hashing) = {
+            let s = self.slow.lock().unwrap();
+            (s.on_disk, s.dims.clone(), s.app.clone(), s.total, s.files, s.dirs, s.counting, s.hash.clone(), s.hashing)
+        };
+        let card = |ui: &mut egui::Ui, icon: &'static str, title: &str, id: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
+            ui.horizontal(|ui| {
+                if let Some(t) = crate::menuicons::icon(ui.ctx(), icon, Tone::Text) {
+                    ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(15.0, 15.0))).tint(pl.dim));
+                }
+                ui.label(RichText::new(title).strong());
+            });
+            egui::Frame::new().fill(pl.list_bg).stroke(egui::Stroke::new(1.0, pl.line)).corner_radius(6).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                egui::Grid::new(id).num_columns(2).spacing(vec2(16.0, 11.0)).min_col_width(118.0).show(ui, |ui| body(ui));
+            });
+        };
+        let row = |ui: &mut egui::Ui, k: &str, v: &str| {
+            ui.label(RichText::new(k).color(pl.dim));
+            ui.add(egui::Label::new(v).truncate()).on_hover_text(v);
+            ui.end_row();
+        };
+        let title = crate::tr!("Властивості — {}", self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        egui::Window::new(title).id(egui::Id::unique("prop-win")).collapsible(false).resizable(false).default_pos(ctx.content_rect().center() - vec2(360.0, 270.0)).open(&mut open).show(ctx, |ui| {
+            ui.set_width(720.0);
+            ui.spacing_mut().button_padding = vec2(9.0, 4.0);
+            // кнопки з тонкою рамкою: на тлі вікна звичайні кнопки «Теки» зливаються з ним
+            ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
+            // шапка: мініатюра, назва, тип і кнопки
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::hover());
+                ui.painter().rect_filled(r, 6, pl.list_bg);
+                if let Some(t) = &self.thumb {
+                    let sz = t.size_vec2();
+                    let k = (92.0 / sz.x).min(92.0 / sz.y).min(1.0);
+                    let ir = egui::Rect::from_center_size(r.center(), sz * k);
+                    ui.painter().image(t.id(), ir, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                }
+                ui.vertical(|ui| {
+                    ui.add_space(2.0);
+                    let e = ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(f32::INFINITY).font(egui::FontId::proportional(16.0)).margin(vec2(8.0, 6.0)));
+                    if e.has_focus() {
+                        *text_focus = true;
+                    }
+                    let old = self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    if e.lost_focus() {
+                        let new = self.name.trim().to_string();
+                        if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !new.is_empty() && new != old {
+                            out = Some(PropOut::Rename(self.path.clone(), new.clone()));
+                            self.path = self.path.with_file_name(&new);
+                        } else {
+                            self.name = old;
+                        }
+                    }
+                    let mut sub = vec![self.type_name.clone()];
+                    if self.is_dir {
+                        sub.push(if counting { format!("{}…", fmt_size(total)) } else { fmt_size(total) });
+                    } else {
+                        sub.push(fmt_size(self.size));
+                    }
+                    sub.extend(dims.clone());
+                    ui.label(RichText::new(sub.join(" · ")).color(pl.dim));
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        let btn = |ui: &mut egui::Ui, icon: &'static str, text: &str| match crate::menuicons::icon(ui.ctx(), icon, Tone::Text) {
+                            Some(t) => ui.add(egui::Button::image_and_text(egui::Image::new(egui::load::SizedTexture::new(t, vec2(15.0, 15.0))), text)),
+                            None => ui.button(text),
+                        };
+                        if btn(ui, "folder-open", crate::i18n::t("Відкрити")).clicked() {
+                            if let Err(e) = crate::win::open(&self.path) {
+                                out = Some(PropOut::Status(e));
+                            }
+                        }
+                        if !self.is_dir && btn(ui, "app-window", crate::i18n::t("Відкрити за допомогою…")).clicked() {
+                            crate::win::run_verb("openas", &self.path.to_string_lossy(), "", self.path.parent());
+                        }
+                        if btn(ui, "copy", crate::i18n::t("Копіювати шлях")).clicked() {
+                            ui.ctx().copy_text(self.path.to_string_lossy().into_owned());
+                            out = Some(PropOut::Status(crate::i18n::t("Шлях скопійовано").into()));
+                        }
+                        if btn(ui, "external-link", crate::i18n::t("Показати в теці")).clicked() {
+                            out = Some(PropOut::Reveal(self.path.clone()));
+                        }
+                    });
+                });
+            });
+            ui.add_space(8.0);
+            ui.columns(2, |c| {
+                let ui = &mut c[0];
+                card(ui, "info", crate::i18n::t("Загальне"), "prop-general", &mut |ui| {
+                    let loc = self.path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+                    ui.label(RichText::new(crate::i18n::t("Розташування")).color(pl.dim));
+                    if ui.add(egui::Label::new(RichText::new(&loc).color(pl.accent)).truncate().sense(egui::Sense::click())).on_hover_text(&loc).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        out = Some(PropOut::Reveal(self.path.clone()));
+                    }
+                    ui.end_row();
+                    if self.is_dir {
+                        let t = size_text(total);
+                        row(ui, crate::i18n::t("Розмір"), &if counting { format!("{t}…") } else { t });
+                        let inside = format!("{}, {}", plural(files, crate::i18n::t("файл"), crate::i18n::t("файли"), crate::i18n::t("файлів")), plural(dirs, crate::i18n::t("тека"), crate::i18n::t("теки"), crate::i18n::t("тек")));
+                        row(ui, crate::i18n::t("Вміст"), &if counting { format!("{inside}…") } else { inside });
+                    } else {
+                        row(ui, crate::i18n::t("Розмір"), &size_text(self.size));
+                        row(ui, crate::i18n::t("Розмір на диску"), &on_disk.map(size_text).unwrap_or_else(|| "…".into()));
+                        if let Some(d) = &dims {
+                            row(ui, crate::i18n::t("Розміри"), d);
+                        }
+                        ui.label(RichText::new(crate::i18n::t("Відкривається в")).color(pl.dim));
+                        ui.horizontal(|ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button(crate::i18n::t("Змінити…")).clicked() {
+                                    crate::win::run_verb("openas", &self.path.to_string_lossy(), "", self.path.parent());
+                                }
+                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                    let a = app.clone().unwrap_or_else(|| "—".into());
+                                    ui.add(egui::Label::new(&a).truncate()).on_hover_text(&a);
+                                });
+                            });
+                        });
+                        ui.end_row();
+                    }
+                });
+                let ui = &mut c[1];
+                card(ui, "clock", crate::i18n::t("Час"), "prop-time", &mut |ui| {
+                    row(ui, crate::i18n::t("Створено"), &self.created);
+                    row(ui, crate::i18n::t("Змінено"), &self.modified);
+                    row(ui, crate::i18n::t("Відкрито"), &self.accessed);
+                });
+                ui.add_space(8.0);
+                card(ui, "sliders-horizontal", crate::i18n::t("Атрибути й безпека"), "prop-attrs", &mut |ui| {
+                    for (bit, label) in [(RO, crate::i18n::t("Лише читання")), (HIDDEN, crate::i18n::t("Прихований"))] {
+                        let mut on = self.attrs & bit != 0;
+                        if ui.checkbox(&mut on, label).changed() {
+                            self.attrs ^= bit;
+                            out = Some(PropOut::Attrs(self.path.clone(), if on { bit } else { 0 }, if on { 0 } else { bit }));
+                        }
+                        ui.label("");
+                        ui.end_row();
+                    }
+                    if self.blocked {
+                        ui.label(RichText::new(crate::i18n::t("Завантажено\nз інтернету")).color(pl.dim));
+                        if ui.add_sized(vec2(ui.available_width(), 24.0), egui::Button::new(crate::i18n::t("Розблокувати"))).on_hover_text(crate::i18n::t("Зняти позначку Windows «файл з іншого комп'ютера»")).clicked() {
+                            match unblock(&self.path) {
+                                Ok(()) => self.blocked = false,
+                                Err(e) => out = Some(PropOut::Status(e)),
+                            }
+                        }
+                        ui.end_row();
+                    }
+                    if !self.is_dir {
+                        ui.label(RichText::new("SHA-256").color(pl.dim));
+                        match &hash {
+                            Some(Ok(h)) => {
+                                if ui.add(egui::Label::new(RichText::new(h).monospace().small()).truncate().sense(egui::Sense::click())).on_hover_text(crate::tr!("{h}\n\nКлацніть, щоб скопіювати", h)).clicked() {
+                                    ui.ctx().copy_text(h.clone());
+                                    out = Some(PropOut::Status(crate::i18n::t("SHA-256 скопійовано").into()));
+                                }
+                            }
+                            Some(Err(e)) if !e.is_empty() => {
+                                ui.label(RichText::new(e).color(pl.error));
+                            }
+                            _ if hashing => {
+                                ui.horizontal(|ui| {
+                                    ui.spinner();
+                                    ui.label(RichText::new(crate::i18n::t("обчислюється…")).color(pl.dim));
+                                });
+                            }
+                            _ => {
+                                if ui.add_sized(vec2(ui.available_width(), 24.0), egui::Button::new(crate::i18n::t("Обчислити"))).clicked() {
+                                    self.start_hash(ui.ctx());
+                                }
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button(crate::i18n::t("Властивості Windows…")).clicked() {
+                    crate::win::properties(&self.path);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(crate::i18n::t("Закрити")).clicked() {
+                        out = Some(PropOut::Close);
+                    }
+                });
+            });
+        });
+        self.first = false;
+        if !open || (!*text_focus && ctx.input(|i| i.key_pressed(egui::Key::Escape))) {
+            return Some(PropOut::Close);
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_as_text() {
+        assert_eq!(grouped(46864), "46\u{a0}864");
+        assert_eq!(grouped(1234567), "1\u{a0}234\u{a0}567");
+        assert_eq!(grouped(999), "999");
+        assert_eq!(size_text(512), "512 байтів");
+        assert_eq!(size_text(46864), "45,8 КБ (46\u{a0}864 байти)");
+        assert_eq!(size_text(2048), "2,00 КБ (2\u{a0}048 байтів)");
+    }
+
+    #[test]
+    fn unblock_and_hash() {
+        let p = std::env::temp_dir().join(format!("teka-prop-test-{}.txt", std::process::id()));
+        std::fs::write(&p, b"abc").unwrap();
+        assert!(!is_blocked(&p));
+        // позначка «з інтернету» — потік NTFS; на іншій файловій системі цю частину пропускаємо
+        if std::fs::write(zone_stream(&p), b"[ZoneTransfer]\r\nZoneId=3\r\n").is_ok() {
+            assert!(is_blocked(&p));
+            unblock(&p).unwrap();
+            assert!(!is_blocked(&p));
+            assert_eq!(std::fs::read(&p).unwrap(), b"abc");
+        }
+        let h = sha256(&p, &AtomicBool::new(false)).unwrap();
+        assert_eq!(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        let _ = std::fs::remove_file(&p);
+    }
+}

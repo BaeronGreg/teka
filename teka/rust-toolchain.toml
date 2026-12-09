@@ -1,0 +1,5 @@
+# «Тека» збирається набором MSVC (потрібні Visual Studio Build Tools: C++ і Windows SDK).
+# Інші проєкти в E:\Claude лишаються на типовому портативному наборі GNU.
+[toolchain]
+channel = "stable-x86_64-pc-windows-msvc"
+profile = "minimal"

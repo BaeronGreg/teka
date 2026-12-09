@@ -1,0 +1,312 @@
+//! Сценарії: виконання кроків, підстановки, умови, Rhai.
+//! Частина `impl App`, винесена з app.rs (0.31).
+
+use super::*;
+
+impl App {
+    /// Виконувати кроки сценарію; після переходу — чекати, доки тека завантажиться.
+    pub(super) fn run_script(&mut self, ctx: &egui::Context) {
+        use crate::script::{Side, Step};
+        while !self.script.is_empty() {
+            // запит @confirm ще відкритий — сценарій чекає на відповідь
+            if matches!(self.dialog, Some(Dialog::Confirm { .. })) {
+                return;
+            }
+            if self.visible_panes().into_iter().any(|p| !self.tab(p).loaded) {
+                ctx.request_repaint();
+                return;
+            }
+            let step = self.script.pop_front().unwrap();
+            let p = self.active;
+            // керування потоком
+            let running = self.script_if.iter().all(|(par, c, el)| *par && (*c != *el));
+            if step == Step::ForEach {
+                // тіло циклу — до @next; повторюється для кожного виділеного
+                let mut body = Vec::new();
+                while let Some(x) = self.script.pop_front() {
+                    if x == Step::Next {
+                        break;
+                    }
+                    body.push(x);
+                }
+                if running {
+                    let items = self.sel();
+                    let mut expanded = Vec::new();
+                    for it in &items {
+                        expanded.push(Step::Item(it.clone()));
+                        expanded.extend(body.iter().cloned());
+                    }
+                    expanded.push(Step::Item(PathBuf::new()));
+                    for x in expanded.into_iter().rev() {
+                        self.script.push_front(x);
+                    }
+                    if items.is_empty() {
+                        self.status(crate::i18n::t("Сценарій: @foreach — нічого не виділено"));
+                    }
+                }
+                continue;
+            }
+            if let Step::Item(it) = &step {
+                self.script_item = (!it.as_os_str().is_empty()).then(|| it.clone());
+                continue;
+            }
+            match &step {
+                Step::If(c) => {
+                    let v = running && self.script_cond(c);
+                    self.script_if.push((running, v, false));
+                    continue;
+                }
+                Step::Else => {
+                    if let Some(top) = self.script_if.last_mut() {
+                        top.2 = true;
+                    }
+                    continue;
+                }
+                Step::EndIf => {
+                    self.script_if.pop();
+                    continue;
+                }
+                _ if !running => continue,
+                _ => {}
+            }
+            let navigates = matches!(step, Step::Go(_) | Step::NewTab(_) | Step::Cmd("up" | "back" | "forward" | "new_tab" | "refresh"));
+            match step {
+                Step::Go(s) => {
+                    let s = self.script_subst(&s);
+                    self.apply(Action::GoPath(p, s), ctx);
+                }
+                Step::NewTab(s) => {
+                    let loc = if s.is_empty() { self.tab(p).loc.clone() } else { Loc::Dir(PathBuf::from(win::expand_env(&self.script_subst(&s)))) };
+                    self.apply(Action::NewTab(p, loc), ctx);
+                }
+                Step::Pane(side) => {
+                    let i = match side {
+                        Side::Left => 0,
+                        Side::Right => 1,
+                        Side::Other => 1 - p,
+                    };
+                    if i == 1 && !self.dual {
+                        self.apply(Action::ToggleDual, ctx);
+                    }
+                    self.apply(Action::Activate(i), ctx);
+                }
+                Step::Select(pat, de) => self.select_pattern(&pat, de),
+                Step::SelectAll => self.apply(Action::SelectAll, ctx),
+                Step::Clear => self.apply(Action::ClearSelection, ctx),
+                Step::Transfer(dest, mv) => {
+                    let paths = self.sel();
+                    let dest = PathBuf::from(win::expand_env(&self.script_subst(&dest)));
+                    if paths.is_empty() {
+                        self.status(crate::i18n::t("Сценарій: нічого не вибрано для копіювання"));
+                    } else {
+                        self.apply(Action::Transfer { paths, dest, mv }, ctx);
+                    }
+                }
+                Step::Filter(f) => {
+                    let f = self.script_subst(&f);
+                    self.tab_mut(p).filter = f;
+                }
+                Step::Run(prog, args) => {
+                    let c = crate::system::CustomCmd { label: prog.clone(), program: prog, args: args.replace("{other}", &self.other_dir_quoted()), ..Default::default() };
+                    let (sel, dir) = (self.sel(), self.cur_dir(p));
+                    if let Err(e) = crate::system::run_custom(&c, &sel, dir.as_deref()) {
+                        self.status(e);
+                        self.script.clear();
+                    }
+                }
+                Step::Status(t) => {
+                    let t = self.script_subst(&t);
+                    self.status(t);
+                }
+                Step::Cmd(id) => {
+                    if let Some(a) = self.command(id) {
+                        self.apply(a, ctx);
+                    }
+                }
+                Step::Set(k, v) => {
+                    let v = self.script_subst(&v);
+                    self.script_vars.insert(k, v);
+                }
+                Step::Confirm(t) => {
+                    let t = self.script_subst(&t);
+                    self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Сценарій").into(), text: t, danger: false, then: ConfirmThen::Script });
+                    ctx.request_repaint();
+                    return;
+                }
+                Step::SelectWhere(x) => {
+                    let x = self.script_subst(&x);
+                    match crate::evalcol::compile(&x) {
+                        Ok(c) => {
+                            let tab = self.tab_mut(p);
+                            let hits: Vec<PathBuf> = tab.view_paths().filter(|e| c.eval(e).truthy()).map(|e| e.path.clone()).collect();
+                            let n = hits.len();
+                            tab.selected.extend(hits);
+                            self.status(crate::tr!("Виділено: {}", plural(n, crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))));
+                        }
+                        Err(e) => {
+                            self.status(crate::tr!("Сценарій, @selectwhere: {e}", e));
+                            self.script.clear();
+                        }
+                    }
+                }
+                Step::Rename(n) => {
+                    let target = self.script_item.clone().or_else(|| self.sel().first().cloned());
+                    let name = self.script_subst(&n);
+                    match target {
+                        Some(t) if !name.trim().is_empty() && !name.contains('⚠') => {
+                            self.rename_one(t, name);
+                        }
+                        Some(_) => self.status(crate::tr!("Сценарій, @rename: неправильна назва «{name}»", name)),
+                        None => self.status(crate::i18n::t("Сценарій, @rename: нічого не вибрано")),
+                    }
+                }
+                Step::SelectPaths(v) => {
+                    let tab = self.tab_mut(p);
+                    let n = v.iter().filter(|x| tab.entries.iter().any(|e| &e.path == *x)).count();
+                    tab.selected.extend(v);
+                    self.status(crate::tr!("Виділено: {}", plural(n, crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))));
+                }
+                Step::TransferPaths(paths, dest, mv) => {
+                    if paths.is_empty() {
+                        self.status(crate::i18n::t("Сценарій: нічого копіювати"));
+                    } else {
+                        self.apply(Action::Transfer { paths, dest, mv }, ctx);
+                    }
+                }
+                Step::RenamePath(t, name) => {
+                    if name.trim().is_empty() || name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) {
+                        self.status(crate::tr!("Сценарій, rename: неправильна назва «{name}»", name));
+                    } else {
+                        self.rename_one(t, name);
+                    }
+                }
+                Step::Recycle(paths) => self.run_op(FileOp::Recycle, paths, None),
+                Step::MkDir(d) => match std::fs::create_dir_all(&d) {
+                    Ok(()) => {
+                        let n = d.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+                        self.jobs.record(crate::tr!("Нова тека «{n}»", n), Some(Undo::Recycle(vec![d])));
+                    }
+                    Err(e) => self.status(crate::tr!("Сценарій, mkdir: {}", io_err(&e))),
+                },
+                Step::If(_) | Step::Else | Step::EndIf | Step::ForEach | Step::Next | Step::Item(_) => {}
+            }
+            if navigates {
+                ctx.request_repaint();
+                return;
+            }
+        }
+    }
+
+    /// Підстановки для шляхів у сценарії (без лапок): {dir} {other} {name}.
+    pub(super) fn script_subst(&self, s: &str) -> String {
+        let p = self.active;
+        let dir = self.cur_dir(p).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+        let other = self.cur_dir(1 - p).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = self.sel().first().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let item = self.script_item.clone().or_else(|| self.tab(p).cursor.clone().or_else(|| self.sel().first().cloned()));
+        let (item_path, item_name) = match &item {
+            Some(i) => (i.to_string_lossy().into_owned(), i.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+            None => Default::default(),
+        };
+        let mut out = s.replace("{dir}", &dir).replace("{other}", &other).replace("{name}", &name).replace("{item}", &item_path).replace("{item_name}", &item_name);
+        for (k, v) in &self.script_vars {
+            out = out.replace(&format!("{{${k}}}"), v);
+        }
+        if out.contains("{=") {
+            let entry = item.as_deref().and_then(|i| self.script_entry(i));
+            out = crate::script::expand_exprs(&out, &mut |x| {
+                let c = crate::evalcol::compile(x)?;
+                Ok(match &entry {
+                    Some(e) => c.eval(e).text(),
+                    None => c.eval_blank().text(),
+                })
+            });
+        }
+        out
+    }
+
+    /// Елемент для виразів сценарію: зі списку активної панелі або прямо з диска.
+    /// Сценарій Rhai (0.30): виконується одразу над знімком стану, дії — у чергу сценарію.
+    pub(super) fn run_rhai(&mut self, label: &str, program: &str) {
+        let src = match crate::rhaiscript::source(program) {
+            Ok(s) => s,
+            Err(e) => return self.status(format!("«{label}»: {e}")),
+        };
+        self.run_rhai_with(label, &src, "button", Vec::new());
+    }
+
+    pub(super) fn run_rhai_with(&mut self, label: &str, src: &str, event: &str, data: Vec<(String, rhai::Dynamic)>) {
+        let p = self.active;
+        let mut dir = self.cur_dir(p).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+        let other = self.cur_dir(1 - p).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut selected = self.sel();
+        // кнопка з меню дерева чи диска: вузол — і виділення, і тека
+        if let Some(t) = self.rhai_target.take() {
+            dir = t.to_string_lossy().into_owned();
+            selected = vec![t];
+        }
+        let entries = self.tab(p).view_paths().cloned().collect();
+        let snap = crate::rhaiscript::Snapshot { dir, other, selected, entries, event: event.into(), data };
+        match crate::rhaiscript::run(src, snap) {
+            Ok((steps, out)) => {
+                if !out.is_empty() {
+                    self.status(out.join(" · "));
+                }
+                self.script = steps.into();
+                self.script_if.clear();
+                self.script_item = None;
+            }
+            Err(e) => self.status(format!("«{label}» (Rhai): {e}")),
+        }
+    }
+
+    pub(super) fn script_entry(&self, path: &Path) -> Option<crate::model::Entry> {
+        if let Some(e) = self.tab(self.active).entries.iter().find(|e| e.path == path) {
+            return Some(e.clone());
+        }
+        let md = std::fs::metadata(path).ok()?;
+        let name = path.file_name()?.to_string_lossy().into_owned();
+        let e = crate::model::make_entry(path.to_path_buf(), name, &md);
+        Some(e)
+    }
+
+    /// Умова @if.
+    pub(super) fn script_cond(&self, c: &str) -> bool {
+        // «=вираз» — умова мовою власних стовпців
+        if let Some(x) = c.trim().strip_prefix('=') {
+            let x = self.script_subst(x);
+            let item = self.script_item.clone().or_else(|| self.tab(self.active).cursor.clone().or_else(|| self.sel().first().cloned()));
+            let Ok(cx) = crate::evalcol::compile(&x) else { return false };
+            return match item.as_deref().and_then(|i| self.script_entry(i)) {
+                Some(e) => cx.eval(&e).truthy(),
+                None => cx.eval_blank().truthy(),
+            };
+        }
+        let c = self.script_subst(c.trim());
+        let (neg, c) = match c.strip_prefix('!') {
+            Some(r) => (true, r.trim().to_string()),
+            None => (false, c),
+        };
+        let lower = c.to_lowercase();
+        let v = if lower == "selected" {
+            !self.sel().is_empty()
+        } else if let Some(p) = c.strip_prefix("exists ") {
+            Path::new(win::expand_env(p.trim()).as_str()).exists()
+        } else if let Some(exts) = lower.strip_prefix("ext ") {
+            let sel = self.sel();
+            !sel.is_empty() && sel.iter().all(|f| {
+                let e = f.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+                exts.split([',', ';', ' ']).any(|x| !x.is_empty() && x.trim_start_matches('.') == e)
+            })
+        } else if let Some(side) = lower.strip_prefix("pane ") {
+            (side.trim() == "left") == (self.active == 0)
+        } else if let Some((a, b)) = c.split_once("!=") {
+            a.trim() != b.trim()
+        } else if let Some((a, b)) = c.split_once("==") {
+            a.trim() == b.trim()
+        } else {
+            !c.trim().is_empty() && c.trim() != "0"
+        };
+        v != neg
+    }
+}

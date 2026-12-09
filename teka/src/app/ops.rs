@@ -1,0 +1,401 @@
+//! Файлові операції, відповіді синхронізації, підтвердження діалогів.
+//! Частина `impl App`, винесена з app.rs (0.31).
+
+use super::*;
+
+impl App {
+    /// Відповідь вікна/вкладки синхронізації.
+    pub(super) fn sync_out(&mut self, o: SyncOut) {
+        match o {
+            SyncOut::Close => self.sync = None,
+            SyncOut::SaveTask(t) => {
+                let name = t.name.clone();
+                self.sync_tasks.retain(|x| x.name != t.name);
+                self.sync_tasks.push(t);
+                self.save_config();
+                self.status(crate::tr!("Завдання синхронізації «{name}» збережено", name));
+            }
+            SyncOut::Done(r) => {
+                match r {
+                    Ok(s) => self.status(s),
+                    Err(e) => self.status(e),
+                }
+                self.reload_all();
+            }
+            SyncOut::Dock(d) => {
+                if let Some(w) = &mut self.sync {
+                    w.docked = d;
+                }
+                if d {
+                    self.find_open = true;
+                    self.find.tab = 2;
+                    self.find.collapsed = false;
+                } else if self.find.tab == 2 {
+                    self.find.tab = 0;
+                }
+            }
+        }
+    }
+
+    /// Поставити файлову операцію в чергу завдань (з записом у журнал і відміною, де можливо).
+    pub(super) fn run_op(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
+        if paths.is_empty() {
+            self.status(crate::i18n::t("Нічого не обрано"));
+            return;
+        }
+        // FTP: завантаження, вивантаження, видалення
+        if crate::ftp::is_ftp_path(&paths[0]) {
+            let dirs: std::collections::HashSet<PathBuf> = self.tab(self.active).entries.iter().filter(|e| e.is_dir).map(|e| e.path.clone()).collect();
+            let items: Vec<(PathBuf, bool)> = paths.iter().map(|p| (p.clone(), dirs.contains(p))).collect();
+            let what = plural(items.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+            match (op, dest) {
+                (FileOp::Copy | FileOp::Move, Some(d)) if !crate::ftp::is_ftp_path(&d) => {
+                    self.jobs.submit(crate::tr!("Завантаження {what} з FTP", what), move || {
+                        let created = crate::ftp::download(&items, &d)?;
+                        Ok((!created.is_empty()).then_some(Undo::Recycle(created)))
+                    });
+                }
+                (FileOp::Delete | FileOp::Recycle, _) => {
+                    self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Видалення з сервера").into(), text: format!("Видалити з сервера {what}?
+Це не можна відмінити."), danger: true, then: ConfirmThen::ServerDelete(items, what) });
+                }
+                _ => self.status(crate::i18n::t("З FTP можна завантажувати на диск, перейменовувати й видаляти")),
+            }
+            return;
+        }
+        if let Some(d) = dest.as_ref().filter(|d| crate::ftp::is_ftp_path(d)) {
+            let d = d.clone();
+            match op {
+                FileOp::Copy | FileOp::Move => {
+                    let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+                    self.jobs.submit(crate::tr!("Вивантаження {what} на FTP", what), move || crate::ftp::upload(&paths, &d).map(|_| None));
+                }
+                _ => self.status(crate::i18n::t("На FTP можна лише копіювати")),
+            }
+            return;
+        }
+        // елементи всередині архіву: можна лише розпакувати (копіювати)
+        if let Some(zip) = paths[0].ancestors().skip(1).find(|a| a.is_file() && crate::archive::is_archive(a)).map(Path::to_path_buf) {
+            match (op, dest) {
+                (FileOp::Copy, Some(d)) => {
+                    let inner: Vec<String> = paths.iter().map(|p| crate::archive::inner_of(&zip, p)).collect();
+                    let what = plural(inner.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+                    self.jobs.submit(crate::tr!("Розпакування {what} з архіву", what), move || crate::archive::extract(&zip, &inner, &d));
+                }
+                _ => self.status(crate::i18n::t("Архів відкрито лише для читання: можна відкривати й розпаковувати")),
+            }
+            return;
+        }
+        if let Some(d) = &dest {
+            if paths.iter().any(|p| d.starts_with(p)) {
+                self.status(crate::i18n::t("Не можна копіювати чи переміщати теку саму в себе"));
+                return;
+            }
+            if op == FileOp::Move && paths.iter().all(|p| p.parent() == Some(d.as_path())) {
+                return;
+            }
+        }
+        let what = if paths.len() == 1 {
+            format!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+        } else {
+            plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))
+        };
+        let to = dest
+            .as_ref()
+            .map(|d| format!(" → «{}»", d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| d.display().to_string())))
+            .unwrap_or_default();
+        let detail = crate::jobs::detail(&paths, dest.as_deref());
+        match (op, dest) {
+            (FileOp::Copy, Some(d)) => self.jobs.submit_d(crate::tr!("Копіювання {what}{to}", what, to), detail, copy_job(paths, d)),
+            (FileOp::Move, Some(d)) => self.jobs.submit_d(crate::tr!("Переміщення {what}{to}", what, to), detail, move_job(paths, d)),
+            (FileOp::Recycle, _) => self.jobs.submit_d(crate::tr!("У Кошик: {what}", what), detail, move || {
+                win::file_op(FileOp::Recycle, &paths, None).map(|_| None)
+            }),
+            (op, d) => self.jobs.submit_d(crate::tr!("Видалення назавжди: {what}", what), detail, move || {
+                win::file_op(op, &paths, d.as_deref()).map(|_| None)
+            }),
+        }
+    }
+
+    pub(super) fn submit_dialog(&mut self) {
+        let bad = |t: &str| t.is_empty() || t.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']);
+        match self.dialog.take() {
+            Some(Dialog::Rename { path, text, first }) => {
+                if !self.rename_one(path.clone(), text.clone()) {
+                    self.dialog = Some(Dialog::Rename { path, text, first });
+                }
+            }
+            Some(Dialog::SelectPattern { text, deselect, .. }) => self.select_pattern(&text, deselect),
+            Some(Dialog::TabLabel { pane, idx, text, .. }) => {
+                if let Some(t) = self.panes[pane].tabs.get_mut(idx) {
+                    let v = text.trim().to_string();
+                    t.label = if v == t.loc.title() { String::new() } else { v };
+                }
+                self.save_config();
+            }
+            Some(Dialog::TabGroupName { pane, text, .. }) => {
+                let name = text.trim().to_string();
+                if name.is_empty() {
+                    return;
+                }
+                let p = &self.panes[pane];
+                let g = crate::config::TabGroup {
+                    name: name.clone(),
+                    tabs: p.tabs.iter().map(|t| t.loc.to_config()).collect(),
+                    active: p.active,
+                    tab_fmts: tab_fmts(p),
+                    tab_meta: tab_meta(p),
+                };
+                self.tab_groups.retain(|x| x.name != name);
+                self.tab_groups.push(g);
+                self.save_config();
+                self.status(crate::tr!("Групу вкладок «{name}» збережено", name));
+            }
+            Some(Dialog::LayoutName { text, .. }) => {
+                let name = text.trim().to_string();
+                if name.is_empty() {
+                    return;
+                }
+                let tabs = |p: &Pane| p.tabs.iter().map(|t| t.loc.to_config()).collect::<Vec<_>>();
+                let l = crate::config::LayoutSave {
+                    name: name.clone(),
+                    tabs: [tabs(&self.panes[0]), tabs(&self.panes[1])],
+                    active_tab: [self.panes[0].active, self.panes[1].active],
+                    active: self.active,
+                    dual: self.dual,
+                    tree: self.show_tree,
+                    viewer: self.show_viewer,
+                    tab_fmts: [tab_fmts(&self.panes[0]), tab_fmts(&self.panes[1])],
+            tab_meta: [tab_meta(&self.panes[0]), tab_meta(&self.panes[1])],
+                };
+                self.layouts.retain(|x| x.name != name);
+                self.layouts.push(l);
+                self.save_config();
+                self.status(crate::tr!("Розкладку «{name}» збережено", name));
+            }
+            Some(Dialog::ZipName { text, files, dir, .. }) => {
+                let mut t = text.trim().to_string();
+                let lower = t.to_lowercase();
+                let seven = crate::archive::seven_available() && [".7z", ".tar", ".wim"].iter().any(|x| lower.ends_with(x));
+                if !lower.ends_with(".zip") && !seven {
+                    t.push_str(".zip");
+                }
+                let out = dir.join(&t);
+                self.jobs.submit(crate::tr!("Стиснення в «{t}»", t), move || crate::archive::create(&files, &out));
+            }
+            Some(Dialog::CollectionName { text, first, add, rename }) => {
+                let t = text.trim().to_string();
+                let taken = self.collections.iter().any(|c| c.name == t) && rename.as_deref() != Some(t.as_str());
+                if t.is_empty() || taken {
+                    self.status(if taken { crate::i18n::t("Колекція з такою назвою вже є") } else { crate::i18n::t("Назва не може бути порожньою") });
+                    self.dialog = Some(Dialog::CollectionName { text, first, add, rename });
+                    return;
+                }
+                match rename {
+                    Some(old) => {
+                        if let Some(c) = self.collections.iter_mut().find(|c| c.name == old) {
+                            c.name = t.clone();
+                        }
+                        for pane in &mut self.panes {
+                            for tab in &mut pane.tabs {
+                                if tab.loc == Loc::Collection(old.clone()) {
+                                    tab.loc = Loc::Collection(t.clone());
+                                }
+                            }
+                        }
+                    }
+                    None => {
+                        let paths = add.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+                        self.collections.push(crate::config::Collection { name: t.clone(), paths });
+                        let p = self.active;
+                        self.actions.push(Action::NewTab(p, Loc::Collection(t)));
+                    }
+                }
+                self.save_config();
+            }
+            Some(Dialog::NewFolder { dir, text, first }) => {
+                let t = text.trim().to_string();
+                if bad(&t) {
+                    self.status(crate::i18n::t("Назва не може бути порожньою чи містити \\ / : * ? \" < > |"));
+                    self.dialog = Some(Dialog::NewFolder { dir, text, first });
+                    return;
+                }
+                if crate::ftp::is_ftp_path(&dir) {
+                    self.jobs.submit(crate::tr!("Нова тека «{t}» на FTP", t), move || crate::ftp::mkdir(&dir, &t).map(|_| None));
+                    return;
+                }
+                let new = dir.join(&t);
+                match std::fs::create_dir(&new) {
+                    Ok(()) => {
+                        self.jobs.record(crate::tr!("Нова тека «{t}»", t), Some(Undo::Recycle(vec![new.clone()])));
+                        self.select_new(new)
+                    }
+                    Err(e) => self.status(crate::tr!("Не вдалося створити теку: {}", io_err(&e))),
+                }
+            }
+            Some(Dialog::FtpConnect { proto, host, path, book, .. }) if proto >= 4 => {
+                // хмарне сховище: «хост» адреси — назва облікового запису
+                let scheme = crate::ftp::SCHEMES[(proto as usize).min(6)].0;
+                let mut acc: String = host.trim().chars().map(|c| if "/\\:@?#".contains(c) { '-' } else { c }).collect();
+                if acc.is_empty() {
+                    acc = crate::i18n::t("особистий").into();
+                }
+                let path = if path.trim().starts_with('/') { path.trim().to_string() } else { format!("/{}", path.trim()) };
+                let url = format!("{scheme}://{acc}{}", if path == "/" { "" } else { path.as_str() });
+                if book && !self.ftp_sites.iter().any(|s| s.url == url) {
+                    let kind = crate::ftp::kind_label(&url);
+                    self.ftp_sites.push(crate::config::FtpSite { name: format!("{kind}: {acc}"), url: url.clone() });
+                    self.save_config();
+                }
+                let p = self.active;
+                self.actions.push(Action::GoPath(p, url));
+            }
+            Some(Dialog::CloudLogin { base }) => {
+                let kind = crate::ftp::kind_label(&base);
+                self.jobs.submit(crate::tr!("Вхід у {kind}", kind), move || crate::cloud::login(&base).map(|_| None));
+                self.status(crate::tr!("Відкрито сторінку входу {kind} у браузері — увійдіть там", kind));
+            }
+            Some(Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, .. }) => {
+                let host = host.trim().to_string();
+                if host.is_empty() {
+                    self.status(crate::i18n::t("Вкажіть сервер"));
+                    return;
+                }
+                let scheme = crate::ftp::SCHEMES[(proto as usize).min(3)].0;
+                let user = user.trim();
+                let auth = if user.is_empty() { String::new() } else { format!("{user}@") };
+                let port = port.trim();
+                let port = if port.is_empty() { String::new() } else { format!(":{port}") };
+                let path = if path.trim().starts_with('/') { path.trim().to_string() } else { format!("/{}", path.trim()) };
+                let url = format!("{scheme}://{auth}{host}{port}{path}");
+                if let Some((site, _, _)) = crate::ftp::parse(&url) {
+                    if !pass.is_empty() {
+                        crate::ftp::remember_password(&site.base, &pass, save);
+                    }
+                    if book && !self.ftp_sites.iter().any(|s| s.url == url) {
+                        self.ftp_sites.push(crate::config::FtpSite { name: format!("{auth}{host}"), url: url.clone() });
+                        self.save_config();
+                    }
+                }
+                let p = self.active;
+                self.actions.push(Action::GoPath(p, url));
+            }
+            Some(Dialog::AddressBook) => {}
+            Some(Dialog::Format(i, f)) => {
+                let f = *f;
+                self.change_fmt(i, move |x| *x = f);
+            }
+            Some(Dialog::CopyFilter(sel, dest, f)) => {
+                let mv = f.mv;
+                let to = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dest.display().to_string());
+                self.jobs.submit(crate::tr!("{} з фільтром → «{to}»", if mv { crate::i18n::t("Переміщення") } else { crate::i18n::t("Копіювання") }, to), move || {
+                    let items = f.collect(&sel, &dest)?;
+                    crate::copyfilter::run(items, mv)
+                });
+            }
+            Some(Dialog::Convert(files, c)) => {
+                let dest = if c.to_other { self.cur_dir(1 - self.active).filter(|_| self.dual) } else { None };
+                let o = crate::imaging::ConvOpts {
+                    fmt: c.fmt,
+                    quality: c.quality,
+                    max_side: if c.resize == 1 { c.max_side } else { 0 },
+                    percent: if c.resize == 2 { c.percent } else { 100 },
+                    rotate: c.rotate,
+                    dest,
+                    suffix: c.suffix.clone(),
+                };
+                let what = plural(files.len(), crate::i18n::t("зображення"), crate::i18n::t("зображення"), crate::i18n::t("зображень"));
+                self.jobs.submit(crate::tr!("Перетворення: {what}", what), move || {
+                    let mut made = Vec::new();
+                    let mut errs = Vec::new();
+                    for f in &files {
+                        match crate::imaging::convert(f, &o) {
+                            Ok(p) => made.push(p),
+                            Err(e) => errs.push(e),
+                        }
+                    }
+                    if !errs.is_empty() {
+                        return Err(errs.join("; "));
+                    }
+                    Ok((!made.is_empty()).then_some(Undo::Recycle(made)))
+                });
+            }
+            Some(Dialog::SelectAdvanced(c)) => {
+                let num = |t: &str| t.trim().replace(',', ".").parse::<f64>().ok();
+                let (min, max) = (num(&c.min_mb).map(|v| (v * 1048576.0) as u64), num(&c.max_mb).map(|v| (v * 1048576.0) as u64));
+                let now = std::time::SystemTime::now();
+                let days = |t: &str| num(t).map(|d| now - Duration::from_secs_f64(d * 86400.0));
+                let (newer, older) = (days(&c.newer_days), days(&c.older_days));
+                let pats: Vec<String> = c.pattern.split(';').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect();
+                let p = self.active;
+                let tab = self.tab_mut(p);
+                let hits: Vec<PathBuf> = tab
+                    .view_paths()
+                    .filter(|e| match c.kind {
+                        1 => !e.is_dir,
+                        2 => e.is_dir,
+                        _ => true,
+                    })
+                    .filter(|e| {
+                        let n = e.name.to_lowercase();
+                        pats.is_empty() || pats.iter().any(|pt| if pt.contains(['*', '?']) { wild_match(&n, pt) } else { n.contains(pt.as_str()) })
+                    })
+                    .filter(|e| (min.is_none() && max.is_none()) || (!e.is_dir && min.is_none_or(|m| e.size >= m) && max.is_none_or(|m| e.size <= m)))
+                    .filter(|e| newer.is_none_or(|t| e.modified.is_some_and(|m| m >= t)))
+                    .filter(|e| older.is_none_or(|t| e.modified.is_some_and(|m| m < t)))
+                    .filter(|e| (!c.hidden || e.attrs & 0x2 != 0) && (!c.readonly || e.attrs & 0x1 != 0) && (!c.system || e.attrs & 0x4 != 0) && (!c.archive || e.attrs & 0x20 != 0))
+                    .map(|e| e.path.clone())
+                    .collect();
+                let n = hits.len();
+                for h in hits {
+                    if c.deselect {
+                        tab.selected.remove(&h);
+                    } else {
+                        tab.selected.insert(h);
+                    }
+                }
+                self.status(format!("{}: {}", if c.deselect { crate::i18n::t("Знято виділення") } else { crate::i18n::t("Виділено") }, plural(n, crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))));
+            }
+            Some(Dialog::HostKey { base, fp }) => {
+                if let Some((site, _, _)) = crate::ftp::parse(&base) {
+                    self.jobs.submit(crate::tr!("Довіра серверу {}", site.host), move || crate::sftp::trust(&site, &fp).map(|_| None));
+                }
+            }
+            Some(Dialog::FtpPassword { base, text, save, .. }) => {
+                crate::ftp::remember_password(&base, &text, save);
+                for pane in &mut self.panes {
+                    for t in &mut pane.tabs {
+                        if matches!(&t.loc, Loc::Ftp(b, _) if *b == base) {
+                            t.loaded = false;
+                        }
+                    }
+                }
+            }
+            other => self.dialog = other.filter(|_| false),
+        }
+    }
+
+    pub(super) fn reload_all(&mut self) {
+        for pane in all_panes!(self) {
+            for t in &mut pane.tabs {
+                t.loaded = false;
+            }
+        }
+        self.tree.clear();
+        for w in self.wins.iter_mut().chain(self.parked.iter_mut()) {
+            w.tree.clear();
+        }
+    }
+
+    pub(super) fn select_new(&mut self, path: PathBuf) {
+        let tab = self.tab_mut(self.active);
+        tab.selected = [path.clone()].into();
+        tab.anchor = Some(path.clone());
+        tab.cursor = Some(path);
+        tab.loaded = false;
+        tab.scroll_to_cursor = true;
+        self.tree.clear();
+    }
+
+    // ------------------------------------------------------------ інтерфейс
+}

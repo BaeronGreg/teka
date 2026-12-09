@@ -1,0 +1,267 @@
+//! Системні іконки файлів → текстури egui (з кешем), і власна іконка програми.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use eframe::egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
+
+use crate::model::Entry;
+use crate::win;
+
+/// Розширення, у яких іконка своя для кожного файлу.
+const PER_FILE: &[&str] = &["exe", "lnk", "ico", "url", "cur", "ani", "scr", "msc", "appref-ms"];
+
+#[derive(Default)]
+pub struct Icons {
+    map: HashMap<String, Option<TextureId>>,
+    textures: Vec<TextureHandle>,
+    /// тека → чи має власний значок (для дерева: атрибути читаються один раз)
+    special: HashMap<std::path::PathBuf, bool>,
+}
+
+/// Тека з власним значком («Завантаження», «Відеозаписи», теки з desktop.ini): Windows позначає
+/// такі теки атрибутом «лише читання» або «системна». Лише звичайні шляхи на дисках («X:\…») —
+/// не мережа, не сервери й не вміст архівів.
+pub fn special_dir(path: &Path, attrs: u32) -> bool {
+    const READONLY: u32 = 0x1;
+    const SYSTEM: u32 = 0x4;
+    if attrs & (READONLY | SYSTEM) == 0 {
+        return false;
+    }
+    let s = path.as_os_str().as_encoded_bytes();
+    s.len() > 3 && s[0].is_ascii_alphabetic() && s[1] == b':' && s[2] == b'\\'
+}
+
+/// Назва теки так, як її показує Windows: для особливих тек (desktop.ini з LocalizedResourceName —
+/// «Downloads» → «Завантаження») — мовою Windows, для решти — сама назва. `attrs` — атрибути теки,
+/// якщо вже відомі (`None` — прочитати з диска один раз). Результат кешується на весь час роботи.
+pub fn shown_name<'a>(path: &Path, attrs: Option<u32>, name: &'a str) -> std::borrow::Cow<'a, str> {
+    use std::borrow::Cow;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static NAMES: Mutex<Option<HashMap<std::path::PathBuf, Option<String>>>> = Mutex::new(None);
+    // швидка перевірка без диска: відомі атрибути або вигляд шляху
+    if !special_dir(path, attrs.unwrap_or(0x1)) {
+        return Cow::Borrowed(name);
+    }
+    let mut g = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let map = g.get_or_insert_with(HashMap::new);
+    let v = map.entry(path.to_path_buf()).or_insert_with(|| {
+        use std::os::windows::fs::MetadataExt;
+        let sp = attrs.is_some() || std::fs::metadata(path).is_ok_and(|m| m.is_dir() && special_dir(path, m.file_attributes()));
+        sp.then(|| crate::win::display_name(path)).flatten().filter(|s| s != name && !s.is_empty())
+    });
+    match v {
+        Some(s) => Cow::Owned(s.clone()),
+        None => Cow::Borrowed(name),
+    }
+}
+
+impl Icons {
+    pub fn for_entry(&mut self, ctx: &Context, e: &Entry) -> Option<TextureId> {
+        self.for_entry_sized(ctx, e, false)
+    }
+
+    /// Іконка елемента: мала (16) або велика (32 px).
+    pub fn for_entry_sized(&mut self, ctx: &Context, e: &Entry, large: bool) -> Option<TextureId> {
+        let sfx = if large { ":L" } else { "" };
+        if e.is_dir {
+            if special_dir(&e.path, e.attrs) {
+                let k = e.path.to_string_lossy().into_owned();
+                if let Some(t) = self.load(ctx, format!("@{k}{sfx}"), &k, 0, false, large) {
+                    return Some(t);
+                }
+            }
+            return self.load(ctx, format!("<dir>{sfx}"), "folder", 0x10, true, large);
+        }
+        if PER_FILE.contains(&e.ext.as_str()) {
+            let k = e.path.to_string_lossy().into_owned();
+            return self.load(ctx, format!("{k}{sfx}"), &k, 0, false, large);
+        }
+        let q = if e.ext.is_empty() { "file".to_string() } else { format!("file.{}", e.ext) };
+        self.load(ctx, format!(".{}{sfx}", e.ext), &q, 0x80, true, large)
+    }
+
+    pub fn folder(&mut self, ctx: &Context) -> Option<TextureId> {
+        self.load(ctx, "<dir>".into(), "folder", 0x10, true, false)
+    }
+
+    /// Значок теки в дереві: власний, якщо тека його має (як у списку), інакше звичайний.
+    pub fn for_dir(&mut self, ctx: &Context, path: &Path) -> Option<TextureId> {
+        let sp = match self.special.get(path) {
+            Some(v) => *v,
+            None => {
+                use std::os::windows::fs::MetadataExt;
+                // спершу перевірка вигляду шляху (без звертання до диска для мережі й серверів)
+                let v = special_dir(path, 0x1) && std::fs::metadata(path).map(|m| special_dir(path, m.file_attributes())).unwrap_or(false);
+                self.special.insert(path.to_path_buf(), v);
+                v
+            }
+        };
+        if sp {
+            if let Some(t) = self.real(ctx, path) {
+                return Some(t);
+            }
+        }
+        self.folder(ctx)
+    }
+
+    /// Іконка конкретного шляху (диски, особливі теки).
+    pub fn real(&mut self, ctx: &Context, path: &Path) -> Option<TextureId> {
+        let k = path.to_string_lossy().into_owned();
+        self.load(ctx, format!("@{k}"), &k, 0, false, false)
+    }
+
+    /// Стоковий значок Windows (SIID_*).
+    pub fn stock(&mut self, ctx: &Context, siid: i32) -> Option<TextureId> {
+        self.stock_sized(ctx, siid, true)
+    }
+
+    /// Стоковий значок: маленький (16 px) або великий (32 px, для панелі інструментів).
+    pub fn stock_sized(&mut self, ctx: &Context, siid: i32, small: bool) -> Option<TextureId> {
+        let key = format!("#stock{siid}:{small}");
+        if let Some(v) = self.map.get(&key) {
+            return *v;
+        }
+        let r = win::stock_icon_sized(siid, small).map(|(w, h, rgba)| {
+            let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
+            let id = t.id();
+            self.textures.push(t);
+            id
+        });
+        self.map.insert(key, r);
+        r
+    }
+
+    fn load(&mut self, ctx: &Context, key: String, query: &str, attrs: u32, use_attrs: bool, large: bool) -> Option<TextureId> {
+        if let Some(v) = self.map.get(&key) {
+            return *v;
+        }
+        let r = win::icon_rgba(query, attrs, use_attrs, large).map(|(w, h, rgba)| {
+            let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
+            let id = t.id();
+            self.textures.push(t);
+            id
+        });
+        self.map.insert(key, r);
+        r
+    }
+
+    /// Скинути кеш файлових іконок (після зміни .exe/.lnk).
+    pub fn clear_per_file(&mut self) {
+        self.map.retain(|k, _| !(k.contains('\\') && !k.starts_with('@')));
+    }
+}
+
+// ---------------------------------------------------------------- іконка програми
+
+/// Тека з двома синіми панелями. RGBA size×size, згладжено 4×4 вибірками.
+pub fn app_icon(size: usize) -> Vec<u8> {
+    // (x0, y0, x1, y1, радіус, колір) у частках розміру; пізніші — поверх.
+    let shapes: [(f32, f32, f32, f32, f32, [u8; 3]); 5] = [
+        (0.06, 0.12, 0.46, 0.30, 0.05, [0xC8, 0x8E, 0x14]), // вушко
+        (0.06, 0.18, 0.94, 0.88, 0.07, [0xD9, 0xA0, 0x1E]), // задня стінка
+        (0.06, 0.30, 0.94, 0.88, 0.07, [0xF7, 0xC9, 0x48]), // передня
+        (0.17, 0.41, 0.48, 0.79, 0.03, [0x2B, 0x78, 0xD0]), // ліва панель
+        (0.52, 0.41, 0.83, 0.79, 0.03, [0x3F, 0xA2, 0xF0]), // права панель
+    ];
+    let mut out = vec![0u8; size * size * 4];
+    let s = size as f32;
+    const SS: usize = 4;
+    for y in 0..size {
+        for x in 0..size {
+            let mut acc = [0f32; 4];
+            for sy in 0..SS {
+                for sx in 0..SS {
+                    let px = (x as f32 + (sx as f32 + 0.5) / SS as f32) / s;
+                    let py = (y as f32 + (sy as f32 + 0.5) / SS as f32) / s;
+                    let mut c: Option<[u8; 3]> = None;
+                    for &(x0, y0, x1, y1, r, col) in &shapes {
+                        let cx = px.clamp(x0 + r, x1 - r);
+                        let cy = py.clamp(y0 + r, y1 - r);
+                        if (px - cx).powi(2) + (py - cy).powi(2) <= r * r {
+                            c = Some(col);
+                        }
+                    }
+                    if let Some(c) = c {
+                        acc[0] += c[0] as f32;
+                        acc[1] += c[1] as f32;
+                        acc[2] += c[2] as f32;
+                        acc[3] += 1.0;
+                    }
+                }
+            }
+            let i = (y * size + x) * 4;
+            if acc[3] > 0.0 {
+                for k in 0..3 {
+                    out[i + k] = (acc[k] / acc[3]) as u8;
+                }
+                out[i + 3] = (acc[3] / (SS * SS) as f32 * 255.0) as u8;
+            }
+        }
+    }
+    out
+}
+
+/// ICO з 32-бітними BMP-кадрами (для вшивання в exe під час збирання).
+pub fn write_ico(path: &Path) -> std::io::Result<()> {
+    let sizes = [16usize, 20, 24, 32, 40, 48, 64, 128, 256];
+    let mut images: Vec<Vec<u8>> = Vec::new();
+    for &n in &sizes {
+        let rgba = app_icon(n);
+        let mut b = Vec::new();
+        let mask_row = n.div_ceil(32) * 4;
+        // BITMAPINFOHEADER
+        b.extend(40u32.to_le_bytes());
+        b.extend((n as i32).to_le_bytes());
+        b.extend((n as i32 * 2).to_le_bytes());
+        b.extend(1u16.to_le_bytes());
+        b.extend(32u16.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        b.extend(((n * n * 4 + mask_row * n) as u32).to_le_bytes());
+        b.extend([0u8; 16]);
+        for y in (0..n).rev() {
+            for x in 0..n {
+                let i = (y * n + x) * 4;
+                b.extend([rgba[i + 2], rgba[i + 1], rgba[i], rgba[i + 3]]);
+            }
+        }
+        b.extend(vec![0u8; mask_row * n]);
+        images.push(b);
+    }
+    let mut f = Vec::new();
+    f.extend(0u16.to_le_bytes());
+    f.extend(1u16.to_le_bytes());
+    f.extend((sizes.len() as u16).to_le_bytes());
+    let mut off = 6 + 16 * sizes.len();
+    for (i, &n) in sizes.iter().enumerate() {
+        let d = if n >= 256 { 0 } else { n as u8 };
+        f.extend([d, d, 0, 0]);
+        f.extend(1u16.to_le_bytes());
+        f.extend(32u16.to_le_bytes());
+        f.extend((images[i].len() as u32).to_le_bytes());
+        f.extend((off as u32).to_le_bytes());
+        off += images[i].len();
+    }
+    for img in images {
+        f.extend(img);
+    }
+    std::fs::write(path, f)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn special_dirs() {
+        use std::path::Path;
+        // «лише читання» або «системна» на звичайному диску — власний значок
+        assert!(super::special_dir(Path::new("C:\\Users\\x\\Downloads"), 0x11));
+        assert!(super::special_dir(Path::new("d:\\Фото"), 0x14));
+        // звичайна тека
+        assert!(!super::special_dir(Path::new("C:\\Users\\x\\Downloads"), 0x10));
+        // корінь диска, мережа, сервер — ні
+        assert!(!super::special_dir(Path::new("C:\\"), 0x15));
+        assert!(!super::special_dir(Path::new("\\\\srv\\share\\a"), 0x11));
+        assert!(!super::special_dir(Path::new("ftp://u@h/a"), 0x11));
+    }
+}

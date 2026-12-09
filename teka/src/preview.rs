@@ -1,0 +1,162 @@
+//! Попередній перегляд документів обробниками Windows (IPreviewHandler) — PDF, Word, Excel,
+//! PowerPoint, листи Outlook, шрифти тощо: те саме, що показує панель перегляду Провідника.
+//! Обробник малює в дочірньому вікні ОС поверх області в панелі перегляду «Теки»;
+//! тому, поки відкриті діалоги egui, вікно ховається (інакше перекрило б їх).
+
+use std::path::{Path, PathBuf};
+
+use windows::core::{Interface, GUID, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER};
+use windows::Win32::UI::Shell::PropertiesSystem::{IInitializeWithFile, IInitializeWithStream};
+use windows::Win32::UI::Shell::{
+    AssocQueryStringW, IInitializeWithItem, IPreviewHandler, IShellItem, SHCreateItemFromParsingName, SHCreateStreamOnFileEx, ASSOCF_INIT_DEFAULTTOSTAR,
+    ASSOCF_NOTRUNCATE, ASSOCSTR_SHELLEXTENSION,
+};
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+fn w(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+
+/// CLSID обробника попереднього перегляду для розширення (з реєстру, як у Провіднику).
+pub fn handler_clsid(path: &Path) -> Option<GUID> {
+    let ext = path.extension()?.to_string_lossy().to_lowercase();
+    let assoc = w(&format!(".{ext}"));
+    let iid = w("{8895b1c6-b41f-4c1c-a562-0d564250836f}");
+    let mut buf = vec![0u16; 64];
+    let mut n = buf.len() as u32;
+    unsafe {
+        let hr = AssocQueryStringW(
+            ASSOCF_INIT_DEFAULTTOSTAR | ASSOCF_NOTRUNCATE,
+            ASSOCSTR_SHELLEXTENSION,
+            PCWSTR(assoc.as_ptr()),
+            PCWSTR(iid.as_ptr()),
+            Some(PWSTR(buf.as_mut_ptr())),
+            &mut n,
+        );
+        if hr.is_err() {
+            return None;
+        }
+        let s = String::from_utf16_lossy(&buf[..(n as usize).saturating_sub(1)]);
+        windows::Win32::System::Com::CLSIDFromString(PCWSTR(w(&s).as_ptr())).ok()
+    }
+}
+
+/// Чи показувати файл обробником (не зображення й не текст — їх «Тека» показує сама).
+pub fn wanted(path: &Path) -> bool {
+    !crate::imaging::is_image(path) && handler_clsid(path).is_some()
+}
+
+pub struct PreviewHost {
+    pub path: PathBuf,
+    child: HWND,
+    handler: IPreviewHandler,
+    rect: [i32; 4],
+    visible: bool,
+}
+
+impl PreviewHost {
+    /// Створити дочірнє вікно в головному й запустити обробник.
+    pub fn open(parent: *mut core::ffi::c_void, path: &Path, r: [i32; 4]) -> Result<Self, String> {
+        let clsid = handler_clsid(path).ok_or(crate::i18n::t("Немає обробника перегляду"))?;
+        unsafe {
+            let parent = HWND(parent);
+            // головне вікно не повинно малювати OpenGL поверх дочірнього
+            let st = GetWindowLongPtrW(parent, GWL_STYLE);
+            if st & WS_CLIPCHILDREN.0 as isize == 0 {
+                SetWindowLongPtrW(parent, GWL_STYLE, st | WS_CLIPCHILDREN.0 as isize);
+            }
+            let cls = w("STATIC");
+            let child = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                PCWSTR(cls.as_ptr()),
+                PCWSTR::null(),
+                WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+                r[0],
+                r[1],
+                r[2] - r[0],
+                r[3] - r[1],
+                Some(parent),
+                None,
+                None,
+                None,
+            )
+            .map_err(|e| e.message())?;
+            let fail = |m: String| {
+                let _ = DestroyWindow(child);
+                m
+            };
+            let unk: windows::core::IUnknown = CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER)
+                .or_else(|_| CoCreateInstance(&clsid, None, CLSCTX_INPROC_SERVER))
+                .map_err(|e| fail(crate::tr!("Обробник перегляду недоступний: {}", e.message())))?;
+            let pw = w(&path.to_string_lossy());
+            let inited = if let Ok(i) = unk.cast::<IInitializeWithFile>() {
+                i.Initialize(PCWSTR(pw.as_ptr()), 0).is_ok()
+            } else {
+                false
+            } || if let Ok(i) = unk.cast::<IInitializeWithStream>() {
+                // STGM_READ | STGM_SHARE_DENY_NONE
+                SHCreateStreamOnFileEx(PCWSTR(pw.as_ptr()), 0x40, 0, false, None).is_ok_and(|s| i.Initialize(&s, 0).is_ok())
+            } else {
+                false
+            } || if let Ok(i) = unk.cast::<IInitializeWithItem>() {
+                SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(pw.as_ptr()), None).is_ok_and(|it| i.Initialize(&it, 0).is_ok())
+            } else {
+                false
+            };
+            if !inited {
+                return Err(fail(crate::i18n::t("Обробник не прийняв файл").into()));
+            }
+            let handler: IPreviewHandler = unk.cast().map_err(|e| fail(e.message()))?;
+            let rc = RECT { left: 0, top: 0, right: r[2] - r[0], bottom: r[3] - r[1] };
+            handler.SetWindow(child, &rc).map_err(|e| fail(e.message()))?;
+            handler.DoPreview().map_err(|e| fail(crate::tr!("Не вдалося показати: {}", e.message())))?;
+            Ok(PreviewHost { path: path.to_path_buf(), child, handler, rect: r, visible: true })
+        }
+    }
+
+    /// Нове положення (фізичні пікселі клієнтської області головного вікна).
+    pub fn place(&mut self, r: [i32; 4]) {
+        if r == self.rect {
+            return;
+        }
+        self.rect = r;
+        unsafe {
+            let _ = SetWindowPos(self.child, None, r[0], r[1], r[2] - r[0], r[3] - r[1], SWP_NOZORDER | SWP_NOACTIVATE);
+            let rc = RECT { left: 0, top: 0, right: r[2] - r[0], bottom: r[3] - r[1] };
+            let _ = self.handler.SetRect(&rc);
+        }
+    }
+
+    pub fn show(&mut self, on: bool) {
+        if on != self.visible {
+            self.visible = on;
+            unsafe {
+                let _ = ShowWindow(self.child, if on { SW_SHOWNA } else { SW_HIDE });
+            }
+        }
+    }
+}
+
+impl Drop for PreviewHost {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = self.handler.Unload();
+            let _ = DestroyWindow(self.child);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_handlers() {
+        crate::win::com_init();
+        // .txt у Windows має вбудований обробник; .zzz — ні
+        assert!(handler_clsid(Path::new("a.zzz-nothing")).is_none());
+        let _ = handler_clsid(Path::new("a.pdf"));
+    }
+}

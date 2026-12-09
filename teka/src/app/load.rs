@@ -1,0 +1,501 @@
+//! Завантаження вкладок і фонові опитування (зміни на диску, FTP, пошук, стовпці), мітки й колекції.
+//! Частина `impl App`, винесена з app.rs (0.31).
+
+use super::*;
+
+impl App {
+    /// Шляхи від інших запусків («Тека» шлях, заміна Провідника) — відкрити у вкладках.
+    pub(super) fn poll_inbox(&mut self) {
+        let items = std::mem::take(&mut *self.inbox.lock().unwrap());
+        for msg in items {
+            for line in msg.lines().map(str::trim).filter(|l| !l.is_empty()) {
+                self.open_external(PathBuf::from(line.trim_matches('"')));
+            }
+        }
+    }
+
+    /// Шлях ззовні (0.42): якщо тека вже відкрита у вкладці (спершу активна панель, у ній — активна
+    /// вкладка), перейти до цієї вкладки, а файл — виділити в ній; інакше нова вкладка в активній панелі.
+    pub(super) fn open_external(&mut self, path: PathBuf) {
+        let (dir, file) = if path.is_dir() {
+            (path, None)
+        } else if path.is_file() {
+            match path.parent() {
+                Some(d) => (d.to_path_buf(), Some(path.clone())),
+                None => return,
+            }
+        } else {
+            return;
+        };
+        // кінцевий «\» відкидається, крім кореня диска: «E:» без скісної — це поточна тека диска, не корінь
+        let key = |p: &Path| {
+            let s = p.to_string_lossy().to_lowercase();
+            let t = s.trim_end_matches('\\');
+            if t.len() == 2 && t.ends_with(':') && s.len() > 2 { s.clone() } else { t.to_string() }
+        };
+        let want = key(&dir);
+        let panes: Vec<usize> = if self.dual { vec![self.active, 1 - self.active] } else { vec![self.active] };
+        let mut found = None;
+        for p in panes {
+            let pane = &self.panes[p];
+            let mut order: Vec<usize> = (0..pane.tabs.len()).collect();
+            order.sort_by_key(|&i| i != pane.active);
+            if let Some(i) = order.into_iter().find(|&i| matches!(&pane.tabs[i].loc, Loc::Dir(d) if key(d) == want)) {
+                found = Some((p, i));
+                break;
+            }
+        }
+        let Some((p, i)) = found else {
+            let p = self.active;
+            match file {
+                Some(f) => self.actions.push(Action::Reveal(p, f)),
+                None => self.actions.push(Action::NewTab(p, Loc::Dir(dir))),
+            }
+            return;
+        };
+        self.active = p;
+        self.panes[p].active = i;
+        let Some(f) = file else { return };
+        let t = &mut self.panes[p].tabs[i];
+        let name = f.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        // шлях — у написанні самої вкладки (інакше виділення не збіжеться з елементами списку)
+        let f = match t.entries.iter().find(|e| e.path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == name)) {
+            Some(e) => e.path.clone(),
+            None => {
+                // файлу ще немає в списку (щойно завантажено) — перечитати теку
+                t.loaded = false;
+                match &t.loc {
+                    Loc::Dir(d) => d.join(f.file_name().unwrap_or_default()),
+                    _ => f,
+                }
+            }
+        };
+        t.selected = [f.clone()].into();
+        t.cursor = Some(f.clone());
+        t.anchor = Some(f);
+        t.scroll_to_cursor = true;
+    }
+
+    pub(super) fn poll_ops(&mut self) {
+        let (errs, fin) = self.jobs.poll();
+        if let Some(e) = errs.into_iter().last() {
+            self.status(e);
+        }
+        if !fin.is_empty() {
+            self.reload_all();
+            // подія «операцію завершено» (0.32) — після перечитування тек
+            self.ev_ops.extend(fin);
+        }
+    }
+
+    /// Підставити мітки з бази в елементи вкладки.
+    pub(super) fn apply_labels(labels: &std::collections::HashMap<String, u8>, marks: &std::collections::HashMap<String, u8>, rules: &[(crate::filters::Compiled, u8)], ads: bool, tab: &mut Tab) {
+        // мітки з потоків NTFS — лише для звичайних тек розумного розміру (кожен файл — окреме читання)
+        let ads = ads && matches!(tab.loc, Loc::Dir(_)) && tab.entries.len() <= 5000;
+        if labels.is_empty() && marks.is_empty() && rules.is_empty() && !ads {
+            return;
+        }
+        let virt = tab.loc.is_virtual() && !matches!(tab.loc, Loc::Search(..) | Loc::Collection(_));
+        for e in &mut tab.entries {
+            let key = crate::tools::label_key(&e.path);
+            e.status = marks.get(&key).copied().unwrap_or(0);
+            e.label = labels.get(&key).copied().unwrap_or(0);
+            if e.label == 0 && ads {
+                e.label = crate::tools::read_label_stream(&e.path).unwrap_or(0);
+            }
+            // мітка вручну має перевагу; інакше — перший фільтр, що підходить
+            if e.label == 0 {
+                if let Some((_, l)) = rules.iter().find(|(c, _)| c.matches(&crate::filters::Item::from_entry(e, virt))) {
+                    e.label = *l;
+                }
+            }
+        }
+    }
+
+    /// Правила «фільтр → мітка» з бібліотеки.
+    pub(super) fn label_rules(&self) -> Vec<(crate::filters::Compiled, u8)> {
+        self.filters.iter().filter(|f| f.label > 0).filter_map(|f| f.root.compile().ok().map(|c| (c, f.label))).collect()
+    }
+
+    pub(super) fn coll_names(&self) -> Vec<String> {
+        self.collections.iter().map(|c| c.name.clone()).collect()
+    }
+
+    /// Елементи колекції (неіснуючі шляхи пропускаються).
+    pub(super) fn collection_entries(&mut self, name: &str) -> Vec<crate::model::Entry> {
+        let paths: Vec<String> = self.collections.iter().find(|c| c.name == name).map(|c| c.paths.clone()).unwrap_or_default();
+        paths
+            .iter()
+            .filter_map(|p| {
+                let p = PathBuf::from(p);
+                let md = std::fs::metadata(&p).ok()?;
+                let name = p.file_name()?.to_string_lossy().into_owned();
+                let mut e = crate::model::make_entry(p, name, &md);
+                e.type_name = self.types.get(&e.ext, e.is_dir);
+                Some(e)
+            })
+            .collect()
+    }
+
+    /// Тека для нових файлів інструментів: інша панель (якщо там тека), інакше поточна.
+    pub(super) fn target_dir(&self) -> Option<PathBuf> {
+        let p = self.active;
+        if self.dual {
+            if let Some(d) = self.cur_dir(1 - p) {
+                return Some(d);
+            }
+        }
+        self.cur_dir(p).or_else(|| self.sel().first().and_then(|f| f.parent().map(Path::to_path_buf)))
+    }
+
+    pub(super) fn poll_changes(&mut self, ctx: &egui::Context) {
+        let pending = self.changed.lock().map(|s| !s.is_empty()).unwrap_or(false);
+        if !pending {
+            return;
+        }
+        if self.last_reload.elapsed() < Duration::from_millis(300) {
+            ctx.request_repaint_after(Duration::from_millis(300));
+            return;
+        }
+        let ch = std::mem::take(&mut *self.changed.lock().unwrap());
+        self.last_reload = Instant::now();
+        // подія «нові файли» (0.33): запам'ятати вміст тек до перечитування
+        let watch_new = self.nav.events_on && !self.nav.ev_new.trim().is_empty();
+        let mut before: Vec<(PathBuf, std::collections::HashSet<PathBuf>)> = Vec::new();
+        for pane in all_panes!(self) {
+            let act = pane.active;
+            for (i, t) in pane.tabs.iter_mut().enumerate() {
+                if t.loc.dir().is_some_and(|d| ch.contains(d)) {
+                    if watch_new && i == act && t.loaded && matches!(t.loc, Loc::Dir(_)) {
+                        let d = t.loc.dir().unwrap().to_path_buf();
+                        if !before.iter().any(|(x, _)| *x == d) {
+                            before.push((d, t.entries.iter().map(|e| e.path.clone()).collect()));
+                        }
+                    }
+                    t.loaded = false;
+                }
+            }
+        }
+        for (d, set) in before {
+            // якщо тека вже чекає — лишити старіший знімок
+            if !self.ev_new.iter().any(|(x, _)| *x == d) {
+                self.ev_new.push((d, set));
+            }
+        }
+        self.tree.invalidate(&ch);
+        for w in self.wins.iter_mut().chain(self.parked.iter_mut()) {
+            w.tree.invalidate(&ch);
+        }
+        self.sizes.invalidate(&ch);
+        self.sizes_dirty = true;
+    }
+
+    pub(super) fn ensure_loaded(&mut self) {
+        for p in self.visible_panes() {
+            if !self.tab(p).loaded {
+                if self.tab(p).loc == Loc::ThisPc {
+                    self.drives = win::drives();
+                    let f = self.drives_fmt.clone();
+                    let t = self.panes[p].tab_mut();
+                    if t.fmt_pending {
+                        t.fmt = f;
+                        t.fmt_src = FmtSource::Tab;
+                        t.fmt_pending = false;
+                    }
+                }
+                let hidden = self.show_hidden;
+                let found = match (&self.tab(p).loc, self.tab(p).fmt_pending) {
+                    (Loc::Dir(d), true) => Some(self.formats.lookup(d)),
+                    _ => None,
+                };
+                let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
+                if let Some(found) = found {
+                    tab.fmt_pending = false;
+                    match found {
+                        Some((f, src)) => {
+                            tab.fmt = f;
+                            tab.fmt_src = src;
+                        }
+                        None => {
+                            tab.fmt = tab.sticky.clone();
+                            tab.fmt_src = FmtSource::Tab;
+                        }
+                    }
+                }
+                tab.manual = tab.loc.dir().and_then(|d| self.manual_orders.get(&d.to_string_lossy().to_lowercase())).cloned().unwrap_or_default();
+                tab.load(hidden, &mut self.types);
+                // глобальні фільтри: ці шаблони не показуються ніколи
+                let pats: Vec<String> = self.nav.hide_patterns.split(';').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect();
+                if !pats.is_empty() && matches!(tab.loc, Loc::Dir(_)) {
+                    tab.entries.retain(|e| {
+                        let n = e.name.to_lowercase();
+                        !pats.iter().any(|p| if p.contains(['*', '?']) { wild_match(&n, p) } else { n == *p })
+                    });
+                    tab.resort();
+                }
+                if matches!(tab.loc, Loc::Dir(_)) {
+                    crate::shellmenu::warm_types(tab.entries.iter().map(|e| (e.path.as_path(), e.is_dir)));
+                }
+                if let Loc::Ftp(b, path) = &tab.loc {
+                    if tab.fmt_pending {
+                        tab.fmt = tab.sticky.clone();
+                        tab.fmt_pending = false;
+                    }
+                    let url = format!("{b}{path}");
+                    let loc = tab.loc.clone();
+                    tab.entries.clear();
+                    tab.resort();
+                    tab.error = Some(crate::ftp::LOADING.into());
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        let r = crate::ftp::parse(&url).ok_or_else(|| crate::i18n::t("Невірна адреса FTP").to_string()).and_then(|(site, dir, _)| crate::ftp::list(&site, &dir));
+                        let _ = tx.send(r);
+                    });
+                    self.ftp_lists.retain(|x| x.0 != p);
+                    self.ftp_lists.push((p, loc, rx));
+                }
+                let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
+                if let Loc::Archive(z, inner) = &tab.loc {
+                    let (z, inner) = (z.clone(), inner.clone());
+                    if tab.fmt_pending {
+                        tab.fmt = tab.sticky.clone();
+                        tab.fmt_pending = false;
+                    }
+                    let res = crate::archive::list(&z, &inner);
+                    let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
+                    match res {
+                        Ok(mut v) => {
+                            for e in &mut v {
+                                e.type_name = self.types.get(&e.ext, e.is_dir);
+                            }
+                            tab.entries = v;
+                            tab.error = None;
+                        }
+                        Err(e) => {
+                            tab.entries.clear();
+                            tab.error = Some(e);
+                        }
+                    }
+                    tab.resort();
+                }
+                let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
+                if let Loc::Collection(name) = &tab.loc {
+                    let name = name.clone();
+                    if tab.fmt_pending {
+                        tab.fmt = crate::pane::search_format(tab.sticky.clone());
+                        tab.fmt_pending = false;
+                    }
+                    let entries = self.collection_entries(&name);
+                    let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
+                    tab.entries = entries;
+                    tab.resort();
+                }
+                let rules = self.label_rules();
+                let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
+                Self::apply_labels(&self.labels, &self.status_marks, &rules, self.nav.label_ads, tab);
+                let mut any = false;
+                for e in tab.entries.iter_mut().filter(|e| e.is_dir) {
+                    e.dir_size = self.sizes.get(&e.path);
+                    any |= e.dir_size.is_some();
+                }
+                if any {
+                    tab.resort();
+                }
+                self.sizes_dirty = true;
+            }
+        }
+    }
+
+    /// Запустити/підтримувати пошуки для вкладок результатів, забрати нові знахідки.
+    /// Пошук, на який більше не дивиться жодна вкладка, скасовується; повернення «Назад» запускає його знову.
+    pub(super) fn poll_ftp(&mut self, ctx: &egui::Context) {
+        // вхід у хмарне сховище завершено (у фоні) — перечитати його вкладки
+        for b in crate::cloud::take_logged_in() {
+            for pane in all_panes!(self) {
+                for t in pane.tabs.iter_mut() {
+                    if matches!(&t.loc, Loc::Ftp(x, _) if *x == b) {
+                        t.loaded = false;
+                    }
+                }
+            }
+            ctx.request_repaint();
+        }
+        if self.ftp_lists.is_empty() {
+            return;
+        }
+        ctx.request_repaint_after(Duration::from_millis(150));
+        let mut i = 0;
+        while i < self.ftp_lists.len() {
+            let res = match self.ftp_lists[i].2.try_recv() {
+                Ok(r) => r,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    i += 1;
+                    continue;
+                }
+                Err(_) => Err(crate::i18n::t("З'єднання перервано").into()),
+            };
+            let (_, loc, _) = self.ftp_lists.remove(i);
+            // вкладка з цією текою — у будь-якому вікні
+            let Some(tab) = all_panes!(self).map(|pn| pn.tab_mut()).find(|t| t.loc == loc) else { continue };
+            match res {
+                Ok(mut v) => {
+                    for e in &mut v {
+                        e.type_name = self.types.get(&e.ext, e.is_dir);
+                    }
+                    tab.entries = v;
+                    tab.error = None;
+                    tab.resort();
+                }
+                Err(e) => {
+                    tab.entries.clear();
+                    tab.resort();
+                    if e == crate::ftp::NEED_PASSWORD {
+                        if let Loc::Ftp(b, _) = &loc {
+                            if let Some((site, _, _)) = crate::ftp::parse(b).filter(|x| x.0.cloud > 0) {
+                                tab.error = Some(crate::tr!("Потрібен вхід у {} («{}»)", crate::ftp::kind_label(b), site.host));
+                                if self.dialog.is_none() {
+                                    self.dialog = Some(Dialog::CloudLogin { base: b.clone() });
+                                }
+                                continue;
+                            }
+                            tab.error = Some(crate::tr!("{e} для {b}", e, b));
+                            if self.dialog.is_none() {
+                                self.dialog = Some(Dialog::FtpPassword { base: b.clone(), text: String::new(), save: false, first: true });
+                            }
+                        }
+                    } else if let Some(rest) = e.strip_prefix(crate::sftp::HOSTKEY) {
+                        let (base, fp) = rest.split_once('|').unwrap_or((rest, ""));
+                        tab.error = Some(crate::tr!("Невідомий сервер {base} — потрібне підтвердження ключа", base));
+                        if self.dialog.is_none() {
+                            self.dialog = Some(Dialog::HostKey { base: base.to_string(), fp: fp.to_string() });
+                        }
+                    } else {
+                        tab.error = Some(e);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn poll_searches(&mut self, ctx: &egui::Context) {
+        let mut live = HashSet::new();
+        for pane in all_panes!(self) {
+            for tab in pane.tabs.iter_mut() {
+                let Loc::Search(spec, id) = &tab.loc else {
+                    tab.search = None;
+                    continue;
+                };
+                let id = *id;
+                live.insert(id);
+                if !self.searches.contains_key(&id) {
+                    let job = SearchJob::start((**spec).clone(), ctx.clone());
+                    self.searches.insert(id, job);
+                    tab.entries.clear();
+                    tab.selected.clear();
+                    tab.refilter();
+                }
+                let job = self.searches.get_mut(&id).unwrap();
+                let new = job.take_found();
+                if !new.is_empty() {
+                    for mut e in new {
+                        e.type_name = self.types.get(&e.ext, e.is_dir);
+                        let key = crate::tools::label_key(&e.path);
+                        if let Some(l) = self.labels.get(&key) {
+                            e.label = *l;
+                        }
+                        e.status = self.status_marks.get(&key).copied().unwrap_or(0);
+                        tab.entries.push(e);
+                    }
+                    tab.resort();
+                }
+                tab.search = Some(SearchInfo { running: job.running(), dirs: job.dirs(), error: job.error() });
+                if job.running() {
+                    ctx.request_repaint_after(Duration::from_millis(300));
+                }
+            }
+        }
+        self.searches.retain(|id, _| live.contains(id));
+        let mut changed = Vec::new();
+        for (job, name) in self.coll_jobs.values_mut() {
+            let new = job.take_found();
+            if new.is_empty() {
+                continue;
+            }
+            if let Some(c) = self.collections.iter_mut().find(|c| &c.name == name) {
+                for e in new {
+                    let s = e.path.to_string_lossy().into_owned();
+                    if !c.paths.contains(&s) {
+                        c.paths.push(s);
+                    }
+                }
+                changed.push(name.clone());
+            }
+        }
+        let running = self.coll_jobs.values().any(|(j, _)| j.running());
+        self.coll_jobs.retain(|_, (j, _)| j.running());
+        if !changed.is_empty() {
+            for pane in all_panes!(self) {
+                for t in &mut pane.tabs {
+                    if matches!(&t.loc, Loc::Collection(n) if changed.contains(n)) {
+                        t.loaded = false;
+                    }
+                }
+            }
+            if !running {
+                self.save_config();
+            }
+        }
+        if running {
+            ctx.request_repaint_after(Duration::from_millis(300));
+        }
+    }
+
+    /// Додаткові стовпці: передати запити завантажувачу, розкласти готові значення по вкладках.
+    pub(super) fn poll_columns(&mut self) {
+        // сортування за таким стовпцем потребує значень усіх елементів
+        for pane in all_panes!(self) {
+            for t in &pane.tabs {
+                let group = match t.fmt.group {
+                    GroupKey::Col(k) => Some(k),
+                    _ => None,
+                };
+                for k in std::iter::once(t.fmt.sort).chain(group) {
+                    if crate::columns::is_lazy(k) && !t.loc.is_virtual() {
+                        for e in t.entries.iter().filter(|e| e.extra_val(k).is_none() && crate::columns::applies(k, e.is_dir)) {
+                            self.col_req.push((e.path.clone(), k));
+                        }
+                    }
+                }
+            }
+        }
+        for (p, k) in std::mem::take(&mut self.col_req) {
+            self.cols.request(p, k);
+        }
+        let done = self.cols.poll();
+        if done.is_empty() {
+            return;
+        }
+        let mut map: std::collections::HashMap<&Path, Vec<(SortKey, &crate::model::ColVal)>> = std::collections::HashMap::new();
+        for (p, k, v) in &done {
+            map.entry(p.as_path()).or_default().push((*k, v));
+        }
+        for pane in all_panes!(self) {
+            for t in &mut pane.tabs {
+                let mut hit = false;
+                for e in &mut t.entries {
+                    if let Some(vs) = map.get(e.path.as_path()) {
+                        for (k, v) in vs {
+                            if e.extra_val(*k).is_none() {
+                                e.extra.push((*k, (*v).clone()));
+                                hit |= *k == t.fmt.sort || t.fmt.group == GroupKey::Col(*k);
+                            }
+                        }
+                    }
+                }
+                if hit {
+                    t.resort();
+                }
+            }
+        }
+    }
+}

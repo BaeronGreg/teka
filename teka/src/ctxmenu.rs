@@ -1,0 +1,523 @@
+//! Пункти «Теки» для правого кліку. Показуються в одному спільному меню Windows
+//! (спершу пункти Провідника й інших програм, нижче — «Теки»).
+
+use std::path::{Path, PathBuf};
+
+use crate::app::Action;
+use crate::format::{FolderFormat, GroupKey, ViewMode};
+use crate::model::SortKey;
+use crate::pane::{Loc, Tab};
+use crate::tools::{join_parts, LinkKind};
+
+pub enum MI {
+    Item { text: String, key: String, action: Action, checked: bool, enabled: bool },
+    /// Пункт з кольоровим кружечком (мітки): нативне меню не фарбує текст — малюємо значок.
+    Color { text: String, action: Action, rgb: [u8; 3] },
+    /// Пункт зі значком набору меню (значки стану): назва значка й колір.
+    Icon { text: String, action: Action, icon: &'static str, rgb: [u8; 3] },
+    Sep,
+    Sub(String, Vec<MI>),
+}
+
+pub fn item(text: &str, key: &str, action: Action) -> MI {
+    MI::Item { text: text.into(), key: key.into(), action, checked: false, enabled: true }
+}
+
+fn check(text: &str, on: bool, action: Action) -> MI {
+    MI::Item { text: text.into(), key: String::new(), action, checked: on, enabled: true }
+}
+
+/// Куди клацнули правою кнопкою.
+#[derive(Clone, Debug)]
+pub enum MenuTarget {
+    /// Вибрані елементи активної вкладки.
+    Selection,
+    /// Порожнє місце теки.
+    Background(PathBuf),
+    /// Порожнє місце віртуальної панелі (пошук, колекція).
+    VirtualBg,
+    /// Диск у «Цей ПК».
+    Drive(PathBuf),
+    /// Тека в дереві (шлях, чи це пункт «Обраного»).
+    Tree(PathBuf, bool),
+}
+
+/// Меню «Вигляд»: режим, мініатюри, стовпці, сортування, групування.
+pub fn view_items(pi: usize, f: &FolderFormat) -> Vec<MI> {
+    let mut thumbs = Vec::new();
+    for (s, n) in [(64.0, "Малі"), (96.0, "Середні"), (128.0, "Великі"), (192.0, "Дуже великі"), (256.0, "Величезні")] {
+        thumbs.push(check(n, f.thumb == s && f.view == ViewMode::Thumbs, Action::ThumbSize(pi, s)));
+    }
+    let cols = crate::columns::CATS
+        .iter()
+        .enumerate()
+        .filter(|(ci, _)| !crate::columns::cat_keys(*ci).is_empty())
+        .map(|(ci, cat)| {
+            let items = crate::columns::cat_keys(ci).into_iter().filter(|k| *k != SortKey::Name).map(|k| check(k.title(), f.cols.contains(&k), Action::ToggleCol(pi, k))).collect();
+            MI::Sub(cat.to_string(), items)
+        })
+        .collect();
+    let mut keys = vec![SortKey::Name, SortKey::Size, SortKey::Modified, SortKey::Type];
+    for k in &f.cols {
+        if !keys.contains(k) {
+            keys.push(*k);
+        }
+    }
+    let mut sort: Vec<MI> = keys
+        .into_iter()
+        .map(|k| {
+            let t = if f.sort == k { format!("{} {}", k.title(), if f.asc { "▲" } else { "▼" }) } else { k.title().into() };
+            check(&t, f.sort == k, Action::Sort(pi, k))
+        })
+        .collect();
+    sort.push(MI::Sep);
+    sort.push(check("Зворотний порядок", !f.asc, Action::ReverseSort(pi)));
+    let mut group: Vec<MI> = GroupKey::ALL.into_iter().map(|(g, n)| check(n, f.group == g, Action::SetGroup(pi, g))).collect();
+    group.push(MI::Sub("За стовпцем".into(), f.cols.iter().map(|k| check(k.title(), f.group == GroupKey::Col(*k), Action::SetGroup(pi, GroupKey::Col(*k)))).collect()));
+    if f.group != GroupKey::None {
+        group.push(MI::Sep);
+        for (i, n) in GroupKey::ORDERS.iter().enumerate() {
+            group.push(check(n, f.group_order == i as u8, Action::GroupOrder(pi, i as u8)));
+        }
+        group.push(MI::Sep);
+        group.push(item("Розгорнути всі групи", "", Action::AllGroups(pi, true)));
+        group.push(item("Згорнути всі групи", "", Action::AllGroups(pi, false)));
+    }
+    vec![
+        check("Деталі\tCtrl+1", f.view == ViewMode::Details, Action::SetView(pi, ViewMode::Details)),
+        check("Мініатюри\tCtrl+2", f.view == ViewMode::Thumbs, Action::SetView(pi, ViewMode::Thumbs)),
+        MI::Sub("Розмір мініатюр".into(), thumbs),
+        MI::Sep,
+        MI::Sub("Стовпці".into(), cols),
+        MI::Sub("Сортувати за".into(), sort),
+        MI::Sub("Групувати за".into(), group),
+        item("Формат теки…", "", Action::EditFormat(pi)),
+    ]
+}
+
+fn label_items() -> Vec<MI> {
+    let mut v: Vec<MI> = crate::tools::labels()
+        .iter()
+        .enumerate()
+        .map(|(i, (n, c))| MI::Color { text: n.to_string(), action: Action::SetLabel(i as u8 + 1), rgb: [c.r(), c.g(), c.b()] })
+        .collect();
+    v.push(MI::Sep);
+    v.push(item("Без мітки", "", Action::SetLabel(0)));
+    v
+}
+
+fn status_items() -> Vec<MI> {
+    let mut v: Vec<MI> = crate::tools::STATUSES
+        .iter()
+        .enumerate()
+        .map(|(i, (g, n))| {
+            let c = crate::menuicons::tone_color(crate::tools::STATUS_TONES[i]);
+            MI::Icon { text: n.to_string(), action: Action::SetStatus(i as u8 + 1), icon: g, rgb: [c.r(), c.g(), c.b()] }
+        })
+        .collect();
+    v.push(MI::Sep);
+    v.push(item("Без значка", "", Action::SetStatus(0)));
+    v
+}
+
+fn coll_items(colls: &[String], in_coll: bool) -> Vec<MI> {
+    let mut v: Vec<MI> = colls.iter().map(|n| item(&crate::tr!("Додати до «{n}»", n), "", Action::AddToCollection(n.clone()))).collect();
+    v.push(item("Нова колекція з вибраних…", "", Action::NewCollection(true)));
+    if in_coll {
+        v.push(MI::Sep);
+        v.push(item("Прибрати з колекції", "Del", Action::RemoveFromCollection));
+    }
+    v
+}
+
+fn tool_items(single_file: Option<&Path>) -> Vec<MI> {
+    let links = [LinkKind::Shortcut, LinkKind::Hard, LinkKind::Symbolic, LinkKind::Junction]
+        .into_iter()
+        .map(|k| item(k.title(), "", Action::MakeLink(k)))
+        .collect();
+    let mut v = vec![item("Атрибути й дати…", "", Action::OpenAttrs), MI::Sub("Створити посилання в іншій панелі".into(), links)];
+    if let Some(f) = single_file {
+        v.push(item("Розбити файл на частини…", "", Action::StartSplit));
+        if join_parts(f).is_some() {
+            v.push(item("Об'єднати частини", "", Action::JoinParts));
+        }
+    }
+    v
+}
+
+/// Компактне меню: кілька найпотрібніших пунктів «Теки», решта — у підменю «Ще «Теки»».
+/// `top` — пункти, що лишаються зверху (напр. «Відкрити в новій вкладці», «Мітка»).
+fn compact(full: Vec<MI>, top: Vec<MI>) -> Vec<MI> {
+    let mut v = top;
+    v.push(MI::Sub("Ще «Теки»".into(), full));
+    v
+}
+
+/// Пункти для вибраних файлів і тек. `full` — повне меню (інакше компактне).
+pub fn selection_items(pi: usize, tab: &Tab, colls: &[String], full: bool) -> Vec<MI> {
+    let all = selection_items_full(pi, tab, colls);
+    if full || matches!(tab.loc, Loc::Ftp(..) | Loc::Archive(..)) {
+        return all;
+    }
+    let sel = tab.selection();
+    let mut top = Vec::new();
+    if let Some(e) = tab.entries.iter().find(|e| sel.len() == 1 && sel.contains(&e.path) && e.is_dir) {
+        top.push(item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(e.path.clone()))));
+    }
+    if let Some(e) = tab.entries.iter().find(|e| sel.len() == 1 && sel.contains(&e.path)).filter(|_| tab.loc.is_virtual()) {
+        top.push(item("Відкрити теку з файлом", "", Action::Reveal(pi, e.path.clone())));
+    }
+    top.push(item("Копіювати назви", "", Action::CopyNames));
+    top.push(item("Копіювати повні шляхи", "", Action::CopyPath));
+    top.push(MI::Sep);
+    top.push(MI::Sub("Мітка".into(), label_items()));
+    top.push(MI::Sub("Значок стану".into(), status_items()));
+    compact(all, top)
+}
+
+fn selection_items_full(pi: usize, tab: &Tab, colls: &[String]) -> Vec<MI> {
+    let sel = tab.selection();
+    if let Loc::Ftp(..) = &tab.loc {
+        return vec![
+            item("Завантажити в іншу панель", "", Action::TransferToOther(false)),
+            item("Перейменувати", "F2", Action::StartRename),
+            item("Видалити з сервера", "Del", Action::Delete(true)),
+            MI::Sep,
+            item("Копіювати шлях", "", Action::CopyPath),
+            item("Копіювати назви", "", Action::CopyNames),
+        ];
+    }
+    if let Loc::Archive(..) = &tab.loc {
+        return vec![
+            item("Розпакувати в іншу панель", "", Action::TransferToOther(false)),
+            item("Розпакувати весь архів в іншу панель", "", Action::ExtractAll(true)),
+            MI::Sep,
+            item("Копіювати назви", "", Action::CopyNames),
+        ];
+    }
+    let entries: Vec<_> = tab.entries.iter().filter(|e| sel.contains(&e.path)).collect();
+    let single = (entries.len() == 1).then(|| entries[0]);
+    let in_coll = matches!(tab.loc, Loc::Collection(_));
+    let mut v = Vec::new();
+    if let Some(e) = single.filter(|e| e.is_dir) {
+        v.push(item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(e.path.clone()))));
+        v.push(item("Відкрити в іншій панелі", "", Action::Navigate(1 - pi, Loc::Dir(e.path.clone()))));
+    }
+    if let Some(e) = single.filter(|_| tab.loc.is_virtual()) {
+        v.push(item("Відкрити теку з файлом", "", Action::Reveal(pi, e.path.clone())));
+    }
+    if entries.iter().any(|e| e.is_dir) {
+        v.push(item("Обчислити розмір", "", Action::ComputeSizes));
+    }
+    if !v.is_empty() {
+        v.push(MI::Sep);
+    }
+    v.push(item("Копіювати в іншу панель", "", Action::TransferToOther(false)));
+    v.push(item("Перемістити в іншу панель", "", Action::TransferToOther(true)));
+    v.push(MI::Sep);
+    v.push(item("Пакетне перейменування…", "Shift+F2", Action::StartBatchRename));
+    if in_coll {
+        v.push(item("Прибрати з колекції", "Del", Action::RemoveFromCollection));
+    }
+    v.push(MI::Sub("Мітка".into(), label_items()));
+    v.push(MI::Sub("Значок стану".into(), status_items()));
+    v.push(MI::Sub("Колекція".into(), coll_items(colls, in_coll)));
+    if let Some(e) = single.filter(|e| !e.is_dir && crate::archive::is_archive(&e.path)) {
+        v.push(item("Відкрити архів як теку", "Enter", Action::Navigate(pi, Loc::Archive(e.path.clone(), String::new()))));
+        v.push(item("Розпакувати сюди (у теку з назвою архіву)", "", Action::ExtractAll(false)));
+        v.push(item("Розпакувати в іншу панель", "", Action::ExtractAll(true)));
+    }
+    if entries.iter().any(|e| crate::imaging::is_image(&e.path)) {
+        v.push(item("Перетворити зображення…", "", Action::StartConvert));
+    }
+    if let Some(e) = single.filter(|e| !e.is_dir) {
+        v.push(item("Переглянути в «Теці»", "Shift+Enter", Action::ViewImage(pi, e.path.clone())));
+    }
+    v.push(item("Стиснути в архів…", "", Action::StartZip));
+    v.push(MI::Sub("Інструменти".into(), tool_items(single.filter(|e| !e.is_dir).map(|e| e.path.as_path()))));
+    v.push(MI::Sep);
+    v.push(item("Копіювати шлях", "", Action::CopyPath));
+    v.push(item("Копіювати назви", "", Action::CopyNames));
+    if let Some(e) = single.filter(|e| e.is_dir) {
+        v.push(item("Додати в обране", "", Action::AddFavorite(e.path.clone())));
+    }
+    if !in_coll {
+        v.push(item("Видалити назавжди", "Shift+Del", Action::Delete(true)));
+    }
+    v
+}
+
+/// Пункти для порожнього місця теки (або віртуальної панелі, якщо `dir` — None).
+pub fn background_items(pi: usize, tab: &Tab, dir: Option<&Path>) -> Vec<MI> {
+    let list = vec![
+        item("Зведення типів файлів…", "", Action::TypeSummary),
+        item("Експортувати в CSV…", "", Action::ExportList),
+        item("Копіювати список (для Excel)", "", Action::CopyList),
+    ];
+    let mut v = Vec::new();
+    if dir.is_some() {
+        v.push(item("Вставити", "Ctrl+V", Action::Paste));
+        v.push(item("Нова тека", "F7", Action::StartNewFolder));
+        v.push(MI::Sep);
+    }
+    v.push(MI::Sub("Вигляд".into(), view_items(pi, &tab.fmt)));
+    v.push(item("Виділити все", "Ctrl+A", Action::SelectAll));
+    v.push(item("Виділити за шаблоном…", "+", Action::StartSelectPattern(false)));
+    v.push(item("Оновити", "F5", Action::Refresh(pi)));
+    v.push(MI::Sep);
+    v.push(item("Знайти файли тут…", "Ctrl+Shift+F", Action::OpenSearch));
+    let flat = matches!(&tab.loc, Loc::Search(s, _) if s.flat);
+    if dir.is_some() || flat {
+        v.push(check("Плоский вигляд (усі файли підтек)\tCtrl+Shift+E", flat, Action::ToggleFlat(pi)));
+    }
+    if let Loc::Archive(..) = &tab.loc {
+        v.push(item("Розпакувати весь архів в іншу панель", "", Action::ExtractAll(true)));
+    }
+    v.push(MI::Sub("Список".into(), list));
+    if let Some(d) = dir {
+        v.push(MI::Sep);
+        v.push(item("Відкрити термінал тут", "", Action::Terminal));
+        v.push(item("Додати теку в обране", "", Action::AddFavorite(d.to_path_buf())));
+        v.push(item("Копіювати шлях", "", Action::CopyPath));
+    }
+    v
+}
+
+pub fn drive_items(pi: usize, root: &Path, full: bool) -> Vec<MI> {
+    let all = drive_items_full(pi, root);
+    if full {
+        return all;
+    }
+    compact(all, vec![item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(root.to_path_buf())))])
+}
+
+fn drive_items_full(pi: usize, root: &Path) -> Vec<MI> {
+    let l = Loc::Dir(root.to_path_buf());
+    vec![
+        item("Відкрити в новій вкладці", "", Action::NewTab(pi, l.clone())),
+        item("Відкрити в іншій панелі", "", Action::Navigate(1 - pi, l)),
+        item("Знайти дублікати на диску…", "", Action::OpenDupesAt(root.to_path_buf())),
+        MI::Sep,
+        item("Додати в обране", "", Action::AddFavorite(root.to_path_buf())),
+    ]
+}
+
+pub fn tree_items(pi: usize, path: &Path, fav: bool, full: bool) -> Vec<MI> {
+    let all = tree_items_full(pi, path, fav);
+    if full {
+        return all;
+    }
+    compact(all, vec![item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(path.to_path_buf())))])
+}
+
+fn tree_items_full(pi: usize, path: &Path, fav: bool) -> Vec<MI> {
+    let l = Loc::Dir(path.to_path_buf());
+    let mut v = vec![
+        item("Відкрити в новій вкладці", "", Action::NewTab(pi, l.clone())),
+        item("Відкрити в іншій панелі", "", Action::Navigate(1 - pi, l)),
+        item("Перейменувати\tF2", "", Action::RenamePath(path.to_path_buf())),
+        item("Згорнути все, крім шляху", "", Action::TreeCollapseOthers),
+        MI::Sep,
+    ];
+    if fav {
+        v.push(item("Прибрати з обраного", "", Action::RemoveFavorite(path.to_path_buf())));
+    } else {
+        v.push(item("Додати в обране", "", Action::AddFavorite(path.to_path_buf())));
+    }
+    v
+}
+
+// ---- Налаштування пунктів «Теки» (0.32): приховування й порядок ----
+
+/// Види меню для налаштувань: (ключ, назва).
+pub const KINDS: &[(&str, &str)] = &[
+    ("sel", "Вибрані файли й теки"),
+    ("bg", "Порожнє місце теки"),
+    ("drive", "Диск у «Цей ПК»"),
+    ("tree", "Тека в дереві"),
+];
+
+/// Підменю компактного меню з рештою пунктів — його сховати не можна.
+pub const MORE: &str = "Ще «Теки»";
+
+impl MenuTarget {
+    /// Ключ виду меню (див. `KINDS`).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            MenuTarget::Selection => "sel",
+            MenuTarget::Background(_) | MenuTarget::VirtualBg => "bg",
+            MenuTarget::Drive(_) => "drive",
+            MenuTarget::Tree(..) => "tree",
+        }
+    }
+}
+
+/// Додати власні кнопки (`CustomCmd.in_ctx`) окремою групою: перед «Ще «Теки» ▸» або в кінець (0.34).
+/// `on` — шлях вузла дерева чи диска (0.35): тоді кнопка діє на нього, а не на виділення панелі.
+pub fn with_custom(mut items: Vec<MI>, customs: &[(usize, String)], on: Option<&Path>) -> Vec<MI> {
+    if customs.is_empty() {
+        return items;
+    }
+    let at = match items.last() {
+        Some(MI::Sub(t, _)) if t == MORE => items.len() - 1,
+        _ => items.len(),
+    };
+    let mut add = Vec::new();
+    if at > 0 {
+        add.push(MI::Sep);
+    }
+    add.extend(customs.iter().map(|(i, l)| {
+        item(l, "", match on {
+            Some(p) => Action::RunCustomOn(*i, p.to_path_buf()),
+            None => Action::RunCustom(*i),
+        })
+    }));
+    if at < items.len() {
+        add.push(MI::Sep);
+    }
+    items.splice(at..at, add);
+    items
+}
+
+/// Назва пункту без клавіші («Перейменувати\tF2» → «Перейменувати»).
+pub fn label_of(mi: &MI) -> Option<&str> {
+    match mi {
+        MI::Item { text, .. } | MI::Color { text, .. } | MI::Icon { text, .. } | MI::Sub(text, _) => Some(text.split('\t').next().unwrap_or("").trim()),
+        MI::Sep => None,
+    }
+}
+
+/// Ключ приховування: «вид/назва».
+pub fn hide_key(kind: &str, label: &str) -> String {
+    format!("{kind}/{label}")
+}
+
+/// Сховати пункти й переставити їх за збереженим порядком виду (у межах групи між роздільниками);
+/// так само — усередині «Ще «Теки» ▸». Зайві роздільники прибираються.
+pub fn customize(items: Vec<MI>, kind: &str, hidden: &[String], order: &std::collections::BTreeMap<String, Vec<String>>) -> Vec<MI> {
+    if hidden.is_empty() && !order.contains_key(kind) {
+        return items;
+    }
+    let saved = order.get(kind);
+    let pos = |mi: &MI| -> usize {
+        let l = label_of(mi).unwrap_or("");
+        saved.and_then(|s| s.iter().position(|x| x == l)).unwrap_or(usize::MAX)
+    };
+    let mut groups: Vec<Vec<MI>> = vec![Vec::new()];
+    for mi in items {
+        match mi {
+            MI::Sep => groups.push(Vec::new()),
+            MI::Sub(t, sub) if t == MORE => groups.last_mut().unwrap().push(MI::Sub(t, customize(sub, kind, hidden, order))),
+            mi => {
+                let l = label_of(&mi).unwrap_or("");
+                if !hidden.iter().any(|h| *h == hide_key(kind, l)) {
+                    groups.last_mut().unwrap().push(mi);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for g in groups.into_iter().filter(|g| !g.is_empty()) {
+        let mut g: Vec<(usize, usize, MI)> = g.into_iter().enumerate().map(|(i, m)| (pos(&m), i, m)).collect();
+        g.sort_by_key(|x| (x.0, x.1));
+        if !out.is_empty() {
+            out.push(MI::Sep);
+        }
+        out.extend(g.into_iter().map(|x| x.2));
+    }
+    out
+}
+
+fn sample_entry(dir: &Path, name: &str, is_dir: bool) -> crate::model::Entry {
+    let mut e = crate::model::Entry::blank();
+    e.name = name.into();
+    e.wname = crate::win::wide(name);
+    e.path = dir.join(name);
+    e.is_dir = is_dir;
+    e
+}
+
+/// Усі назви пунктів виду (з різних випадків виділення) у типовому порядку — для сторінки налаштувань.
+/// `customs` — підписи власних кнопок, показаних у контекстному меню (лише для файлів і тла).
+pub fn catalog(kind: &str, customs: &[String]) -> Vec<String> {
+    let dir = Path::new(r"C:\Зразок");
+    let mut lists: Vec<Vec<MI>> = Vec::new();
+    match kind {
+        "sel" => {
+            let ents = vec![sample_entry(dir, "Тека", true), sample_entry(dir, "архів.zip", false), sample_entry(dir, "фото.jpg", false)];
+            for loc in [Loc::Dir(dir.to_path_buf()), Loc::Collection("Зразок".into())] {
+                for sel in [vec![0], vec![1], vec![2], vec![0, 2]] {
+                    let mut t = Tab::new(loc.clone(), FolderFormat::default());
+                    t.entries = ents.clone();
+                    t.resort();
+                    t.selected = sel.iter().map(|&i| ents[i].path.clone()).collect();
+                    lists.push(selection_items_full(0, &t, &[]));
+                }
+            }
+        }
+        "bg" => {
+            let t = Tab::new(Loc::Dir(dir.to_path_buf()), FolderFormat::default());
+            lists.push(background_items(0, &t, Some(dir)));
+        }
+        "drive" => lists.push(drive_items_full(0, Path::new("C:\\"))),
+        _ => {
+            lists.push(tree_items_full(0, dir, false));
+            lists.push(tree_items_full(0, dir, true));
+        }
+    }
+    let c: Vec<(usize, String)> = customs.iter().cloned().enumerate().collect();
+    lists.push(with_custom(Vec::new(), &c, None));
+    let mut v: Vec<String> = Vec::new();
+    for l in &lists {
+        for mi in l {
+            if let Some(t) = label_of(mi) {
+                if !v.iter().any(|x| x == t) {
+                    v.push(t.to_string());
+                }
+            }
+        }
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn labels(v: &[MI]) -> Vec<String> {
+        v.iter().map(|m| label_of(m).unwrap_or("—").to_string()).collect()
+    }
+
+    #[test]
+    fn customize_menu() {
+        let items = || vec![item("А", "", Action::Refresh(0)), item("Б\tF2", "", Action::Refresh(0)), MI::Sep, item("В", "", Action::Refresh(0)), MI::Sep, MI::Sub(MORE.into(), vec![item("Г", "", Action::Refresh(0)), item("Д", "", Action::Refresh(0))])];
+        let mut order = std::collections::BTreeMap::new();
+        // без налаштувань — як є
+        assert_eq!(labels(&customize(items(), "sel", &[], &order)), ["А", "Б", "—", "В", "—", MORE]);
+        // сховати «В» — і зайвий роздільник зникає; «Б» (з клавішею) — за назвою
+        let hidden = vec![hide_key("sel", "В"), hide_key("tree", "А")];
+        assert_eq!(labels(&customize(items(), "sel", &hidden, &order)), ["А", "Б", "—", MORE]);
+        // порядок: у групі й у «Ще «Теки»»
+        order.insert("sel".to_string(), vec!["Д".to_string(), "Б".to_string()]);
+        let v = customize(items(), "sel", &[], &order);
+        assert_eq!(labels(&v), ["Б", "А", "—", "В", "—", MORE]);
+        let MI::Sub(_, sub) = &v[5] else { panic!() };
+        assert_eq!(labels(sub), ["Д", "Г"]);
+        // каталог: пункти з різних випадків виділення
+        let c = catalog("sel", &["Моя кнопка".to_string()]);
+        assert!(c.iter().any(|x| x == "Моя кнопка"));
+        for l in ["Відкрити в новій вкладці", "Розпакувати сюди (у теку з назвою архіву)", "Перетворити зображення…", "Прибрати з колекції", "Видалити назавжди"] {
+            assert!(c.iter().any(|x| x == l), "{l}");
+        }
+        assert!(catalog("tree", &["Моя кнопка".to_string()]).iter().any(|x| x == "Перейменувати"));
+        // з 0.35 власні кнопки є й у меню дерева та дисків
+        assert!(catalog("tree", &["Моя кнопка".to_string()]).iter().any(|x| x == "Моя кнопка"));
+        assert!(catalog("drive", &["Моя кнопка".to_string()]).iter().any(|x| x == "Моя кнопка"));
+        // власні кнопки — перед «Ще «Теки»», окремою групою
+        let v = with_custom(vec![item("А", "", Action::Refresh(0)), MI::Sub(MORE.into(), Vec::new())], &[(3, "Моя".to_string())], None);
+        assert_eq!(labels(&v), ["А", "—", "Моя", "—", MORE]);
+        let v = with_custom(vec![item("А", "", Action::Refresh(0))], &[(3, "Моя".to_string())], Some(Path::new("C:\\")));
+        assert!(matches!(&v[2], MI::Item { action: Action::RunCustomOn(3, p), .. } if p == Path::new("C:\\")));
+        assert_eq!(labels(&v), ["А", "—", "Моя"]);
+    }
+}

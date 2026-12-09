@@ -1,0 +1,154 @@
+# Збирання, тести й публікація «Теки».
+# - push у main, pull request і ручний запуск: тести + збирання Teka.exe (артефакт).
+#   Зміни лише в документації (*.md, docs/) CI не запускають.
+# - push у main, коли реліз цієї версії вже є: лише тести (exe не збирається — він уже в релізі).
+# - push у main: якщо релізу для версії з teka/Cargo.toml ще немає — створюється тег vX.Y.Z і реліз
+#   «Тека X.Y» з Teka.exe (портативна) і TekaSetup.exe (той самий файл: з цією назвою він
+#   встановлює себе в систему); опис — «### What's new in X.Y» з CHANGELOG.md і «### Нове в X.Y» з DOCS.md.
+#   Наявний реліз не змінюється.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE', '.gitignore', '.gitattributes']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE', '.gitignore', '.gitattributes']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}\teka\target
+
+jobs:
+  build:
+    name: Тести й збирання
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      built: ${{ steps.need.outputs.build }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # набір (stable MSVC) — з teka/rust-toolchain.toml; Build Tools уже є на windows-latest
+      - name: Набір Rust
+        working-directory: teka
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: teka -> target
+
+      - name: Версія
+        id: ver
+        run: |
+          $m = Select-String -Path teka/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          $v = $m.Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Версія $v"
+
+      # exe потрібен для PR і ручного запуску (артефакт) або для нового релізу
+      - name: Чи збирати exe
+        id: need
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          $need = 'true'
+          if ('${{ github.event_name }}' -eq 'push') {
+            gh release view "v$env:VERSION" --repo "$env:GITHUB_REPOSITORY" *> $null
+            if ($LASTEXITCODE -eq 0) { $need = 'false'; Write-Host "Реліз v$env:VERSION уже є — exe не збирається." }
+          }
+          $global:LASTEXITCODE = 0
+          "build=$need" >> $env:GITHUB_OUTPUT
+
+      # release-профіль — ті самі залежності, що й для збирання нижче (не компілюються двічі);
+      # мережеві тести FTP/SFTP позначені #[ignore] і тут не запускаються
+      - name: Тести
+        working-directory: teka
+        run: cargo test --release --locked
+
+      - name: Збирання Teka.exe (іконка й версія)
+        if: steps.need.outputs.build == 'true'
+        run: ./build.ps1
+
+      # установник — той самий exe під іншою назвою (install.rs)
+      - name: TekaSetup.exe
+        if: steps.need.outputs.build == 'true'
+        run: Copy-Item Teka.exe TekaSetup.exe
+
+      - uses: actions/upload-artifact@v6
+        if: steps.need.outputs.build == 'true'
+        with:
+          name: Teka-${{ steps.ver.outputs.version }}
+          path: |
+            Teka.exe
+            TekaSetup.exe
+          if-no-files-found: error
+
+  release:
+    name: Реліз
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Чи є вже реліз
+        id: check
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Реліз v$VERSION уже є — публікація пропускається."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v7
+        if: steps.check.outputs.exists == 'false'
+        with:
+          name: Teka-${{ env.VERSION }}
+
+      - name: Опис з DOCS.md
+        if: steps.check.outputs.exists == 'false'
+        shell: python
+        run: |
+          import os, re
+          ver = os.environ["VERSION"]
+          short = re.sub(r"\.0$", "", ver)  # 0.35.0 → 0.35
+          text = open("DOCS.md", encoding="utf-8").read().replace("\r\n", "\n")
+          m = re.search(rf"^### Нове в {re.escape(short)}\n(.*?)(?=^##)", text, re.S | re.M)
+          body = m.group(1).strip() if m else ""
+          en = open("CHANGELOG.md", encoding="utf-8").read().replace("\r\n", "\n") + "\n##"
+          me = re.search(rf"^### What's new in {re.escape(short)}\n(.*?)(?=^##)", en, re.S | re.M)
+          body_en = me.group(1).strip() if me else ""
+          notes = (f"## What's new in {short}\n\n{body_en}\n\n" if body_en else "")
+          notes += "Download one of the files below:\n- `TekaSetup.exe` installs Teka for your user (Start menu shortcut, uninstall via Settings → Apps);\n- `Teka.exe` is the portable version, no installation needed.\n\n"
+          notes += (f"## Нове в {short}\n\n{body}\n\n" if body else "")
+          notes += "Завантажте один з файлів нижче:\n- `TekaSetup.exe` — встановлює «Теку» для вашого користувача (ярлик у меню «Пуск», видалення через «Параметри → Програми»);\n- `Teka.exe` — портативна версія, встановлення не потрібне.\n"
+          open("notes.md", "w", encoding="utf-8").write(notes)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write(f"TITLE=Тека {short}\n")
+          print(notes)
+
+      - name: Публікація
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          gh release create "v$VERSION" Teka.exe TekaSetup.exe \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$TITLE" \
+            --notes-file notes.md \
+            --latest

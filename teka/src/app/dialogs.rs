@@ -1,0 +1,796 @@
+//! Діалоги egui (перейменування, нова тека, FTP, «файл існує» тощо).
+//! Частина `impl App`, винесена з app.rs (0.31).
+
+use super::*;
+
+impl App {
+    /// Діалог «Файл уже існує» для поточного копіювання.
+    pub(super) fn replace_dialog(&mut self, ctx: &egui::Context) {
+        let Some(p) = crate::copier::current() else { return };
+        let Some(c) = p.conflict.lock().unwrap().clone() else { return };
+        use crate::copier::Answer;
+        let mut pick: Option<(Answer, bool)> = None;
+        let t = |x: Option<std::time::SystemTime>| crate::model::fmt_time(x);
+        let newer = c.src_time > c.dst_time;
+        // поле власної назви — для кожного нового конфлікту своє
+        if self.replace_name.as_ref().is_none_or(|(d, _)| *d != c.dst) {
+            let n = crate::copier::unique_name(&c.dst).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            self.replace_name = Some((c.dst.clone(), n));
+        }
+        let mtime = |x: Option<std::time::SystemTime>| crate::thumbs::mtime_key(x);
+        let thumbs = [self.thumbs.get(&c.src, 96, mtime(c.src_time)), self.thumbs.get(&c.dst, 96, mtime(c.dst_time))];
+        let mut rename_to: Option<String> = None;
+        egui::Window::new(crate::i18n::t("Файл уже існує"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.label(RichText::new(c.dst.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).strong().size(16.0));
+                ui.label(RichText::new(c.dst.parent().map(|d| d.display().to_string()).unwrap_or_default()).small().color(dim()));
+                ui.add_space(6.0);
+                egui::Grid::new("repl").num_columns(3).spacing([16.0, 4.0]).show(ui, |ui| {
+                    ui.label("");
+                    ui.label(RichText::new(crate::i18n::t("Новий (звідки)")).strong());
+                    ui.label(RichText::new(crate::i18n::t("Наявний (куди)")).strong());
+                    ui.end_row();
+                    // мініатюри обох файлів
+                    if thumbs.iter().any(Option::is_some) {
+                        ui.label("");
+                        for th in thumbs {
+                            let (r, _) = ui.allocate_exact_size(egui::vec2(96.0, 96.0), Sense::hover());
+                            if let Some((id, size)) = th {
+                                let k = (96.0 / size.x.max(1.0)).min(96.0 / size.y.max(1.0));
+                                ui.painter().image(id, Rect::from_center_size(r.center(), size * k), uv(), Color32::WHITE);
+                            }
+                        }
+                        ui.end_row();
+                    }
+                    let b = |ui: &mut Ui, s: String, bold: bool| {
+                        ui.label(if bold { RichText::new(s).strong().color(accent()) } else { RichText::new(s) });
+                    };
+                    ui.label(crate::i18n::t("Розмір:"));
+                    let diff = c.src_size != c.dst_size;
+                    b(ui, crate::tr!("{} ({} Б)", crate::model::fmt_size(c.src_size), c.src_size), diff && c.src_size > c.dst_size);
+                    b(ui, crate::tr!("{} ({} Б)", crate::model::fmt_size(c.dst_size), c.dst_size), diff && c.dst_size > c.src_size);
+                    ui.end_row();
+                    ui.label(crate::i18n::t("Змінено:"));
+                    b(ui, t(c.src_time), newer);
+                    b(ui, t(c.dst_time), !newer && c.src_time != c.dst_time);
+                    ui.end_row();
+                    ui.label(crate::i18n::t("Тека:"));
+                    ui.label(RichText::new(c.src.parent().map(|d| d.display().to_string()).unwrap_or_default()).small());
+                    ui.label(RichText::new(c.dst.parent().map(|d| d.display().to_string()).unwrap_or_default()).small());
+                    ui.end_row();
+                });
+                ui.add_space(8.0);
+                let mut all = ui.ctx().input(|i| i.modifiers.shift);
+                ui.checkbox(&mut all, crate::i18n::t("Застосувати до всіх наступних конфліктів (або Shift)"));
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(crate::i18n::t("Замінити")).clicked() {
+                        pick = Some((Answer::Replace, all));
+                    }
+                    if ui.button(crate::i18n::t("Залишити новіший")).on_hover_text(crate::i18n::t("Замінити, лише якщо новий файл новіший")).clicked() {
+                        pick = Some((Answer::KeepNewer, all));
+                    }
+                    if ui.button(crate::i18n::t("Перейменувати новий")).on_hover_text(crate::i18n::t("Нова копія отримає назву «… (2)»")).clicked() {
+                        pick = Some((Answer::RenameNew, all));
+                    }
+                    if ui.button(crate::i18n::t("Пропустити")).clicked() {
+                        pick = Some((Answer::Skip, all));
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(crate::i18n::t("Або нова назва:"));
+                    if let Some((_, n)) = &mut self.replace_name {
+                        let r = ui.add(TextEdit::singleline(n).desired_width(240.0));
+                        // інакше фокус знімається в кінці кадру, а клавіші йдуть до списку файлів
+                        if r.has_focus() || r.gained_focus() || r.clicked() {
+                            self.text_focus = true;
+                        }
+                        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                        if ui.button(crate::i18n::t("Перейменувати так")).clicked() || enter {
+                            rename_to = Some(n.clone());
+                        }
+                    }
+                });
+                ui.horizontal(|ui| {
+                    if ui.button(crate::i18n::t("Скасувати все")).clicked() {
+                        pick = Some((Answer::Cancel, false));
+                    }
+                });
+            });
+        if let Some(n) = rename_to {
+            p.answer_rename(n);
+        } else if let Some((a, all)) = pick {
+            p.answer(a, all);
+        }
+    }
+
+    /// Запит «Так / Ні»: Enter — «Так», Esc — «Ні».
+    fn confirm_dialog(&mut self, ctx: &egui::Context) {
+        let Some(Dialog::Confirm { title, text, danger, .. }) = &self.dialog else { return };
+        let pl = crate::theme::pal();
+        let mut answer: Option<bool> = None;
+        egui::Window::new(title.as_str()).id(egui::Id::unique("confirm-dialog")).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, -60.0]).show(ctx, |ui| {
+            ui.set_min_width(340.0);
+            ui.set_max_width(460.0);
+            ui.spacing_mut().button_padding = vec2(14.0, 5.0);
+            ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let (name, tone) = if *danger { ("triangle-alert", crate::menuicons::Tone::Red) } else { ("circle-help", crate::menuicons::Tone::Blue) };
+                if let Some(t) = crate::menuicons::icon(ui.ctx(), name, tone) {
+                    ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(28.0, 28.0))));
+                }
+                ui.add_space(4.0);
+                ui.add(egui::Label::new(text.as_str()).wrap());
+            });
+            ui.add_space(10.0);
+            // стала висота: розташування «справа наліво» інакше забирає всю доступну висоту вікна
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(crate::i18n::t("Ні")).clicked() {
+                    answer = Some(false);
+                }
+                let yes = egui::Button::new(RichText::new(crate::i18n::t("Так")).color(Color32::WHITE).strong()).fill(if *danger { pl.error } else { pl.accent });
+                if ui.add(yes).clicked() {
+                    answer = Some(true);
+                }
+            });
+        });
+        if answer.is_none() {
+            answer = ctx.input(|i| if i.key_pressed(egui::Key::Enter) { Some(true) } else if i.key_pressed(egui::Key::Escape) { Some(false) } else { None });
+        }
+        let Some(yes) = answer else { return };
+        let Some(Dialog::Confirm { then, .. }) = self.dialog.take() else { return };
+        match (then, yes) {
+            (ConfirmThen::Recycle(paths), true) => self.run_op(FileOp::Recycle, paths, None),
+            (ConfirmThen::ServerDelete(items, what), true) => {
+                self.jobs.submit(crate::tr!("Видалення з FTP: {what}", what), move || crate::ftp::delete(&items).map(|_| None));
+            }
+            (ConfirmThen::Script, false) => {
+                self.script.clear();
+                self.script_if.clear();
+                self.status(crate::i18n::t("Сценарій зупинено"));
+            }
+            _ => {}
+        }
+        ctx.request_repaint();
+    }
+
+    pub(super) fn dialogs(&mut self, ctx: &egui::Context) {
+        if matches!(self.dialog, Some(Dialog::Confirm { .. })) {
+            self.confirm_dialog(ctx);
+            return;
+        }
+        let Some(d) = &mut self.dialog else { return };
+        let (mut close, mut submit) = (false, false);
+        let title = match d {
+            Dialog::Confirm { .. } => "",
+            Dialog::Rename { .. } => "Перейменувати",
+            Dialog::NewFolder { .. } => "Нова тека",
+            Dialog::Hotkeys => crate::i18n::t("Гарячі клавіші"),
+            Dialog::About => crate::i18n::t("Про програму"),
+            Dialog::BatchRename(_) => crate::i18n::t("Пакетне перейменування"),
+            Dialog::SelectPattern { deselect: false, .. } => crate::i18n::t("Виділити за шаблоном"),
+            Dialog::SelectPattern { deselect: true, .. } => crate::i18n::t("Зняти виділення за шаблоном"),
+            Dialog::Attrs(_) => crate::i18n::t("Атрибути й дати"),
+            Dialog::Split(_) => crate::i18n::t("Розбити файл"),
+            Dialog::TypeSummary(_) => crate::i18n::t("Зведення типів файлів"),
+            Dialog::CollectionName { rename: Some(_), .. } => crate::i18n::t("Перейменувати колекцію"),
+            Dialog::ZipName { .. } => crate::i18n::t("Стиснути в архів"),
+            Dialog::FtpPassword { .. } => crate::i18n::t("Вхід на сервер"),
+            Dialog::CloudLogin { .. } => crate::i18n::t("Вхід у хмарне сховище"),
+            Dialog::HostKey { .. } => crate::i18n::t("Невідомий сервер SFTP"),
+            Dialog::FtpConnect { .. } => crate::i18n::t("Підключитися до сервера"),
+            Dialog::AddressBook => crate::i18n::t("Адресна книга серверів"),
+            Dialog::SelectAdvanced(_) => crate::i18n::t("Виділити за умовами"),
+            Dialog::Convert(..) => crate::i18n::t("Перетворити зображення"),
+            Dialog::Format(..) => crate::i18n::t("Формат теки"),
+            Dialog::TabLabel { .. } => crate::i18n::t("Підпис вкладки"),
+            Dialog::CopyFilter(_, _, f) => if f.mv { crate::i18n::t("Перемістити з фільтром") } else { crate::i18n::t("Копіювати з фільтром") },
+            Dialog::LayoutName { .. } => crate::i18n::t("Зберегти розкладку"),
+            Dialog::TabGroupName { .. } => crate::i18n::t("Зберегти групу вкладок"),
+            Dialog::CollectionName { .. } => crate::i18n::t("Нова колекція"),
+        };
+        let mut attr_out = None;
+        let mut split_out = None;
+        let mut pick_type: Option<String> = None;
+        let mut batch: Option<Outcome> = None;
+        let mut cfg_dirty = false;
+        egui::Window::new(title)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, -60.0])
+            .show(ctx, |ui| match d {
+                Dialog::Confirm { .. } => {}
+                Dialog::Rename { text, first, path } | Dialog::NewFolder { text, first, dir: path } => {
+                    ui.label(if path.is_dir() && path.exists() && title == "Нова тека" { crate::i18n::t("Назва нової теки:") } else { crate::i18n::t("Нова назва:") });
+                    let out = TextEdit::singleline(text).desired_width(380.0).show(ui);
+                    if *first {
+                        out.response.request_focus();
+                        let stem = if title == "Перейменувати" && !path.is_dir() {
+                            text.rfind('.').filter(|&i| i > 0).map(|i| text[..i].chars().count())
+                        } else {
+                            None
+                        }
+                        .unwrap_or_else(|| text.chars().count());
+                        let mut st = out.state;
+                        st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
+                            egui::text::CCursor::new(0),
+                            egui::text::CCursor::new(stem),
+                        )));
+                        st.store(ui.ctx(), out.response.id);
+                        *first = false;
+                    }
+                    if out.response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        submit = true;
+                    }
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("   OK   ").clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::Attrs(d) => attr_out = d.ui(ui),
+                Dialog::Split(d) => split_out = d.ui(ui),
+                Dialog::TypeSummary(rows) => {
+                    pick_type = crate::tools::summary_ui(ui, rows);
+                    ui.add_space(6.0);
+                    if ui.button(crate::i18n::t("Закрити")).clicked() {
+                        close = true;
+                    }
+                }
+                Dialog::TabLabel { text, first, .. } => {
+                    ui.label(crate::i18n::t("Підпис вкладки (порожньо — назва теки):"));
+                    let r = ui.add(TextEdit::singleline(text).desired_width(320.0));
+                    if *first {
+                        r.request_focus();
+                        *first = false;
+                    }
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        submit = true;
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("   OK   ").clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Як назва теки")).clicked() {
+                            text.clear();
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::TabGroupName { text, first, .. } => {
+                    ui.label(crate::i18n::t("Збережуться всі вкладки цієї панелі (теки, формати, підписи й кольори)."));
+                    ui.label(crate::i18n::t("Відкрити групу: правий клік по вкладці → «Групи вкладок»."));
+                    ui.label(crate::i18n::t("Назва групи:"));
+                    let r = ui.add(TextEdit::singleline(text).desired_width(320.0));
+                    if *first {
+                        r.request_focus();
+                        *first = false;
+                    }
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        submit = true;
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("   OK   ").clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::LayoutName { text, first } => {
+                    ui.label(crate::i18n::t("Збережуться вкладки обох панелей, дві панелі, дерево й панель перегляду."));
+                    ui.label(crate::i18n::t("Назва розкладки:"));
+                    let r = ui.add(TextEdit::singleline(text).desired_width(320.0));
+                    if *first {
+                        r.request_focus();
+                        *first = false;
+                    }
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        submit = true;
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("   OK   ").clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, first } => {
+                    ui.horizontal(|ui| {
+                        ui.radio_value(proto, 0, "FTP");
+                        ui.radio_value(proto, 1, "SFTP (SSH)");
+                        ui.radio_value(proto, 3, "WebDAV (HTTPS)");
+                        ui.radio_value(proto, 2, "WebDAV (HTTP)");
+                    });
+                    // хмарні сховища (0.37): «сервер» — назва облікового запису, вхід — у браузері
+                    ui.horizontal(|ui| {
+                        ui.radio_value(proto, 4, "Google Drive");
+                        ui.radio_value(proto, 5, "OneDrive");
+                        ui.radio_value(proto, 6, "Dropbox");
+                    });
+                    if *proto >= 4 {
+                        let kind = crate::ftp::SCHEMES[(*proto as usize).min(6)].0;
+                        let name = crate::ftp::kind_label(&format!("{kind}://x"));
+                        egui::Grid::new("cloud-connect").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                            ui.label(crate::i18n::t("Обліковий запис:"));
+                            let r = ui.add(TextEdit::singleline(host).hint_text(crate::i18n::t("назва для себе, напр. «особистий»")).desired_width(260.0));
+                            if *first {
+                                r.request_focus();
+                                *first = false;
+                            }
+                            ui.end_row();
+                            ui.label(crate::i18n::t("Тека:"));
+                            ui.add(TextEdit::singleline(path).hint_text("/").desired_width(260.0));
+                            ui.end_row();
+                        });
+                        ui.label(RichText::new(crate::tr!("Вхід — у браузері, на сторінці {name}; пароля «Тека» не бачить.", name)).weak().small());
+                        if !crate::cloud::has_client(*proto - 3) {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(crate::i18n::t("Спершу вкажіть ідентифікатор клієнта.")).color(crate::theme::pal().error));
+                                if ui.small_button(crate::i18n::t("Налаштування…")).clicked() {
+                                    self.actions.push(Action::SettingsPage(25));
+                                    close = true;
+                                }
+                            });
+                        }
+                        ui.checkbox(book, crate::i18n::t("Додати до адресної книги"));
+                        if ui.input(|i| i.key_pressed(Key::Enter)) {
+                            submit = true;
+                        }
+                        ui.horizontal(|ui| {
+                            if ui.button(crate::i18n::t("   Підключитися   ")).clicked() {
+                                submit = true;
+                            }
+                            if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                                close = true;
+                            }
+                        });
+                        return;
+                    }
+                    if *proto >= 2 {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(crate::i18n::t("Пароль передається відкрито лише в режимі HTTP.")).weak().small());
+                            // Nextcloud/ownCloud: особиста тека користувача — /remote.php/dav/files/ім'я (0.36)
+                            if ui.small_button("Nextcloud").on_hover_text(crate::i18n::t("Тека «/remote.php/dav/files/ім'я» і HTTPS (для облікового запису з двофакторним входом — пароль застосунку)")).clicked() {
+                                *proto = 3;
+                                *path = format!("/remote.php/dav/files/{}", user.trim());
+                            }
+                        });
+                    }
+                    egui::Grid::new("ftp-connect").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                        ui.label(crate::i18n::t("Сервер:"));
+                        let r = ui.add(TextEdit::singleline(host).hint_text(match *proto { 0 => "ftp.example.com", 1 => "server.example.com", _ => "cloud.example.com" }).desired_width(260.0));
+                        if *first {
+                            r.request_focus();
+                            *first = false;
+                        }
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Порт:"));
+                        ui.add(TextEdit::singleline(port).hint_text(crate::ftp::SCHEMES[(*proto as usize).min(3)].1.to_string()).desired_width(80.0));
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Користувач:"));
+                        ui.add(TextEdit::singleline(user).hint_text(match *proto { 0 => "anonymous", 1 => crate::i18n::t("ім'я"), _ => crate::i18n::t("ім'я (порожнє — без входу)") }).desired_width(260.0));
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Пароль:"));
+                        ui.add(TextEdit::singleline(pass).password(true).desired_width(260.0));
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Тека:"));
+                        ui.add(TextEdit::singleline(path).desired_width(260.0));
+                        ui.end_row();
+                    });
+                    ui.checkbox(save, crate::i18n::t("Зберегти пароль у Диспетчері облікових даних Windows"));
+                    ui.checkbox(book, crate::i18n::t("Додати до адресної книги"));
+                    if ui.input(|i| i.key_pressed(Key::Enter)) {
+                        submit = true;
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button(crate::i18n::t("   Підключитися   ")).clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::Format(_, f) => match format_ui(ui, f) {
+                    Some(true) => submit = true,
+                    Some(false) => close = true,
+                    None => {}
+                },
+                Dialog::CopyFilter(sel, dest, f) => match f.ui(ui, sel.len(), dest, &self.filters) {
+                    Some(true) => submit = true,
+                    Some(false) => close = true,
+                    None => {}
+                },
+                Dialog::Convert(files, c) => {
+                    ui.label(crate::tr!("Вибрано: {}", plural(files.len(), crate::i18n::t("зображення"), crate::i18n::t("зображення"), crate::i18n::t("зображень"))));
+                    egui::Grid::new("conv").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                        ui.label(crate::i18n::t("Формат:"));
+                        ui.horizontal(|ui| {
+                            for (i, n) in ["JPEG", "PNG", "BMP", "TIFF"].iter().enumerate() {
+                                ui.radio_value(&mut c.fmt, i as u8, *n);
+                            }
+                        });
+                        ui.end_row();
+                        if c.fmt == 0 {
+                            ui.label(crate::i18n::t("Якість:"));
+                            ui.add(egui::Slider::new(&mut c.quality, 10..=100));
+                            ui.end_row();
+                        }
+                        ui.label(crate::i18n::t("Розмір:"));
+                        ui.vertical(|ui| {
+                            ui.radio_value(&mut c.resize, 0, crate::i18n::t("без зміни"));
+                            ui.horizontal(|ui| {
+                                ui.radio_value(&mut c.resize, 1, crate::i18n::t("найбільша сторона"));
+                                ui.add(egui::DragValue::new(&mut c.max_side).range(16..=20000).suffix(" px"));
+                            });
+                            ui.horizontal(|ui| {
+                                ui.radio_value(&mut c.resize, 2, crate::i18n::t("масштаб"));
+                                ui.add(egui::DragValue::new(&mut c.percent).range(1..=400).suffix(" %"));
+                            });
+                        });
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Поворот:"));
+                        ui.horizontal(|ui| {
+                            for (i, n) in [crate::i18n::t("немає"), "90°", "180°", "270°"].iter().enumerate() {
+                                ui.radio_value(&mut c.rotate, i as u8, *n);
+                            }
+                        });
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Назва:"));
+                        ui.horizontal(|ui| {
+                            ui.label(crate::i18n::t("назва +"));
+                            ui.add(TextEdit::singleline(&mut c.suffix).desired_width(100.0));
+                        });
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Куди:"));
+                        ui.horizontal(|ui| {
+                            ui.radio_value(&mut c.to_other, false, crate::i18n::t("поруч з оригіналом"));
+                            ui.radio_value(&mut c.to_other, true, crate::i18n::t("в іншу панель"));
+                        });
+                        ui.end_row();
+                    });
+                    ui.label(RichText::new(crate::i18n::t("Поворот за EXIF застосовується автоматично; оригінали не змінюються.")).small().color(dim()));
+                    ui.horizontal(|ui| {
+                        if ui.button(crate::i18n::t("   Перетворити   ")).clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::SelectAdvanced(c) => {
+                    egui::Grid::new("selcond").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                        ui.label(crate::i18n::t("Назва:"));
+                        ui.add(TextEdit::singleline(&mut c.pattern).hint_text(crate::i18n::t("*.jpg; звіт")).desired_width(260.0));
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Що:"));
+                        ui.horizontal(|ui| {
+                            ui.radio_value(&mut c.kind, 0, crate::i18n::t("усе"));
+                            ui.radio_value(&mut c.kind, 1, crate::i18n::t("файли"));
+                            ui.radio_value(&mut c.kind, 2, crate::i18n::t("теки"));
+                        });
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Розмір, МБ:"));
+                        ui.horizontal(|ui| {
+                            ui.label(crate::i18n::t("від"));
+                            ui.add(TextEdit::singleline(&mut c.min_mb).desired_width(60.0));
+                            ui.label(crate::i18n::t("до"));
+                            ui.add(TextEdit::singleline(&mut c.max_mb).desired_width(60.0));
+                        });
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Змінено:"));
+                        ui.horizontal(|ui| {
+                            ui.label(crate::i18n::t("за останні"));
+                            ui.add(TextEdit::singleline(&mut c.newer_days).desired_width(44.0));
+                            ui.label(crate::i18n::t("дн., або раніше ніж"));
+                            ui.add(TextEdit::singleline(&mut c.older_days).desired_width(44.0));
+                            ui.label(crate::i18n::t("дн. тому"));
+                        });
+                        ui.end_row();
+                        ui.label(crate::i18n::t("Атрибути:"));
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut c.hidden, crate::i18n::t("приховані"));
+                            ui.checkbox(&mut c.readonly, crate::i18n::t("лише читання"));
+                            ui.checkbox(&mut c.system, crate::i18n::t("системні"));
+                            ui.checkbox(&mut c.archive, crate::i18n::t("архівний"));
+                        });
+                        ui.end_row();
+                    });
+                    ui.checkbox(&mut c.deselect, crate::i18n::t("Зняти виділення з тих, що підходять"));
+                    ui.horizontal(|ui| {
+                        if ui.button(if c.deselect { crate::i18n::t("   Зняти   ") } else { crate::i18n::t("   Виділити   ") }).clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::AddressBook => {
+                    if self.ftp_sites.is_empty() {
+                        ui.weak(crate::i18n::t("Адресна книга порожня. Підключіться через «Сервери → Підключитися…» з галочкою «Додати до адресної книги»."));
+                    }
+                    let mut go = None;
+                    let mut del = None;
+                    egui::Grid::new("ftp-book").num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
+                        for (i, site) in self.ftp_sites.iter_mut().enumerate() {
+                            // add_sized: у Grid desired_width стискається до ширини стовпця
+                            ui.add_sized([160.0, 20.0], TextEdit::singleline(&mut site.name));
+                            ui.label(crate::ftp::kind_label(&site.url));
+                            ui.label(RichText::new(&site.url).small().color(dim()));
+                            ui.horizontal(|ui| {
+                                if ui.button(crate::i18n::t("Відкрити")).clicked() {
+                                    go = Some(site.url.clone());
+                                }
+                                if ui.small_button("✕").on_hover_text(crate::i18n::t("Прибрати з книги (для хмарного сховища — ще й вийти з облікового запису)")).clicked() {
+                                    del = Some(i);
+                                }
+                            });
+                            ui.end_row();
+                        }
+                    });
+                    if let Some(i) = del {
+                        let s = self.ftp_sites.remove(i);
+                        if let Some((site, _, _)) = crate::ftp::parse(&s.url).filter(|x| x.0.cloud > 0) {
+                            crate::cloud::logout(&site.base);
+                        }
+                        cfg_dirty = true;
+                    }
+                    if let Some(u) = go {
+                        let p = self.active;
+                        self.actions.push(Action::GoPath(p, u));
+                        close = true;
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button(crate::i18n::t("Нове підключення…")).clicked() {
+                            self.actions.push(Action::FtpConnect);
+                            close = true;
+                        }
+                        if ui.button(crate::i18n::t("Закрити")).clicked() {
+                            close = true;
+                        }
+                    });
+                    if close {
+                        cfg_dirty = true;
+                    }
+                }
+                Dialog::HostKey { base, fp } => {
+                    ui.label(crate::tr!("«Тека» ще не з'єднувалась із сервером {base}.", base));
+                    ui.label(crate::i18n::t("Відбиток ключа сервера:"));
+                    ui.label(RichText::new(fp.as_str()).monospace().strong());
+                    ui.label(
+                        RichText::new(crate::i18n::t("Довіряйте, лише якщо відбиток збігається з тим, що дав адміністратор сервера (ssh-keygen -lf). Ключ буде збережено у known_hosts поруч із Teka.exe."))
+                            .small()
+                            .color(crate::theme::pal().dim),
+                    );
+                    ui.horizontal(|ui| {
+                        if ui.button(crate::i18n::t("   Довіряю, підключитися   ")).clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::CloudLogin { base } => {
+                    let site = crate::ftp::parse(base).map(|x| x.0);
+                    let kind = crate::ftp::kind_label(base);
+                    ui.label(crate::tr!("Щоб відкрити «{}» ({kind}), увійдіть у браузері.", site.as_ref().map(|s| s.host.as_str()).unwrap_or(""), kind));
+                    ui.label(RichText::new(crate::tr!("«Тека» відкриє сторінку входу {kind}. Після входу поверніться сюди — тека відкриється сама. Доступ можна відкликати в налаштуваннях облікового запису {kind}.", kind)).small().color(dim()));
+                    let ok = site.as_ref().is_some_and(|s| crate::cloud::has_client(s.cloud));
+                    if !ok {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(crate::i18n::t("Не задано ідентифікатор клієнта.")).color(crate::theme::pal().error));
+                            if ui.small_button(crate::i18n::t("Налаштування…")).clicked() {
+                                self.actions.push(Action::SettingsPage(25));
+                                close = true;
+                            }
+                        });
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(ok, egui::Button::new(crate::i18n::t("   Увійти через браузер   "))).clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::FtpPassword { base, text, save, first } => {
+                    ui.label(crate::tr!("Пароль для {base}:", base));
+                    let r = ui.add(TextEdit::singleline(text).password(true).desired_width(320.0));
+                    if *first {
+                        r.request_focus();
+                        *first = false;
+                    }
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        submit = true;
+                    }
+                    ui.checkbox(save, crate::i18n::t("Зберегти в Диспетчері облікових даних Windows"));
+                    ui.horizontal(|ui| {
+                        if ui.button(crate::i18n::t("   Увійти   ")).clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::ZipName { text, first, files, .. } => {
+                    ui.label(crate::tr!("Буде стиснуто: {}", plural(files.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))));
+                    ui.label(if crate::archive::seven_available() {
+                        crate::i18n::t("Назва архіву (.zip; закінчення .7z — стиснути в 7z):")
+                    } else {
+                        crate::i18n::t("Назва архіву:")
+                    });
+                    let r = ui.add(TextEdit::singleline(text).desired_width(320.0));
+                    if *first {
+                        r.request_focus();
+                        *first = false;
+                    }
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        submit = true;
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("   OK   ").clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::CollectionName { text, first, add, .. } => {
+                    if !add.is_empty() {
+                        ui.label(crate::tr!("Буде додано: {}", plural(add.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))));
+                    }
+                    ui.label(crate::i18n::t("Назва колекції:"));
+                    let r = ui.add(TextEdit::singleline(text).desired_width(320.0));
+                    if *first {
+                        r.request_focus();
+                        *first = false;
+                    }
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        submit = true;
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("   OK   ").clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::BatchRename(br) => {
+                    ui.set_min_width(640.0);
+                    batch = br.ui(ui);
+                }
+                Dialog::SelectPattern { text, first, .. } => {
+                    ui.label(crate::i18n::t("Шаблон (кілька — через «;»), напр. *.jpg;*.png або звіт*"));
+                    let r = ui.add(TextEdit::singleline(text).desired_width(360.0));
+                    if *first {
+                        r.request_focus();
+                        *first = false;
+                    }
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                        submit = true;
+                    }
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("   OK   ").clicked() {
+                            submit = true;
+                        }
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            close = true;
+                        }
+                    });
+                }
+                Dialog::Hotkeys => {
+                    egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
+                        egui::Grid::new("hotkeys").num_columns(2).spacing([24.0, 3.0]).show(ui, |ui| {
+                            for (id, label, _) in crate::keys::COMMANDS {
+                                let b = crate::keys::binding(&self.keymap, id);
+                                if b.is_empty() {
+                                    continue;
+                                }
+                                ui.label(RichText::new(crate::keys::display(b)).strong());
+                                ui.label(*label);
+                                ui.end_row();
+                            }
+                            for (k, v) in HOTKEYS {
+                                ui.label(RichText::new(*k).strong());
+                                ui.label(*v);
+                                ui.end_row();
+                            }
+                        });
+                    });
+                    ui.weak(crate::i18n::t("Змінити клавіші: Налаштування → Клавіші"));
+                    ui.add_space(6.0);
+                    if ui.button(crate::i18n::t("Закрити")).clicked() {
+                        close = true;
+                    }
+                }
+                Dialog::About => {
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.42" } else { "Teka 0.42" });
+                    ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
+                    ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
+                    ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));
+                    ui.label(crate::i18n::t("через стандартні діалоги Windows, видалення — у Кошик."));
+                    ui.add_space(6.0);
+                    if ui.button(crate::i18n::t("Закрити")).clicked() {
+                        close = true;
+                    }
+                }
+            });
+        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+            close = true;
+        }
+        match attr_out {
+            Some(DlgOut::Apply(plan)) => {
+                self.dialog = None;
+                self.jobs.submit(crate::i18n::t("Зміна атрибутів і дат"), move || crate::tools::apply_attrs(plan));
+                return;
+            }
+            Some(DlgOut::Cancel) => close = true,
+            None => {}
+        }
+        match split_out {
+            Some(DlgOut::Apply((file, part, dest))) => {
+                self.dialog = None;
+                let n = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.jobs.submit(crate::tr!("Розбиття «{n}» на частини по {}", n, crate::model::fmt_size(part)), move || {
+                    crate::tools::split_file(&file, part, &dest)
+                });
+                return;
+            }
+            Some(DlgOut::Cancel) => close = true,
+            None => {}
+        }
+        if let Some(t) = pick_type {
+            self.dialog = None;
+            self.actions.push(Action::SelectType(t));
+            return;
+        }
+        match batch {
+            Some(Outcome::Apply(plan)) => {
+                self.dialog = None;
+                match crate::rename::execute(&plan) {
+                    Ok(undo) => {
+                        let what = plural(undo.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+                        self.status(crate::tr!("Перейменовано: {what} (Ctrl+Z — скасувати)", what));
+                        self.jobs.record(crate::tr!("Пакетне перейменування: {what}", what), Some(Undo::Rename(undo)));
+                    }
+                    Err(e) => self.status(e),
+                }
+                self.reload_all();
+                return;
+            }
+            Some(Outcome::Cancel) => close = true,
+            None => {}
+        }
+        if submit {
+            self.submit_dialog();
+        } else if close {
+            self.dialog = None;
+        }
+        if cfg_dirty {
+            self.save_config();
+        }
+    }
+}

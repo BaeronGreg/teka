@@ -1,0 +1,590 @@
+//! «Каркас» головного вікна: рядок меню (Файл, Правка, FTP, Інструменти,
+//! Налаштування) з перемикачами вигляду й полем пошуку праворуч, панель інструментів зі значками
+//! Windows і випадними меню, панель обраного.
+
+use super::*;
+use eframe::egui::Image;
+use super::menubar::*;
+
+/// Номери стокових значків Windows (SHSTOCKICONID).
+pub mod si {
+    pub const FOLDER: i32 = 3;
+    pub const WORLD: i32 = 13;
+    pub const MYNETWORK: i32 = 17;
+    pub const FIND: i32 = 22;
+    pub const LINK: i32 = 29;
+    pub const STACK: i32 = 55;
+    pub const IMAGEFILES: i32 = 72;
+    pub const MIXEDFILES: i32 = 74;
+    pub const SHIELD: i32 = 77;
+    pub const INFO: i32 = 79;
+    pub const SOFTWARE: i32 = 82;
+    pub const RENAME: i32 = 83;
+    pub const DELETE: i32 = 84;
+    pub const DESKTOPPC: i32 = 94;
+    pub const SETTINGS: i32 = 106;
+}
+
+pub(super) fn img(id: Option<TextureId>) -> Image<'static> {
+    match id {
+        Some(id) => Image::new(egui::load::SizedTexture::new(id, vec2(16.0, 16.0))),
+        None => Image::new(egui::load::SizedTexture::new(TextureId::default(), vec2(0.0, 16.0))),
+    }
+}
+
+/// Розмір значків панелі інструментів (задається на кадр у `toolbar`).
+static TB_ICON: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(22);
+
+pub(super) fn timg(id: Option<TextureId>) -> Image<'static> {
+    let s = if over() { 16.0 } else { TB_ICON.load(std::sync::atomic::Ordering::Relaxed) as f32 };
+    match id {
+        Some(id) => Image::new(egui::load::SizedTexture::new(id, vec2(s, s))),
+        None => Image::new(egui::load::SizedTexture::new(TextureId::default(), vec2(0.0, s))),
+    }
+}
+
+/// Кнопка панелі інструментів: значок + підпис, без рамки. Підпис лишається завжди:
+/// кнопки, що не вмістилися у вузьке вікно, переходять у меню «»» (`toolbar`).
+/// `TB_OVER` — кнопка малюється в цьому меню (значок 16 px, натискання закриває меню).
+static TB_OVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn over() -> bool {
+    TB_OVER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Підпис кнопки з меню: у меню «»» — без «▾» (там підменю має власну стрілку).
+pub(super) fn lbl(text: &str) -> &str {
+    if over() {
+        text.trim_end_matches('▾').trim_end()
+    } else {
+        text
+    }
+}
+
+/// Кнопка-меню панелі інструментів для дій над вибраним: без виділення — тьмяна й не відкривається.
+/// Кнопка-меню панелі інструментів: у спокої без рамки (рамка — лише під курсором і поки меню
+/// відкрите), але з тими самими полями, що й звичайні кнопки. У меню «»» — звичайне підменю.
+pub(super) fn tmenu(ui: &mut Ui, ic: Image<'static>, text: &str, body: impl FnOnce(&mut Ui)) -> egui::Response {
+    let text = crate::i18n::t(text.trim_end_matches('▾').trim_end()).to_string() + if text.ends_with('▾') { " ▾" } else { "" };
+    let text = text.as_str();
+    if over() {
+        return ui.menu_button((ic, text), body).response;
+    }
+    egui::containers::menu::MenuButton::from_button(Button::image_and_text(ic, text).frame_when_inactive(false)).ui(ui, body).0
+}
+
+pub(super) fn sel_menu(ui: &mut Ui, enabled: bool, ic: Image<'static>, text: &str, tip: &str, body: impl FnOnce(&mut Ui)) {
+    ui.add_enabled_ui(enabled, |ui| {
+        let tip = crate::i18n::t(tip);
+        tmenu(ui, ic, text, body).on_hover_text(tip).on_disabled_hover_text(format!("{tip}\n{}", crate::i18n::t("Спершу виберіть файл чи теку.")));
+    });
+}
+
+pub(super) fn tbtn(ui: &mut Ui, ic: Option<TextureId>, text: &str, tip: &str, enabled: bool) -> egui::Response {
+    // підпис зі старим символом на початку («⌨ Термінал») — значок з набору меню
+    let (g, text) = crate::menuicons::split(text);
+    let (text, tip) = (crate::i18n::t(text), crate::i18n::t(tip));
+    let ic = ic.or_else(|| g.and_then(|n| crate::menuicons::icon(ui.ctx(), n, crate::menuicons::Tone::Text)));
+    // на панелі — з тими ж полями, що й кнопки з меню («Копіювати ▾»): усі кнопки одного розміру;
+    // рамка з'являється лише під курсором
+    let r = ui.add_enabled(enabled, Button::image_and_text(timg(ic), text).frame(!over()).frame_when_inactive(false)).on_hover_text(tip).on_disabled_hover_text(tip);
+    if over() && r.clicked() {
+        ui.close();
+    }
+    r
+}
+
+/// Що вміщується на панелі: ширини кнопок (з минулого кадру; `None` — ще не міряли) →
+/// скільки перших кнопок показати. Решта йде в меню «»», для якого лишається `more` точок.
+pub(super) fn fit_count(widths: &[Option<f32>], avail: f32, more: f32) -> usize {
+    let total: f32 = widths.iter().map(|w| w.unwrap_or(0.0)).sum();
+    if total <= avail {
+        return widths.len();
+    }
+    let (mut used, mut n) = (0.0, 0);
+    for w in widths {
+        // кнопку, якої ще не міряли (щойно додана), рахуємо приблизно
+        let w = w.unwrap_or(120.0);
+        if used + w > avail - more {
+            break;
+        }
+        used += w;
+        n += 1;
+    }
+    n
+}
+
+/// Перемикач-значок.
+/// Перемикач у рядку меню: значок з набору меню (`menuicons`), увімкнений — з рамкою.
+pub(super) fn toggle(ui: &mut Ui, on: bool, icon: &'static str, tip: &str) -> bool {
+    let b = match crate::menuicons::icon(ui.ctx(), icon, crate::menuicons::Tone::Text) {
+        Some(t) => Button::image(Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0)))),
+        None => Button::new("?"),
+    };
+    ui.add(b.selected(on).frame(on).min_size(vec2(24.0, 20.0))).on_hover_text(crate::i18n::t(tip)).clicked()
+}
+
+impl App {
+    pub(super) fn toolbar(&mut self, root: &mut egui::Ui) {
+        let ctx = root.ctx().clone();
+        // розмір: (значок, відступи кнопки, шрифт)
+        let (isz, pad, font) = match self.toolbar_size {
+            0 => (16.0, vec2(4.0, 2.0), 14.0),
+            2 => (30.0, vec2(12.0, 8.0), 16.0),
+            _ => (22.0, vec2(9.0, 5.0), 15.0),
+        };
+        TB_ICON.store(isz as u32, std::sync::atomic::Ordering::Relaxed);
+        // значки з того ж набору, що й у меню (Lucide), у кольорі за змістом дії
+        use crate::menuicons::Tone;
+        let ic = |n: &'static str, t: Tone| crate::menuicons::icon(&ctx, n, t);
+        let (i_copy, i_move) = (ic("copy", Tone::Blue), ic("move", Tone::Blue));
+        let (i_ren, i_dir, i_del, i_adm, i_zip, i_info, i_img, i_find, i_help, i_world) = (
+            ic("pencil", Tone::Blue),
+            ic("folder-plus", Tone::Yellow),
+            ic("trash-2", Tone::Red),
+            ic("shield", Tone::Yellow),
+            ic("archive", Tone::Yellow),
+            ic("info", Tone::Blue),
+            ic("presentation", Tone::Purple),
+            ic("search", Tone::Purple),
+            ic("circle-help", Tone::Blue),
+            ic("globe", Tone::Green),
+        );
+        let i_term = ic("square-terminal", Tone::Green);
+        let i_run = ic("play", Tone::Green);
+        let p = self.active;
+        let has_sel = !self.sel().is_empty();
+        // що можна зробити саме тут: кнопка яскрава лише коли її дія має над чим працювати
+        let (can_newdir, can_props, can_zip, can_slides) = {
+            let t = self.tab(p);
+            let newdir = matches!(t.loc, Loc::Dir(_) | Loc::Ftp(..));
+            let props = match &t.loc {
+                Loc::ThisPc => t.cursor.is_some(),
+                Loc::Archive(..) => true,
+                Loc::Ftp(..) => false,
+                _ => has_sel,
+            };
+            let zip = matches!(t.loc, Loc::Archive(..)) || (has_sel && matches!(t.loc, Loc::Dir(_)));
+            // перші 5000 елементів — щоб не перебирати щокадру величезну теку
+            let slides = !matches!(t.loc, Loc::ThisPc) && t.view_paths().take(5000).enumerate().any(|(i, e)| i == 4999 || (!e.is_dir && crate::imaging::is_image(&e.path)));
+            (newdir, props, zip, slides)
+        };
+        let hidden = self.toolbar_hidden.clone();
+        let show = |id: &str| !hidden.iter().any(|h| h == id);
+        egui::Panel::top("toolbar")
+            .frame(Frame::default().fill(crate::theme::pal().toolbar).inner_margin(Margin::symmetric(6, 4)))
+            .show(root, |ui| {
+                {
+                    let st = ui.style_mut();
+                    st.spacing.button_padding = pad;
+                    st.spacing.icon_width = isz * 0.6;
+                    if let Some(f) = st.text_styles.get_mut(&egui::TextStyle::Button) {
+                        f.size = font;
+                    }
+                    if let Some(f) = st.text_styles.get_mut(&egui::TextStyle::Body) {
+                        f.size = font;
+                    }
+                }
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    let a = &mut self.actions;
+                    let custom = &self.custom;
+                    // рамки кнопок (видно під курсором) майже впритул; відстань між підписами дають поля кнопок
+                    let gap = 2.0;
+                    // одна кнопка панелі; та сама функція малює її і в меню «»» (TB_OVER)
+                    let draw = |ui: &mut Ui, a: &mut Vec<Action>, id: &str| {
+                        match id {
+                            "copy" => {
+                                sel_menu(ui, has_sel, timg(i_copy), lbl(crate::i18n::t("Копіювати ▾")), crate::i18n::t("Копіювати вибране в іншу панель або в буфер"), |ui| {
+                                    mi(ui, a, crate::i18n::t("Копіювати в іншу панель"), "", Action::TransferToOther(false));
+                                    mi(ui, a, crate::i18n::t("Копіювати з фільтром…"), "", Action::StartCopyFilter(false));
+                                    mi(ui, a, crate::i18n::t("Копіювати в буфер"), "Ctrl+C", Action::ClipCopy(false));
+                                    mi(ui, a, crate::i18n::t("Копіювати шлях"), "Ctrl+Shift+C", Action::CopyPath);
+                                    mi(ui, a, crate::i18n::t("Копіювати назви"), "", Action::CopyNames);
+                                });
+                            }
+                            "move" => {
+                                sel_menu(ui, has_sel, timg(i_move), lbl(crate::i18n::t("Перемістити ▾")), crate::i18n::t("Перемістити вибране в іншу панель або вирізати в буфер"), |ui| {
+                                    mi(ui, a, crate::i18n::t("Перемістити в іншу панель"), "", Action::TransferToOther(true));
+                                    mi(ui, a, crate::i18n::t("Перемістити з фільтром…"), "", Action::StartCopyFilter(true));
+                                    mi(ui, a, crate::i18n::t("Вирізати в буфер"), "Ctrl+X", Action::ClipCopy(true));
+                                });
+                            }
+                            "rename" => {
+                                if tbtn(ui, i_ren, crate::i18n::t("Перейменувати"), crate::i18n::t("F2; кілька файлів — пакетно"), has_sel).clicked() {
+                                    a.push(Action::StartRename);
+                                }
+                            }
+                            "newdir" => {
+                                if tbtn(ui, i_dir, crate::i18n::t("Нова тека"), crate::i18n::t("F7 — нова тека в поточній теці"), can_newdir).clicked() {
+                                    a.push(Action::StartNewFolder);
+                                }
+                            }
+                            "delete" => {
+                                sel_menu(ui, has_sel, timg(i_del), lbl(crate::i18n::t("Видалити ▾")), crate::i18n::t("Видалити вибране: у Кошик (Del) або назавжди (Shift+Del)"), |ui| {
+                                    mi(ui, a, crate::i18n::t("У Кошик"), "Del", Action::Delete(false));
+                                    mi(ui, a, crate::i18n::t("Назавжди"), "Shift+Del", Action::Delete(true));
+                                });
+                            }
+                            "admin" => {
+                                if tbtn(ui, i_adm, crate::i18n::t("Адмін"), crate::i18n::t("Перезапустити «Теку» від імені адміністратора"), !crate::system::is_admin()).clicked() {
+                                    a.push(Action::RestartAdmin);
+                                }
+                            }
+                            "zip" => {
+                                sel_menu(ui, can_zip, timg(i_zip), lbl(crate::i18n::t("Архів ▾")), crate::i18n::t("Стиснути вибране або розпакувати вибраний архів"), |ui| {
+                                    mi(ui, a, crate::i18n::t("Стиснути вибране…"), "", Action::StartZip);
+                                    mi(ui, a, crate::i18n::t("Розпакувати сюди"), "", Action::ExtractAll(false));
+                                    mi(ui, a, crate::i18n::t("Розпакувати в іншу панель"), "", Action::ExtractAll(true));
+                                });
+                            }
+                            "props" => {
+                                if tbtn(ui, i_info, crate::i18n::t("Властивості"), crate::i18n::t("Властивості вибраного файлу, теки чи диска (Alt+Enter)"), can_props).clicked() {
+                                    a.push(Action::Properties);
+                                }
+                            }
+                            "slideshow" => {
+                                if tbtn(ui, i_img, crate::i18n::t("Слайд-шоу"), crate::i18n::t("Переглядач фото поточної теки або архіву"), can_slides).clicked() {
+                                    a.push(Action::Slideshow);
+                                }
+                            }
+                            "search" => {
+                                if tbtn(ui, i_find, crate::i18n::t("Пошук"), crate::i18n::t("Панель пошуку (Ctrl+F)"), true).clicked() {
+                                    a.push(Action::OpenSearch);
+                                }
+                            }
+                            "ftp" => {
+                                if tbtn(ui, i_world, "FTP", crate::i18n::t("Підключитися до сервера: FTP, SFTP, WebDAV (Ctrl+Q)"), true).clicked() {
+                                    a.push(Action::FtpConnect);
+                                }
+                            }
+                            "terminal" => {
+                                if tbtn(ui, i_term, crate::i18n::t("Термінал"), crate::i18n::t("Windows Terminal у поточній теці"), true).clicked() {
+                                    a.push(Action::Terminal);
+                                }
+                            }
+                            c => {
+                                let label = c.strip_prefix("c:").unwrap_or(c);
+                                if let Some((i, c)) = self.custom.iter().enumerate().find(|(_, x)| x.label == label) {
+                                    let tip = if crate::script::is_script(&c.program) { crate::i18n::t("Сценарій «Теки»").to_string() } else { format!("{} {}", c.program, c.args) };
+                                    if tbtn(ui, i_run, &c.label, &tip, true).clicked() {
+                                        a.push(Action::RunCustom(i));
+                                    }
+                                }
+                            }
+                        }
+                    };
+                    let items: Vec<String> = crate::settings::toolbar_items(&self.toolbar_order, custom).into_iter().filter(|id| show(id)).collect();
+                    // ширини кнопок з минулого кадру → що вміщується; решта — у меню «»»
+                    let wid = egui::Id::unique(("tb-widths", self.toolbar_size));
+                    let mut cache: std::collections::HashMap<String, f32> = ui.ctx().data(|d| d.get_temp(wid)).unwrap_or_default();
+                    let help_w = cache.get("#help").copied().unwrap_or(isz + 100.0);
+                    // місце під прогрес копіювання, назву завдання чи повідомлення (жовтий текст):
+                    // кнопки на цей час відступають у меню «»», а не опиняються під написом
+                    let msg = self.status.as_ref().is_some_and(|(_, t)| t.elapsed() < Duration::from_secs(6));
+                    let busy_w = if crate::copier::current().is_some() {
+                        330.0
+                    } else if self.jobs.busy() > 0 || msg {
+                        220.0
+                    } else {
+                        0.0
+                    };
+                    let widths: Vec<Option<f32>> = items.iter().map(|id| cache.get(id).copied()).collect();
+                    let more_w = isz * 0.6 + pad.x * 2.0 + gap + 6.0;
+                    let n_fit = fit_count(&widths, ui.available_width() - help_w - busy_w - 8.0, more_w);
+                    let used: f32 = widths[..n_fit].iter().map(|w| w.unwrap_or(0.0)).sum::<f32>() + if n_fit < items.len() { more_w } else { 0.0 };
+                    let mut help_now = help_w;
+                    // праворуч: довідка й стан завдань
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let x_right = ui.cursor().max.x;
+                        let hr = tmenu(ui, timg(i_help), crate::i18n::t("Довідка"), |ui| {
+                            mi(ui, a, crate::i18n::t("Гарячі клавіші"), "", Action::ShowDialog(Dialog::Hotkeys));
+                            mi(ui, a, crate::i18n::t("Перевірити оновлення"), "", Action::CheckUpdate);
+                            mi(ui, a, crate::i18n::t("Про програму"), "", Action::ShowDialog(Dialog::About));
+                        });
+                        let _ = hr;
+                        help_now = x_right - ui.cursor().max.x;
+                        let busy = self.jobs.busy();
+                        if let Some(pr) = crate::copier::current() {
+                            // власне копіювання: смуга, швидкість, пауза, скасування
+                            use std::sync::atomic::Ordering::Relaxed;
+                            if ui.add(crate::menuicons::gbutton(ui, "✕").frame(false)).on_hover_text(crate::i18n::t("Скасувати")).clicked() {
+                                pr.cancel.store(true, Relaxed);
+                                pr.answer(crate::copier::Answer::Cancel, false);
+                            }
+                            let paused = pr.paused.load(Relaxed);
+                            if ui.add(crate::menuicons::gbutton(ui, if paused { "▶" } else { "⏸" }).frame(false)).on_hover_text(if paused { crate::i18n::t("Продовжити") } else { crate::i18n::t("Пауза") }).clicked() {
+                                pr.paused.store(!paused, Relaxed);
+                            }
+                            let f = pr.fraction();
+                            let eta = pr.eta().map(|s| if s >= 60 { crate::tr!(" · ще {} хв {} с", s / 60, s % 60) } else { crate::tr!(" · ще {s} с", s) }).unwrap_or_default();
+                            let txt = crate::tr!("{} {}/{} · {}/с{eta}", if pr.mv { crate::i18n::t("Переміщення") } else { crate::i18n::t("Копіювання") }, pr.files_done.load(Relaxed), pr.files_total.load(Relaxed), crate::model::fmt_size(pr.speed() as u64), eta);
+                            // смуга й напис беруть лише місце, що лишилося після кнопок: напис без межі
+                            // забирав усю ширину, і кнопки малювалися поверх нього
+                            let cur = pr.current.lock().unwrap().clone();
+                            let bar = (ui.available_width() - used).clamp(0.0, 160.0);
+                            if bar > 50.0 {
+                                ui.add(egui::ProgressBar::new(f).desired_width(bar).show_percentage()).on_hover_text(format!("{txt}\n{cur}"));
+                            }
+                            let w = (ui.available_width() - used).clamp(0.0, 260.0);
+                            if w > 60.0 {
+                                ui.allocate_ui(vec2(w, 20.0), |ui| {
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        ui.add(Label::new(RichText::new(txt).small()).truncate()).on_hover_text(cur);
+                                    });
+                                });
+                            }
+                            ui.ctx().request_repaint_after(Duration::from_millis(250));
+                        } else if busy > 0 {
+                            ui.add(egui::Spinner::new());
+                            let t = self.jobs.running_title().unwrap_or_default();
+                            let txt = if busy > 1 { crate::tr!("{t}  (+{} у черзі)", t, busy - 1) } else { t };
+                            let w = (ui.available_width() - used).clamp(0.0, 320.0);
+                            ui.allocate_ui(vec2(w, 20.0), |ui| {
+                                if ui.add(Label::new(txt).truncate().sense(Sense::click())).clicked() {
+                                    a.push(Action::ShowJobs);
+                                }
+                            });
+                            ui.ctx().request_repaint_after(Duration::from_millis(300));
+                        } else if let Some((s, t)) = &self.status {
+                            if t.elapsed() < Duration::from_secs(6) && ui.available_width() - used > 40.0 {
+                                // не ширше 360 точок — інакше напис наїжджає на кнопки
+                                let w = (ui.available_width() - used).clamp(0.0, 360.0);
+                                ui.allocate_ui(vec2(w, 20.0), |ui| {
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        ui.add(Label::new(RichText::new(s).color(crate::theme::pal().status)).truncate()).on_hover_text(s);
+                                    });
+                                });
+                                ui.ctx().request_repaint_after(Duration::from_secs(1));
+                            }
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            for id in &items[..n_fit] {
+                                let x0 = ui.cursor().min.x;
+                                draw(ui, a, id);
+                                let w = ui.cursor().min.x - x0;
+                                if w > 0.0 {
+                                    cache.insert(id.clone(), w);
+                                }
+                            }
+                            if n_fit < items.len() {
+                                let img = crate::menuicons::icon(ui.ctx(), "chevrons-right", crate::menuicons::Tone::Text);
+                                let s = isz * 0.6;
+                                let b = match img {
+                                    Some(t) => Button::image(Image::new(egui::load::SizedTexture::new(t, vec2(s, s)))),
+                                    None => Button::new("»"),
+                                };
+                                let r = ui.add(b.frame(false)).on_hover_text(crate::i18n::t("Кнопки, що не вмістилися"));
+                                egui::Popup::menu(&r).show(|ui| {
+                                    ui.set_min_width(190.0);
+                                    TB_OVER.store(true, std::sync::atomic::Ordering::Relaxed);
+                                    for id in &items[n_fit..] {
+                                        draw(ui, a, id);
+                                    }
+                                    TB_OVER.store(false, std::sync::atomic::Ordering::Relaxed);
+                                });
+                            }
+                        });
+                    });
+                    cache.insert("#help".into(), help_now);
+                    ui.ctx().data_mut(|d| d.insert_temp(wid, cache));
+                    let _ = p;
+                });
+            });
+    }
+
+    /// Панель обраного: теки-кнопки; праворуч «Інше обране» і «Швидкий доступ».
+    pub(super) fn fav_bar(&mut self, root: &mut egui::Ui) {
+        let ctx = root.ctx().clone();
+        let p = self.active;
+        let favs = self.favorites.clone();
+        let freq = super::frequent(&self.nav, 12);
+        let known = self.known.clone();
+        let cur_dir = self.cur_dir(p);
+        let folder = self.icons.folder(&ctx);
+        let star = "★";
+        let known_ic: Vec<Option<TextureId>> = known.iter().map(|(_, k)| self.icons.real(&ctx, k)).collect();
+        let dragging = DragAndDrop::payload::<DragFiles>(&ctx).map(|d| d.paths.iter().filter(|p| p.is_dir()).cloned().collect::<Vec<_>>());
+        egui::Panel::top("favbar")
+            .frame(Frame::default().fill(crate::theme::pal().side).inner_margin(Margin::symmetric(8, 2)))
+            .show(root, |ui| {
+                let a = &mut self.actions;
+                let r = ui
+                    .horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            crate::menuicons::gmenu(ui, crate::i18n::t("📁 Швидкий доступ ▾"), |ui| {
+                                for ((n, k), ic) in known.iter().zip(known_ic.iter()) {
+                                    mii(ui, a, *ic, n, "", Action::Navigate(p, Loc::Dir(k.clone())));
+                                }
+                                ui.separator();
+                                mi(ui, a, crate::i18n::t("Цей ПК"), "", Action::Navigate(p, Loc::ThisPc));
+                                mi(ui, a, crate::i18n::t("Кошик"), "", Action::OpenRecycleBin);
+                            });
+                            crate::menuicons::gmenu(ui, &crate::tr!("{star} Інше обране ▾", star), |ui| {
+                                if let Some(d) = &cur_dir {
+                                    mi(ui, a, crate::i18n::t("★ Додати поточну теку"), "", Action::AddFavorite(d.clone()));
+                                    ui.separator();
+                                }
+                                for f in &favs {
+                                    mii(ui, a, folder, &f.to_string_lossy(), "", Action::Navigate(p, Loc::Dir(f.clone())));
+                                }
+                                if !freq.is_empty() {
+                                    ui.separator();
+                                    ui.label(RichText::new(crate::i18n::t("Часто відвідувані")).small().color(dim()));
+                                    for f in &freq {
+                                        mii(ui, a, folder, &f.to_string_lossy(), "", Action::Navigate(p, Loc::Dir(f.clone())));
+                                    }
+                                }
+                                if !favs.is_empty() {
+                                    ui.separator();
+                                    crate::menuicons::submenu(ui, crate::i18n::t("Прибрати з обраного"), |ui| {
+                                        for f in &favs {
+                                            mi(ui, a, &f.to_string_lossy(), "", Action::RemoveFavorite(f.clone()));
+                                        }
+                                    });
+                                }
+                            });
+                            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                // вузьке вікно: зайве обрізається, а не наїжджає на кнопки праворуч
+                                ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
+                                if favs.is_empty() {
+                                    ui.add(
+                                        Label::new(
+                                            RichText::new(crate::i18n::t("Панель обраного. Перетягніть сюди теки або додайте через правий клік → «Додати в обране»."))
+                                                .italics()
+                                                .small()
+                                                .color(dim()),
+                                        )
+                                        .truncate(),
+                                    );
+                                }
+                                for f in &favs {
+                                    let name = Loc::Dir(f.clone()).title();
+                                    let r = ui.add(Button::image_and_text(img(folder), name).frame(false)).on_hover_text(f.display().to_string());
+                                    if r.clicked() {
+                                        a.push(Action::Navigate(p, Loc::Dir(f.clone())));
+                                    }
+                                    if r.middle_clicked() {
+                                        a.push(Action::NewTab(p, Loc::Dir(f.clone())));
+                                    }
+                                    r.context_menu(|ui| {
+                                        if ui.button(crate::i18n::t("Відкрити в новій вкладці")).clicked() {
+                                            a.push(Action::NewTab(p, Loc::Dir(f.clone())));
+                                            ui.close();
+                                        }
+                                        if ui.button(crate::i18n::t("Прибрати з обраного")).clicked() {
+                                            a.push(Action::RemoveFavorite(f.clone()));
+                                            ui.close();
+                                        }
+                                    });
+                                }
+                            });
+                        });
+                    })
+                    .response;
+                // перетягування тек на панель — додати в обране
+                if let Some(dirs) = dragging {
+                    if !dirs.is_empty() && r.contains_pointer() {
+                        ui.painter().rect_stroke(r.rect, 2.0, egui::Stroke::new(1.5_f32, accent()), egui::StrokeKind::Inside);
+                        if ui.input(|i| i.pointer.any_released()) {
+                            for d in dirs {
+                                a.push(Action::AddFavorite(d));
+                            }
+                        }
+                    }
+                }
+            });
+    }
+
+    /// Власні панелі інструментів (0.29): зверху, знизу, ліворуч або плаваючі (меню — у `menu_bar`).
+    pub(super) fn user_bars(&mut self, root: &mut egui::Ui) {
+        use crate::userbars::{BOTTOM, FLOAT, LEFT, TOP};
+        let bars: Vec<(usize, String, u8, Vec<String>)> =
+            self.nav.user_bars.iter().enumerate().filter(|(_, b)| b.visible && b.place != crate::userbars::MENU).map(|(i, b)| (i, b.name.clone(), b.place, b.items.clone())).collect();
+        if bars.is_empty() {
+            return;
+        }
+        let ctx = root.ctx().clone();
+        let tips: Vec<Vec<String>> = bars.iter().map(|b| b.3.iter().map(|id| crate::userbars::tip(id, &self.keymap)).collect()).collect();
+        let fill = crate::theme::pal().toolbar;
+        let a = &mut self.actions;
+        let buttons = |ui: &mut Ui, items: &[String], tips: &[String], a: &mut Vec<Action>, vertical: bool| {
+            for (id, tip) in items.iter().zip(tips) {
+                if id == "sep" {
+                    ui.separator();
+                    continue;
+                }
+                let mut b = Button::new(crate::userbars::label(id)).frame(false);
+                if vertical {
+                    b = b.min_size(vec2(ui.available_width(), 0.0));
+                }
+                if ui.add(b).on_hover_text(tip).clicked() {
+                    a.push(Action::UserItem(id.clone()));
+                }
+            }
+            if items.is_empty() {
+                ui.label(RichText::new(crate::i18n::t("(порожня панель)")).small().color(dim()));
+            }
+        };
+        for ((i, name, place, items), tips) in bars.iter().zip(&tips) {
+            let frame = Frame::default().fill(fill).inner_margin(Margin::symmetric(6, 3));
+            match *place {
+                TOP | BOTTOM => {
+                    let p = if *place == TOP { egui::Panel::top(format!("ubar{i}")) } else { egui::Panel::bottom(format!("ubar{i}")) };
+                    p.frame(frame).show(root, |ui| {
+                        ui.horizontal_wrapped(|ui| buttons(ui, items, tips, a, false));
+                    });
+                }
+                LEFT => {
+                    egui::Panel::left(format!("ubar{i}")).resizable(false).default_size(120.0).frame(frame).show(root, |ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(name.as_str()).small().color(dim()));
+                            buttons(ui, items, tips, a, true)
+                        });
+                    });
+                }
+                FLOAT => {
+                    let mut open = true;
+                    egui::Window::new(name.as_str())
+                        .id(egui::Id::NULL.with(("ubar-float", *i)))
+                        .open(&mut open)
+                        .resizable(false)
+                        .collapsible(true)
+                        .default_pos(root.max_rect().right_top() + vec2(-320.0, 120.0))
+                        .show(&ctx, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.set_max_width(300.0);
+                                buttons(ui, items, tips, a, false)
+                            });
+                        });
+                    if !open {
+                        a.push(Action::ToggleUserBar(*i));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_count;
+
+    #[test]
+    fn toolbar_overflow() {
+        let w = [Some(100.0), Some(100.0), Some(100.0), Some(100.0)];
+        // усе вміщується — меню «»» не потрібне
+        assert_eq!(fit_count(&w, 400.0, 30.0), 4);
+        // не вміщується: місце ще й під «»»
+        assert_eq!(fit_count(&w, 399.0, 30.0), 3);
+        assert_eq!(fit_count(&w, 320.0, 30.0), 2);
+        assert_eq!(fit_count(&w, 50.0, 30.0), 0);
+        // ширини ще не міряли (перший кадр) — малюємо все
+        assert_eq!(fit_count(&[None, None], 10.0, 30.0), 2);
+        // невідома кнопка серед відомих рахується приблизно (120)
+        assert_eq!(fit_count(&[Some(100.0), None, Some(500.0)], 300.0, 30.0), 2);
+    }
+}

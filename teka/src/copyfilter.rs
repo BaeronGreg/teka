@@ -1,0 +1,282 @@
+//! Копіювання/переміщення з фільтром: з вибраних файлів і тек
+//! переносяться лише файли, що підходять за шаблоном, розміром і датою; структура тек зберігається.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use eframe::egui::{self, RichText, TextEdit, Ui};
+
+use crate::jobs::Undo;
+use crate::pane::wild_match;
+
+#[derive(Clone)]
+pub struct CopyFilter {
+    /// Шаблони через «;» (`*.jpg;*.png`); порожньо — усі файли.
+    pub pattern: String,
+    /// Виключити за шаблоном.
+    pub exclude: String,
+    pub min_kb: String,
+    pub max_kb: String,
+    /// Змінені за останні N днів (порожньо — будь-коли).
+    pub days: String,
+    pub mv: bool,
+    /// Зберегти структуру тек (інакше — усе в одну теку).
+    pub structure: bool,
+    pub first: bool,
+    pub err: Option<String>,
+    /// Фільтр з бібліотеки (замість простих полів): (назва, умови).
+    pub lib: Option<(String, crate::filters::Node)>,
+}
+
+impl CopyFilter {
+    pub fn new(mv: bool) -> Self {
+        CopyFilter {
+            pattern: String::new(),
+            exclude: String::new(),
+            min_kb: String::new(),
+            max_kb: String::new(),
+            days: String::new(),
+            mv,
+            structure: true,
+            first: true,
+            err: None,
+            lib: None,
+        }
+    }
+
+    /// Пари (файл, тека призначення) для `sel` → `dest`.
+    pub fn collect(&self, sel: &[PathBuf], dest: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
+        let pats = split(&self.pattern);
+        let excl = split(&self.exclude);
+        let num = |s: &str| -> Result<Option<u64>, String> {
+            let s = s.trim().replace(',', ".");
+            if s.is_empty() {
+                return Ok(None);
+            }
+            s.parse::<f64>().ok().filter(|v| *v >= 0.0).map(|v| Some((v * 1024.0) as u64)).ok_or_else(|| crate::i18n::t("Розмір має бути числом (КБ)").to_string())
+        };
+        let (min, max) = (num(&self.min_kb)?, num(&self.max_kb)?);
+        let since = match self.days.trim() {
+            "" => None,
+            d => Some(SystemTime::now() - Duration::from_secs(d.parse::<u64>().map_err(|_| crate::i18n::t("Кількість днів має бути числом").to_string())? * 86_400)),
+        };
+        let excluded = |n: &str| {
+            let n = n.to_lowercase();
+            excl.iter().any(|x| if x.contains(['*', '?']) { wild_match(&n, x) } else { n.contains(x.as_str()) })
+        };
+        if self.lib.as_ref().is_some_and(|(_, n)| n.uses_props()) {
+            crate::win::com_init();
+        }
+        let compiled = self.lib.as_ref().map(|(_, n)| n.compile()).transpose()?;
+        let ok = |p: &Path, md: &std::fs::Metadata| -> bool {
+            if let Some(c) = &compiled {
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                return c.matches(&crate::filters::Item::from_md(p, &name, md, 0, 0));
+            }
+            let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let hit = |ps: &[String]| ps.iter().any(|x| if x.contains(['*', '?']) { wild_match(&n, x) } else { n.contains(x.as_str()) });
+            (pats.is_empty() || hit(&pats))
+                && !hit(&excl)
+                && !min.is_some_and(|m| md.len() < m)
+                && !max.is_some_and(|m| md.len() > m)
+                && !since.is_some_and(|s| md.modified().map_or(true, |t| t < s))
+        };
+        let mut out = Vec::new();
+        for s in sel {
+            let Ok(md) = std::fs::metadata(s) else { continue };
+            if md.is_file() {
+                if ok(s, &md) {
+                    out.push((s.clone(), dest.to_path_buf()));
+                }
+                continue;
+            }
+            if s.file_name().is_some_and(|n| excluded(&n.to_string_lossy())) {
+                continue;
+            }
+            // тека: обійти, зберігаючи шлях відносно батька вибраної теки
+            let base = s.parent().unwrap_or(s);
+            let mut stack = vec![s.clone()];
+            while let Some(d) = stack.pop() {
+                let Ok(rd) = std::fs::read_dir(&d) else { continue };
+                for e in rd.flatten() {
+                    let p = e.path();
+                    let Ok(md) = e.metadata() else { continue };
+                    if md.is_dir() {
+                        if !excluded(&e.file_name().to_string_lossy()) {
+                            stack.push(p);
+                        }
+                    } else if ok(&p, &md) {
+                        let to = if self.structure { dest.join(d.strip_prefix(base).unwrap_or(Path::new(""))) } else { dest.to_path_buf() };
+                        out.push((p, to));
+                    }
+                }
+            }
+        }
+        if out.is_empty() {
+            return Err(crate::i18n::t("Жоден файл не підходить під фільтр").into());
+        }
+        Ok(out)
+    }
+
+    /// Вміст діалогу: Some(true) — виконати, Some(false) — скасувати.
+    pub fn ui(&mut self, ui: &mut Ui, count: usize, dest: &Path, filters: &[crate::filters::Filter]) -> Option<bool> {
+        let mut out = None;
+        let mut enter = false;
+        ui.label(crate::tr!("Вибрано: {count} · куди: {}", count, dest.display()));
+        ui.horizontal(|ui| {
+            ui.label(crate::i18n::t("Фільтр з бібліотеки:"));
+            let cur = self.lib.as_ref().map_or(crate::i18n::t("— прості умови нижче —").to_string(), |(n, _)| n.clone());
+            egui::ComboBox::from_id_salt("cf-lib").selected_text(cur).show_ui(ui, |ui| {
+                if ui.selectable_label(self.lib.is_none(), crate::i18n::t("— прості умови нижче —")).clicked() {
+                    self.lib = None;
+                }
+                for f in filters {
+                    if ui.selectable_label(self.lib.as_ref().is_some_and(|l| l.0 == f.name), &f.name).clicked() {
+                        self.lib = Some((f.name.clone(), f.root.clone()));
+                    }
+                }
+            });
+        });
+        if let Some((_, n)) = &self.lib {
+            ui.label(RichText::new(n.describe()).small().color(crate::theme::pal().dim));
+        }
+        egui::Grid::new("copyfilter").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+            ui.label(crate::i18n::t("Лише файли:"));
+            let r = ui.add(TextEdit::singleline(&mut self.pattern).desired_width(260.0).hint_text(crate::i18n::t("*.jpg;*.png (порожньо — усі)")));
+            if std::mem::take(&mut self.first) {
+                r.request_focus();
+            }
+            enter |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            ui.end_row();
+            ui.label(crate::i18n::t("Крім:"));
+            ui.add(TextEdit::singleline(&mut self.exclude).desired_width(260.0).hint_text("*.tmp;Thumbs.db;node_modules"));
+            ui.end_row();
+            ui.label(crate::i18n::t("Розмір, КБ:"));
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::t("від"));
+                ui.add(TextEdit::singleline(&mut self.min_kb).desired_width(70.0));
+                ui.label(crate::i18n::t("до"));
+                ui.add(TextEdit::singleline(&mut self.max_kb).desired_width(70.0));
+            });
+            ui.end_row();
+            ui.label(crate::i18n::t("Змінені за:"));
+            ui.horizontal(|ui| {
+                ui.add(TextEdit::singleline(&mut self.days).desired_width(50.0));
+                ui.label(crate::i18n::t("днів (порожньо — будь-коли)"));
+            });
+            ui.end_row();
+            ui.label("");
+            ui.vertical(|ui| {
+                ui.checkbox(&mut self.structure, crate::i18n::t("Зберегти структуру тек"));
+                ui.checkbox(&mut self.mv, crate::i18n::t("Перемістити (а не копіювати)"));
+            });
+            ui.end_row();
+        });
+        if let Some(e) = &self.err {
+            ui.colored_label(crate::theme::pal().error, e);
+        }
+        ui.label(RichText::new(crate::i18n::t("Шаблони без * і ? шукаються як частина назви; у «Крім» — і назви тек.")).small().color(crate::theme::pal().dim));
+        ui.horizontal(|ui| {
+            if ui.button(if self.mv { crate::i18n::t("   Перемістити   ") } else { crate::i18n::t("   Копіювати   ") }).clicked() || enter {
+                out = Some(true);
+            }
+            if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                out = Some(false);
+            }
+        });
+        out
+    }
+}
+
+fn split(s: &str) -> Vec<String> {
+    s.split(';').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect()
+}
+
+/// Перенести пари (файл, тека) через `copier` теками призначення; Undo — спільний.
+pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool) -> Result<Option<Undo>, String> {
+    let mut groups: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
+    for (s, d) in items {
+        groups.entry(d).or_default().push(s);
+    }
+    let mut made_dirs: Vec<PathBuf> = Vec::new();
+    let (mut created, mut moved) = (Vec::new(), Vec::new());
+    let mut errs = Vec::new();
+    for (dest, files) in groups {
+        if !dest.exists() {
+            // найвища тека, якої ще не було, — для Ctrl+Z
+            let top = dest.ancestors().take_while(|a| !a.exists()).last().map(Path::to_path_buf);
+            std::fs::create_dir_all(&dest).map_err(|e| crate::model::io_err(&e))?;
+            if let Some(t) = top {
+                if !made_dirs.iter().any(|m| t.starts_with(m)) {
+                    made_dirs.push(t);
+                }
+            }
+        }
+        match crate::copier::run(files, dest.clone(), mv) {
+            Ok(Some(Undo::Recycle(v))) => created.extend(v.into_iter().filter(|p| !made_dirs.iter().any(|m| p.starts_with(m)))),
+            Ok(Some(Undo::MoveBack(v))) => moved.extend(v),
+            Ok(_) => {}
+            Err(e) if e == crate::i18n::t("Скасовано") => {
+                errs.push(e);
+                break;
+            }
+            Err(e) => errs.push(e),
+        }
+    }
+    if !errs.is_empty() {
+        return Err(errs.join("; "));
+    }
+    Ok(if mv {
+        (!moved.is_empty()).then_some(Undo::MoveBack(moved))
+    } else {
+        created.extend(made_dirs);
+        (!created.is_empty()).then_some(Undo::Recycle(created))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filtered_copy_keeps_structure() {
+        let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!("teka-cf-{}", std::process::id()));
+        let src = base.join("src");
+        std::fs::create_dir_all(src.join("фото").join("2024")).unwrap();
+        std::fs::create_dir_all(src.join("tmp")).unwrap();
+        std::fs::write(src.join("фото").join("a.jpg"), "1").unwrap();
+        std::fs::write(src.join("фото").join("2024").join("b.JPG"), "22").unwrap();
+        std::fs::write(src.join("фото").join("c.txt"), "3").unwrap();
+        std::fs::write(src.join("tmp").join("d.jpg"), "4").unwrap();
+        std::fs::write(src.join("e.jpg"), "5").unwrap();
+        let dest = base.join("dest");
+        std::fs::create_dir_all(&dest).unwrap();
+        let mut f = CopyFilter::new(false);
+        f.pattern = "*.jpg".into();
+        f.exclude = "tmp".into();
+        let items = f.collect(&[src.join("фото"), src.join("tmp"), src.join("e.jpg")], &dest).unwrap();
+        assert_eq!(items.len(), 3);
+        let undo = run(items, false).unwrap();
+        assert!(dest.join("фото").join("a.jpg").exists());
+        assert!(dest.join("фото").join("2024").join("b.JPG").exists());
+        assert!(!dest.join("фото").join("c.txt").exists());
+        assert!(!dest.join("tmp").exists());
+        assert!(dest.join("e.jpg").exists());
+        // Ctrl+Z приберe теку «фото» цілком і e.jpg
+        match undo {
+            Some(Undo::Recycle(v)) => {
+                assert!(v.contains(&dest.join("фото")) && v.contains(&dest.join("e.jpg")) && v.len() == 2, "{v:?}");
+            }
+            _ => panic!("undo"),
+        }
+        f.structure = false;
+        f.pattern = "b.jpg".into();
+        let items = f.collect(&[src.join("фото")], &dest.join("flat")).unwrap();
+        assert_eq!(items, vec![(src.join("фото").join("2024").join("b.JPG"), dest.join("flat"))]);
+        f.pattern = "*.png".into();
+        assert!(f.collect(&[src.clone()], &dest).is_err());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+}

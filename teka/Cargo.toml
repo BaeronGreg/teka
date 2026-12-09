@@ -1,0 +1,65 @@
+[package]
+name = "teka"
+version = "0.42.0"
+edition = "2021"
+description = "Тека — двопанельний файловий менеджер українською"
+
+[[bin]]
+name = "Teka"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "accesskit"] }
+# значки (🖥 📁 🗑 ⓘ…) — з 0.37 окрема фіча
+egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }
+egui_extras = "0.37"
+notify = "6.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = { version = "1", default-features = false, features = ["std", "unicode"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+ssh2 = "0.9.7"
+windows-core = "0.101.0"
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_Storage_EnhancedStorage", "Win32_Graphics_Imaging", "Win32_System_Ole", "Win32_UI_Controls", "Win32_Web_InternetExplorer"] }
+resvg = "0.50.0"
+# сценарії власних кнопок (0.30)
+rhai = "1"
+
+[dependencies.windows-sys]
+version = "0.59"
+features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Credentials",
+    "Win32_Security_Cryptography",
+    "Win32_Networking_WinInet",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Environment",
+    "Win32_System_Time",
+    "Win32_System_Registry",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    "Win32_Globalization",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_LibraryLoader",
+    "Win32_Graphics_Dwm",
+]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
