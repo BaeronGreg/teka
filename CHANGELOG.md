@@ -2,6 +2,12 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.2
+- **More compact path bar.** Path parts and the arrows between them take less room, and there is always free space at the right of the bar: a click there opens the path for editing and copying. A long path is no longer cut off at the left where it fits.
+- **No “This PC” at the start of the path.** The path bar starts with the drive (“C: › Users › …”); the Home button leads to This PC. In This PC itself the label stays.
+- **OneDrive icon.** The OneDrive folder in the tree (Cloud storage), the list and the path bar has the OneDrive icon even when its desktop.ini points to an old, deleted OneDrive.exe: the icon comes from the same registry place Explorer's navigation pane uses.
+- **Garbled names.** Folders named like “Р”РѕРєСѓРјРµРЅС‚Рё” (some programs write a Cyrillic name in the wrong encoding) are shown properly — “Документи”. Only the display changes: the name on disk stays the same, and renaming shows the real one.
+
 ### What's new in 0.44.1
 - **Restore and reset without a restart.** After restoring a backup or resetting to factory defaults, Teka no longer closes and starts again: the new settings (theme, language, tabs, second windows, labels, buttons, keys…) are applied at once in the same window. Open photo viewers and running operations are not interrupted, and the window no longer flickers.
 - **Clipboard in text fields.** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+A now work in all fields: while renaming, in the path bar, search, dialogs and settings (before, text could not be copied out of or pasted into a field).

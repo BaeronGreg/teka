@@ -40,6 +40,15 @@ pub fn shown_name<'a>(path: &Path, attrs: Option<u32>, name: &'a str) -> std::bo
     use std::collections::HashMap;
     use std::sync::Mutex;
     static NAMES: Mutex<Option<HashMap<std::path::PathBuf, Option<String>>>> = Mutex::new(None);
+    static MOJI: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
+    // «кракозябри» (UTF-8, записаний як 1251): показати нормальну назву — лише на екрані (0.44.2)
+    if !name.is_ascii() {
+        let mut g = MOJI.lock().unwrap_or_else(|e| e.into_inner());
+        let fixed = g.get_or_insert_with(HashMap::new).entry(name.to_string()).or_insert_with(|| crate::win::fix_mojibake(name)).clone();
+        if let Some(f) = fixed {
+            return Cow::Owned(f);
+        }
+    }
     // швидка перевірка без диска: відомі атрибути або вигляд шляху
     if !special_dir(path, attrs.unwrap_or(0x1)) {
         return Cow::Borrowed(name);
@@ -67,8 +76,7 @@ impl Icons {
         let sfx = if large { ":L" } else { "" };
         if e.is_dir {
             if special_dir(&e.path, e.attrs) {
-                let k = e.path.to_string_lossy().into_owned();
-                if let Some(t) = self.load(ctx, format!("@{k}{sfx}"), &k, 0, false, large) {
+                if let Some(t) = self.real_sized(ctx, &e.path, large) {
                     return Some(t);
                 }
             }
@@ -108,8 +116,25 @@ impl Icons {
 
     /// Іконка конкретного шляху (диски, особливі теки).
     pub fn real(&mut self, ctx: &Context, path: &Path) -> Option<TextureId> {
+        self.real_sized(ctx, path, false)
+    }
+
+    /// Справжній значок теки; для хмарних тек (OneDrive…) — значок з реєстру Провідника
+    /// (`win::cloud_icon_resource`), бо desktop.ini такої теки може вказувати на видалений exe.
+    pub fn real_sized(&mut self, ctx: &Context, path: &Path, large: bool) -> Option<TextureId> {
         let k = path.to_string_lossy().into_owned();
-        self.load(ctx, format!("@{k}"), &k, 0, false, false)
+        let key = format!("@{k}{}", if large { ":L" } else { "" });
+        if let Some(v) = self.map.get(&key) {
+            return *v;
+        }
+        if let Some((w, h, rgba)) = win::cloud_icon_resource(path).and_then(|spec| win::icon_from_resource(&spec, large)) {
+            let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
+            let id = t.id();
+            self.textures.push(t);
+            self.map.insert(key, Some(id));
+            return Some(id);
+        }
+        self.load(ctx, key, &k, 0, false, large)
     }
 
     /// Стоковий значок Windows (SIID_*).

@@ -12,7 +12,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.44.1)
+## Features (version 0.44.2)
 
 ### Window
 - **Folder tree** on the left: Favorites, Desktop, Documents, Downloads, Pictures, Music, Videos, This PC → drives → subfolders (expanded on demand), Recycle Bin.
@@ -103,6 +103,12 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): categories on the left, search at the bottom, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.44.2
+- **More compact path bar.** Path parts and the arrows between them take less room, and there is always free space at the right of the bar: a click there opens the path for editing and copying. A long path is no longer cut off at the left where it fits.
+- **No “This PC” at the start of the path.** The path bar starts with the drive (“C: › Users › …”); the Home button leads to This PC. In This PC itself the label stays.
+- **OneDrive icon.** The OneDrive folder in the tree (Cloud storage), the list and the path bar has the OneDrive icon even when its desktop.ini points to an old, deleted OneDrive.exe: the icon comes from the same registry place Explorer's navigation pane uses.
+- **Garbled names.** Folders named like “Р”РѕРєСѓРјРµРЅС‚Рё” (some programs write a Cyrillic name in the wrong encoding) are shown properly — “Документи”. Only the display changes: the name on disk stays the same, and renaming shows the real one.
 
 ### What's new in 0.44.1
 - **Restore and reset without a restart.** After restoring a backup or resetting to factory defaults, Teka no longer closes and starts again: the new settings (theme, language, tabs, second windows, labels, buttons, keys…) are applied at once in the same window. Open photo viewers and running operations are not interrupted, and the window no longer flickers.
@@ -497,6 +503,7 @@ Ctrl+L — path · Ctrl+Shift+L — filter and search in the folder (the field i
 The full list (including your changes) is in the program: Help → Keyboard shortcuts. Change them in Settings → Keys.
 
 ## Release history (short)
+- **2026-12-09 — 0.44.2.** More compact path bar with free space at the right and without “This PC” at the start; OneDrive icon from the registry; garbled names shown properly.
 - **2026-12-09 — 0.44.1.** Restoring a backup and resetting are applied without restarting the program; clipboard and a context menu in text fields.
 - **2026-12-09 — 0.44.** The Settings backups window: saving and restoring parts of the settings, a list of backups with descriptions, portable Teka on a USB drive, a reset that keeps what you choose; your own backup folder.
 - **2026-12-09 — 0.43.** Automatic settings backups (daily and before updates), “Save as…” and “Browse…” for backups, a fixed “Backups” folder, keeping a damaged teka.json; property column names from Windows; Windows dialogs on top of the window; translated drop-down lists; animations in the README.

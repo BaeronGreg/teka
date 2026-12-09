@@ -314,7 +314,11 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
             }
             return;
         }
-        let (segs, ghost) = crumbs(tab);
+        let (mut segs, ghost) = crumbs(tab);
+        // «Цей ПК» — корінь, до якого веде кнопка «Додому»: у рядку лише коли це саме місце (0.44.2)
+        if segs.len() > 1 && matches!(segs[0].1, Loc::ThisPc) {
+            segs.remove(0);
+        }
         // частини шляху й стрілки — без фону; рамка з підсвіткою лише при наведенні
         {
             let v = ui.visuals_mut();
@@ -356,7 +360,8 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                 }
             }
             ui.add_space(4.0);
-            let maxw = (ui.available_width() - 26.0).max(40.0);
+            // праворуч завжди лишається порожнє місце (≥ 56 точок): клік туди — редагування шляху
+            let maxw = (ui.available_width() - 26.0 - 56.0).max(40.0);
             ScrollArea::horizontal()
                 .id_salt(("crumbs", pi))
                 .max_width(maxw)
@@ -366,7 +371,7 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                 .show(ui, |ui| {
                     ui.horizontal_centered(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.spacing_mut().button_padding = egui::vec2(3.0, 1.0);
+                        ui.spacing_mut().button_padding = egui::vec2(2.0, 1.0);
                         let mut last_left = 0.0_f32;
                         for (name, loc) in &segs {
                             last_left = ui.cursor().left();
@@ -381,7 +386,7 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                             }
                             // стрілка — ширша зона наведення; підменю підтек
                             ui.scope(|ui| {
-                                ui.spacing_mut().button_padding = egui::vec2(5.0, 3.0);
+                                ui.spacing_mut().button_padding = egui::vec2(2.0, 3.0);
                                 ui.menu_button(RichText::new("›").color(sep), |ui| {
                                     restore_menu_visuals(ui);
                                     crumb_menu(ui, pi, loc, cx)
@@ -395,7 +400,9 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                             if ui.add(Button::new(RichText::new(name).italics().color(ghost_c)).min_size(egui::vec2(0.0, h - 4.0))).clicked() {
                                 cx.actions.push(Action::Navigate(pi, loc.clone()));
                             }
-                            ui.label(RichText::new(" › ").color(ghost_c));
+                            ui.add_space(2.0);
+                            ui.label(RichText::new("›").color(ghost_c));
+                            ui.add_space(2.0);
                         }
                         if !ghost.is_empty() {
                             // видно поточну теку й скільки влізе сліду після неї
