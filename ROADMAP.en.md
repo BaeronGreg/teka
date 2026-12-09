@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.42** (2026-12-09). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.43** (2026-12-09). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -32,9 +32,9 @@ Everything from the original plan (columns, filters, synchronization, duplicates
 
 | What | Difficulty | Note |
 |---|---|---|
-| **Interface languages** — English, Polish, German, Spanish, French ✅ 0.42; left: proofreading the translations by native speakers, names of property columns taken from Windows (`IPropertyDescription::GetDisplayName`), choosing the language in the installer window (now — the Windows language), a translated window title | M | A new language — see STRUCTURE.en.md “A new language” |
+| **Interface languages** — English, Polish, German, Spanish, French ✅ 0.42; property column names from Windows ✅ 0.43; left: proofreading the translations by native speakers, choosing the language in the installer window (now — the Windows language), a translated window title | M | A new language — see STRUCTURE.en.md “A new language” |
 | **English documentation** ✅ 0.42: README, CHANGELOG, DOCS.en.md, STRUCTURE.en.md, ROADMAP.en.md; left — keeping both languages up to date after every version | E | Ukrainian is the primary language; update the English files together with it |
-| **A GitHub page with Teka screenshots and GIFs**: the main screenshot in the README ✅ 0.42 (`docs/`); animations are left (two panes, search, viewer, properties, context menu) | M | Record only in a test environment: a debug build with its own `teka.json`, a folder with made-up files; no user names in paths, no real drives, folders, network addresses, cloud accounts, mail or tabs of other programs; review every frame before publishing and strip image metadata |
+| **A GitHub page with Teka screenshots and GIFs**: the main screenshot in the README ✅ 0.42, animations of two panes, search and the viewer ✅ 0.43 (`docs/*.gif`); optionally left: properties and the context menu — they show programs installed on the PC, so record them only on a clean system | M | Record only in a test environment: a debug build with its own `teka.json`, a folder with made-up files; no user names in paths, no real drives, folders, network addresses, cloud accounts, mail or tabs of other programs; review every frame before publishing and strip image metadata |
 | Installer: installing “for all users” (an HKLM entry, shared shortcuts) | M | Now the program entry and shortcuts are for the user who installed it |
 | File index: reading the MFT/USN journal | H | Only if the normal walk turns out to be too slow; needs administrator rights |
 | Cloud: testing with the real services | M | 0.37 was tested only on a mock server; needs client IDs |
@@ -48,6 +48,7 @@ Secure erase and wiping free space, export to USB, crash logs.
 ---
 
 ## History of completed plans
+- 0.43: automatic settings backups, “Save as…”/“Browse…”, a fixed backup folder, keeping a damaged teka.json; property column names from Windows; Windows dialogs on top of the window; animations in the README.
 - 0.42: interface languages (English, Polish, German, Spanish, French; the Windows language by default); built-in menu items on custom toolbars; the pane split remembered between launches; English README and bilingual release notes; Explorer replacement modes; column resizing that changes only one column; system folder names in the Windows language; English documentation.
 - 0.41: Teka's own Properties window (dimensions, dates, attributes, unblocking, SHA-256); Yes/No prompts in Teka's style; viewer: new look, several windows; windows without a white flash; warming up the Windows menu.
 - 0.40: the `TekaSetup.exe` installer (choice of folder, Program Files by default; shortcuts; background mode) and uninstalling through Windows' Installed apps; settings in `%APPDATA%\Teka` when the program is in a protected folder.

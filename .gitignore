@@ -13,6 +13,8 @@ known_hosts
 teka-cloud.dat
 teka-index.dat
 Резервні копії налаштувань/
+Backups/
+teka-broken-*.json
 
 # Кеш збирання (якщо збирати без build.ps1)
 teka/target/

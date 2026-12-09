@@ -76,6 +76,28 @@ pub const PROPS: &[(&str, &str, u8, f32, bool)] = &[
     ("System.Copyright", "Авторські права", 10, 160.0, false),
 ];
 
+/// Підпис стовпця властивості: коли мова «Теки» збігається з мовою Windows — назва з самої Windows
+/// (як у Провіднику), інакше — власний переклад.
+pub fn prop_title(i: usize) -> &'static str {
+    static WIN: std::sync::OnceLock<Vec<Option<&'static str>>> = std::sync::OnceLock::new();
+    let Some(p) = PROPS.get(i) else { return "?" };
+    if crate::i18n::matches_windows() {
+        let names = WIN.get_or_init(|| {
+            // окремий потік з COM: потік вікна не чіпаємо
+            std::thread::spawn(|| {
+                crate::win::com_init();
+                PROPS.iter().map(|p| crate::win::prop_display_name(p.0).map(|s| &*Box::leak(s.into_boxed_str()))).collect()
+            })
+            .join()
+            .unwrap_or_default()
+        });
+        if let Some(Some(n)) = names.get(i) {
+            return n;
+        }
+    }
+    crate::i18n::t(p.1)
+}
+
 pub const HASHES: [&str; 4] = ["CRC32", "MD5", "SHA-1", "SHA-256"];
 
 /// Стовпці категорії в порядку показу в меню.
@@ -335,6 +357,15 @@ mod tests {
         assert_eq!(dir_count(&d).text, "1 файл, 1 тека");
         assert!(crate::win::size_on_disk(&d.join("a.txt")).is_some_and(|n| n >= 1));
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn windows_property_names() {
+        // назви властивостей бере сама Windows: кожна канонічна назва з PROPS має бути відомою
+        crate::win::com_init();
+        let missing: Vec<&str> = PROPS.iter().filter(|p| crate::win::prop_display_name(p.0).is_none()).map(|p| p.0).collect();
+        assert!(missing.is_empty(), "невідомі властивості: {missing:?}");
+        assert!(crate::win::prop_display_name("System.NoSuchThing").is_none());
     }
 
     #[test]

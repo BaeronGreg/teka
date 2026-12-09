@@ -103,12 +103,25 @@ impl SettingsWin {
             if crate::menuicons::gbtn(ui, crate::i18n::t("💾 Зберегти резервну копію")).clicked() {
                 out = Some(SettingsOut::Export);
             }
+            if crate::menuicons::gbtn(ui, crate::i18n::t("💾 Зберегти як…")).on_hover_text(crate::i18n::t("Зберегти копію в будь-яке місце — напр. щоб перенести налаштування на інший ПК")).clicked() {
+                out = Some(SettingsOut::ExportAs);
+            }
             if crate::menuicons::gbtn(ui, crate::i18n::t("📁 Відкрити теку копій")).clicked() {
                 let d = backup_dir();
                 let _ = std::fs::create_dir_all(&d);
                 crate::win::run_verb("open", &d.to_string_lossy(), "", None);
             }
         });
+        {
+            let n = &mut self.s.nav;
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut n.backup_auto, crate::i18n::t("Автоматична копія раз на день і перед оновленням"));
+                ui.label(crate::i18n::t("тримати"));
+                ui.add(egui::DragValue::new(&mut n.backup_keep).range(1..=100));
+                ui.label(crate::i18n::t("останніх"));
+            });
+            ui.label(RichText::new(crate::i18n::t("Автоматичні копії — файли «teka-auto-…»; старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються.")).small().color(dim));
+        }
         ui.add_space(6.0);
         ui.label(RichText::new(crate::i18n::t("Відновити з копії")).strong());
         ui.label(RichText::new(crate::i18n::t("«Тека» перезапуститься з налаштуваннями з копії; поточні перед цим теж збережуться копією.")).small().color(dim));
@@ -141,6 +154,11 @@ impl SettingsWin {
         ui.horizontal(|ui| {
             ui.label(crate::i18n::t("Інший файл:"));
             ui.add(TextEdit::singleline(&mut self.import_path).hint_text(r"D:\teka.json").desired_width(300.0));
+            if ui.button(crate::i18n::t("Огляд…")).clicked() {
+                if let Some(p) = crate::win::open_file_dialog(crate::i18n::t("Відновити налаштування з копії"), Some(&backup_dir()), &[(crate::i18n::t("Налаштування «Теки» (*.json)"), "*.json")]) {
+                    self.import_path = p.display().to_string();
+                }
+            }
             let p = std::path::PathBuf::from(self.import_path.trim().trim_matches('"'));
             if ui.add_enabled(p.is_file(), egui::Button::new(crate::i18n::t("Відновити"))).clicked() {
                 self.confirm = Some(p.display().to_string());

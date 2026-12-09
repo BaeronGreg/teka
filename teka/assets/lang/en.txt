@@ -3781,3 +3781,21 @@ uk: Тека, яку відкривати в Провіднику
 en: Folder to open in File Explorer
 uk: Не вдалося перехопити Win+E: {}
 en: Could not intercept Win+E: {}
+uk: 💾 Зберегти як…
+en: 💾 Save as…
+uk: Зберегти копію в будь-яке місце — напр. щоб перенести налаштування на інший ПК
+en: Save a copy anywhere — e.g. to move the settings to another PC
+uk: Автоматична копія раз на день і перед оновленням
+en: Automatic backup once a day and before updating
+uk: тримати
+en: keep
+uk: останніх
+en: latest
+uk: Автоматичні копії — файли «teka-auto-…»; старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються.
+en: Automatic backups are the “teka-auto-…” files; older ones beyond this number go to the Recycle Bin. Manual backups are never removed.
+uk: Відновити налаштування з копії
+en: Restore settings from a backup
+uk: Налаштування «Теки» (*.json)
+en: Teka settings (*.json)
+uk: Зберегти резервну копію налаштувань
+en: Save a settings backup

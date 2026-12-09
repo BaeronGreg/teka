@@ -768,9 +768,9 @@ impl FindPanel {
         }
         ui.horizontal(|ui| {
             ui.label(crate::i18n::t("Показати результати в:"));
-            egui::ComboBox::from_id_salt("find-out").selected_text(OUTPUTS.iter().find(|o| o.0 == s.output).map(|o| o.1).unwrap_or("")).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("find-out").selected_text(OUTPUTS.iter().find(|o| o.0 == s.output).map(|o| crate::i18n::t(o.1)).unwrap_or("")).show_ui(ui, |ui| {
                 for (o, n) in OUTPUTS {
-                    ui.selectable_value(&mut s.output, o, n);
+                    ui.selectable_value(&mut s.output, o, crate::i18n::t(n));
                 }
             });
             if s.output == Output::Collection {
@@ -784,9 +784,9 @@ impl FindPanel {
 
 fn combo(ui: &mut Ui, id: &str, v: &mut u8, names: &[&str], w: f32) {
     let i = (*v as usize).min(names.len() - 1);
-    egui::ComboBox::from_id_salt(id).width(w).selected_text(names[i]).show_ui(ui, |ui| {
+    egui::ComboBox::from_id_salt(id).width(w).selected_text(crate::i18n::t(names[i])).show_ui(ui, |ui| {
         for (k, n) in names.iter().enumerate() {
-            ui.selectable_value(v, k as u8, *n);
+            ui.selectable_value(v, k as u8, crate::i18n::t(n));
         }
     });
 }

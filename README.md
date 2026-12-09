@@ -26,6 +26,20 @@ Menu icons come from [Lucide](https://lucide.dev) (ISC license, see `teka/assets
 
 Full user guide: [DOCS.en.md](DOCS.en.md); plans: [ROADMAP.en.md](ROADMAP.en.md); code map: [STRUCTURE.en.md](STRUCTURE.en.md). Ukrainian originals: [DOCS.md](DOCS.md), [ROADMAP.md](ROADMAP.md), [STRUCTURE.md](STRUCTURE.md).
 
+## In action
+
+**Two panes** — select photos and drag them into the other pane to copy:
+
+![Selecting three photos and dragging them into the other pane](docs/teka-panes.gif)
+
+**Search** — the search panel looks in the active pane's folder, also inside archives:
+
+![Searching for “png” in a folder and inside a ZIP archive](docs/teka-search.gif)
+
+**Photo viewer** — opens with a double-click, arrows go to the next photo:
+
+![The photo viewer window going through photos](docs/teka-viewer.gif)
+
 ## Download
 Ready-made files are in **Releases** (built automatically by GitHub Actions for every new version in `main`):
 - **`TekaSetup.exe`** — the installer: choose a folder (by default `C:\Program Files\Teka`), Start menu and desktop shortcuts, background mode with an icon by the clock; uninstall via Settings → Apps → Installed apps.

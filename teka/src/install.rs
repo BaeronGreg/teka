@@ -181,7 +181,7 @@ pub fn unregister(key: &str) {
 
 /// Файли й теки з налаштуваннями та даними користувача (у теці `config::data_dir`).
 const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-index.dat", "Teka.exe.new"];
-const DATA_DIRS: &[&str] = &["Резервні копії налаштувань"];
+const DATA_DIRS: &[&str] = &[crate::settings::BACKUP_DIR, "Резервні копії налаштувань"];
 
 /// Команда для `cmd /c`, що після короткої паузи (щоб цей процес устиг завершитися) видаляє
 /// програму. Видаляються лише файли самої «Теки» — користувач міг вибрати теку, де є й інше;
@@ -199,6 +199,13 @@ pub fn remove_data(data: &Path, exe_dir: &Path) {
     }
     for d in DATA_DIRS {
         let _ = std::fs::remove_dir_all(data.join(d));
+    }
+    // копії пошкоджених налаштувань (`config::load`)
+    for e in std::fs::read_dir(data).into_iter().flatten().flatten() {
+        let n = e.file_name().to_string_lossy().into_owned();
+        if n.starts_with("teka-broken-") && n.ends_with(".json") {
+            let _ = std::fs::remove_file(e.path());
+        }
     }
     if data != exe_dir {
         let _ = std::fs::remove_dir(data);
@@ -271,7 +278,9 @@ pub(crate) fn pick_folder_titled(start: &Path, title: &str) -> Option<PathBuf> {
             }
             from = p.parent();
         }
-        dlg.Show(None).ok()?;
+        // власник — активне вікно: діалог модальний і поверх нього
+        let owner = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow();
+        dlg.Show((!owner.is_null()).then_some(windows::Win32::Foundation::HWND(owner as _))).ok()?;
         let item = dlg.GetResult().ok()?;
         let _ = item.cast::<IShellItem>();
         let name = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;

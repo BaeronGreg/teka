@@ -103,6 +103,18 @@ pub fn system_lang() -> &'static str {
     }
 }
 
+/// Чи мова інтерфейсу «Теки» — та сама, що й мова Windows (тоді назви з Windows, як-от назви
+/// властивостей файлів, можна показувати як є).
+pub fn matches_windows() -> bool {
+    let id = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
+    let win = match id & 0x3ff {
+        0x09 => "en",
+        _ => system_lang(),
+    };
+    // system_lang дає «en» і для мов без перекладу — тоді Windows не англійською
+    (win != "en" || id & 0x3ff == 0x09) && win == code()
+}
+
 /// Переклад тексту (або сам текст).
 pub fn t(s: &str) -> &str {
     let i = CUR.load(Relaxed) as usize;

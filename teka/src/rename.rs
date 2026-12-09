@@ -195,10 +195,10 @@ impl BatchRename {
             ui.end_row();
             ui.label(crate::i18n::t("Регістр:"));
             egui::ComboBox::from_id_salt("case")
-                .selected_text(CaseMode::ALL.iter().find(|c| c.0 == self.case).map_or("", |c| c.1))
+                .selected_text(CaseMode::ALL.iter().find(|c| c.0 == self.case).map_or("", |c| crate::i18n::t(c.1)))
                 .show_ui(ui, |ui| {
                     for (c, n) in CaseMode::ALL {
-                        changed |= ui.selectable_value(&mut self.case, c, n).changed();
+                        changed |= ui.selectable_value(&mut self.case, c, crate::i18n::t(n)).changed();
                     }
                 });
             ui.end_row();

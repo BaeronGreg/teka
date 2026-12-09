@@ -12,7 +12,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.42)
+## Features (version 0.43)
 
 ### Window
 - **Folder tree** on the left: Favorites, Desktop, Documents, Downloads, Pictures, Music, Videos, This PC → drives → subfolders (expanded on demand), Recycle Bin.
@@ -103,6 +103,16 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): categories on the left, search at the bottom, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.43
+- **Automatic settings backups.** Once a day at startup and every time before an update, Teka saves a copy of its settings (tabs, folder formats, labels, collections, filters, custom buttons and toolbars). It keeps the chosen number of the latest automatic backups (10 by default) and sends older ones to the Recycle Bin; manual backups are never removed. Settings → Interface → Reset and backup.
+- **“Save as…”** saves a settings backup anywhere (a USB stick, a cloud folder — to move Teka to another PC); **“Browse…”** picks a backup file to restore instead of typing its path.
+- The backup folder is now called “Backups” in every language (the old Ukrainian-named folder is renamed automatically), so backups are no longer “lost” after switching the interface language.
+- If the settings file is damaged, Teka keeps it as “teka-broken-….json” instead of silently overwriting it with defaults.
+- **Property column names as in File Explorer:** when Teka's language matches the Windows language, names such as “Camera model”, “Duration”, “Contributing artists” come from Windows itself. Property names in filter conditions are now translated too.
+- Fixed: the Windows “Save as” and “Open” dialogs (exporting the list or the log, choosing a folder) could open **behind the Teka window** — now they always stay on top of it.
+- Fixed: drop-down lists in the search panel, the folder format dialog, batch rename, file splitting and the custom toolbar editor showed Ukrainian values in other languages.
+- README: animations of the two panes, search and the photo viewer.
 
 ### What's new in 0.42
 - **The interface in six languages:** English, Ukrainian, Polish, German, Spanish, French. Settings → Colors and fonts → Interface scale → Interface language: “Same as Windows” (the default, also after installation: the Windows display language if Teka has it, English otherwise) or any of the six. It switches right after Apply, without a restart. Menus, buttons, tooltips, dialogs, settings, status messages, columns, groups and size units are translated (English uses a decimal point, the other languages a decimal comma), with proper plural forms. Drive names, known folders and the Windows items of the context menu keep the language of Windows itself.
@@ -291,7 +301,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings → Label definitions**: your own names and colors for each of the 7 labels (labeled files are not lost — labels are stored by number).
 - **Settings → Folder sizes**: compute automatically, optionally only on local drives (not network, not USB sticks).
 - **Settings → Copying**: what to do when a file already exists (ask / replace / skip / rename the new one / replace older), clear “read-only” on copies.
-- The **“Defaults for this page”** button at the bottom of the settings window and the **“Reset and backup”** page: save a copy of all settings (a “Settings backups” folder next to the program), restore from a copy (the program restarts), reset everything to factory defaults (tabs, labels, collections, filters and custom buttons are kept).
+- The **“Defaults for this page”** button at the bottom of the settings window and the **“Reset and backup”** page: save a copy of all settings (a “Backups” folder next to the settings; since 0.43 also “Save as…” anywhere and automatic backups), restore from a copy (the program restarts), reset everything to factory defaults (tabs, labels, collections, filters and custom buttons are kept).
 - **Photo viewer**: Ctrl+1…8 — zoom 100…800 %; **F10** or the info button — file data over the photo; **B** or Background — dark / black / white / checkerboard (shows transparency); **T** or the pin — always on top. The choice is remembered (and is also in Settings → Viewer).
 - **Duplicates in archives**: the “In archives” checkbox in the duplicate finder — files inside ZIP, 7z, RAR… are compared with the rest (they can be shown, but not deleted from there). MD5 hashes are now remembered between launches.
 
@@ -474,6 +484,7 @@ Ctrl+L — path · Ctrl+Shift+L — filter and search in the folder (the field i
 The full list (including your changes) is in the program: Help → Keyboard shortcuts. Change them in Settings → Keys.
 
 ## Release history (short)
+- **2026-12-09 — 0.43.** Automatic settings backups (daily and before updates), “Save as…” and “Browse…” for backups, a fixed “Backups” folder, keeping a damaged teka.json; property column names from Windows; Windows dialogs on top of the window; translated drop-down lists; animations in the README.
 - **2026-12-09 — 0.42.** Interface languages: English, Polish, German, Spanish, French; by default the Windows language (English if there is no translation); built-in menu items on custom toolbars; the pane split is remembered; Explorer replacement modes and Win+E; “Show in folder”; column resizing that affects only one column; system folder names in the Windows language.
 - **2026-12-09 — 0.41.** Teka's own Properties window, Yes/No prompts in Teka's style, a new viewer look and several viewer windows, no white flash, a faster context menu.
 - **2026-12-09 — 0.40.** The `TekaSetup.exe` installer with a choice of folder (Program Files by default), shortcuts and background mode; uninstalling through Installed apps.

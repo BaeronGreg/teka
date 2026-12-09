@@ -25,7 +25,7 @@ impl GroupKey {
     pub fn title(self) -> String {
         match self {
             GroupKey::Col(k) => k.title().to_string(),
-            g => GroupKey::ALL.iter().find(|x| x.0 == g).map_or(String::new(), |x| x.1.to_string()),
+            g => GroupKey::ALL.iter().find(|x| x.0 == g).map_or(String::new(), |x| crate::i18n::t(x.1).to_string()),
         }
     }
     pub const ORDERS: [&'static str; 3] = ["За зростанням", "За спаданням", "За кількістю елементів"];

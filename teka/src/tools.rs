@@ -389,9 +389,9 @@ impl SplitDlg {
         ui.horizontal(|ui| {
             ui.label(crate::i18n::t("Розмір частини:"));
             ui.add(TextEdit::singleline(&mut self.size).desired_width(70.0));
-            egui::ComboBox::from_id_salt("split-unit").width(50.0).selected_text(UNITS[self.unit].0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("split-unit").width(50.0).selected_text(crate::i18n::t(UNITS[self.unit].0)).show_ui(ui, |ui| {
                 for (i, (n, _)) in UNITS.iter().enumerate() {
-                    ui.selectable_value(&mut self.unit, i, *n);
+                    ui.selectable_value(&mut self.unit, i, crate::i18n::t(n));
                 }
             });
         });

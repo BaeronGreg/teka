@@ -229,7 +229,7 @@ impl SortKey {
             SortKey::NameNoExt => crate::i18n::t("Назва без розширення"),
             SortKey::FullPath => crate::i18n::t("Повний шлях"),
             SortKey::Accessed => crate::i18n::t("Відкрито"),
-            SortKey::Prop(i) => crate::columns::PROPS.get(i as usize).map_or("?", |p| crate::i18n::t(p.1)),
+            SortKey::Prop(i) => crate::columns::prop_title(i as usize),
             SortKey::Checksum(i) => crate::columns::HASHES.get(i as usize).copied().unwrap_or("?"),
             SortKey::Name => crate::i18n::t("Назва"),
             SortKey::Size => crate::i18n::t("Розмір"),

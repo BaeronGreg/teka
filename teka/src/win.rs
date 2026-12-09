@@ -473,6 +473,21 @@ fn multi(paths: &[PathBuf]) -> Vec<u16> {
     v
 }
 
+/// Тихо перемістити файли в Кошик: без питань, прогресу й вікон помилок (для фонових прибирань).
+pub fn recycle_quiet(from: &[PathBuf]) -> Result<(), String> {
+    unsafe {
+        CoInitializeEx(null(), 2);
+        let f = multi(from);
+        let mut s: SHFILEOPSTRUCTW = zeroed();
+        s.wFunc = FO_DELETE;
+        s.pFrom = f.as_ptr();
+        s.fFlags = (FOF_ALLOWUNDO | 0x0010 | 0x0004 | 0x0400) as _; // + FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+        let r = SHFileOperationW(&mut s);
+        CoUninitialize();
+        if r == 0 { Ok(()) } else { Err(format!("0x{r:X}")) }
+    }
+}
+
 /// Блокуючий виклик SHFileOperationW (показує стандартний прогрес і питання Windows).
 /// Викликати з окремого потоку.
 pub fn file_op(op: FileOp, from: &[PathBuf], to: Option<&Path>) -> Result<(), String> {
@@ -907,8 +922,42 @@ pub fn save_file_dialog(title: &str, default_name: &str, dir: Option<&Path>, fil
         o.lpstrTitle = t.as_ptr();
         o.lpstrDefExt = e.as_ptr();
         o.lpstrInitialDir = d.as_ref().map_or(null(), |x| x.as_ptr());
+        // власник — вікно «Теки»: діалог модальний і завжди поверх нього (без власника ховався за вікном)
+        o.hwndOwner = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow();
         o.Flags = 0x2 | 0x800; // OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST
         if GetSaveFileNameW(&mut o) == 0 {
+            return None;
+        }
+    }
+    Some(PathBuf::from(from_wide(&buf)))
+}
+
+/// Діалог Windows «Відкрити» для одного наявного файлу.
+pub fn open_file_dialog(title: &str, dir: Option<&Path>, filter: &[(&str, &str)]) -> Option<PathBuf> {
+    use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OPENFILENAMEW};
+    let mut f: Vec<u16> = Vec::new();
+    for (d, m) in filter {
+        f.extend(OsStr::new(d).encode_wide());
+        f.push(0);
+        f.extend(OsStr::new(m).encode_wide());
+        f.push(0);
+    }
+    f.push(0);
+    let mut buf = vec![0u16; 1024];
+    let t = wide(title);
+    let d = dir.map(wide);
+    unsafe {
+        let mut o: OPENFILENAMEW = zeroed();
+        o.lStructSize = size_of::<OPENFILENAMEW>() as u32;
+        o.lpstrFilter = f.as_ptr();
+        o.lpstrFile = buf.as_mut_ptr();
+        o.nMaxFile = buf.len() as u32;
+        o.lpstrTitle = t.as_ptr();
+        o.lpstrInitialDir = d.as_ref().map_or(null(), |x| x.as_ptr());
+        // власник — вікно «Теки»: діалог модальний і завжди поверх нього (без власника ховався за вікном)
+        o.hwndOwner = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow();
+        o.Flags = 0x1000 | 0x800 | 0x8; // OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+        if GetOpenFileNameW(&mut o) == 0 {
             return None;
         }
     }
@@ -1209,6 +1258,28 @@ mod tests {
         assert!(m[3].is_empty() && (m[5].is_empty() || m[5] == "0"), "{m:?}");
         std::fs::remove_file(&tmp).unwrap();
         assert!(props.len() > 3, "{props:?}");
+    }
+}
+
+/// Назва властивості мовою Windows за канонічною назвою (`System.Photo.CameraModel` → «Модель камери»),
+/// як у заголовках стовпців Провідника. None — невідома властивість або порожня назва.
+pub fn prop_display_name(canonical: &str) -> Option<String> {
+    use windows::core::{Interface, PCWSTR};
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyDescription, PSGetPropertyDescription, PSGetPropertyKeyFromName};
+    unsafe {
+        let w = wide(canonical);
+        let mut key = PROPERTYKEY::default();
+        PSGetPropertyKeyFromName(PCWSTR(w.as_ptr()), &mut key).ok()?;
+        let mut raw: *mut c_void = null_mut();
+        PSGetPropertyDescription(&key, &IPropertyDescription::IID, &mut raw).ok()?;
+        if raw.is_null() {
+            return None;
+        }
+        let pd = IPropertyDescription::from_raw(raw);
+        let name = take_pwstr(pd.GetDisplayName().ok()?);
+        let name = name.trim().to_string();
+        (!name.is_empty()).then_some(name)
     }
 }
 

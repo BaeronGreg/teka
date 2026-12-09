@@ -167,9 +167,9 @@ pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool>
                 }
             });
             if f.group != GroupKey::None {
-                egui::ComboBox::from_id_salt("fmt-gord").selected_text(GroupKey::ORDERS[(f.group_order as usize).min(2)]).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("fmt-gord").selected_text(crate::i18n::t(GroupKey::ORDERS[(f.group_order as usize).min(2)])).show_ui(ui, |ui| {
                     for (i, n) in GroupKey::ORDERS.iter().enumerate() {
-                        ui.selectable_value(&mut f.group_order, i as u8, *n);
+                        ui.selectable_value(&mut f.group_order, i as u8, crate::i18n::t(n));
                     }
                 });
             }

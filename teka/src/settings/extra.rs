@@ -200,10 +200,10 @@ impl SettingsWin {
                             ui.label(crate::i18n::t("Назва:"));
                             ui.add_sized([180.0, 22.0], TextEdit::singleline(&mut b.name));
                             egui::ComboBox::from_id_salt(("ubar-place", bi))
-                                .selected_text(crate::userbars::PLACES[(b.place as usize).min(4)])
+                                .selected_text(crate::i18n::t(crate::userbars::PLACES[(b.place as usize).min(4)]))
                                 .show_ui(ui, |ui| {
                                     for (k, p) in crate::userbars::PLACES.iter().enumerate() {
-                                        ui.selectable_value(&mut b.place, k as u8, *p);
+                                        ui.selectable_value(&mut b.place, k as u8, crate::i18n::t(p));
                                     }
                                 });
                             ui.checkbox(&mut b.visible, crate::i18n::t("Показувати"));

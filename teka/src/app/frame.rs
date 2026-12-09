@@ -430,6 +430,16 @@ impl App {
                     }
                     self.save_config();
                 }
+                Some(crate::settings::SettingsOut::ExportAs) => {
+                    self.save_config();
+                    let name = format!("teka-{}.json", crate::win::local_parts(std::time::SystemTime::now()).map_or(String::new(), |[y, m, d, _, _]| format!("{y}-{m:02}-{d:02}")));
+                    if let Some(to) = crate::win::save_file_dialog(crate::i18n::t("Зберегти резервну копію налаштувань"), &name, None, &[(crate::i18n::t("Налаштування «Теки» (*.json)"), "*.json")], "json") {
+                        match crate::settings::export_to(&to) {
+                            Ok(()) => self.status(crate::tr!("Резервну копію збережено: {}", to.display())),
+                            Err(e) => self.status(e),
+                        }
+                    }
+                }
                 Some(crate::settings::SettingsOut::Export) => {
                     self.save_config();
                     match crate::settings::export_backup() {

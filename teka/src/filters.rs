@@ -109,7 +109,7 @@ const ATTRS: [(u32, &str); 6] = [(0x2, "Прихований"), (0x1, "Лише 
 
 fn field_name(f: Field) -> String {
     match f {
-        Field::Prop(i) => crate::columns::PROPS.get(i as usize).map_or("?".into(), |p| p.1.to_string()),
+        Field::Prop(i) => crate::columns::prop_title(i as usize).to_string(),
         f => FIELDS.iter().find(|x| x.0 == f).map_or(String::new(), |x| x.1.to_string()),
     }
 }
@@ -479,8 +479,8 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
             ui.menu_button(crate::i18n::t("Властивість Windows ▸"), |ui| {
                 for (ci, cat) in crate::columns::CATS.iter().enumerate().skip(5).filter(|(ci, _)| *ci != crate::columns::CAT_CUSTOM) {
                     ui.menu_button(crate::i18n::t(cat), |ui| {
-                        for (i, p) in crate::columns::PROPS.iter().enumerate().filter(|(_, p)| p.2 as usize == ci) {
-                            if ui.button(p.1).clicked() {
+                        for (i, _) in crate::columns::PROPS.iter().enumerate().filter(|(_, p)| p.2 as usize == ci) {
+                            if ui.button(crate::columns::prop_title(i)).clicked() {
                                 c.field = Field::Prop(i as u16);
                                 c.op = Op::Match;
                                 *changed = true;
@@ -490,8 +490,8 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
                     });
                 }
                 ui.menu_button(crate::i18n::t("Загальні"), |ui| {
-                    for (i, p) in crate::columns::PROPS.iter().enumerate().filter(|(_, p)| p.2 == 3) {
-                        if ui.button(p.1).clicked() {
+                    for (i, _) in crate::columns::PROPS.iter().enumerate().filter(|(_, p)| p.2 == 3) {
+                        if ui.button(crate::columns::prop_title(i)).clicked() {
                             c.field = Field::Prop(i as u16);
                             c.op = Op::Match;
                             *changed = true;

@@ -76,13 +76,33 @@ impl Settings {
     }
 }
 
-/// Тека резервних копій налаштувань (поруч з exe).
+/// Тека резервних копій налаштувань (у теці даних). Назва стала, однакова для всіх мов
+/// (до 0.43 вона перекладалася — після зміни мови копії «губилися»); стару теку перейменовує.
 pub fn backup_dir() -> std::path::PathBuf {
-    crate::config::path().with_file_name(crate::i18n::t("Резервні копії налаштувань"))
+    let dir = crate::config::path().with_file_name(BACKUP_DIR);
+    if !dir.exists() {
+        for old in ["Резервні копії налаштувань", crate::i18n::t("Резервні копії налаштувань")] {
+            let o = dir.with_file_name(old);
+            if o.is_dir() && std::fs::rename(&o, &dir).is_ok() {
+                break;
+            }
+        }
+    }
+    dir
 }
+
+/// Назва теки резервних копій.
+pub const BACKUP_DIR: &str = "Backups";
 
 /// Скопіювати teka.json у теку резервних копій; повертає шлях копії.
 pub fn export_backup() -> Result<std::path::PathBuf, String> {
+    export_named("teka-")
+}
+
+/// Початок назви автоматичних копій (лише їх прибирає `auto_backup`).
+pub const AUTO_PREFIX: &str = "teka-auto-";
+
+fn export_named(prefix: &str) -> Result<std::path::PathBuf, String> {
     let dir = backup_dir();
     std::fs::create_dir_all(&dir).map_err(|e| crate::tr!("Не вдалося створити теку копій: {}", crate::model::io_err(&e)))?;
     // «РРРР-ММ-ДД_гг-хх-сс» — копії впорядковуються за назвою й не перезаписують одна одну
@@ -92,9 +112,44 @@ pub fn export_backup() -> Result<std::path::PathBuf, String> {
         Some([y, m, d, h, mi]) => format!("{y}-{m:02}-{d:02}_{h:02}-{mi:02}-{sec:02}"),
         None => format!("{}", now.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
     };
-    let to = dir.join(format!("teka-{stamp}.json"));
+    let to = dir.join(format!("{prefix}{stamp}.json"));
     std::fs::copy(crate::config::path(), &to).map_err(|e| crate::tr!("Не вдалося зберегти копію: {}", crate::model::io_err(&e)))?;
+    // copy зберігає час зміни teka.json — а копії впорядковуються й «старіють» за часом створення копії
+    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&to) {
+        let _ = f.set_modified(now);
+    }
     Ok(to)
+}
+
+/// Зберегти копію налаштувань у вибраний файл (напр. на флешку чи в хмару — для іншого ПК).
+pub fn export_to(to: &std::path::Path) -> Result<(), String> {
+    std::fs::copy(crate::config::path(), to).map(|_| ()).map_err(|e| crate::tr!("Не вдалося зберегти копію: {}", crate::model::io_err(&e)))
+}
+
+/// Автоматична копія: якщо `force` або останній автоматичній копії понад 20 годин. Потім лишає
+/// `keep` найновіших автоматичних копій, старіші — у Кошик. Ручні копії не чіпає.
+pub fn auto_backup(keep: usize, force: bool) -> Result<Option<std::path::PathBuf>, String> {
+    if !crate::config::path().is_file() {
+        return Ok(None);
+    }
+    let autos = || -> Vec<(std::time::SystemTime, std::path::PathBuf)> {
+        let mut v: Vec<_> = std::fs::read_dir(backup_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(AUTO_PREFIX))
+            .map(|e| (e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), e.path()))
+            .collect();
+        v.sort_by(|a, b| b.0.cmp(&a.0));
+        v
+    };
+    let fresh = autos().first().is_some_and(|(t, _)| t.elapsed().is_ok_and(|d| d.as_secs() < 20 * 3600));
+    let made = if force || !fresh { Some(export_named(AUTO_PREFIX)?) } else { None };
+    let old: Vec<std::path::PathBuf> = autos().into_iter().skip(keep.max(1)).map(|x| x.1).collect();
+    if !old.is_empty() {
+        let _ = crate::win::recycle_quiet(&old);
+    }
+    Ok(made)
 }
 
 /// Відновити налаштування з копії: перевірити, що це справді налаштування «Теки», і записати в teka.json
@@ -132,6 +187,8 @@ pub enum SettingsOut {
     RestartAdmin,
     /// Зберегти резервну копію налаштувань.
     Export,
+    /// Зберегти копію у вибраний файл.
+    ExportAs,
     /// Відновити налаштування з копії (з перезапуском).
     Import(std::path::PathBuf),
 }

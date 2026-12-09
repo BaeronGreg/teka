@@ -20,6 +20,9 @@ impl App {
         // файл готовий: зберегти налаштування, замінити exe, запустити нову версію
         if let State::Ready(_) = &st {
             self.save_config();
+            if self.nav.backup_auto {
+                let _ = crate::settings::auto_backup(self.nav.backup_keep as usize, true);
+            }
             match crate::update::apply() {
                 Ok(()) => crate::system::restart(),
                 Err(e) => {
