@@ -47,6 +47,18 @@ Ready-made files are in **Releases** (built automatically by GitHub Actions for 
 
 Requires Windows 10 1903 or later (x64).
 
+## Code signing policy
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+This applies to releases whose notes link to this policy; earlier releases are not signed. Signed files are built from this repository by GitHub Actions, and every signing request is approved manually.
+
+- Committers and reviewers: [BaeronGreg](https://github.com/BaeronGreg)
+- Approvers: [BaeronGreg](https://github.com/BaeronGreg)
+
+### Privacy
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it, with one exception: the check for a new version. Unless you turn it off (Settings → “Check whether a new version of Teka is available”), Teka requests the latest release from the GitHub API at startup; GitHub receives your IP address as with any web request ([GitHub privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)).
+FTP, SFTP, WebDAV, Google Drive, OneDrive and Dropbox are contacted only when you connect to them; their own privacy policies apply.
+
 ## Building from source
 1. [Rust](https://rustup.rs) (the **MSVC** toolchain; the version is set by `teka/rust-toolchain.toml`).
 2. Visual Studio Build Tools 2022 with the “C++” and “Windows SDK” components.
