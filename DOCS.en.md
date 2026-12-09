@@ -12,7 +12,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.44)
+## Features (version 0.44.1)
 
 ### Window
 - **Folder tree** on the left: Favorites, Desktop, Documents, Downloads, Pictures, Music, Videos, This PC → drives → subfolders (expanded on demand), Recycle Bin.
@@ -103,6 +103,11 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): categories on the left, search at the bottom, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.44.1
+- **Restore and reset without a restart.** After restoring a backup or resetting to factory defaults, Teka no longer closes and starts again: the new settings (theme, language, tabs, second windows, labels, buttons, keys…) are applied at once in the same window. Open photo viewers and running operations are not interrupted, and the window no longer flickers.
+- **Clipboard in text fields.** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+A now work in all fields: while renaming, in the path bar, search, dialogs and settings (before, text could not be copied out of or pasted into a field).
+- **Text field context menu.** Right-click in the field that has the cursor (for example while renaming or editing the path): Undo, Cut, Copy (with no selection — the whole field), Paste, Delete, Select all and Change case ▸: ALL UPPER-CASE, all lower-case, capitalize first word, Capitalize All Words, upper- or lower-case extension. The case changes in the selection or, if nothing is selected, in the whole text; the clipboard is left untouched.
 
 ### What's new in 0.44
 - **The Settings backups window** (Settings → Settings backups…, or a button on the Reset and backup page) with four sections:
@@ -492,6 +497,7 @@ Ctrl+L — path · Ctrl+Shift+L — filter and search in the folder (the field i
 The full list (including your changes) is in the program: Help → Keyboard shortcuts. Change them in Settings → Keys.
 
 ## Release history (short)
+- **2026-12-09 — 0.44.1.** Restoring a backup and resetting are applied without restarting the program; clipboard and a context menu in text fields.
 - **2026-12-09 — 0.44.** The Settings backups window: saving and restoring parts of the settings, a list of backups with descriptions, portable Teka on a USB drive, a reset that keeps what you choose; your own backup folder.
 - **2026-12-09 — 0.43.** Automatic settings backups (daily and before updates), “Save as…” and “Browse…” for backups, a fixed “Backups” folder, keeping a damaged teka.json; property column names from Windows; Windows dialogs on top of the window; translated drop-down lists; animations in the README.
 - **2026-12-09 — 0.42.** Interface languages: English, Polish, German, Spanish, French; by default the Windows language (English if there is no translation); built-in menu items on custom toolbars; the pane split is remembered; Explorer replacement modes and Win+E; “Show in folder”; column resizing that affects only one column; system folder names in the Windows language.

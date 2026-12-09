@@ -219,6 +219,8 @@ pub struct App {
     props: Option<crate::propwin::PropWin>,
     /// Вікно «Резервні копії налаштувань» (`backupwin.rs`, 0.44).
     backup_win: Option<crate::backupwin::BackupWin>,
+    /// Налаштування, відновлені з копії: застосовуються на початку наступного кадру (`apply_config`).
+    pending_cfg: Option<Config>,
     /// Кілька вікон (0.28, `app/wins.rs`): інші вікна, стан головного, поки малюється друге,
     /// номер вікна, що малюється, лічильник номерів, «закрити це вікно», вікно для діалогів.
     wins: Vec<WinState>,
@@ -273,6 +275,11 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// Події контекстного меню текстових полів (`textmenu`) — у вхід наступного кадру.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        crate::textmenu::inject(raw_input);
+    }
+
     /// Колір вікна до першого намальованого кадру — у тон теми (не білий).
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         crate::theme::pal().list_bg.to_normalized_gamma_f32()
@@ -303,6 +310,9 @@ impl eframe::App for App {
         if (ctx.zoom_factor() - z).abs() > 0.001 {
             ctx.set_zoom_factor(z);
         }
+        if let Some(cfg) = self.pending_cfg.take() {
+            self.apply_config(ctx, cfg);
+        }
         self.poll_ops();
         self.poll_inbox();
         self.poll_searches(ctx);
@@ -318,6 +328,7 @@ impl eframe::App for App {
         }
 
         self.window_body(root, ctx, true);
+        crate::textmenu::frame(ctx);
         let mut vi = 0;
         while vi < self.imgviews.len() {
             let outs = self.imgviews[vi].show(ctx);

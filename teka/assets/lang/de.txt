@@ -3845,8 +3845,8 @@ uk: Що відновити
 de: Was wiederhergestellt wird
 uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
 de: Einstellungen vollständig ersetzen (was in der Sicherung fehlt, wird Standard)
-uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.
-de: Teka startet mit den Einstellungen aus der Sicherung neu; die aktuellen werden vorher gesichert.
+uk: Налаштування з копії застосуються одразу; поточні перед цим збережуться копією.
+de: Die Einstellungen aus der Sicherung werden sofort übernommen; die aktuellen werden vorher gesichert.
 uk: Відновити…
 de: Wiederherstellen…
 uk: Куди записати
@@ -3877,8 +3877,8 @@ uk: Записати
 de: Schreiben
 uk: Скинути налаштування
 de: Einstellungen zurücksetzen
-uk: Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься.
-de: Alle Einstellungen außer den unten angehakten werden zurückgesetzt, und Teka startet neu.
+uk: Усі налаштування, крім позначених нижче, стануть типовими.
+de: Alle Einstellungen außer den unten angehakten werden zurückgesetzt.
 uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
 de: Die aktuellen Einstellungen werden vorher gesichert – das Zurücksetzen lässt sich unter „Wiederherstellen“ rückgängig machen.
 uk: Лишити як є
@@ -3897,3 +3897,19 @@ uk: Зберегти частину налаштувань, відновити �
 de: Teil der Einstellungen sichern, aus Sicherung wiederherstellen, portable Teka auf USB-Stick, Zurücksetzen
 uk: Тека копій: {}
 de: Sicherungsordner: {}
+uk: Налаштування відновлено з копії
+de: Einstellungen aus der Sicherung wiederhergestellt
+uk: Налаштування скинуто до заводських
+de: Einstellungen auf Werkseinstellungen zurückgesetzt
+uk: Готово — налаштування застосовано без перезапуску.
+de: Fertig – die Einstellungen wurden ohne Neustart übernommen.
+uk: ВСІ ВЕЛИКІ
+de: ALLES GROSS
+uk: усі малі
+de: alles klein
+uk: Перше слово з великої
+de: Erstes Wort groß
+uk: Розширення великими
+de: Erweiterung groß
+uk: розширення малими
+de: Erweiterung klein

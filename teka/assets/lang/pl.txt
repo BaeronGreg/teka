@@ -3845,8 +3845,8 @@ uk: Що відновити
 pl: Co przywrócić
 uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
 pl: Zastąp ustawienia całkowicie (czego brak w kopii, stanie się domyślne)
-uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.
-pl: Teka uruchomi się ponownie z ustawieniami z kopii; bieżące zostaną najpierw zapisane w kopii.
+uk: Налаштування з копії застосуються одразу; поточні перед цим збережуться копією.
+pl: Ustawienia z kopii zostaną zastosowane od razu; bieżące zostaną najpierw zapisane w kopii.
 uk: Відновити…
 pl: Przywróć…
 uk: Куди записати
@@ -3877,8 +3877,8 @@ uk: Записати
 pl: Zapisz
 uk: Скинути налаштування
 pl: Resetuj ustawienia
-uk: Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься.
-pl: Wszystkie ustawienia poza zaznaczonymi poniżej wrócą do domyślnych, a Teka uruchomi się ponownie.
+uk: Усі налаштування, крім позначених нижче, стануть типовими.
+pl: Wszystkie ustawienia poza zaznaczonymi poniżej wrócą do domyślnych.
 uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
 pl: Bieżące ustawienia zostaną najpierw zapisane w kopii — reset można cofnąć w sekcji „Przywróć”.
 uk: Лишити як є
@@ -3897,3 +3897,19 @@ uk: Зберегти частину налаштувань, відновити �
 pl: Zapisz część ustawień, przywróć z kopii, przenośna Teka na pendrive, reset
 uk: Тека копій: {}
 pl: Folder kopii: {}
+uk: Налаштування відновлено з копії
+pl: Przywrócono ustawienia z kopii
+uk: Налаштування скинуто до заводських
+pl: Przywrócono ustawienia fabryczne
+uk: Готово — налаштування застосовано без перезапуску.
+pl: Gotowe — ustawienia zastosowano bez ponownego uruchamiania.
+uk: ВСІ ВЕЛИКІ
+pl: WSZYSTKIE WIELKIE
+uk: усі малі
+pl: wszystkie małe
+uk: Перше слово з великої
+pl: Pierwsze słowo wielką literą
+uk: Розширення великими
+pl: Rozszerzenie wielkimi
+uk: розширення малими
+pl: rozszerzenie małymi

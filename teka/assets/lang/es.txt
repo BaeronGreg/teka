@@ -3845,8 +3845,8 @@ uk: Що відновити
 es: Qué restaurar
 uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
 es: Reemplazar los ajustes por completo (lo que falte en la copia será predeterminado)
-uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.
-es: Teka se reiniciará con los ajustes de la copia; los actuales se guardarán antes en una copia.
+uk: Налаштування з копії застосуються одразу; поточні перед цим збережуться копією.
+es: Los ajustes de la copia se aplican al instante; los actuales se guardan antes en una copia.
 uk: Відновити…
 es: Restaurar…
 uk: Куди записати
@@ -3877,8 +3877,8 @@ uk: Записати
 es: Escribir
 uk: Скинути налаштування
 es: Restablecer ajustes
-uk: Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься.
-es: Todos los ajustes salvo los marcados abajo volverán a los predeterminados y Teka se reiniciará.
+uk: Усі налаштування, крім позначених нижче, стануть типовими.
+es: Todos los ajustes salvo los marcados abajo volverán a los predeterminados.
 uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
 es: Los ajustes actuales se guardan antes en una copia: puedes deshacer el restablecimiento en «Restaurar».
 uk: Лишити як є
@@ -3897,3 +3897,19 @@ uk: Зберегти частину налаштувань, відновити �
 es: Guardar parte de los ajustes, restaurar desde una copia, Teka portátil en USB, restablecer
 uk: Тека копій: {}
 es: Carpeta de copias: {}
+uk: Налаштування відновлено з копії
+es: Ajustes restaurados desde la copia
+uk: Налаштування скинуто до заводських
+es: Ajustes restablecidos a los valores de fábrica
+uk: Готово — налаштування застосовано без перезапуску.
+es: Listo: los ajustes se aplicaron sin reiniciar.
+uk: ВСІ ВЕЛИКІ
+es: TODO EN MAYÚSCULAS
+uk: усі малі
+es: todo en minúsculas
+uk: Перше слово з великої
+es: Primera palabra en mayúscula
+uk: Розширення великими
+es: Extensión en mayúsculas
+uk: розширення малими
+es: extensión en minúsculas

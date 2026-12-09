@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod textmenu;
 mod archive;
 mod background;
 mod backups;

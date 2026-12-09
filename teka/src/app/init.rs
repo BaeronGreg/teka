@@ -56,30 +56,8 @@ impl App {
         .filter_map(|(n, id)| win::known_folder(id).map(|p| (n.to_string(), p)))
         .collect();
 
-        let downloads = win::known_folder(&folders::DOWNLOADS).map(Loc::Dir).unwrap_or(Loc::ThisPc);
         let deff = cfg.formats.default.clone();
-        let mk = |v: &Vec<String>, fmts: &Vec<FolderFormat>, metas: &Vec<crate::config::TabMeta>, act: usize, default: Loc| {
-            let mut tabs: Vec<Tab> = v
-                .iter()
-                .enumerate()
-                .map(|(i, s)| {
-                    let mut t = Tab::new(Loc::from_config(s), fmts.get(i).cloned().unwrap_or_else(|| deff.clone()));
-                    if let Some(m) = metas.get(i) {
-                        t.set_meta(m);
-                    }
-                    t
-                })
-                .collect();
-            if tabs.is_empty() {
-                tabs.push(Tab::new(default, deff.clone()));
-            }
-            let active = act.min(tabs.len() - 1);
-            Pane { tabs, active }
-        };
-        let mut panes = [
-            mk(&cfg.tabs[0], &cfg.tab_fmts[0], &cfg.tab_meta[0], cfg.active_tab[0], Loc::ThisPc),
-            mk(&cfg.tabs[1], &cfg.tab_fmts[1], &cfg.tab_meta[1], cfg.active_tab[1], downloads),
-        ];
+        let mut panes = panes_from(&cfg);
         if cfg.nav.startup != 0 {
             let loc = if cfg.nav.startup == 1 { Loc::ThisPc } else { home_loc(&cfg.nav) };
             for pane in &mut panes {
@@ -230,6 +208,7 @@ impl App {
             dupes: None,
             props: None,
             backup_win: None,
+            pending_cfg: None,
             wins: if cfg.nav.restore_windows { wins::restore(&cfg.extra_windows, &deff) } else { Vec::new() },
             parked: None,
             cur_win: 0,
@@ -237,6 +216,83 @@ impl App {
             close_cur: false,
             ui_win: 0,
         }
+    }
+
+    /// Застосувати налаштування з teka.json без перезапуску (0.44: після відновлення копії чи
+    /// скидання). Викликається на початку кадру, поки поля `App` — стан головного вікна.
+    /// Вікна інструментів, переглядачі й черга операцій лишаються; вкладки й другі вікна — з `cfg`.
+    pub(super) fn apply_config(&mut self, ctx: &egui::Context, cfg: Config) {
+        crate::theme::apply(ctx, &cfg.theme);
+        crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro);
+        crate::tools::set_labels(&cfg.nav.label_defs);
+        crate::i18n::set(&cfg.nav.lang);
+        crate::evalcol::set_cols(&cfg.nav.custom_cols);
+        crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
+        crate::settings::set_backup_dir(&cfg.nav.backup_dir);
+        crate::decoders::set_ext(&cfg.nav.ext_decoders);
+        crate::cloud::set_ids(crate::cloud::ids_of(&cfg.nav));
+        if cfg.hotkey != self.hotkey_on {
+            self.hotkey = if cfg.hotkey { crate::system::Hotkey::start(ctx.clone()).ok() } else { None };
+        }
+        // вкладки й другі вікна; вікна ОС колишніх других вікон закриються, бо їх більше не малюють
+        let deff = cfg.formats.default.clone();
+        self.panes = panes_from(&cfg);
+        self.wins = if cfg.nav.restore_windows { wins::restore(&cfg.extra_windows, &deff) } else { Vec::new() };
+        self.next_win = self.next_win.max(self.wins.len() as u32 + 1000);
+        self.ui_win = 0;
+        self.active = cfg.active.min(1);
+        self.dual = cfg.dual;
+        self.show_tree = cfg.tree;
+        self.show_hidden = cfg.hidden;
+        self.show_viewer = cfg.viewer;
+        self.favorites = cfg.favorites.iter().map(PathBuf::from).collect();
+        self.labels = cfg.labels;
+        self.status_marks = cfg.status_marks;
+        self.collections = cfg.collections;
+        self.formats = cfg.formats;
+        self.folder_sizes = cfg.folder_sizes;
+        self.sizes_dirty = true;
+        self.find = {
+            let mut f = FindPanel::new(cfg.find, cfg.find_presets);
+            f.collapsed = cfg.find_collapsed;
+            f
+        };
+        self.find_open = cfg.find_open;
+        self.find_height = cfg.find_height;
+        self.split_h = if cfg.split_h > 0.0 && cfg.split_h < 1.0 { cfg.split_h } else { 0.5 };
+        self.split_v = if cfg.split_v > 0.0 && cfg.split_v < 1.0 { cfg.split_v } else { 0.5 };
+        self.filters = cfg.filters;
+        self.sync_tasks = cfg.sync_tasks;
+        self.manual_orders = cfg.manual_orders;
+        self.drives_fmt = cfg.drives_fmt;
+        self.theme = cfg.theme;
+        self.toolbar_hidden = cfg.toolbar_hidden;
+        self.toolbar_order = cfg.toolbar_order;
+        self.custom = cfg.custom;
+        self.hotkey_on = cfg.hotkey;
+        self.keymap = cfg.keys;
+        self.image_viewer = cfg.image_viewer;
+        self.ftp_sites = cfg.ftp_sites;
+        self.fav_bar = cfg.fav_bar;
+        self.toolbar_size = cfg.toolbar_size;
+        self.layouts = cfg.layouts;
+        self.tab_groups = cfg.tab_groups;
+        let bg = cfg.nav.clone();
+        self.nav = cfg.nav;
+        for v in &mut self.imgviews {
+            v.set_prefs(bg.viewer_bg, bg.viewer_top, bg.viewer_info);
+        }
+        if let Err(e) = self.apply_background(ctx, bg.background, bg.autostart, bg.desktop_dbl) {
+            self.status(e);
+        }
+        // кеші, що залежать від вкладок і міток
+        self.tree = Tree::default();
+        self.closed_tabs.clear();
+        self.link_prev = [None, None];
+        self.tabs_sig = 0;
+        // заголовок — одразу; `title_themed = false` знову «накрив» би вікно на 4 кадри (блимання)
+        win::set_dark_titlebar(crate::system::main_window(), crate::theme::is_dark());
+        ctx.request_repaint();
     }
 
     /// Увімкнути/вимкнути фоновий режим, автозапуск і подвійний клік по робочому столу.
@@ -372,4 +428,32 @@ impl App {
         }
     }
 
+}
+
+/// Вкладки обох панелей головного вікна з налаштувань (порожня панель — «Цей ПК» / «Завантаження»).
+pub(super) fn panes_from(cfg: &Config) -> [Pane; 2] {
+    let downloads = win::known_folder(&folders::DOWNLOADS).map(Loc::Dir).unwrap_or(Loc::ThisPc);
+    let deff = cfg.formats.default.clone();
+    let mk = |v: &Vec<String>, fmts: &Vec<FolderFormat>, metas: &Vec<crate::config::TabMeta>, act: usize, default: Loc| {
+        let mut tabs: Vec<Tab> = v
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let mut t = Tab::new(Loc::from_config(s), fmts.get(i).cloned().unwrap_or_else(|| deff.clone()));
+                if let Some(m) = metas.get(i) {
+                    t.set_meta(m);
+                }
+                t
+            })
+            .collect();
+        if tabs.is_empty() {
+            tabs.push(Tab::new(default, deff.clone()));
+        }
+        let active = act.min(tabs.len() - 1);
+        Pane { tabs, active }
+    };
+    [
+        mk(&cfg.tabs[0], &cfg.tab_fmts[0], &cfg.tab_meta[0], cfg.active_tab[0], Loc::ThisPc),
+        mk(&cfg.tabs[1], &cfg.tab_fmts[1], &cfg.tab_meta[1], cfg.active_tab[1], downloads),
+    ]
 }

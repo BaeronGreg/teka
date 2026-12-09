@@ -26,7 +26,7 @@ pub enum BackupOut {
 type Job = Arc<Mutex<Option<Result<PathBuf, String>>>>;
 
 pub struct BackupWin {
-    page: u8,
+    pub page: u8,
     name: String,
     note: String,
     save_g: Vec<bool>,
@@ -347,7 +347,7 @@ impl BackupWin {
         let groups: Vec<&'static str> = Self::chosen(&self.rest_g).into_iter().filter(|k| avail.as_ref().is_some_and(|a| a.contains(k))).collect();
         let ready = self.sel.is_some() && (self.replace || !groups.is_empty());
         if self.confirm {
-            self.confirm_row(ui, "«Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.", "Так, відновити", |s| {
+            self.confirm_row(ui, "Налаштування з копії застосуються одразу; поточні перед цим збережуться копією.", "Так, відновити", |s| {
                 s.sel.and_then(|i| s.list.get(i)).map(|b| BackupOut::Restore { path: b.path.clone(), groups: groups.clone(), replace: s.replace })
             }, out);
         } else if Self::bottom_button(ui, "Відновити…", ready) {
@@ -452,7 +452,7 @@ impl BackupWin {
     fn reset_page(&mut self, ui: &mut egui::Ui, out: &mut Option<BackupOut>) {
         let pl = crate::theme::pal();
         Self::heading(ui, "Скинути налаштування");
-        ui.label(t("Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься."));
+        ui.label(t("Усі налаштування, крім позначених нижче, стануть типовими."));
         ui.label(RichText::new(t("Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».")).color(pl.dim));
         ui.add_space(6.0);
         Self::heading(ui, "Лишити як є");

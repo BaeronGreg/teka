@@ -3845,8 +3845,8 @@ uk: Що відновити
 fr: Quoi restaurer
 uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
 fr: Remplacer entièrement les paramètres (ce qui manque dans la sauvegarde redevient par défaut)
-uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.
-fr: Teka redémarrera avec les paramètres de la sauvegarde ; les paramètres actuels sont d'abord sauvegardés.
+uk: Налаштування з копії застосуються одразу; поточні перед цим збережуться копією.
+fr: Les paramètres de la sauvegarde sont appliqués immédiatement ; les paramètres actuels sont d'abord sauvegardés.
 uk: Відновити…
 fr: Restaurer…
 uk: Куди записати
@@ -3877,8 +3877,8 @@ uk: Записати
 fr: Écrire
 uk: Скинути налаштування
 fr: Réinitialiser les paramètres
-uk: Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься.
-fr: Tous les paramètres sauf ceux cochés ci-dessous reviennent aux valeurs par défaut, et Teka redémarre.
+uk: Усі налаштування, крім позначених нижче, стануть типовими.
+fr: Tous les paramètres sauf ceux cochés ci-dessous reviennent aux valeurs par défaut.
 uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
 fr: Les paramètres actuels sont d'abord sauvegardés — la réinitialisation peut être annulée dans « Restaurer ».
 uk: Лишити як є
@@ -3897,3 +3897,19 @@ uk: Зберегти частину налаштувань, відновити �
 fr: Enregistrer une partie des paramètres, restaurer depuis une sauvegarde, Teka portable sur clé USB, réinitialiser
 uk: Тека копій: {}
 fr: Dossier des sauvegardes : {}
+uk: Налаштування відновлено з копії
+fr: Paramètres restaurés depuis la sauvegarde
+uk: Налаштування скинуто до заводських
+fr: Paramètres réinitialisés aux valeurs d'usine
+uk: Готово — налаштування застосовано без перезапуску.
+fr: Terminé — les paramètres sont appliqués sans redémarrage.
+uk: ВСІ ВЕЛИКІ
+fr: TOUT EN MAJUSCULES
+uk: усі малі
+fr: tout en minuscules
+uk: Перше слово з великої
+fr: Premier mot en majuscule
+uk: Розширення великими
+fr: Extension en majuscules
+uk: розширення малими
+fr: extension en minuscules

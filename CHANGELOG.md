@@ -2,6 +2,11 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.1
+- **Restore and reset without a restart.** After restoring a backup or resetting to factory defaults, Teka no longer closes and starts again: the new settings (theme, language, tabs, second windows, labels, buttons, keys…) are applied at once in the same window. Open photo viewers and running operations are not interrupted, and the window no longer flickers.
+- **Clipboard in text fields.** Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+A now work in all fields: while renaming, in the path bar, search, dialogs and settings (before, text could not be copied out of or pasted into a field).
+- **Text field context menu.** Right-click in the field that has the cursor (for example while renaming or editing the path): Undo, Cut, Copy (with no selection — the whole field), Paste, Delete, Select all and Change case ▸: ALL UPPER-CASE, all lower-case, capitalize first word, Capitalize All Words, upper- or lower-case extension. The case changes in the selection or, if nothing is selected, in the whole text; the clipboard is left untouched.
+
 ### What's new in 0.44
 - **The Settings backups window** (Settings → Settings backups…, or a button on the Reset and backup page) with four sections:
   - **Save** — your own backup name, a description and what to save: tabs and windows; labels, status icons and collections; filters, search and sync tasks; buttons, toolbars, menus and keys; servers and cloud storage; other settings (theme, folder formats, behavior).

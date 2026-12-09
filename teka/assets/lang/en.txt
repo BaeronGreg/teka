@@ -3845,8 +3845,8 @@ uk: Що відновити
 en: What to restore
 uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
 en: Replace the settings completely (what the backup lacks becomes default)
-uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим збережуться копією.
-en: Teka will restart with the settings from the backup; the current ones are backed up first.
+uk: Налаштування з копії застосуються одразу; поточні перед цим збережуться копією.
+en: The settings from the backup are applied at once; the current ones are backed up first.
 uk: Відновити…
 en: Restore…
 uk: Куди записати
@@ -3877,8 +3877,8 @@ uk: Записати
 en: Write
 uk: Скинути налаштування
 en: Reset settings
-uk: Усі налаштування, крім позначених нижче, стануть типовими, і «Тека» перезапуститься.
-en: All settings except those checked below return to defaults, and Teka restarts.
+uk: Усі налаштування, крім позначених нижче, стануть типовими.
+en: All settings except those checked below return to defaults.
 uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
 en: The current settings are backed up first — you can undo the reset in the Restore section.
 uk: Лишити як є
@@ -3897,3 +3897,19 @@ uk: Зберегти частину налаштувань, відновити �
 en: Save part of the settings, restore from a backup, portable Teka on a USB drive, reset
 uk: Тека копій: {}
 en: Backup folder: {}
+uk: Налаштування відновлено з копії
+en: Settings restored from the backup
+uk: Налаштування скинуто до заводських
+en: Settings reset to factory defaults
+uk: Готово — налаштування застосовано без перезапуску.
+en: Done — the settings are applied without a restart.
+uk: ВСІ ВЕЛИКІ
+en: ALL UPPER-CASE
+uk: усі малі
+en: all lower-case
+uk: Перше слово з великої
+en: Capitalize first word
+uk: Розширення великими
+en: Upper-case extension
+uk: розширення малими
+en: lower-case extension

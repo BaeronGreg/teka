@@ -345,9 +345,9 @@ impl App {
     }
 
     /// Діалоги й вікна інструментів (синхронізація, фільтри, налаштування, дублікати).
-    /// Вікно «Резервні копії налаштувань» (0.44): записує налаштування перед копією, після
-    /// відновлення чи скидання перезапускає програму без `save_config` (інакше старі налаштування
-    /// перезаписали б щойно відновлені).
+    /// Вікно «Резервні копії налаштувань» (0.44): записує налаштування перед копією; після
+    /// відновлення чи скидання читає новий teka.json і застосовує його наступного кадру
+    /// (`apply_config`) — без перезапуску програми.
     fn backup_window(&mut self, ctx: &egui::Context) {
         use crate::backupwin::BackupOut;
         let Some(w) = &mut self.backup_win else { return };
@@ -365,24 +365,15 @@ impl App {
                     w.refresh();
                 }
             }
-            Some(BackupOut::Restore { path, groups, replace }) => match crate::backups::restore(&path, &groups, replace) {
-                Ok(()) => crate::system::restart(),
-                Err(e) => {
-                    if let Some(w) = &mut self.backup_win {
-                        w.msg = Some((e, false));
-                    }
-                }
-            },
+            Some(BackupOut::Restore { path, groups, replace }) => {
+                self.save_config();
+                let r = crate::backups::restore(&path, &groups, replace);
+                self.after_restore(r, crate::i18n::t("Налаштування відновлено з копії"));
+            }
             Some(BackupOut::Reset(keep)) => {
                 self.save_config();
-                match crate::backups::reset(&keep) {
-                    Ok(()) => crate::system::restart(),
-                    Err(e) => {
-                        if let Some(w) = &mut self.backup_win {
-                            w.msg = Some((e, false));
-                        }
-                    }
-                }
+                let r = crate::backups::reset(&keep);
+                self.after_restore(r, crate::i18n::t("Налаштування скинуто до заводських"));
             }
             Some(BackupOut::Portable(dest, groups)) => {
                 self.save_config();
@@ -396,6 +387,29 @@ impl App {
                 self.save_config();
             }
             None => {}
+        }
+    }
+
+    /// Після відновлення чи скидання: застосувати новий teka.json наступного кадру, вікно копій — з
+    /// новою мовою й текою копій.
+    fn after_restore(&mut self, r: Result<(), String>, done: &str) {
+        match r {
+            Ok(()) => {
+                let cfg = Config::load();
+                // вікно копій замінюється в тому ж кадрі (без кадру, де його немає): розділ «Відновити»,
+                // тека копій — з нових налаштувань
+                let mut w = crate::backupwin::BackupWin::new(&cfg.nav.backup_dir);
+                w.page = 1;
+                w.msg = Some((crate::i18n::t("Готово — налаштування застосовано без перезапуску.").into(), true));
+                self.backup_win = Some(w);
+                self.pending_cfg = Some(cfg);
+                self.status(done);
+            }
+            Err(e) => {
+                if let Some(w) = &mut self.backup_win {
+                    w.msg = Some((e, false));
+                }
+            }
         }
     }
 
