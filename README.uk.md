@@ -25,7 +25,7 @@
 
 Значки меню — з набору [Lucide](https://lucide.dev) (ліцензія ISC, текст — `teka/assets/menuicons/LICENSE`).
 
-Повний опис — [DOCS.md](DOCS.md); плани — [ROADMAP.md](ROADMAP.md); карта коду — [STRUCTURE.md](STRUCTURE.md).
+Повний опис — [DOCS.md](DOCS.md); плани — [ROADMAP.md](ROADMAP.md); карта коду — [STRUCTURE.md](STRUCTURE.md). Англійською: [DOCS.en.md](DOCS.en.md), [ROADMAP.en.md](ROADMAP.en.md), [STRUCTURE.en.md](STRUCTURE.en.md).
 
 ## Завантаження
 Готові файли — у розділі **Releases** (збираються автоматично GitHub Actions після кожної нової версії в main):

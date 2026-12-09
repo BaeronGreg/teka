@@ -1,11 +1,13 @@
 # Тека — документація
 
+[English](DOCS.en.md) · **Українська**
+
 Двопанельний файловий менеджер для Windows українською.
 Написаний на Rust (egui). Портативний: один файл `Teka.exe`, налаштування в `teka.json` поруч.
 
 ## Як запустити й зібрати
 - Запуск: `Teka.exe` (портативна версія) або встановлення через `TekaSetup.exe` — див. «Встановлення й видалення» нижче.
-- Збирання після змін у коді: `build.ps1` (портативний Rust з `E:\Claude\_tools\rust`, набір MSVC; потрібні Visual Studio Build Tools 2022 з C++ і Windows SDK).
+- Збирання після змін у коді: `build.ps1` (Rust, набір MSVC; потрібні Visual Studio Build Tools 2022 з C++ і Windows SDK).
 - Карта коду для розробки — [STRUCTURE.md](STRUCTURE.md); план функцій — [ROADMAP.md](ROADMAP.md).
 
 ## Що вміє (версія 0.42)

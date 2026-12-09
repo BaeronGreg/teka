@@ -27,3 +27,6 @@ target/
 *.tmp
 Thumbs.db
 desktop.ini
+
+# Робочі нотатки розробки (лише локально)
+CLAUDE.md

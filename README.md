@@ -24,7 +24,7 @@ It is a single file: the portable `Teka.exe` (settings are kept in `teka.json` n
 
 Menu icons come from [Lucide](https://lucide.dev) (ISC license, see `teka/assets/menuicons/LICENSE`).
 
-Full user guide (in Ukrainian for now): [DOCS.md](DOCS.md); plans: [ROADMAP.md](ROADMAP.md); code map: [STRUCTURE.md](STRUCTURE.md).
+Full user guide: [DOCS.en.md](DOCS.en.md); plans: [ROADMAP.en.md](ROADMAP.en.md); code map: [STRUCTURE.en.md](STRUCTURE.en.md). Ukrainian originals: [DOCS.md](DOCS.md), [ROADMAP.md](ROADMAP.md), [STRUCTURE.md](STRUCTURE.md).
 
 ## Download
 Ready-made files are in **Releases** (built automatically by GitHub Actions for every new version in `main`):
