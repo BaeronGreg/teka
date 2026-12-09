@@ -2,6 +2,13 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.3
+- **The Admin button no longer closes Teka.** The new copy with administrator rights sometimes saw the old one that had not closed yet and quit, so the program disappeared altogether. Now the new copy waits for the old one to exit. While the Windows confirmation (UAC) is open, Teka no longer freezes, and the UAC window appears on top of it; declining shows “Restart cancelled” in the status bar.
+- **Documents without a white flash.** Markdown, PDF and other documents in the built-in viewer no longer show a white rectangle while the Windows preview handler prepares the content: the background is in the theme colour right away.
+- **.cmd/.bat scripts run.** Double-click (Enter) on .cmd, .bat, .reg, .vbs, .wsf runs the file again, as in Windows, instead of showing its text in the viewer; Shift+Enter views it. Cyrillic text in .cmd/.bat shows correctly in the viewer (console code page instead of garbled text).
+- **Autostart stays with the installed Teka.** Another copy of Teka (portable, on a USB drive) with autostart on in its own settings no longer rewrites the Windows autostart entry to itself — the path is updated only when there is no entry or its program was removed or moved.
+- **Double-click on a document opens the built-in viewer.** Now on by default (also for those who had it off); it can be turned off in Settings → Viewer → Documents.
+
 ### What's new in 0.44.2
 - **More compact path bar.** Path parts and the arrows between them take less room, and there is always free space at the right of the bar: a click there opens the path for editing and copying. A long path is no longer cut off at the left where it fits.
 - **No “This PC” at the start of the path.** The path bar starts with the drive (“C: › Users › …”); the Home button leads to This PC. In This PC itself the label stays.

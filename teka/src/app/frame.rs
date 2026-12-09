@@ -494,8 +494,9 @@ impl App {
                     let mut nav = s.nav;
                     nav.backup_dir = self.nav.backup_dir.clone();
                     let bg = nav.clone();
+                    let prev_auto = self.nav.autostart;
                     self.nav = nav;
-                    if let Err(e) = self.apply_background(ctx, bg.background, bg.autostart, bg.desktop_dbl) {
+                    if let Err(e) = self.apply_background(ctx, bg.background, bg.autostart, bg.desktop_dbl, Some(prev_auto)) {
                         self.status(e);
                     }
                     self.save_config();
@@ -522,10 +523,9 @@ impl App {
                 }
                 Some(crate::settings::SettingsOut::RestartAdmin) => {
                     self.save_config();
-                    if crate::system::restart_as_admin() {
-                        std::process::exit(0);
-                    }
-                    self.status(crate::i18n::t("Перезапуск скасовано"));
+                    crate::config::flush();
+                    self.status(crate::i18n::t("Запит прав адміністратора…"));
+                    crate::system::restart_as_admin();
                 }
                 None => {}
             }

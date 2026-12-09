@@ -170,7 +170,7 @@ impl App {
                     self.status(e);
                 }
             }
-            Action::Open(i, path, false) if self.nav.view_docs && !crate::imaging::is_image(&path) && !crate::archive::is_archive(&path) && crate::docview::viewable(&path) => {
+            Action::Open(i, path, false) if self.nav.view_docs && !crate::imaging::is_image(&path) && !crate::archive::is_archive(&path) && !crate::docview::runs_on_open(&path) && crate::docview::viewable(&path) => {
                 self.apply(Action::ViewImage(i, path), ctx);
             }
             Action::Open(i, path, false) if self.image_viewer && crate::imaging::is_image(&path) => {

@@ -330,10 +330,9 @@ impl App {
             }
             Action::RestartAdmin => {
                 self.save_config();
-                if crate::system::restart_as_admin() {
-                    std::process::exit(0);
-                }
-                self.status(crate::i18n::t("Перезапуск скасовано"));
+                crate::config::flush();
+                self.status(crate::i18n::t("Запит прав адміністратора…"));
+                crate::system::restart_as_admin();
             }
             Action::OpenShell(target) => {
                 win::run_verb("open", "explorer.exe", &target, None);

@@ -6,11 +6,11 @@
 use std::path::{Path, PathBuf};
 
 use windows::core::{Interface, GUID, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER};
 use windows::Win32::UI::Shell::PropertiesSystem::{IInitializeWithFile, IInitializeWithStream};
 use windows::Win32::UI::Shell::{
-    AssocQueryStringW, IInitializeWithItem, IPreviewHandler, IShellItem, SHCreateItemFromParsingName, SHCreateStreamOnFileEx, ASSOCF_INIT_DEFAULTTOSTAR,
+    AssocQueryStringW, IInitializeWithItem, IPreviewHandler, IPreviewHandlerVisuals, IShellItem, SHCreateItemFromParsingName, SHCreateStreamOnFileEx, ASSOCF_INIT_DEFAULTTOSTAR,
     ASSOCF_NOTRUNCATE, ASSOCSTR_SHELLEXTENSION,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -56,6 +56,43 @@ pub struct PreviewHost {
     visible: bool,
 }
 
+/// Кольори підкладки (COLORREF: 0x00BBGGRR): тло переглядача й текст теми.
+fn host_colors() -> (u32, u32) {
+    let rgb = |c: eframe::egui::Color32| c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16;
+    if crate::theme::is_dark() {
+        (rgb(eframe::egui::Color32::from_gray(24)), rgb(eframe::egui::Color32::from_gray(220)))
+    } else {
+        (rgb(eframe::egui::Color32::WHITE), rgb(eframe::egui::Color32::from_gray(20)))
+    }
+}
+
+unsafe extern "system" fn host_proc(h: HWND, m: u32, wp: windows::Win32::Foundation::WPARAM, lp: windows::Win32::Foundation::LPARAM) -> windows::Win32::Foundation::LRESULT {
+    unsafe { DefWindowProcW(h, m, wp, lp) }
+}
+
+/// Клас вікна-підкладки з тлом теми (реєструється для кожної теми окремо — пензель класу сталий).
+fn host_class() -> Vec<u16> {
+    use std::sync::Mutex;
+    static DONE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let name = if crate::theme::is_dark() { "TekaPreviewHostDark" } else { "TekaPreviewHostLight" };
+    let wide = w(name);
+    let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
+    if !done.iter().any(|n| n == name) {
+        unsafe {
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(host_proc),
+                hInstance: windows::Win32::Foundation::HINSTANCE(windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null())),
+                hbrBackground: windows::Win32::Graphics::Gdi::CreateSolidBrush(COLORREF(host_colors().0)),
+                lpszClassName: PCWSTR(wide.as_ptr()),
+                ..Default::default()
+            };
+            RegisterClassW(&wc);
+        }
+        done.push(name.to_string());
+    }
+    wide
+}
+
 impl PreviewHost {
     /// Створити дочірнє вікно в головному й запустити обробник.
     pub fn open(parent: *mut core::ffi::c_void, path: &Path, r: [i32; 4]) -> Result<Self, String> {
@@ -67,7 +104,9 @@ impl PreviewHost {
             if st & WS_CLIPCHILDREN.0 as isize == 0 {
                 SetWindowLongPtrW(parent, GWL_STYLE, st | WS_CLIPCHILDREN.0 as isize);
             }
-            let cls = w("STATIC");
+            // своє вікно-підкладка з тлом теми: системне STATIC світле, і поки обробник готує вміст
+            // (PowerToys Markdown — ≈ 250 мс), у темній темі видно білий прямокутник (0.44.3)
+            let cls = host_class();
             let child = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 PCWSTR(cls.as_ptr()),
@@ -109,6 +148,12 @@ impl PreviewHost {
                 return Err(fail(crate::i18n::t("Обробник не прийняв файл").into()));
             }
             let handler: IPreviewHandler = unk.cast().map_err(|e| fail(e.message()))?;
+            // тло й колір тексту — у тон теми (обробники, що це підтримують)
+            if let Ok(v) = unk.cast::<IPreviewHandlerVisuals>() {
+                let (bg, fg) = host_colors();
+                let _ = v.SetBackgroundColor(COLORREF(bg));
+                let _ = v.SetTextColor(COLORREF(fg));
+            }
             let rc = RECT { left: 0, top: 0, right: r[2] - r[0], bottom: r[3] - r[1] };
             handler.SetWindow(child, &rc).map_err(|e| fail(e.message()))?;
             handler.DoPreview().map_err(|e| fail(crate::tr!("Не вдалося показати: {}", e.message())))?;

@@ -470,9 +470,28 @@ pub fn restart() -> ! {
     std::process::exit(0)
 }
 
-pub fn restart_as_admin() -> bool {
-    let Ok(exe) = std::env::current_exe() else { return false };
-    crate::win::run_verb("runas", &exe.to_string_lossy(), "", None)
+/// Перезапуск від імені адміністратора (0.44.3). Запит UAC — в окремому потоці: ShellExecute з
+/// «runas» не повертається, поки відкрито вікно UAC, і в потоці вікна «Тека» на цей час завмирала.
+/// Новий примірник отримує `--after=<pid>` і чекає, поки цей завершиться, — інакше він бачив канал
+/// старого, просив його «показатися» й виходив, а старий тим часом закривався: «Тека» зникала.
+/// Після згоди процес завершується (налаштування збережено до виклику); відмову видно в `take_admin_cancelled`.
+pub fn restart_as_admin() {
+    let Ok(exe) = std::env::current_exe() else { return ADMIN_CANCELLED.store(true, std::sync::atomic::Ordering::Relaxed) };
+    let owner = main_window() as usize;
+    std::thread::spawn(move || {
+        let ok = crate::win::run_verb_owned("runas", &exe.to_string_lossy(), &format!("--after={}", std::process::id()), owner as _);
+        if ok {
+            std::process::exit(0);
+        }
+        ADMIN_CANCELLED.store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+}
+
+static ADMIN_CANCELLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Запит прав адміністратора відхилено (один раз після відмови).
+pub fn take_admin_cancelled() -> bool {
+    ADMIN_CANCELLED.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Чи запущено з правами адміністратора.

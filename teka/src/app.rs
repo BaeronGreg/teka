@@ -287,6 +287,9 @@ impl eframe::App for App {
 
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = &root.ctx().clone();
+        if crate::system::take_admin_cancelled() {
+            self.status(crate::i18n::t("Перезапуск скасовано"));
+        }
         // заголовок вікна в тон теми (вікно з'являється вже після App::new)
         if !self.title_themed {
             let h = crate::system::main_window();

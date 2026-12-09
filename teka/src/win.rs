@@ -418,6 +418,12 @@ pub fn run_verb(verb: &str, file: &str, params: &str, dir: Option<&Path>) -> boo
     shell_execute(verb, file, (!params.is_empty()).then_some(params), dir) > 32
 }
 
+/// Те саме, що `run_verb`, але з вікном-власником (вікно UAC з'являється поверх нього).
+pub fn run_verb_owned(verb: &str, file: &str, params: &str, owner: *mut c_void) -> bool {
+    let (v, f, p) = (wide(verb), wide(file), wide(params));
+    unsafe { ShellExecuteW(owner as _, v.as_ptr(), f.as_ptr(), p.as_ptr(), null(), SW_SHOWNORMAL) as isize > 32 }
+}
+
 fn shell_execute(verb: &str, file: &str, params: Option<&str>, dir: Option<&Path>) -> isize {
     let v = wide(verb);
     let f = wide(file);
@@ -788,17 +794,22 @@ unsafe fn hbitmap_rgba(hbm: *mut c_void) -> Option<(usize, usize, Vec<u8>, bool)
 
 /// Байти в рядок у кодовій сторінці ANSI системи (для старих текстових файлів, напр. cp1251).
 pub fn decode_ansi(bytes: &[u8]) -> String {
+    decode_cp(bytes, 0)
+}
+
+/// Байти в кодовій сторінці `cp` (0 — ANSI, 1 — OEM, або номер, напр. 866) → текст.
+pub fn decode_cp(bytes: &[u8], cp: u32) -> String {
     use windows_sys::Win32::Globalization::MultiByteToWideChar;
     if bytes.is_empty() {
         return String::new();
     }
     unsafe {
-        let n = MultiByteToWideChar(0, 0, bytes.as_ptr(), bytes.len() as i32, null_mut(), 0);
+        let n = MultiByteToWideChar(cp, 0, bytes.as_ptr(), bytes.len() as i32, null_mut(), 0);
         if n <= 0 {
             return String::from_utf8_lossy(bytes).into_owned();
         }
         let mut buf = vec![0u16; n as usize];
-        MultiByteToWideChar(0, 0, bytes.as_ptr(), bytes.len() as i32, buf.as_mut_ptr(), n);
+        MultiByteToWideChar(cp, 0, bytes.as_ptr(), bytes.len() as i32, buf.as_mut_ptr(), n);
         String::from_utf16_lossy(&buf)
     }
 }
