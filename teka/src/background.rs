@@ -33,9 +33,119 @@ fn run_command() -> Option<String> {
     Some(format!("\"{}\" --background", exe.display()))
 }
 
-/// Запускати «Теку» з Windows (HKCU\…\Run, значення «Teka»). Вимкнення видаляє значення.
+/// Завдання планувальника для автозапуску (0.44.10).
+const TASK_NAME: &str = "Teka";
+
+/// Запускати «Теку» з Windows. З 0.44.10 — завданням планувальника «під час входу»: Windows запускає
+/// його одразу після входу, тоді як програми з ключа Run — із затримкою й по черзі, після Провідника
+/// (у власника «Тека» з'являлася через хвилину й більше, і подвійний клік по робочому столу довго не
+/// працював). Якщо завдання створити не вдалося — як раніше, значення «Teka» в HKCU\…\Run.
+/// Вимкнення прибирає обидва.
 pub fn set_autostart(enable: bool) -> Result<(), String> {
-    set_run_value(RUN_NAME, enable)
+    if !enable {
+        task_delete(TASK_NAME);
+        return set_run_value(RUN_NAME, false);
+    }
+    let exe = std::env::current_exe().map_err(|_| crate::i18n::t("Не вдалося визначити шлях програми").to_string())?;
+    if task_exe(TASK_NAME).is_some_and(|e| same_path(&e, &exe)) || task_create(TASK_NAME, &exe).is_ok() {
+        // завдання є — значення Run запустило б «Теку» вдруге (пізніше)
+        if run_value_is_ours(RUN_NAME) {
+            crate::system::reg_delete_value(RUN_KEY, Some(RUN_NAME));
+        }
+        return Ok(());
+    }
+    set_run_value(RUN_NAME, true)
+}
+
+fn same_path(a: &str, b: &std::path::Path) -> bool {
+    a.trim().trim_matches('"').eq_ignore_ascii_case(&b.to_string_lossy())
+}
+
+fn schtasks(args: &[&str]) -> Option<std::process::Output> {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("schtasks.exe")
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        .output()
+        .ok()
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// Опис завдання: вхід цього користувача, без прав адміністратора, звичайний пріоритет (типовий
+/// пріоритет завдань — 7, нижчий за звичайний), без обмеження часу й живлення від батареї.
+fn task_xml(exe: &std::path::Path) -> String {
+    let user = match (std::env::var("USERDOMAIN"), std::env::var("USERNAME")) {
+        (Ok(d), Ok(u)) => format!("{d}\\{u}"),
+        (_, Ok(u)) => u,
+        _ => String::new(),
+    };
+    let user = xml_escape(&user);
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Teka: start in the background at sign-in</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>false</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>4</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>{}</Command><Arguments>--background</Arguments></Exec></Actions>
+</Task>
+"#,
+        xml_escape(&exe.to_string_lossy())
+    )
+}
+
+fn task_create(name: &str, exe: &std::path::Path) -> Result<(), String> {
+    // schtasks читає XML як UTF-16 (з BOM)
+    let f = std::env::temp_dir().join(format!("teka-task-{}.xml", std::process::id()));
+    let mut bytes = vec![0xFF, 0xFE];
+    for u in task_xml(exe).encode_utf16() {
+        bytes.extend_from_slice(&u.to_le_bytes());
+    }
+    std::fs::write(&f, bytes).map_err(|e| e.to_string())?;
+    let out = schtasks(&["/Create", "/TN", name, "/XML", &f.to_string_lossy(), "/F"]);
+    let _ = std::fs::remove_file(&f);
+    match out {
+        Some(o) if o.status.success() => Ok(()),
+        Some(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+        None => Err("schtasks.exe".into()),
+    }
+}
+
+/// exe, який запускає завдання (`None` — завдання немає).
+fn task_exe(name: &str) -> Option<String> {
+    let o = schtasks(&["/Query", "/TN", name, "/XML"])?;
+    if !o.status.success() {
+        return None;
+    }
+    // вивід — XML; шукаємо <Command>…</Command>
+    let b = &o.stdout;
+    let text = if b.len() >= 2 && b[0] == 0xFF && b[1] == 0xFE {
+        String::from_utf16_lossy(&b[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>())
+    } else {
+        String::from_utf8_lossy(b).into_owned()
+    };
+    let start = text.find("<Command>")? + "<Command>".len();
+    let end = text[start..].find("</Command>")? + start;
+    Some(text[start..end].replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\""))
+}
+
+fn task_delete(name: &str) {
+    let _ = schtasks(&["/Delete", "/TN", name, "/F"]);
 }
 
 fn set_run_value(name: &str, enable: bool) -> Result<(), String> {
@@ -56,11 +166,26 @@ fn set_run_value(name: &str, enable: bool) -> Result<(), String> {
 /// воно вже про цей exe або його exe більше не існує (0.44.3). Інакше інша копія «Теки» з тим самим
 /// teka.json (портативна, тестова, debug-збірка) перехоплювала автозапуск встановленої.
 pub fn refresh_autostart() {
-    match crate::system::reg_get(RUN_KEY, Some(RUN_NAME)) {
-        Some(v) if !run_value_dead(&v) => {}
-        _ => {
+    let exe = std::env::current_exe().ok();
+    match task_exe(TASK_NAME) {
+        // завдання про цей exe — лише прибрати старе значення Run, якщо воно лишилося
+        Some(e) if exe.as_deref().is_some_and(|x| same_path(&e, x)) => {
+            if run_value_is_ours(RUN_NAME) {
+                crate::system::reg_delete_value(RUN_KEY, Some(RUN_NAME));
+            }
+        }
+        // завдання іншої копії, що ще існує, — не чіпати
+        Some(e) if std::path::Path::new(e.trim().trim_matches('"')).exists() => {}
+        Some(_) => {
             let _ = set_autostart(true);
         }
+        None => match crate::system::reg_get(RUN_KEY, Some(RUN_NAME)) {
+            // значення Run чужої копії — не чіпати; своє (з попередніх версій) — перенести в завдання
+            Some(v) if !run_value_dead(&v) && !run_value_is_ours(RUN_NAME) => {}
+            _ => {
+                let _ = set_autostart(true);
+            }
+        },
     }
 }
 
@@ -74,9 +199,10 @@ fn run_value_dead(v: &str) -> bool {
     !exe.is_empty() && !std::path::Path::new(exe).exists()
 }
 
-/// Чи записано автозапуск саме цього exe.
+/// Чи записано автозапуск саме цього exe (завдання або значення Run).
 pub fn autostart_enabled() -> bool {
-    run_value_is_ours(RUN_NAME)
+    let ours = std::env::current_exe().ok().is_some_and(|x| task_exe(TASK_NAME).is_some_and(|e| same_path(&e, &x)));
+    ours || run_value_is_ours(RUN_NAME)
 }
 
 fn run_value_is_ours(name: &str) -> bool {
@@ -608,5 +734,19 @@ mod tests {
         set_run_value(name, false).unwrap();
         assert!(!run_value_is_ours(name));
         assert!(crate::system::reg_get(RUN_KEY, Some(name)).is_none());
+    }
+
+    #[test]
+    fn autostart_task() {
+        // окреме завдання, щоб не зачепити справжній автозапуск
+        let name = "TekaTestAutostart";
+        let exe = std::path::Path::new(r"C:\Test & Co\Teka.exe");
+        task_delete(name);
+        assert!(task_exe(name).is_none());
+        task_create(name, exe).unwrap();
+        let got = task_exe(name).unwrap();
+        assert!(same_path(&got, exe), "{got}");
+        task_delete(name);
+        assert!(task_exe(name).is_none());
     }
 }

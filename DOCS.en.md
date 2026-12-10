@@ -104,6 +104,10 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.44.10
+- **Teka starts right after signing in to Windows.** Autostart is now a scheduled task “at sign-in” (no administrator rights, normal priority) that Windows runs together with Explorer. Before, Teka was in the general startup queue, and Windows started it with a delay — up to two minutes after the desktop appeared, so double-clicking the desktop did not work for a long time. Existing autostart is moved over on the first run of the new version.
+- **Updating cleans up leftovers of old versions** (“Teka.exe.old”, “.old2”…) from previous updates.
+
 ### What's new in 0.44.9
 - **Many tabs, all reachable.** A tab strip that does not fit scrolls with the mouse wheel; the selected tab scrolls into view by itself. Scrolling is animated. “«” at the start and “»” at the end of the strip: click scrolls the tabs (right from the end goes back to the start), hold shows the list of all tabs.
 - **Updating no longer stops on the old file.** If the previous version is still in use (a Teka process that did not exit), the old version is set aside under another name — before, updating in Program Files failed with “could not replace the program file”.
@@ -544,6 +548,7 @@ Ctrl+L — path · Ctrl+Shift+L — filter and search in the folder (the field i
 The full list (including your changes) is in the program: Help → Keyboard shortcuts. Change them in Settings → Keys.
 
 ## Release history (short)
+- **2026-12-10 — 0.44.10.** Autostart via a scheduled task at sign-in; updates clean up old `.old*` files.
 - **2026-12-10 — 0.44.9.** Scrollable tab strip with a “»” button (click scrolls, hold lists all tabs).
 - **2026-12-10 — 0.44.8.** Single-instance pipe with an answer (survives a hung process), folders from outside open in the last used window, `--quit` on the command line, rubber-band selection, dragging files out to the desktop and other windows, drag image, new “File already exists” window, per-type choice between the viewer and Windows programs.
 - **2026-12-10 — 0.44.7.** Single-instance pipe reachable from a normal start when Teka runs as administrator.

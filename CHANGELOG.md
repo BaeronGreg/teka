@@ -2,6 +2,10 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.10
+- **Teka starts right after signing in to Windows.** Autostart is now a scheduled task “at sign-in” (no administrator rights, normal priority) that Windows runs together with Explorer. Before, Teka was in the general startup queue, and Windows started it with a delay — up to two minutes after the desktop appeared, so double-clicking the desktop did not work for a long time. Existing autostart is moved over on the first run of the new version.
+- **Updating cleans up leftovers of old versions** (“Teka.exe.old”, “.old2”…) from previous updates.
+
 ### What's new in 0.44.9
 - **Many tabs, all reachable.** A tab strip that does not fit scrolls with the mouse wheel; the selected tab scrolls into view by itself. Scrolling is animated. “«” at the start and “»” at the end of the strip: click scrolls the tabs (right from the end goes back to the start), hold shows the list of all tabs.
 - **Updating no longer stops on the old file.** If the previous version is still in use (a Teka process that did not exit), the old version is set aside under another name — before, updating in Program Files failed with “could not replace the program file”.

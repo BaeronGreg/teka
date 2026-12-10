@@ -194,6 +194,10 @@ fn old_path(exe: &Path) -> PathBuf {
 /// Вільна назва для старої версії (0.44.9): «Teka.exe.old», а якщо його не видалити (ще працює
 /// процес, запущений з нього, — у власника процеси «Теки» інколи зависають на виході) — «Teka.exe.old2»…
 fn free_old_path(exe: &Path) -> PathBuf {
+    // спершу прибрати всі старі версії, що вже звільнилися (лишки попередніх оновлень)
+    for k in 1..100 {
+        let _ = std::fs::remove_file(if k == 1 { old_path(exe) } else { exe.with_extension(format!("exe.old{k}")) });
+    }
     for k in 1..100 {
         let p = if k == 1 { old_path(exe) } else { exe.with_extension(format!("exe.old{k}")) };
         let _ = std::fs::remove_file(&p);
@@ -401,6 +405,11 @@ mod tests {
             assert_eq!(std::fs::read(&exe).unwrap(), b"MZnewer");
             assert_eq!(std::fs::read(exe.with_extension("exe.old2")).unwrap(), b"MZnew!");
         }
+        // «.old» звільнився — наступне оновлення прибирає й «.old2»
+        std::fs::write(new_path(&exe), b"MZlast").unwrap();
+        apply_at(&exe).unwrap();
+        assert_eq!(std::fs::read(old_path(&exe)).unwrap(), b"MZnewer");
+        assert!(!exe.with_extension("exe.old2").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
