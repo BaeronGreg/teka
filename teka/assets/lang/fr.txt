@@ -3993,3 +3993,7 @@ uk: Клік — гортати вкладки праворуч, утриман�
 fr: Clic : faire défiler les onglets vers la droite ; maintenir : liste de tous les onglets
 uk: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок
 fr: Clic : faire défiler les onglets vers la gauche ; maintenir : liste de tous les onglets
+uk: рукостискання
+fr: négociation
+uk: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
+fr: le serveur ne répond pas — la connexion a été perdue (l’ordinateur s’est-il mis en veille ou a-t-il quitté le réseau ?)

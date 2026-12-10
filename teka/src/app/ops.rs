@@ -50,7 +50,7 @@ impl App {
             let what = plural(items.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
             match (op, dest) {
                 (FileOp::Copy | FileOp::Move, Some(d)) if !crate::ftp::is_ftp_path(&d) => {
-                    self.jobs.submit(crate::tr!("Завантаження {what} з FTP", what), move || {
+                    self.jobs.submit_net(crate::tr!("Завантаження {what} з FTP", what), move || {
                         let created = crate::ftp::download(&items, &d)?;
                         Ok((!created.is_empty()).then_some(Undo::Recycle(created)))
                     });
@@ -68,7 +68,7 @@ impl App {
             match op {
                 FileOp::Copy | FileOp::Move => {
                     let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
-                    self.jobs.submit(crate::tr!("Вивантаження {what} на FTP", what), move || crate::ftp::upload(&paths, &d).map(|_| None));
+                    self.jobs.submit_net(crate::tr!("Вивантаження {what} на FTP", what), move || crate::ftp::upload(&paths, &d).map(|_| None));
                 }
                 _ => self.status(crate::i18n::t("На FTP можна лише копіювати")),
             }
@@ -221,7 +221,7 @@ impl App {
                     return;
                 }
                 if crate::ftp::is_ftp_path(&dir) {
-                    self.jobs.submit(crate::tr!("Нова тека «{t}» на FTP", t), move || crate::ftp::mkdir(&dir, &t).map(|_| None));
+                    self.jobs.submit_net(crate::tr!("Нова тека «{t}» на FTP", t), move || crate::ftp::mkdir(&dir, &t).map(|_| None));
                     return;
                 }
                 let new = dir.join(&t);
@@ -252,7 +252,7 @@ impl App {
             }
             Some(Dialog::CloudLogin { base }) => {
                 let kind = crate::ftp::kind_label(&base);
-                self.jobs.submit(crate::tr!("Вхід у {kind}", kind), move || crate::cloud::login(&base).map(|_| None));
+                self.jobs.submit_net(crate::tr!("Вхід у {kind}", kind), move || crate::cloud::login(&base).map(|_| None));
                 self.status(crate::tr!("Відкрито сторінку входу {kind} у браузері — увійдіть там", kind));
             }
             Some(Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, .. }) => {
@@ -364,7 +364,7 @@ impl App {
             }
             Some(Dialog::HostKey { base, fp }) => {
                 if let Some((site, _, _)) = crate::ftp::parse(&base) {
-                    self.jobs.submit(crate::tr!("Довіра серверу {}", site.host), move || crate::sftp::trust(&site, &fp).map(|_| None));
+                    self.jobs.submit_net(crate::tr!("Довіра серверу {}", site.host), move || crate::sftp::trust(&site, &fp).map(|_| None));
                 }
             }
             Some(Dialog::FtpPassword { base, text, save, .. }) => {

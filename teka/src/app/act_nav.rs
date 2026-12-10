@@ -156,7 +156,7 @@ impl App {
                     // завантажити в тимчасову теку й відкрити
                     let tmp = std::env::temp_dir().join("teka-ftp").join(format!("{}", Instant::now().elapsed().as_nanos() ^ std::process::id() as u128));
                     let name = path.to_string_lossy().rsplit('/').next().unwrap_or(crate::i18n::t("файл")).to_string();
-                    self.jobs.submit(crate::tr!("Відкриття «{name}» з FTP", name), move || {
+                    self.jobs.submit_net(crate::tr!("Відкриття «{name}» з FTP", name), move || {
                         std::fs::create_dir_all(&tmp).map_err(|e| io_err(&e))?;
                         crate::ftp::download(&[(path, false)], &tmp)?;
                         win::open(&tmp.join(&name))?;

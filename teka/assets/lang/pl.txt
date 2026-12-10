@@ -3993,3 +3993,7 @@ uk: Клік — гортати вкладки праворуч, утриман�
 pl: Kliknięcie — przewiń karty w prawo, przytrzymanie — lista wszystkich kart
 uk: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок
 pl: Kliknięcie — przewiń karty w lewo, przytrzymanie — lista wszystkich kart
+uk: рукостискання
+pl: uzgadnianie połączenia
+uk: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
+pl: serwer nie odpowiada — połączenie zostało zerwane (komputer przeszedł w uśpienie lub zniknął z sieci?)

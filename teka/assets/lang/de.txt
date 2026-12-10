@@ -3993,3 +3993,7 @@ uk: Клік — гортати вкладки праворуч, утриман�
 de: Klick — Tabs nach rechts blättern, gedrückt halten — Liste aller Tabs
 uk: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок
 de: Klick — Tabs nach links blättern, gedrückt halten — Liste aller Tabs
+uk: рукостискання
+de: Handshake
+uk: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
+de: Der Server antwortet nicht — die Verbindung wurde getrennt (ist der Computer im Ruhezustand oder nicht mehr im Netzwerk?)

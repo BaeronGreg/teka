@@ -3993,3 +3993,7 @@ uk: Клік — гортати вкладки праворуч, утриман�
 es: Clic: desplazar las pestañas a la derecha; mantener: lista de todas las pestañas
 uk: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок
 es: Clic: desplazar las pestañas a la izquierda; mantener: lista de todas las pestañas
+uk: рукостискання
+es: negociación
+uk: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
+es: el servidor no responde: se perdió la conexión (¿el equipo entró en suspensión o salió de la red?)

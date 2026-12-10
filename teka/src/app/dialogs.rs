@@ -193,7 +193,7 @@ impl App {
         match (then, yes) {
             (ConfirmThen::Recycle(paths), true) => self.run_op(FileOp::Recycle, paths, None),
             (ConfirmThen::ServerDelete(items, what), true) => {
-                self.jobs.submit(crate::tr!("Видалення з FTP: {what}", what), move || crate::ftp::delete(&items).map(|_| None));
+                self.jobs.submit_net(crate::tr!("Видалення з FTP: {what}", what), move || crate::ftp::delete(&items).map(|_| None));
             }
             (ConfirmThen::Script, false) => {
                 self.script.clear();
@@ -775,7 +775,7 @@ impl App {
                     }
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.44.11" } else { "Teka 0.44.11" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.44.12" } else { "Teka 0.44.12" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));

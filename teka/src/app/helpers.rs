@@ -84,7 +84,7 @@ impl App {
                 self.status(crate::i18n::t("Невірна назва"));
                 return false;
             }
-            self.jobs.submit(crate::tr!("Перейменування на FTP → «{t}»", t), move || crate::ftp::rename(&path, &t).map(|_| None));
+            self.jobs.submit_net(crate::tr!("Перейменування на FTP → «{t}»", t), move || crate::ftp::rename(&path, &t).map(|_| None));
             return true;
         }
         let old_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

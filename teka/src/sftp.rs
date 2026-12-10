@@ -80,22 +80,68 @@ fn fingerprint(sess: &Session) -> String {
 }
 
 fn e(what: &str, err: ssh2::Error) -> String {
+    if dead(&err) {
+        return format!("SFTP: {what}: {}", crate::i18n::t(NO_ANSWER));
+    }
     format!("SFTP: {what}: {}", err.message())
 }
 
+/// Тайм-аут чи обрив з'єднання (сервер заснув, вимкнувся, зник з мережі), а не відмова сервера.
+fn dead(err: &ssh2::Error) -> bool {
+    // LIBSSH2_ERROR_SOCKET_SEND −7, TIMEOUT −9, SOCKET_DISCONNECT −13, SOCKET_TIMEOUT −30, SOCKET_RECV −43
+    matches!(err.code(), ssh2::ErrorCode::Session(-7 | -9 | -13 | -30 | -43))
+}
+
+const NO_ANSWER: &str = "сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)";
+
+/// Помилка читання/запису файла на сервері.
+fn io_msg(x: &std::io::Error) -> String {
+    if x.kind() == std::io::ErrorKind::TimedOut || x.to_string().contains("Timed out") || x.to_string().contains("socket") {
+        return crate::i18n::t(NO_ANSWER).to_string();
+    }
+    x.to_string()
+}
+
+/// Скільки чекати відповіді сервера на кожен крок.
+const WAIT_MS: u32 = 15_000;
+
+/// Копія сокета з'єднання: коли операція впала, з'єднання рветься одразу. Інакше закриття файла,
+/// підсистеми SFTP і сесії чекали б на мертвий сервер ще по тайм-ауту кожне (≈ 80 с замість 15).
+struct Cut(Option<TcpStream>);
+
+impl Cut {
+    fn on<T>(&self, r: Result<T, String>) -> Result<T, String> {
+        if r.is_err() {
+            if let Some(t) = &self.0 {
+                let _ = t.shutdown(std::net::Shutdown::Both);
+            }
+        }
+        r
+    }
+}
+
 /// TCP + рукостискання (без перевірки ключа й входу).
-fn handshake(site: &Site) -> Result<Session, String> {
+fn handshake(site: &Site) -> Result<(Session, Cut), String> {
     let addr = (site.host.as_str(), site.port)
         .to_socket_addrs()
         .map_err(|_| crate::i18n::t("SFTP: сервер не знайдено").to_string())?
         .next()
         .ok_or(crate::i18n::t("SFTP: сервер не знайдено"))?;
     let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(15)).map_err(|e| crate::tr!("SFTP: не вдалося з'єднатися: {}", crate::model::io_err(&e)))?;
+    let cut = Cut(tcp.try_clone().ok());
     let mut sess = Session::new().map_err(|x| e(crate::i18n::t("сесія"), x))?;
     sess.set_tcp_stream(tcp);
-    sess.set_timeout(20_000);
-    sess.handshake().map_err(|x| e(crate::i18n::t("рукостискання (сервер може вимагати алгоритми, яких немає в Windows CNG)"), x))?;
-    Ok(sess)
+    sess.set_timeout(WAIT_MS);
+    let r = sess.handshake().map_err(|x| {
+        // про алгоритми — лише коли сервер відповів, але не домовився
+        if dead(&x) {
+            e(crate::i18n::t("рукостискання"), x)
+        } else {
+            e(crate::i18n::t("рукостискання (сервер може вимагати алгоритми, яких немає в Windows CNG)"), x)
+        }
+    });
+    cut.on(r)?;
+    Ok((sess, cut))
 }
 
 /// Перевірити ключ сервера за known_hosts.
@@ -112,7 +158,7 @@ fn check_host(sess: &Session, site: &Site) -> Result<(), String> {
 
 /// Додати ключ сервера в known_hosts, якщо його відбиток збігається з показаним користувачу.
 pub fn trust(site: &Site, shown_fp: &str) -> Result<(), String> {
-    let sess = handshake(site)?;
+    let (sess, _cut) = handshake(site)?;
     let fp = fingerprint(&sess);
     if fp != shown_fp {
         return Err(crate::tr!("SFTP: відбиток ключа змінився ({fp}) — сервер не додано", fp));
@@ -131,18 +177,29 @@ pub fn trust(site: &Site, shown_fp: &str) -> Result<(), String> {
 }
 
 /// З'єднання з перевіркою ключа й входом; пароль — з `ftp::password`.
-fn connect(site: &Site) -> Result<(Session, Sftp), String> {
-    let sess = handshake(site)?;
-    check_host(&sess, site)?;
+fn connect(site: &Site) -> Result<(Session, Sftp, Cut), String> {
+    let (sess, cut) = handshake(site)?;
+    let r = login(&sess, site);
+    let sftp = cut.on(r)?;
+    Ok((sess, sftp, cut))
+}
+
+fn login(sess: &Session, site: &Site) -> Result<Sftp, String> {
+    check_host(sess, site)?;
     if sess.userauth_agent(&site.user).is_err() || !sess.authenticated() {
         let Some(pass) = crate::ftp::password(site) else { return Err(crate::ftp::NEED_PASSWORD.into()) };
-        if sess.userauth_password(&site.user, &pass).is_err() || !sess.authenticated() {
+        // обрив під час входу — не «невірний пароль»: пароль не забувати
+        if let Err(x) = sess.userauth_password(&site.user, &pass) {
+            if dead(&x) {
+                return Err(e(crate::i18n::t("вхід"), x));
+            }
+        }
+        if !sess.authenticated() {
             crate::ftp::forget_password(&site.base);
             return Err(crate::ftp::NEED_PASSWORD.into());
         }
     }
-    let sftp = sess.sftp().map_err(|x| e(crate::i18n::t("підсистема SFTP"), x))?;
-    Ok((sess, sftp))
+    sess.sftp().map_err(|x| e(crate::i18n::t("підсистема SFTP"), x))
 }
 
 fn to_time(t: Option<u64>) -> Option<SystemTime> {
@@ -162,19 +219,19 @@ fn list_raw(sftp: &Sftp, dir: &str) -> Result<Vec<(String, bool, u64, Option<Sys
 }
 
 pub fn list(site: &Site, dir: &str) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>, String> {
-    let (_s, sftp) = connect(site)?;
-    list_raw(&sftp, dir)
+    let (_s, sftp, cut) = connect(site)?;
+    cut.on(list_raw(&sftp, dir))
 }
 
 fn child(dir: &str, name: &str) -> String {
     format!("{}/{}", dir.trim_end_matches('/'), name)
 }
 
-fn get_tree(sftp: &Sftp, remote: &str, is_dir: bool, local: &Path) -> Result<(), String> {
+fn get_tree(sftp: &Sftp, cut: &Cut, remote: &str, is_dir: bool, local: &Path) -> Result<(), String> {
     if is_dir {
         std::fs::create_dir_all(local).map_err(|x| crate::model::io_err(&x))?;
         for (name, d, _, _) in list_raw(sftp, remote)? {
-            get_tree(sftp, &child(remote, &name), d, &local.join(&name))?;
+            get_tree(sftp, cut, &child(remote, &name), d, &local.join(&name))?;
         }
         return Ok(());
     }
@@ -196,7 +253,8 @@ fn get_tree(sftp: &Sftp, remote: &str, is_dir: bool, local: &Path) -> Result<(),
         .truncate(off == 0)
         .open(&part)
         .map_err(|x| format!("«{}»: {}", part.display(), crate::model::io_err(&x)))?;
-    let got = off + std::io::copy(&mut f, &mut o).map_err(|x| crate::tr!("SFTP: завантаження «{remote}» (обірвано — повторіть, продовжиться): {x}", remote, x))?;
+    // обрив — розірвати з'єднання ще до закриття файла (інакше закриття чекає ще один тайм-аут)
+    let got = off + cut.on(std::io::copy(&mut f, &mut o).map_err(|x| crate::tr!("SFTP: завантаження «{remote}» (обірвано — повторіть, продовжиться): {x}", remote, io_msg(&x))))?;
     drop(o);
     if size.is_some_and(|s| s != got) {
         return Err(crate::tr!("SFTP: завантаження «{remote}» неповне — повторіть, продовжиться", remote));
@@ -207,7 +265,7 @@ fn get_tree(sftp: &Sftp, remote: &str, is_dir: bool, local: &Path) -> Result<(),
 }
 
 pub fn download(site: &Site, items: &[(String, bool)], dest: &Path) -> Result<Vec<PathBuf>, String> {
-    let (_s, sftp) = connect(site)?;
+    let (_s, sftp, cut) = connect(site)?;
     let mut created = Vec::new();
     for (remote, is_dir) in items {
         let name = remote.rsplit('/').next().unwrap_or(crate::i18n::t("файл"));
@@ -215,16 +273,16 @@ pub fn download(site: &Site, items: &[(String, bool)], dest: &Path) -> Result<Ve
         if !local.exists() {
             created.push(local.clone());
         }
-        get_tree(&sftp, remote, *is_dir, &local)?;
+        get_tree(&sftp, &cut, remote, *is_dir, &local)?;
     }
     Ok(created)
 }
 
-fn put_tree(sftp: &Sftp, local: &Path, remote: &str) -> Result<(), String> {
+fn put_tree(sftp: &Sftp, cut: &Cut, local: &Path, remote: &str) -> Result<(), String> {
     if local.is_dir() {
         let _ = sftp.mkdir(Path::new(remote), 0o755); // може вже існувати
         for en in std::fs::read_dir(local).map_err(|x| crate::model::io_err(&x))?.flatten() {
-            put_tree(sftp, &en.path(), &child(remote, &en.file_name().to_string_lossy()))?;
+            put_tree(sftp, cut, &en.path(), &child(remote, &en.file_name().to_string_lossy()))?;
         }
         return Ok(());
     }
@@ -251,7 +309,7 @@ fn put_tree(sftp: &Sftp, local: &Path, remote: &str) -> Result<(), String> {
         if n == 0 {
             break;
         }
-        w.write_all(&buf[..n]).map_err(|x| crate::tr!("SFTP: вивантаження «{remote}» (обірвано — повторіть, продовжиться): {x}", remote, x))?;
+        cut.on(w.write_all(&buf[..n]).map_err(|x| crate::tr!("SFTP: вивантаження «{remote}» (обірвано — повторіть, продовжиться): {x}", remote, io_msg(&x))))?;
     }
     drop(w);
     let _ = sftp.unlink(Path::new(remote)); // старий файл з тією ж назвою (може не бути)
@@ -259,10 +317,10 @@ fn put_tree(sftp: &Sftp, local: &Path, remote: &str) -> Result<(), String> {
 }
 
 pub fn upload(site: &Site, files: &[PathBuf], dir: &str) -> Result<(), String> {
-    let (_s, sftp) = connect(site)?;
+    let (_s, sftp, cut) = connect(site)?;
     for f in files {
         let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        put_tree(&sftp, f, &child(dir, &name))?;
+        put_tree(&sftp, &cut, f, &child(dir, &name))?;
     }
     Ok(())
 }
@@ -279,21 +337,21 @@ fn del_tree(sftp: &Sftp, remote: &str, is_dir: bool) -> Result<(), String> {
 }
 
 pub fn delete(site: &Site, items: &[(String, bool)]) -> Result<(), String> {
-    let (_s, sftp) = connect(site)?;
+    let (_s, sftp, cut) = connect(site)?;
     for (r, d) in items {
-        del_tree(&sftp, r, *d)?;
+        cut.on(del_tree(&sftp, r, *d))?;
     }
     Ok(())
 }
 
 pub fn mkdir(site: &Site, path: &str) -> Result<(), String> {
-    let (_s, sftp) = connect(site)?;
-    sftp.mkdir(Path::new(path), 0o755).map_err(|x| e(crate::i18n::t("нова тека"), x))
+    let (_s, sftp, cut) = connect(site)?;
+    cut.on(sftp.mkdir(Path::new(path), 0o755).map_err(|x| e(crate::i18n::t("нова тека"), x)))
 }
 
 pub fn rename(site: &Site, from: &str, to: &str) -> Result<(), String> {
-    let (_s, sftp) = connect(site)?;
-    sftp.rename(Path::new(from), Path::new(to), None).map_err(|x| e(crate::i18n::t("перейменування"), x))
+    let (_s, sftp, cut) = connect(site)?;
+    cut.on(sftp.rename(Path::new(from), Path::new(to), None).map_err(|x| e(crate::i18n::t("перейменування"), x)))
 }
 
 #[cfg(test)]
@@ -375,5 +433,46 @@ mod tests {
             assert!(!list(&site, "/").unwrap().iter().any(|x| x.0 == "box"));
         }
         std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    /// Сервер замовк посеред передачі (комп'ютер заснув, кришку закрито): з'єднання не закривається,
+    /// пакети просто перестають ходити. Помилка має прийти за кількадесят секунд, а не за кілька хвилин.
+    /// Вручну: `minisftp.py` (2222) + `blackhole.py` (2223, файл «freeze» поруч — «заснути»), у корені
+    /// сервера — великий `big.bin`; `TEKA_SFTP_STALL=sftp://test:pw@127.0.0.1:2223 TEKA_SFTP_FREEZE=<шлях до freeze>
+    /// cargo test sftp::tests::stall -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn stall() {
+        let url = std::env::var("TEKA_SFTP_STALL").expect("TEKA_SFTP_STALL");
+        let freeze = PathBuf::from(std::env::var("TEKA_SFTP_FREEZE").expect("TEKA_SFTP_FREEZE"));
+        let slow = PathBuf::from(format!("{}slow", freeze.display()));
+        let _ = std::fs::remove_file(&freeze);
+        std::fs::write(&slow, "").unwrap();
+        let (site, _, pw) = crate::ftp::parse(&url).unwrap();
+        crate::ftp::remember_password(&site.base, &pw.unwrap(), false);
+        if let Err(e) = list(&site, "/") {
+            let fp = e.strip_prefix(HOSTKEY).expect(&e).rsplit('|').next().unwrap().to_string();
+            trust(&site, &fp).unwrap();
+        }
+        let tmp = std::env::temp_dir().join(format!("teka-stall-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let f2 = freeze.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1500));
+            std::fs::write(&f2, "").unwrap();
+        });
+        let t = std::time::Instant::now();
+        let r = download(&site, &[("/big.bin".into(), false)], &tmp);
+        let d1 = t.elapsed();
+        println!("завантаження: {:?} за {d1:?}", r.as_ref().err());
+        let t = std::time::Instant::now();
+        let r2 = list(&site, "/");
+        println!("перелік: {:?} за {:?}", r2.as_ref().err(), t.elapsed());
+        let _ = std::fs::remove_file(&freeze);
+        let _ = std::fs::remove_file(&slow);
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(r.is_err() && r2.is_err());
+        assert!(r.unwrap_err().contains(crate::i18n::t(NO_ANSWER)));
+        assert!(d1 < Duration::from_secs(30), "обрив розпізнано лише за {d1:?}");
     }
 }

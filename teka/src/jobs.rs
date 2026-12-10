@@ -82,6 +82,9 @@ pub enum JobState {
 #[derive(Default)]
 struct State {
     queue: VecDeque<(u64, String, String, Work)>,
+    /// Операції з серверами (FTP, SFTP, WebDAV, хмари) — своя черга й свій потік (0.44.11): сервер, що
+    /// замовк (комп'ютер заснув), тримає завдання до тайм-ауту, і локальні операції не мають на нього чекати.
+    net_queue: VecDeque<(u64, String, String, Work)>,
     list: Vec<(u64, String, JobState)>,
     /// (назва, подробиці, тривалість у с, результат).
     finished: Vec<(String, String, f32, Result<Option<Undo>, String>)>,
@@ -174,38 +177,43 @@ pub enum JobsOut {
 impl Jobs {
     pub fn new(ctx: egui::Context) -> Self {
         let st: Arc<(Mutex<State>, Condvar)> = Arc::default();
-        let s2 = st.clone();
-        std::thread::Builder::new()
-            .name("jobs".into())
-            .spawn(move || {
-                win::com_init();
-                let (m, cv) = &*s2;
-                loop {
-                    let (id, title, detail, work) = {
-                        let mut s = m.lock().unwrap();
-                        loop {
-                            if let Some(j) = s.queue.pop_front() {
-                                break j;
-                            }
-                            s = cv.wait(s).unwrap();
-                        }
-                    };
-                    set_state(&s2, id, JobState::Running);
-                    ctx.request_repaint();
-                    let t0 = Instant::now();
-                    let r = work();
-                    let secs = t0.elapsed().as_secs_f32();
-                    set_state(&s2, id, match &r {
-                        Ok(_) => JobState::Done,
-                        Err(e) => JobState::Failed(e.clone()),
-                    });
-                    m.lock().unwrap().finished.push((title, detail, secs, r));
-                    ctx.request_repaint();
-                }
-            })
-            .expect("thread");
+        for net in [false, true] {
+            let (s2, ctx) = (st.clone(), ctx.clone());
+            std::thread::Builder::new().name(if net { "jobs-net" } else { "jobs" }.into()).spawn(move || worker(s2, ctx, net)).expect("thread");
+        }
         Jobs { st, next: AtomicU64::new(1), journal: Vec::new(), filter: String::new(), errors_only: false }
     }
+}
+
+fn worker(s2: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context, net: bool) {
+    win::com_init();
+    let (m, cv) = &*s2;
+    loop {
+        let (id, title, detail, work) = {
+            let mut s = m.lock().unwrap();
+            loop {
+                let q = if net { &mut s.net_queue } else { &mut s.queue };
+                if let Some(j) = q.pop_front() {
+                    break j;
+                }
+                s = cv.wait(s).unwrap();
+            }
+        };
+        set_state(&s2, id, JobState::Running);
+        ctx.request_repaint();
+        let t0 = Instant::now();
+        let r = work();
+        let secs = t0.elapsed().as_secs_f32();
+        set_state(&s2, id, match &r {
+            Ok(_) => JobState::Done,
+            Err(e) => JobState::Failed(e.clone()),
+        });
+        m.lock().unwrap().finished.push((title, detail, secs, r));
+        ctx.request_repaint();
+    }
+}
+
+impl Jobs {
 
     /// Поставити завдання в чергу.
     pub fn submit(&self, title: impl Into<String>, work: impl FnOnce() -> Result<Option<Undo>, String> + Send + 'static) {
@@ -214,8 +222,17 @@ impl Jobs {
 
     /// Поставити завдання в чергу з подробицями для журналу (звідки, куди).
     pub fn submit_d(&self, title: impl Into<String>, detail: String, work: impl FnOnce() -> Result<Option<Undo>, String> + Send + 'static) {
+        self.enqueue(false, title.into(), detail, Box::new(work));
+    }
+
+    /// Завдання з сервером (FTP, SFTP, WebDAV, хмари) — в окрему чергу, щоб сервер, який не відповідає,
+    /// не тримав локальних операцій.
+    pub fn submit_net(&self, title: impl Into<String>, work: impl FnOnce() -> Result<Option<Undo>, String> + Send + 'static) {
+        self.enqueue(true, title.into(), String::new(), Box::new(work));
+    }
+
+    fn enqueue(&self, net: bool, title: String, detail: String, work: Work) {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        let title = title.into();
         let (m, cv) = &*self.st;
         let mut s = m.lock().unwrap();
         s.list.push((id, title.clone(), JobState::Queued));
@@ -225,8 +242,9 @@ impl Jobs {
                 s.list.remove(i);
             }
         }
-        s.queue.push_back((id, title, detail, Box::new(work)));
-        cv.notify_one();
+        if net { &mut s.net_queue } else { &mut s.queue }.push_back((id, title, detail, work));
+        // два потоки чекають на ту саму змінну — будити обидва, інакше може прокинутися не той
+        cv.notify_all();
     }
 
     /// Записати в журнал операцію, виконану без черги (напр. перейменування).
@@ -277,6 +295,7 @@ impl Jobs {
     fn cancel(&self, id: u64) {
         let mut s = self.st.0.lock().unwrap();
         s.queue.retain(|j| j.0 != id);
+        s.net_queue.retain(|j| j.0 != id);
         s.list.retain(|j| j.0 != id);
     }
 
@@ -430,6 +449,35 @@ pub fn move_job(paths: Vec<PathBuf>, dest: PathBuf) -> impl FnOnce() -> Result<O
 
 #[cfg(test)]
 mod tests {
+    /// Сервер, що не відповідає, не тримає локальних операцій: у серверної черги свій потік.
+    #[test]
+    fn net_queue_does_not_block_local() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::{Duration, Instant};
+        use std::sync::Arc;
+        let jobs = Jobs::new(egui::Context::default());
+        let (stuck, done) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+        let s2 = stuck.clone();
+        jobs.submit_net("сервер", move || {
+            while s2.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Ok(None)
+        });
+        let d2 = done.clone();
+        jobs.submit("локальна", move || {
+            d2.store(true, Ordering::Relaxed);
+            Ok(None)
+        });
+        let t = Instant::now();
+        while !done.load(Ordering::Relaxed) && t.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let ok = done.load(Ordering::Relaxed);
+        stuck.store(false, Ordering::Relaxed);
+        assert!(ok, "локальна операція чекала на серверну");
+    }
+
     use super::*;
 
     #[test]
