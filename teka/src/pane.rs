@@ -211,6 +211,10 @@ pub struct Tab {
     pub net_ready: Option<Result<Vec<Entry>, String>>,
     /// Чи показано вже список цієї мережевої теки (тоді під час перечитування він лишається на екрані).
     pub net_shown: bool,
+    /// Тека змінилася сама (подія стеження), а не через дію користувача: перечитати можна у фоні.
+    pub quiet: bool,
+    /// Мітки з потоків NTFS уже прочитав фоновий потік (у `Entry::label`).
+    pub labels_ready: bool,
 }
 
 impl Tab {
@@ -250,6 +254,8 @@ impl Tab {
             manual: Vec::new(),
             net_ready: None,
             net_shown: false,
+            quiet: false,
+            labels_ready: false,
         }
     }
 
@@ -276,6 +282,7 @@ impl Tab {
         self.fmt_pending = true;
         self.net_ready = None;
         self.net_shown = false;
+        self.quiet = false;
     }
 
     /// Оновити «слід»: нова тека поза ним — новий слід; тека на шляху сліду (або «Цей ПК») — слід лишається.
@@ -347,6 +354,7 @@ impl Tab {
 
     pub fn load(&mut self, show_hidden: bool, types: &mut TypeNames) {
         self.loaded = true;
+        self.quiet = false;
         match &self.loc {
             Loc::ThisPc => {
                 self.entries.clear();
@@ -358,6 +366,7 @@ impl Tab {
             Loc::Dir(p) => {
                 let net = self.net_ready.take();
                 self.net_shown = matches!(net, Some(Ok(_)));
+                self.labels_ready = self.net_shown;
                 let res = net.unwrap_or_else(|| {
                     list_dir(p, show_hidden, types).map_err(|e| crate::model::io_err(&e)).map(|mut v| {
                         crate::model::list_expanded(&mut v, &self.expanded, show_hidden, types);

@@ -136,17 +136,19 @@ impl App {
     pub(super) fn apply_labels(labels: &std::collections::HashMap<String, u8>, marks: &std::collections::HashMap<String, u8>, rules: &[(crate::filters::Compiled, u8)], ads: bool, tab: &mut Tab) {
         // мітки з потоків NTFS — лише для звичайних тек розумного розміру (кожен файл — окреме читання)
         // (у мережевій теці це запит до сервера на кожен файл — там лише мітки з налаштувань)
-        let ads = ads && tab.loc.dir().is_some_and(|d| matches!(tab.loc, Loc::Dir(_)) && !win::is_net_path(d)) && tab.entries.len() <= 5000;
+        let ads = ads && tab.loc.dir().is_some_and(|d| matches!(tab.loc, Loc::Dir(_)) && !win::is_net_path(d)) && tab.entries.len() <= crate::model::MAX_LABEL_FILES;
         if labels.is_empty() && marks.is_empty() && rules.is_empty() && !ads {
             return;
         }
         let virt = tab.loc.is_virtual() && !matches!(tab.loc, Loc::Search(..) | Loc::Collection(_));
+        let ready = std::mem::take(&mut tab.labels_ready);
         for e in &mut tab.entries {
             let key = crate::tools::label_key(&e.path);
             e.status = marks.get(&key).copied().unwrap_or(0);
+            let stream = std::mem::take(&mut e.label);
             e.label = labels.get(&key).copied().unwrap_or(0);
             if e.label == 0 && ads {
-                e.label = crate::tools::read_label_stream(&e.path).unwrap_or(0);
+                e.label = if ready { stream } else { crate::tools::read_label_stream(&e.path).unwrap_or(0) };
             }
             // мітка вручну має перевагу; інакше — перший фільтр, що підходить
             if e.label == 0 {
@@ -218,6 +220,7 @@ impl App {
                         }
                     }
                     t.loaded = false;
+                    t.quiet = !watch_new;
                 }
             }
         }
@@ -241,19 +244,28 @@ impl App {
         let hidden = self.show_hidden;
         let tab = self.panes[p].tab_mut();
         let Loc::Dir(d) = &tab.loc else { return false };
-        if tab.net_ready.is_some() || !win::is_net_path(d) {
+        if tab.net_ready.is_some() {
+            return false;
+        }
+        let net = win::is_net_path(d);
+        // велика локальна тека змінилася (щось завантажується, пише програма): читання, мітки й сортування
+        // тисяч файлів — помітний ривок під час гортання (0.44.17). Після дій користувача — одразу, як і було
+        if !net && !(tab.quiet && tab.error.is_none() && tab.entries.len() >= 300) {
+            // старіший список, що ще читається, не має замінити щойно прочитаний
+            self.net_lists.retain(|x| x.0 != tab.loc);
             return false;
         }
         let d = d.clone();
         tab.loaded = true;
-        if !tab.net_shown {
+        tab.quiet = false;
+        if net && !tab.net_shown {
             tab.entries.clear();
             tab.error = Some(crate::ftp::LOADING.into());
             tab.resort();
         }
         match self.net_lists.iter_mut().find(|x| x.0 == tab.loc) {
             Some(x) => x.1 = true, // уже читається — зміни після початку читання забере повторне
-            None => self.net_lists.push((tab.loc.clone(), false, crate::model::list_dir_bg(d, tab.expanded.clone(), hidden))),
+            None => self.net_lists.push((tab.loc.clone(), false, crate::model::list_dir_bg(d, tab.expanded.clone(), hidden, (tab.fmt.sort, tab.fmt.asc), !net && self.nav.label_ads))),
         }
         true
     }
@@ -272,9 +284,12 @@ impl App {
             };
             let (loc, again, _) = self.net_lists.remove(i);
             for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc) {
-                // після невдачі не питати вдруге одразу: ще один тайм-аут
-                t.net_ready = if again && res.is_ok() { None } else { Some(res.clone()) };
+                t.net_ready = Some(res.clone());
                 t.loaded = false;
+            }
+            // змінилося, поки читали, — ще раз (після невдачі — ні: це був би ще один тайм-аут)
+            if let (true, true, Loc::Dir(d)) = (again, res.is_ok(), &loc) {
+                self.changed.lock().unwrap().insert(d.clone());
             }
         }
     }

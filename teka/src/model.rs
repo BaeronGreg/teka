@@ -164,14 +164,24 @@ pub fn list_expanded(out: &mut Vec<Entry>, expanded: &std::collections::HashSet<
     }
 }
 
-/// Мережева тека — у фоновому потоці; готовий список забирає `App::poll_net`.
-pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, show_hidden: bool) -> std::sync::mpsc::Receiver<Result<Vec<Entry>, String>> {
+/// Тека у фоновому потоці (мережева або велика локальна, що змінилася); готовий список забирає `App::poll_net`.
+/// `sort` — поточне сортування вкладки: потік вікна отримує вже впорядковане. `labels` — прочитати й мітки з потоків NTFS.
+pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, show_hidden: bool, sort: (SortKey, bool), labels: bool) -> std::sync::mpsc::Receiver<Result<Vec<Entry>, String>> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         win::com_init();
         let mut types = TypeNames::default();
         let r = list_dir(&dir, show_hidden, &mut types).map_err(|e| io_err(&e)).map(|mut v| {
             list_expanded(&mut v, &expanded, show_hidden, &mut types);
+            // стовпці, що обчислюються окремо, тут ще без значень — їх упорядкує вкладка
+            if matches!(sort.0, SortKey::Name | SortKey::Size | SortKey::Type | SortKey::Modified | SortKey::Created | SortKey::Ext) {
+                sort_entries(&mut v, sort.0, sort.1);
+            }
+            if labels && v.len() <= MAX_LABEL_FILES {
+                for e in &mut v {
+                    e.label = crate::tools::read_label_stream(&e.path).unwrap_or(0);
+                }
+            }
             v
         });
         let _ = tx.send(r);
@@ -179,6 +189,9 @@ pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, s
     });
     rx
 }
+
+/// Мітки з потоків NTFS — лише в теках розумного розміру (кожен файл — окреме читання).
+pub const MAX_LABEL_FILES: usize = 5000;
 
 /// Підтеки для дерева й меню «›»: локальні — одразу; мережеві — останні відомі (`None` — ще читаються),
 /// а свіжі дочитує фоновий потік.

@@ -19,12 +19,19 @@ struct State {
 
 pub struct Thumbs {
     st: Arc<(Mutex<State>, Condvar)>,
-    tex: HashMap<Key, Option<TextureHandle>>,
+    /// Текстура й номер кадру, коли її востаннє показували.
+    tex: HashMap<Key, (Option<TextureHandle>, u64)>,
+    /// Готові, але ще не перетворені на текстури (не більше `PER_FRAME` за кадр).
+    ready: std::collections::VecDeque<(Key, Img)>,
+    frame: u64,
     pending: HashSet<Key>,
 }
 
 const MAX_QUEUE: usize = 300;
 const MAX_CACHE: usize = 1500;
+/// Після переповнення лишаються стільки останніх показаних.
+const KEEP_CACHE: usize = 1000;
+const PER_FRAME: usize = 6;
 
 pub fn mtime_key(t: Option<SystemTime>) -> u64 {
     t.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
@@ -38,13 +45,15 @@ impl Thumbs {
             .name("thumbs".into())
             .spawn(move || worker(st2, ctx))
             .expect("thread");
-        Thumbs { st, tex: HashMap::new(), pending: HashSet::new() }
+        Thumbs { st, tex: HashMap::new(), ready: Default::default(), frame: 0, pending: HashSet::new() }
     }
 
     /// Забрати готові результати й завантажити текстури (раз на кадр).
     pub fn poll(&mut self, ctx: &egui::Context) {
-        let done = std::mem::take(&mut self.st.0.lock().unwrap().done);
-        for (k, img) in done {
+        self.frame += 1;
+        self.ready.extend(std::mem::take(&mut self.st.0.lock().unwrap().done));
+        for _ in 0..PER_FRAME {
+            let Some((k, img)) = self.ready.pop_front() else { break };
             self.pending.remove(&k);
             let t = img.map(|(w, h, px, premul)| {
                 let ci = if premul {
@@ -54,17 +63,26 @@ impl Thumbs {
                 };
                 ctx.load_texture(format!("thumb:{}:{}", k.0.display(), k.1), ci, TextureOptions::LINEAR)
             });
-            self.tex.insert(k, t);
+            self.tex.insert(k, (t, self.frame));
         }
+        if !self.ready.is_empty() {
+            ctx.request_repaint();
+        }
+        // прибрати давно не показані, а не все одразу: видимі мініатюри зникали й читалися знову
         if self.tex.len() > MAX_CACHE {
-            self.tex.clear();
+            let mut used: Vec<u64> = self.tex.values().map(|v| v.1).collect();
+            let i = used.len() - KEEP_CACHE;
+            let oldest = *used.select_nth_unstable(i).1;
+            let now = self.frame;
+            self.tex.retain(|_, v| v.1 >= oldest || v.1 + 2 >= now);
         }
     }
 
     /// Текстура й її розмір у пікселях; None — ще не готова (запит поставлено в чергу) або недоступна.
     pub fn get(&mut self, path: &Path, size: u32, mtime: u64) -> Option<(TextureId, egui::Vec2)> {
         let k = (path.to_path_buf(), size, mtime);
-        if let Some(t) = self.tex.get(&k) {
+        if let Some((t, used)) = self.tex.get_mut(&k) {
+            *used = self.frame;
             return t.as_ref().map(|t| (t.id(), t.size_vec2()));
         }
         if self.pending.insert(k.clone()) {

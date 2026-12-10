@@ -376,6 +376,7 @@ impl eframe::App for App {
         self.request_sizes();
         self.apply_sizes();
         self.thumbs.poll(ctx);
+        self.icons.poll(ctx);
         self.sync_watches();
         if !self.wins.iter().any(|w| w.id == self.ui_win) {
             self.ui_win = 0;

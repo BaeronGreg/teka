@@ -15,6 +15,9 @@ use crate::win::DriveInfo;
 #[derive(Default)]
 pub struct Tree {
     cache: HashMap<PathBuf, Vec<(String, PathBuf)>>,
+    /// Теки, що змінилися: показуються старі підтеки, поки фоновий потік читає нові.
+    stale: std::collections::HashSet<PathBuf>,
+    fresh: std::sync::Arc<std::sync::Mutex<Vec<(PathBuf, Vec<(String, PathBuf)>)>>>,
     /// Дерево має фокус клавіатури (клік по вузлу); клік у списку файлів його знімає.
     pub focus: bool,
     /// Вузол під клавіатурним курсором.
@@ -79,16 +82,34 @@ const SI_PC: i32 = 94;
 impl Tree {
     pub fn clear(&mut self) {
         self.cache.clear();
+        self.stale.clear();
     }
 
     pub fn invalidate(&mut self, dirs: &std::collections::HashSet<PathBuf>) {
-        self.cache.retain(|k, _| !dirs.contains(k));
+        self.stale.extend(dirs.iter().filter(|d| self.cache.contains_key(*d)).cloned());
+    }
+
+    /// Забрати перечитані у фоні підтеки (раз на кадр).
+    fn poll_fresh(&mut self) {
+        for (p, v) in std::mem::take(&mut *self.fresh.lock().unwrap()) {
+            if let Some(c) = self.cache.get_mut(&p) {
+                *c = v;
+            }
+        }
     }
 
     /// `None` — мережева тека ще читається.
     fn subdirs(&mut self, p: &Path, hidden: bool) -> Option<Vec<(String, PathBuf)>> {
         if crate::win::is_net_path(p) {
             return crate::model::list_subdirs_bg(p, hidden);
+        }
+        if self.stale.remove(p) && self.cache.contains_key(p) {
+            let (dir, fresh) = (p.to_path_buf(), self.fresh.clone());
+            std::thread::spawn(move || {
+                let v = list_subdirs(&dir, hidden);
+                fresh.lock().unwrap().push((dir, v));
+                crate::win::wake();
+            });
         }
         Some(self.cache.entry(p.to_path_buf()).or_insert_with(|| list_subdirs(p, hidden)).clone())
     }
@@ -203,6 +224,7 @@ impl Tree {
         self.was_pc = is_pc;
         // список вузлів минулого кадру потрібен для згортання вище — очищаємо лише тепер
         self.visible.clear();
+        self.poll_fresh();
         self.closing = std::mem::take(&mut self.collapse_all);
         let closing = self.closing;
         let ctx = ui.ctx().clone();

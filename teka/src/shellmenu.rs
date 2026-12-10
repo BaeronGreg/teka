@@ -35,6 +35,8 @@ pub enum Picked {
     /// «Видалити» / «Перейменувати» з меню Windows — виконає «Тека» сама (з журналом і перейменуванням у списку).
     Delete,
     Rename,
+    /// «Властивості» одного файлу чи теки — власне вікно «Теки» (`propwin`).
+    Properties(PathBuf),
     /// Пункт «Теки».
     Teka(Action),
 }
@@ -311,9 +313,18 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
             } else {
                 String::new()
             };
+            // кілька файлів, диски й мережа — стандартне вікно Windows
+            let own_props = match (files, background) {
+                ([f], _) => Some(f.as_path()),
+                ([], bg) => bg,
+                _ => None,
+            }
+            .filter(|p| p.parent().is_some() && !crate::win::is_net_path(p))
+            .map(Path::to_path_buf);
             result = match verb.as_str() {
                 "delete" if intercept => Ok(Picked::Delete),
                 "rename" if intercept => Ok(Picked::Rename),
+                "properties" if own_props.is_some() => Ok(Picked::Properties(own_props.unwrap())),
                 _ => {
                     let dir_w = background.or_else(|| files.first().and_then(|f| f.parent())).map(wide);
                     let info = CMINVOKECOMMANDINFOEX {
@@ -445,6 +456,27 @@ unsafe fn query_once(files: &[PathBuf], background: Option<&Path>) -> i32 {
 #[cfg(test)]
 mod timing {
     use super::*;
+
+    /// «Властивості» в меню Windows мають назву «properties» — за нею відкривається вікно «Теки».
+    #[test]
+    fn properties_verb() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, GetMenuItemCount, GetMenuItemID};
+        crate::win::com_init();
+        let f = std::env::current_exe().unwrap();
+        unsafe {
+            let menu = CreatePopupMenu();
+            let cm = context_menu(HWND(null_mut()), &[f], None).unwrap();
+            cm.QueryContextMenu(HMENU(menu as _), 0, FIRST_ID, LAST_ID, CMF_EXPLORE).unwrap();
+            let found = (0..GetMenuItemCount(menu)).map(|i| GetMenuItemID(menu, i)).filter(|id| (FIRST_ID..=LAST_ID).contains(id)).any(|id| {
+                let mut buf = [0u16; 128];
+                let ok = cm.GetCommandString((id - FIRST_ID) as usize, GCS_VERBW, None, PSTR(buf.as_mut_ptr() as *mut u8), buf.len() as u32).is_ok();
+                let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
+                ok && String::from_utf16_lossy(&buf[..n]).eq_ignore_ascii_case("properties")
+            });
+            DestroyMenu(menu);
+            assert!(found);
+        }
+    }
 
     /// Скільки часу оболонка будує своє меню: уперше в іншому потоці (як `warm_up`), далі — тут
     /// (`cargo test menu_timing -- --ignored --nocapture`).

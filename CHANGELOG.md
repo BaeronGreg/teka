@@ -2,6 +2,11 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.17
+- **Smooth scrolling in large folders.** When something in a folder with hundreds of files changed (a download, a program writing a file), Teka re-read the whole list in the middle of scrolling, which caused a hitch. Such a list is now re-read in the background. Icons of programs and shortcuts are also read in the background: the usual icon is shown first, then the file's own.
+- **Thumbnails no longer disappear in long folders.** After 1500 thumbnails Teka dropped all of them, including the visible ones, and loaded them again. Now only those not shown for a long time are dropped.
+- **Properties from the right-click menu open Teka's own window**, the same as Alt+Enter. For several files, drives and network folders it is still the Windows window; from Teka's window it opens with “Windows properties…”.
+
 ### What's new in 0.44.16
 - **“This PC”, Recycle Bin and Network on the desktop open in Teka.** When Teka replaces File Explorer, double-clicking these icons now opens a tab in Teka; before, only folders and drives did. Nothing to set up: if the replacement is on, the icons are added when the new version starts. Turning the replacement off restores them too.
 

@@ -17,7 +17,42 @@ pub struct Icons {
     textures: Vec<TextureHandle>,
     /// тека → чи має власний значок (для дерева: атрибути читаються один раз)
     special: HashMap<std::path::PathBuf, bool>,
+    /// Значки з самих файлів (програми, ярлики, особливі теки) читає фоновий потік: на диску чи з
+    /// антивірусом це десятки мілісекунд на файл — ривок під час гортання (0.44.17).
+    reader: Option<Reader>,
+    /// Попередні значки після «Оновити» — показуються, поки читаються нові.
+    prev: HashMap<String, Option<TextureId>>,
 }
+
+type Pixels = Option<(usize, usize, Vec<u8>)>;
+
+struct Reader {
+    tx: std::sync::mpsc::Sender<(String, std::path::PathBuf, bool)>,
+    rx: std::sync::mpsc::Receiver<(String, Pixels)>,
+    pending: std::collections::HashSet<String>,
+}
+
+impl Reader {
+    fn start(ctx: Context) -> Reader {
+        let (tx, jobs) = std::sync::mpsc::channel::<(String, std::path::PathBuf, bool)>();
+        let (out, rx) = std::sync::mpsc::channel();
+        let _ = std::thread::Builder::new().name("icons".into()).spawn(move || {
+            win::com_init();
+            for (key, path, large) in jobs {
+                let cloud = win::cloud_icon_resource(&path).and_then(|spec| win::icon_from_resource(&spec, large));
+                let px = cloud.or_else(|| win::icon_rgba(&path.to_string_lossy(), 0, false, large));
+                if out.send((key, px)).is_err() {
+                    return;
+                }
+                ctx.request_repaint();
+            }
+        });
+        Reader { tx, rx, pending: Default::default() }
+    }
+}
+
+/// Скільки готових значків перетворювати на текстури за кадр.
+const ICONS_PER_FRAME: usize = 8;
 
 /// Тека з власним значком («Завантаження», «Відеозаписи», теки з desktop.ini): Windows позначає
 /// такі теки атрибутом «лише читання» або «системна». Лише звичайні шляхи на дисках («X:\…») —
@@ -83,7 +118,8 @@ impl Icons {
         }
         if e.is_dir {
             if special_dir(&e.path, e.attrs) {
-                if let Some(t) = self.real_sized(ctx, &e.path, large) {
+                let key = format!("@{}{sfx}", e.path.to_string_lossy());
+                if let Some(t) = self.from_file(ctx, key, &e.path, large) {
                     return Some(t);
                 }
             }
@@ -91,10 +127,44 @@ impl Icons {
         }
         if PER_FILE.contains(&e.ext.as_str()) && !win::is_net_path(&e.path) {
             let k = e.path.to_string_lossy().into_owned();
-            return self.load(ctx, format!("{k}{sfx}"), &k, 0, false, large);
+            if let Some(t) = self.from_file(ctx, format!("{k}{sfx}"), &e.path, large) {
+                return Some(t);
+            }
         }
         let q = if e.ext.is_empty() { "file".to_string() } else { format!("file.{}", e.ext) };
         self.load(ctx, format!(".{}{sfx}", e.ext), &q, 0x80, true, large)
+    }
+
+    /// Значок із самого файлу; `None` — ще читається або його немає (тоді — звичайний для типу).
+    fn from_file(&mut self, ctx: &Context, key: String, path: &Path, large: bool) -> Option<TextureId> {
+        if let Some(v) = self.map.get(&key) {
+            return *v;
+        }
+        let r = self.reader.get_or_insert_with(|| Reader::start(ctx.clone()));
+        let old = self.prev.get(&key).copied().flatten();
+        if !r.pending.contains(&key) {
+            let _ = r.tx.send((key.clone(), path.to_path_buf(), large));
+            r.pending.insert(key);
+        }
+        old
+    }
+
+    /// Забрати прочитані у фоні значки (раз на кадр).
+    pub fn poll(&mut self, ctx: &Context) {
+        let Some(r) = &mut self.reader else { return };
+        for _ in 0..ICONS_PER_FRAME {
+            let Ok((key, px)) = r.rx.try_recv() else { return };
+            r.pending.remove(&key);
+            let id = px.map(|(w, h, rgba)| {
+                let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
+                let id = t.id();
+                self.textures.push(t);
+                id
+            });
+            self.prev.remove(&key);
+            self.map.insert(key, id);
+        }
+        ctx.request_repaint(); // решта — у наступному кадрі
     }
 
     pub fn folder(&mut self, ctx: &Context) -> Option<TextureId> {
@@ -189,7 +259,9 @@ impl Icons {
 
     /// Скинути кеш файлових іконок (після зміни .exe/.lnk).
     pub fn clear_per_file(&mut self) {
-        self.map.retain(|k, _| !(k.contains('\\') && !k.starts_with('@')));
+        let per_file = |k: &String| k.contains('\\') && !k.starts_with('@');
+        self.prev = self.map.iter().filter(|(k, _)| per_file(k)).map(|(k, v)| (k.clone(), *v)).collect();
+        self.map.retain(|k, _| !per_file(k));
     }
 }
 

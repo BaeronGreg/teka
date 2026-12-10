@@ -404,6 +404,7 @@ impl App {
                         self.run_op(if extended { FileOp::Delete } else { FileOp::Recycle }, files, None)
                     }
                     Ok(Picked::Rename) if on_selection => self.apply(Action::StartRename, ctx),
+                    Ok(Picked::Properties(path)) => self.props = Some(crate::propwin::PropWin::new(path, ctx)),
                     Ok(Picked::Invoked) => self.reload_all(),
                     Ok(_) => {}
                     Err(e) => self.status(e),
