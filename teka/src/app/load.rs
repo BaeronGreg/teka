@@ -37,6 +37,24 @@ impl App {
     /// Шлях ззовні (0.42): якщо тека вже відкрита у вкладці (спершу активна панель, у ній — активна
     /// вкладка), перейти до цієї вкладки, а файл — виділити в ній; інакше нова вкладка в активній панелі.
     pub(super) fn open_external(&mut self, path: PathBuf) {
+        // «Цей ПК», Кошик, «Мережа» з робочого столу (0.44.16)
+        if let Some(loc) = Loc::from_shell(&path.to_string_lossy()) {
+            let panes: &[usize] = if self.dual { &[self.active, 1 - self.active] } else { &[self.active] };
+            let found = panes.iter().find_map(|&p| {
+                let pane = &self.panes[p];
+                let i = if pane.tab().loc == loc { Some(pane.active) } else { pane.tabs.iter().position(|t| t.loc == loc) };
+                i.map(|i| (p, i))
+            });
+            match found {
+                Some((p, i)) => {
+                    self.active = p;
+                    self.panes[p].active = i;
+                    self.panes[p].tab_mut().loaded = false;
+                }
+                None => self.actions.push(Action::NewTab(self.active, loc)),
+            }
+            return;
+        }
         let (dir, file) = if win::is_net_path(&path) {
             // мережу в потоці вікна не питати: з розширенням — файл, без нього — тека
             match path.parent().filter(|_| path.extension().is_some()).map(Path::to_path_buf) {

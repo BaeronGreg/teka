@@ -105,6 +105,16 @@ impl Loc {
             Loc::Network(s) => format!("network:{}", s.as_deref().unwrap_or("")),
         }
     }
+    /// Значок робочого столу, відкритий оболонкою: «::{CLSID}» (`system::SHELL_ICONS`).
+    pub fn from_shell(s: &str) -> Option<Loc> {
+        let id = s.trim().strip_prefix("::")?;
+        match crate::system::SHELL_ICONS.iter().position(|c| c.eq_ignore_ascii_case(id))? {
+            0 => Some(Loc::ThisPc),
+            1 => Some(Loc::Recycle),
+            _ => Some(Loc::Network(None)),
+        }
+    }
+
     pub fn from_config(s: &str) -> Loc {
         if let Some(n) = s.strip_prefix("collection:") {
             return Loc::Collection(n.to_string());

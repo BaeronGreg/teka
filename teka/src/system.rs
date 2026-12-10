@@ -526,10 +526,23 @@ fn should_refresh(cmd: Option<String>, exe: &str, want: &str) -> bool {
     reg_exe.eq_ignore_ascii_case(exe) || !Path::new(&reg_exe).exists()
 }
 
+/// Значки робочого столу, що не є теками на диску: «Цей ПК», Кошик, «Мережа». Дієслова тек і дисків на них
+/// не діють — потрібні власні в CLSID. Windows передає такий значок як «::{CLSID}» (`Loc::from_shell`).
+pub const SHELL_ICONS: [&str; 3] = ["{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "{645FF040-5081-101B-9F08-00AA002F954E}", "{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}"];
+
+fn icon_root(clsid: &str) -> String {
+    format!(r"Software\Classes\CLSID\{clsid}\shell")
+}
+
 /// Після оновлення формату команди чи перенесення exe — привести команди заміни Провідника до цього exe.
 pub fn refresh_explorer_commands() {
     let Ok(exe) = exe_str() else { return };
     if explorer_replaced() && should_refresh(reg_get(r"Software\Classes\Directory\shell\teka\command", None), &exe, &folder_command(&exe)) {
+        let _ = set_explorer_replacement(true);
+    }
+    // заміну ввімкнено ще до появи значків робочого столу (0.44.16) — дописати їх, якщо вона веде сюди
+    let ours = explorer_replaced() && reg_get(r"Software\Classes\Directory\shell\teka\command", None).is_some_and(|c| c.eq_ignore_ascii_case(&folder_command(&exe)));
+    if ours && SHELL_ICONS.iter().any(|c| reg_get(&format!(r"{}\teka\command", icon_root(c)), None).is_none()) {
         let _ = set_explorer_replacement(true);
     }
     if win_e_replaced() && should_refresh(reg_get(&format!(r"{WIN_E_KEY}\shell\opennewwindow\command"), None), &exe, &format!("\"{exe}\" --show")) {
@@ -592,7 +605,9 @@ pub fn set_explorer_replacement(enable: bool) -> Result<(), String> {
     use windows_sys::Win32::UI::Shell::SHChangeNotify;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = exe.to_string_lossy();
-    for root in [r"Software\Classes\Directory\shell", r"Software\Classes\Drive\shell"] {
+    let roots = [r"Software\Classes\Directory\shell".to_string(), r"Software\Classes\Drive\shell".to_string()];
+    for root in roots.into_iter().chain(SHELL_ICONS.iter().map(|c| icon_root(c))) {
+        let root = root.as_str();
         if enable {
             reg_set(&format!(r"{root}\teka"), None, crate::i18n::t("Відкрити в «Теці»"))?;
             reg_set(&format!(r"{root}\teka\command"), None, &folder_command(&exe))?;
@@ -742,6 +757,16 @@ pub fn run_custom(c: &CustomCmd, selection: &[std::path::PathBuf], dir: Option<&
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_icons() {
+        use crate::pane::Loc;
+        assert!(Loc::from_shell("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}") == Some(Loc::ThisPc));
+        assert!(Loc::from_shell("::{645ff040-5081-101b-9f08-00aa002f954e}") == Some(Loc::Recycle));
+        assert!(Loc::from_shell("::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}") == Some(Loc::Network(None)));
+        assert!(Loc::from_shell("::{00000000-0000-0000-0000-000000000000}").is_none());
+        assert!(Loc::from_shell(r"C:\Windows").is_none());
+    }
 
     #[test]
     fn shell_args() {

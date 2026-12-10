@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.16
+- **“This PC”, Recycle Bin and Network on the desktop open in Teka.** When Teka replaces File Explorer, double-clicking these icons now opens a tab in Teka; before, only folders and drives did. Nothing to set up: if the replacement is on, the icons are added when the new version starts. Turning the replacement off restores them too.
+
 ### What's new in 0.44.15
 - **The Recycle Bin opens in Teka.** Clicking “Recycle Bin” in the folder tree opens it in the panel instead of File Explorer: deleted files from all drives, “Original location” and “Date deleted” columns (newest first), preview and thumbnails as for ordinary files. Right-click — “Restore” (to the original place; if a file with that name is already there — next to it, with “(2)”), “Delete permanently” (Del) and “Empty Recycle Bin”, with a confirmation. A restore can be undone (Ctrl+Z puts it back into the Recycle Bin).
 - **Network opens in Teka.** Clicking “Network” shows what Windows sees: computers and other devices (a router, media devices, printers). Double-clicking a device opens it the way File Explorer does (usually its web page); a computer shows its shared folders, which open as ordinary network folders. Typing `\\computer` in the path bar also lists its shared folders; “Up” from a shared folder goes back to them. If no computers are visible (network discovery is off, the network is “Public”), Teka says so. File Explorer is still in the right-click menu.
