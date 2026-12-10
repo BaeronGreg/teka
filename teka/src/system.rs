@@ -29,12 +29,60 @@ pub fn send_to_running(msg: &str) -> bool {
         if h == INVALID_HANDLE_VALUE {
             return false;
         }
+        // дозволити «Теці», що вже працює (зокрема з правами адміністратора), вийти на передній план
+        windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(u32::MAX);
         let b = msg.as_bytes();
         let mut n = 0u32;
         let ok = WriteFile(h, b.as_ptr(), b.len() as u32, &mut n, null_mut()) != 0;
         CloseHandle(h);
         ok
     }
+}
+
+/// Права каналу (0.44.7): канал «Теки», запущеної з правами адміністратора, має високий рівень
+/// цілісності, і звичайні запуски не могли в нього писати — відкривалася друга «Тека» (два значки
+/// в треї). Тому доступ явно: SYSTEM, адміністратори й поточний користувач; мітка — середній рівень.
+fn pipe_sddl(user_sid: &str) -> String {
+    format!("D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{user_sid})S:(ML;;NW;;;ME)")
+}
+
+/// SID поточного користувача рядком («S-1-5-21-…»).
+fn user_sid() -> Option<String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
+    use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut tok = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut tok) == 0 {
+            return None;
+        }
+        let mut len = 0u32;
+        GetTokenInformation(tok, TokenUser, null_mut(), 0, &mut len);
+        let mut buf = vec![0u64; (len as usize).div_ceil(8).max(1)];
+        let ok = GetTokenInformation(tok, TokenUser, buf.as_mut_ptr() as _, len, &mut len) != 0;
+        CloseHandle(tok);
+        if !ok {
+            return None;
+        }
+        let tu = &*(buf.as_ptr() as *const TOKEN_USER);
+        let mut s: *mut u16 = null_mut();
+        if ConvertSidToStringSidW(tu.User.Sid, &mut s) == 0 || s.is_null() {
+            return None;
+        }
+        let n = (0..).take_while(|&i| *s.add(i) != 0).count();
+        let r = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
+        LocalFree(s as _);
+        Some(r)
+    }
+}
+
+/// Дескриптор безпеки каналу (живе весь час роботи процесу).
+fn pipe_security() -> Option<windows_sys::Win32::Security::PSECURITY_DESCRIPTOR> {
+    use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
+    let sddl = wide(&pipe_sddl(&user_sid()?));
+    let mut sd = null_mut();
+    unsafe { (ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut()) != 0).then_some(sd) }
 }
 
 /// Сервер: приймає шляхи від інших запусків, кладе їх у `inbox` і виводить вікно на передній план.
@@ -44,10 +92,18 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
     use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe};
     std::thread::Builder::new()
         .name("pipe".into())
-        .spawn(move || loop {
+        .spawn(move || {
+            let sd = pipe_security();
+            let sa = windows_sys::Win32::Security::SECURITY_ATTRIBUTES {
+                nLength: std::mem::size_of::<windows_sys::Win32::Security::SECURITY_ATTRIBUTES>() as u32,
+                lpSecurityDescriptor: sd.unwrap_or(null_mut()),
+                bInheritHandle: 0,
+            };
+            let sa_ptr = if sd.is_some() { &sa as *const _ } else { null() };
+            loop {
             let name = wide(&pipe_name());
             // PIPE_ACCESS_INBOUND, PIPE_TYPE_BYTE|PIPE_WAIT, PIPE_UNLIMITED_INSTANCES
-            let h = unsafe { CreateNamedPipeW(name.as_ptr(), 1, 0, 255, 0, 8192, 0, null()) };
+            let h = unsafe { CreateNamedPipeW(name.as_ptr(), 1, 0, 255, 0, 8192, 0, sa_ptr) };
             if h.is_null() || h as isize == -1 {
                 return;
             }
@@ -80,6 +136,7 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
                 }
                 DisconnectNamedPipe(h);
                 CloseHandle(h);
+            }
             }
         })
         .ok();
@@ -596,6 +653,15 @@ mod tests {
         assert!(!should_refresh(Some(format!("\"{other}\" \"%1\"")), exe, &want));
         // exe, якого вже немає, — переписати
         assert!(should_refresh(Some(r#""Z:\немає\Teka.exe" "%1""#.to_string()), exe, &want));
+    }
+
+    #[test]
+    fn pipe_security_for_elevated() {
+        // канал з правами для поточного користувача й міткою середнього рівня (0.44.7)
+        let sid = user_sid().expect("SID користувача");
+        assert!(sid.starts_with("S-1-5-"), "{sid}");
+        assert!(pipe_sddl(&sid).ends_with("S:(ML;;NW;;;ME)"));
+        assert!(pipe_security().is_some());
     }
 
     #[test]

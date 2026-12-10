@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.7
+- **One Teka in the tray, even when running as administrator.** When Teka ran as administrator (the Admin button), a normal start — a shortcut, autostart, opening a folder — could not reach it and opened a second Teka, so two icons appeared in the tray. Now a normal start passes the folder to the running Teka and brings its window up.
+
 ### What's new in 0.44.6
 - **Trial DirectX 12 removed.** Testing showed DirectX 12 does not remove the ghosting while resizing the window, so it is gone; Teka draws with OpenGL only, and the program file is ≈ 3 MB smaller. If you see ghosting while resizing on an NVIDIA card, a program profile in the NVIDIA control panel helps: “Vulkan/OpenGL present method” → “Auto”.
 

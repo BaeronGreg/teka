@@ -104,6 +104,9 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.44.7
+- **One Teka in the tray, even when running as administrator.** When Teka ran as administrator (the Admin button), a normal start — a shortcut, autostart, opening a folder — could not reach it and opened a second Teka, so two icons appeared in the tray. Now a normal start passes the folder to the running Teka and brings its window up.
+
 ### What's new in 0.44.6
 - **Trial DirectX 12 removed.** Testing showed DirectX 12 does not remove the ghosting while resizing the window, so it is gone; Teka draws with OpenGL only, and the program file is ≈ 3 MB smaller. If you see ghosting while resizing on an NVIDIA card, a program profile in the NVIDIA control panel helps: “Vulkan/OpenGL present method” → “Auto”.
 
@@ -527,6 +530,7 @@ Ctrl+L — path · Ctrl+Shift+L — filter and search in the folder (the field i
 The full list (including your changes) is in the program: Help → Keyboard shortcuts. Change them in Settings → Keys.
 
 ## Release history (short)
+- **2026-12-10 — 0.44.7.** Single-instance pipe reachable from a normal start when Teka runs as administrator.
 - **2026-12-10 — 0.44.6.** Trial DirectX 12 removed — OpenGL only.
 - **2026-12-10 — 0.44.5.** Group headers as a band, icons in the tree header, Cyrillic names on FTP, full address in the Server field.
 - **2026-12-10 — 0.44.4.** Updates without freezing or a leftover process, privacy option in the installer, code signing preparation, trial DirectX 12, local crash log, collapse the whole tree.
