@@ -104,6 +104,21 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.44.4
+- **Updates no longer hang.** The program file is replaced in the background, so Teka does not freeze while the Windows permission prompt (UAC) is open, and the prompt appears on top of Teka. The old copy exits right away after an update or Admin restart, and the new one stops it if it still has not closed — before, the old process sometimes stayed and the new version did not start. No more ghost icons in the tray.
+- **Crash log.** If Teka crashes (a program error or an abnormal termination), a record is saved in `teka-crash.log` next to the settings — only on your computer, nothing is sent. On the next start a window shows the record with “Copy report”, “Report on GitHub” (copies the report and opens the new issue page) and “Open log folder”. The whole log — Help → Crash log.
+- **Collapse the whole tree.** A double-click on the “⊟” button in the folder tree header collapses everything: folders, This PC and the groups (Favourites, Servers…). A single click still collapses everything except the path to the current folder.
+- **Privacy in the installer.** A new option “Check for new versions on GitHub at startup” and a short note: Teka collects no data and contacts only GitHub without your action. Full text — [PRIVACY.md](PRIVACY.md).
+- **Preparing for code signing.** A “Code signing policy” section in the README, product name `Teka` in the exe properties, a SignPath signing step in the build (works once the application is approved) — then Windows will stop warning about an unknown publisher.
+- **DirectX 12 (trial).** The environment variable `TEKA_RENDERER=dx12` draws the window with DirectX 12 instead of OpenGL (no resize ghosting with some NVIDIA settings); OpenGL stays the default for now.
+
+### What's new in 0.44.3
+- **The Admin button no longer closes Teka.** The new copy with administrator rights sometimes saw the old one that had not closed yet and quit, so the program disappeared altogether. Now the new copy waits for the old one to exit. While the Windows confirmation (UAC) is open, Teka no longer freezes, and the UAC window appears on top of it; declining shows “Restart cancelled” in the status bar.
+- **Documents without a white flash.** Markdown, PDF and other documents in the built-in viewer no longer show a white rectangle while the Windows preview handler prepares the content: the background is in the theme colour right away.
+- **.cmd/.bat scripts run.** Double-click (Enter) on .cmd, .bat, .reg, .vbs, .wsf runs the file again, as in Windows, instead of showing its text in the viewer; Shift+Enter views it. Cyrillic text in .cmd/.bat shows correctly in the viewer (console code page instead of garbled text).
+- **Autostart stays with the installed Teka.** Another copy of Teka (portable, on a USB drive) with autostart on in its own settings no longer rewrites the Windows autostart entry to itself — the path is updated only when there is no entry or its program was removed or moved.
+- **Double-click on a document opens the built-in viewer.** Now on by default (also for those who had it off); it can be turned off in Settings → Viewer → Documents.
+
 ### What's new in 0.44.2
 - **More compact path bar.** Path parts and the arrows between them take less room, and there is always free space at the right of the bar: a click there opens the path for editing and copying. A long path is no longer cut off at the left where it fits.
 - **No “This PC” at the start of the path.** The path bar starts with the drive (“C: › Users › …”); the Home button leads to This PC. In This PC itself the label stays.
@@ -503,6 +518,8 @@ Ctrl+L — path · Ctrl+Shift+L — filter and search in the folder (the field i
 The full list (including your changes) is in the program: Help → Keyboard shortcuts. Change them in Settings → Keys.
 
 ## Release history (short)
+- **2026-12-10 — 0.44.4.** Updates without freezing or a leftover process, privacy option in the installer, code signing preparation, trial DirectX 12, local crash log, collapse the whole tree.
+- **2026-12-10 — 0.44.3.** Admin restart without disappearing or freezing; theme-coloured background under the preview handler; the built-in document viewer is on by default; another copy no longer takes over autostart.
 - **2026-12-09 — 0.44.2.** More compact path bar with free space at the right and without “This PC” at the start; OneDrive icon from the registry; garbled names shown properly.
 - **2026-12-09 — 0.44.1.** Restoring a backup and resetting are applied without restarting the program; clipboard and a context menu in text fields.
 - **2026-12-09 — 0.44.** The Settings backups window: saving and restoring parts of the settings, a list of backups with descriptions, portable Teka on a USB drive, a reset that keeps what you choose; your own backup folder.

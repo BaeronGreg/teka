@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.44.2** (2026-12-09). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.44.4** (2026-12-10). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -49,6 +49,8 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 
 ## History of completed plans
 - 0.44.2: more compact path bar without “This PC” at the start, OneDrive icon, garbled names.
+- 0.44.4: updates without freezing or tray ghosts, privacy in the installer, SignPath signing preparation, trial DirectX 12, crash log, collapse the whole tree.
+- 0.44.3: Admin restart without disappearing or freezing, documents without a white flash, built-in document viewer by default, autostart not taken over by another copy.
 - 0.44.1: restore and reset without a restart; clipboard and a context menu in text fields.
 - 0.44: the Settings backups window — saving and restoring parts of the settings, a list of backups with descriptions, portable Teka on a USB drive, a reset with a choice of what to keep; your own backup folder.
 - 0.43: automatic settings backups, “Save as…”/“Browse…”, a fixed backup folder, keeping a damaged teka.json; property column names from Windows; Windows dialogs on top of the window; animations in the README.

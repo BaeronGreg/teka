@@ -37,6 +37,10 @@ pub enum State {
     Downloading(Release),
     /// файл завантажено й перевірено — можна замінювати
     Ready(Release),
+    /// exe замінюється (у Program Files — чекаємо на згоду в запиті Windows), 0.44.4
+    Applying(Release),
+    /// нову версію поставлено — перезапустити
+    Applied,
     Failed(String),
 }
 
@@ -264,11 +268,6 @@ pub fn download(r: Release) {
     });
 }
 
-/// Показати помилку у вікні оновлення.
-pub fn fail(e: String) {
-    set(State::Failed(e));
-}
-
 pub fn cancel() {
     CANCEL.store(true, Relaxed);
 }
@@ -297,6 +296,16 @@ pub fn apply() -> Result<(), String> {
         return if code == 0 { Ok(()) } else { Err(crate::i18n::t("не вдалося замінити файл програми").into()) };
     }
     apply_at(&exe)
+}
+
+/// Замінити exe у фоновому потоці (0.44.4): запит UAC блокує потік, що його викликав, до двох
+/// хвилин — у потоці вікна «Тека» на цей час завмирала й здавалася зависла.
+pub fn apply_async(r: Release) {
+    set(State::Applying(r));
+    std::thread::spawn(|| match apply() {
+        Ok(()) => set(State::Applied),
+        Err(e) => set(State::Failed(crate::tr!("Не вдалося оновити: {e}", e))),
+    });
 }
 
 /// Прибрати рештки попереднього оновлення (стару версію й недовантажений файл).

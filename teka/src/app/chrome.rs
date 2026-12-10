@@ -300,6 +300,7 @@ impl App {
                         let hr = tmenu(ui, timg(i_help), crate::i18n::t("Довідка"), |ui| {
                             mi(ui, a, crate::i18n::t("Гарячі клавіші"), "", Action::ShowDialog(Dialog::Hotkeys));
                             mi(ui, a, crate::i18n::t("Перевірити оновлення"), "", Action::CheckUpdate);
+                            mi(ui, a, crate::i18n::t("Журнал збоїв"), "", Action::ShowCrashLog);
                             mi(ui, a, crate::i18n::t("Про програму"), "", Action::ShowDialog(Dialog::About));
                         });
                         let _ = hr;

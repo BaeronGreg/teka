@@ -105,6 +105,8 @@ pub struct App {
     focus_quick: bool,
     /// відкрито вікно оновлення (`app/update.rs`)
     update_win: bool,
+    /// Вікно журналу збоїв: (текст, це збій минулого запуску) — 0.44.4
+    crash_report: Option<(String, bool)>,
     text_focus: bool,
     paste_was_down: bool,
     window: Option<(f32, f32, bool)>,
@@ -287,6 +289,14 @@ impl eframe::App for App {
 
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = &root.ctx().clone();
+        if crate::system::take_admin_started() {
+            self.save_config();
+            crate::config::flush();
+            crate::system::quit_now();
+        }
+        if crate::system::take_admin_cancelled() {
+            self.status(crate::i18n::t("Перезапуск скасовано"));
+        }
         // заголовок вікна в тон теми (вікно з'являється вже після App::new)
         if !self.title_themed {
             let h = crate::system::main_window();

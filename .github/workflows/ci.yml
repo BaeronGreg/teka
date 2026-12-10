@@ -6,11 +6,6 @@
 #   «Тека X.Y» з Teka.exe (портативна) і TekaSetup.exe (той самий файл: з цією назвою він
 #   встановлює себе в систему); опис — «### What's new in X.Y» з CHANGELOG.md і «### Нове в X.Y» з DOCS.md.
 #   Наявний реліз не змінюється.
-# - перед релізом exe підписує SignPath (job sign) — лише якщо задано змінну SIGNPATH_ORGANIZATION_ID;
-#   без неї реліз виходить непідписаним, як і раніше. Потрібні: змінні репозиторію SIGNPATH_ORGANIZATION_ID,
-#   SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG і секрет SIGNPATH_API_TOKEN; конфігурація артефакту —
-#   .signpath/artifact-configuration.xml. Кожен підпис схвалюють вручну в SignPath: на це є година,
-#   потім sign падає і реліз не створюється — «Re-run failed jobs» надішле запит ще раз.
 # - push з перезаписом історії (коміт без спільного предка) CI не запускає — фільтр шляхів не бачить
 #   змінених файлів; ручний запуск (workflow_dispatch) релізу не створює.
 name: CI
@@ -41,7 +36,6 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
       built: ${{ steps.need.outputs.build }}
-      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v5
 
@@ -87,13 +81,50 @@ jobs:
         if: steps.need.outputs.build == 'true'
         run: ./build.ps1
 
-      # установник — той самий exe під іншою назвою (install.rs)
+      # Підпис (SignPath Foundation). Вмикається, коли в налаштуваннях репозиторію задано змінні
+      # SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG і секрет SIGNPATH_API_TOKEN;
+      # без них реліз іде без підпису, як раніше. Кожен запит підтверджується вручну на signpath.io.
+      # Лише для релізу (push): PR і ручний запуск не чекають на підтвердження. Конфігурація артефакту
+      # для SignPath — .signpath/artifact-configuration.xml (version — як у властивостях exe).
+      - uses: actions/upload-artifact@v6
+        id: unsigned
+        if: github.event_name == 'push' && steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        with:
+          name: Teka-unsigned-${{ steps.ver.outputs.version }}
+          path: Teka.exe
+          if-no-files-found: error
+
+      - name: Підпис (SignPath)
+        if: github.event_name == 'push' && steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: SignPath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+          parameters: |
+            version: "${{ steps.ver.outputs.version }}.0"
+
+      - name: Підписаний Teka.exe
+        if: github.event_name == 'push' && steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        run: |
+          $f = Get-ChildItem signed -Recurse -Filter Teka.exe | Select-Object -First 1
+          if (-not $f) { throw 'SignPath не повернув Teka.exe' }
+          Copy-Item $f.FullName Teka.exe -Force
+          $sig = Get-AuthenticodeSignature Teka.exe
+          Write-Host "Підпис: $($sig.Status) — $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw 'Підпис недійсний' }
+
+      # установник — той самий exe під іншою назвою (install.rs); копіюється вже підписаний
       - name: TekaSetup.exe
         if: steps.need.outputs.build == 'true'
         run: Copy-Item Teka.exe TekaSetup.exe
 
       - uses: actions/upload-artifact@v6
-        id: upload
         if: steps.need.outputs.build == 'true'
         with:
           name: Teka-${{ steps.ver.outputs.version }}
@@ -102,62 +133,16 @@ jobs:
             TekaSetup.exe
           if-no-files-found: error
 
-  sign:
-    name: Підпис (SignPath)
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.built == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
-    runs-on: windows-latest
-    timeout-minutes: 90
-    permissions:
-      actions: read
-      contents: read
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
-          github-artifact-id: ${{ needs.build.outputs.artifact }}
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signed
-          parameters: |
-            version: "${{ needs.build.outputs.version }}.0"
-
-      - name: Перевірка підпису
-        run: |
-          foreach ($f in 'signed/Teka.exe', 'signed/TekaSetup.exe') {
-            $s = Get-AuthenticodeSignature $f
-            Write-Host "$f — $($s.Status); $($s.SignerCertificate.Subject)"
-            if ($s.Status -ne 'Valid') { throw "${f}: $($s.StatusMessage)" }
-            if (-not $s.TimeStamperCertificate) { throw "${f}: немає позначки часу" }
-          }
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Teka-${{ needs.build.outputs.version }}-signed
-          path: |
-            signed/Teka.exe
-            signed/TekaSetup.exe
-          if-no-files-found: error
-          overwrite: true
-
   release:
     name: Реліз
-    needs: [build, sign]
-    # sign пропущено (SignPath не налаштовано) — реліз без підпису; sign упав — релізу немає
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.build.outputs.built == 'true' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.built == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.build.outputs.version }}
-      SIGNED: ${{ needs.sign.result == 'success' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -174,7 +159,7 @@ jobs:
       - uses: actions/download-artifact@v7
         if: steps.check.outputs.exists == 'false'
         with:
-          name: Teka-${{ env.VERSION }}${{ needs.sign.result == 'success' && '-signed' || '' }}
+          name: Teka-${{ env.VERSION }}
 
       - name: Опис з DOCS.md
         if: steps.check.outputs.exists == 'false'
@@ -193,10 +178,7 @@ jobs:
           notes += "Download one of the files below:\n- `TekaSetup.exe` installs Teka for your user (Start menu shortcut, uninstall via Settings → Apps);\n- `Teka.exe` is the portable version, no installation needed.\n\n"
           notes += (f"## Нове в {short}\n\n{body}\n\n" if body else "")
           notes += "Завантажте один з файлів нижче:\n- `TekaSetup.exe` — встановлює «Теку» для вашого користувача (ярлик у меню «Пуск», видалення через «Параметри → Програми»);\n- `Teka.exe` — портативна версія, встановлення не потрібне.\n"
-          if os.environ["SIGNED"] == "true":
-              repo = "https://github.com/" + os.environ["GITHUB_REPOSITORY"]
-              notes += (f"\n[Code signing policy]({repo}#code-signing-policy): free code signing provided by [SignPath.io](https://about.signpath.io), "
-                        "certificate by [SignPath Foundation](https://signpath.org).\n")
+          notes += "\n[Code signing policy](https://github.com/BaeronGreg/teka#code-signing-policy) · [Privacy policy](https://github.com/BaeronGreg/teka/blob/main/PRIVACY.md)\n"
           open("notes.md", "w", encoding="utf-8").write(notes)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
               f.write(f"TITLE=Тека {short}\n")

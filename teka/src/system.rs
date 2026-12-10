@@ -456,9 +456,16 @@ pub fn wait_pid(pid: u32, ms: u32) {
     use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject};
     const SYNCHRONIZE: u32 = 0x0010_0000;
     unsafe {
-        let h = OpenProcess(SYNCHRONIZE, 0, pid);
+        // PROCESS_TERMINATE: якщо попередній примірник так і не завершився (завис на виході), зупинити
+        // його — інакше цей запуск знайде його канал і вийде, і «Теки» не буде зовсім (0.44.4)
+        const PROCESS_TERMINATE: u32 = 0x0001;
+        let h = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, 0, pid);
+        let h = if h.is_null() { OpenProcess(SYNCHRONIZE, 0, pid) } else { h };
         if !h.is_null() {
-            WaitForSingleObject(h, ms);
+            if WaitForSingleObject(h, ms) != 0 {
+                windows_sys::Win32::System::Threading::TerminateProcess(h, 1);
+                WaitForSingleObject(h, 3000);
+            }
             CloseHandle(h);
         }
     }
@@ -469,12 +476,50 @@ pub fn restart() -> ! {
     if let Ok(exe) = std::env::current_exe() {
         let _ = std::process::Command::new(exe).arg(format!("--after={}", std::process::id())).spawn();
     }
+    quit_now()
+}
+
+/// Негайно завершити процес (перезапуск): налаштування вже збережено. `process::exit` не викликає Drop
+/// і інколи висне на виході (DLL_PROCESS_DETACH драйвера/COM) — процес лишався, і новий примірник
+/// бачив його канал (0.44.4). Тому: значок трею, реєстрації вікна оболонки — самим, далі TerminateProcess.
+/// Викликати з потоку вікна (реєстрації `shellwin` — thread_local).
+pub fn quit_now() -> ! {
+    crate::background::remove_tray();
+    crate::shellwin::revoke_all();
+    unsafe {
+        windows_sys::Win32::System::Threading::TerminateProcess(windows_sys::Win32::System::Threading::GetCurrentProcess(), 0);
+    }
     std::process::exit(0)
 }
 
-pub fn restart_as_admin() -> bool {
-    let Ok(exe) = std::env::current_exe() else { return false };
-    crate::win::run_verb("runas", &exe.to_string_lossy(), "", None)
+/// Перезапуск від імені адміністратора (0.44.3). Запит UAC — в окремому потоці: ShellExecute з
+/// «runas» не повертається, поки відкрито вікно UAC, і в потоці вікна «Тека» на цей час завмирала.
+/// Новий примірник отримує `--after=<pid>` і чекає, поки цей завершиться, — інакше він бачив канал
+/// старого, просив його «показатися» й виходив, а старий тим часом закривався: «Тека» зникала.
+/// Після згоди процес завершується (налаштування збережено до виклику); відмову видно в `take_admin_cancelled`.
+pub fn restart_as_admin(ctx: &egui::Context) {
+    let Ok(exe) = std::env::current_exe() else { return ADMIN_CANCELLED.store(true, std::sync::atomic::Ordering::Relaxed) };
+    let owner = main_window() as usize;
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let ok = crate::win::run_verb_owned("runas", &exe.to_string_lossy(), &format!("--after={}", std::process::id()), owner as _);
+        // завершення — у потоці вікна (`take_admin_started` → `quit_now`)
+        if ok { &ADMIN_STARTED } else { &ADMIN_CANCELLED }.store(true, std::sync::atomic::Ordering::Relaxed);
+        ctx.request_repaint();
+    });
+}
+
+static ADMIN_CANCELLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ADMIN_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Копію з правами адміністратора запущено — цей примірник має завершитися.
+pub fn take_admin_started() -> bool {
+    ADMIN_STARTED.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Запит прав адміністратора відхилено (один раз після відмови).
+pub fn take_admin_cancelled() -> bool {
+    ADMIN_CANCELLED.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Чи запущено з правами адміністратора.
@@ -615,6 +660,8 @@ pub fn run_elevated(file: &str, params: &str) -> Result<u32, String> {
         sei.lpFile = file.as_ptr();
         sei.lpParameters = params.as_ptr();
         sei.nShow = 0;
+        // запит UAC — поверх вікна «Теки», а не за ним
+        sei.hwnd = main_window() as _;
         if ShellExecuteExW(&mut sei) == 0 || sei.hProcess.is_null() {
             return Err("Потрібен дозвіл адміністратора (запит Windows було відхилено).".into());
         }

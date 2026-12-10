@@ -37,8 +37,8 @@ impl App {
         crate::shellmenu::warm_up(cc.egui_ctx.clone());
         let started_bg = std::env::args().any(|a| a == "--background");
         if cfg.nav.autostart {
-            // оновити шлях у ключі Run (exe могли перенести)
-            let _ = crate::background::set_autostart(true);
+            // оновити шлях у ключі Run (exe могли перенести), не перехоплюючи автозапуск іншої копії
+            crate::background::refresh_autostart();
         }
         let tray = (cfg.nav.background || cfg.nav.autostart || started_bg).then(|| crate::background::Tray::start(cc.egui_ctx.clone()).ok()).flatten();
         let desk = cfg.nav.desktop_dbl.then(|| crate::background::DesktopHook::start(cc.egui_ctx.clone()).ok()).flatten();
@@ -113,6 +113,7 @@ impl App {
             hover_pane: None,
             focus_quick: false,
             update_win: false,
+            crash_report: crate::crashlog::take_new().map(|s| (s, true)),
             text_focus: false,
             paste_was_down: false,
             window: cfg.window,
@@ -278,11 +279,12 @@ impl App {
         self.layouts = cfg.layouts;
         self.tab_groups = cfg.tab_groups;
         let bg = cfg.nav.clone();
+        let prev_auto = self.nav.autostart;
         self.nav = cfg.nav;
         for v in &mut self.imgviews {
             v.set_prefs(bg.viewer_bg, bg.viewer_top, bg.viewer_info);
         }
-        if let Err(e) = self.apply_background(ctx, bg.background, bg.autostart, bg.desktop_dbl) {
+        if let Err(e) = self.apply_background(ctx, bg.background, bg.autostart, bg.desktop_dbl, Some(prev_auto)) {
             self.status(e);
         }
         // кеші, що залежать від вкладок і міток
@@ -296,10 +298,16 @@ impl App {
     }
 
     /// Увімкнути/вимкнути фоновий режим, автозапуск і подвійний клік по робочому столу.
-    pub(super) fn apply_background(&mut self, ctx: &egui::Context, background: bool, autostart: bool, desktop_dbl: bool) -> Result<(), String> {
+    /// `prev_autostart` — попереднє значення налаштування: реєстр змінюється лише коли його справді
+    /// перемкнули (None — явний вибір, як у вікні першого запуску); інакше лише `refresh_autostart`.
+    pub(super) fn apply_background(&mut self, ctx: &egui::Context, background: bool, autostart: bool, desktop_dbl: bool, prev_autostart: Option<bool>) -> Result<(), String> {
         let mut err = Ok(());
-        if autostart != crate::background::autostart_enabled() {
-            err = crate::background::set_autostart(autostart);
+        if prev_autostart != Some(autostart) {
+            if autostart != crate::background::autostart_enabled() {
+                err = crate::background::set_autostart(autostart);
+            }
+        } else if autostart {
+            crate::background::refresh_autostart();
         }
         let want_tray = background || autostart || self.started_bg;
         if want_tray && self.tray.is_none() {
@@ -338,7 +346,7 @@ impl App {
         self.nav.autostart = w.autostart;
         self.nav.background = w.autostart;
         self.nav.desktop_dbl = w.desktop_dbl;
-        if let Err(e) = self.apply_background(ctx, w.autostart, w.autostart, w.desktop_dbl) {
+        if let Err(e) = self.apply_background(ctx, w.autostart, w.autostart, w.desktop_dbl, None) {
             self.status(e);
         }
         self.save_config();

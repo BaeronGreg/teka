@@ -180,7 +180,7 @@ pub fn unregister(key: &str) {
 }
 
 /// Файли й теки з налаштуваннями та даними користувача (у теці `config::data_dir`).
-const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-index.dat", "Teka.exe.new"];
+const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
 const DATA_DIRS: &[&str] = &[crate::settings::BACKUP_DIR, "Резервні копії налаштувань"];
 
 /// Команда для `cmd /c`, що після короткої паузи (щоб цей процес устиг завершитися) видаляє
@@ -238,15 +238,14 @@ fn has_data(dir: &Path) -> bool {
 
 /// Увімкнути в налаштуваннях (тека `dir` — `config::data_dir_for`) фоновий режим і/або автозапуск (вимкнене не
 /// чіпаємо: під час оновлення це вже вибір користувача). Інші налаштування зберігаються.
-pub fn apply_options(dir: &Path, background: bool, autostart: bool) {
-    if !background && !autostart {
-        return;
-    }
+pub fn apply_options(dir: &Path, background: bool, autostart: bool, update_check: bool) {
     let _ = std::fs::create_dir_all(dir);
     let p = dir.join("teka.json");
     let mut cfg: crate::config::Config = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     cfg.nav.background |= background;
     cfg.nav.autostart |= autostart;
+    // єдиний мережевий запит без дії користувача — перевірка оновлень на GitHub; вибір — в установнику (0.44.4)
+    cfg.nav.update_check = update_check;
     if let Ok(s) = serde_json::to_string_pretty(&cfg) {
         let _ = std::fs::write(p, s);
     }
@@ -303,6 +302,7 @@ struct Setup {
     start_menu: bool,
     background: bool,
     autostart: bool,
+    update_check: bool,
     launch: bool,
     old: Option<String>,
     error: Option<String>,
@@ -326,6 +326,7 @@ impl Setup {
             start_menu: true,
             background: cfg.as_ref().map_or(true, |c| c.nav.background),
             autostart: cfg.as_ref().is_some_and(|c| c.nav.autostart),
+            update_check: cfg.as_ref().map_or(true, |c| c.nav.update_check),
             launch: true,
             old,
             error: None,
@@ -355,7 +356,7 @@ impl Setup {
         let t = Target { dir, lnks, key: uninstall_key().into() };
         match install_to(&src, &t, &crate::update::current()) {
             Ok(exe) => {
-                apply_options(&crate::config::data_dir_for(&t.dir), self.background, self.autostart);
+                apply_options(&crate::config::data_dir_for(&t.dir), self.background, self.autostart, self.update_check);
                 self.error = None;
                 self.page = Page::Done(exe);
             }
@@ -409,6 +410,8 @@ impl eframe::App for Setup {
                     ui.checkbox(&mut self.background, crate::i18n::t("Тримати «Теку» у фоні: значок біля годинника, закриття вікна лише ховає її"))
                         .on_hover_text(crate::i18n::t("Значок «Теки» з'являється в області сповіщень панелі задач. Клік по ньому показує вікно, правий клік — меню з пунктом «Вийти», який закриває «Теку» остаточно.\nПотім це можна змінити: «Налаштування → Система → Фоновий режим»."));
                     ui.checkbox(&mut self.autostart, crate::i18n::t("Запускати разом з Windows (згорнутою у фон)"));
+                    ui.checkbox(&mut self.update_check, crate::i18n::t("Перевіряти нові версії на GitHub під час запуску"));
+                    ui.add(egui::Label::new(RichText::new(crate::i18n::t("Приватність: «Тека» не збирає й не надсилає даних про вас чи ваші файли. Без вашої дії вона звертається лише до GitHub — по опис нової версії (цей пункт; потім — «Налаштування → Запуск і навігація → Додому, запуск, вкладки»). Сервери й хмарні сховища — лише ті, що ви підключаєте самі.")).small().color(dim)).wrap());
                     if let Some(e) = &self.error {
                         ui.add_space(4.0);
                         ui.add(egui::Label::new(RichText::new(e).color(pl.error)).wrap());
@@ -614,7 +617,7 @@ mod tests {
         assert_eq!(reg_get(&key, Some("UninstallString")), Some(format!("\"{}\" --uninstall", exe.display())));
         assert!(has_data(&t.dir));
         // параметри установника потрапляють у налаштування, решта налаштувань лишається
-        apply_options(&t.dir, true, false);
+        apply_options(&t.dir, true, false, true);
         let cfg: crate::config::Config = serde_json::from_str(&std::fs::read_to_string(t.dir.join("teka.json")).unwrap()).unwrap();
         assert!(cfg.nav.background && !cfg.nav.autostart && !cfg.dual);
         // повторне встановлення з самої встановленої копії нічого не ламає

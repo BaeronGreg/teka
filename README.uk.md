@@ -48,19 +48,7 @@
 - **`TekaSetup.exe`** — установник: вибір теки (типово `C:\Program Files\Teka`), ярлики в меню «Пуск» і на робочому столі, фоновий режим зі значком біля годинника; видалення — через «Параметри → Програми → Встановлені програми».
 - **`Teka.exe`** — портативна версія: покладіть файл у будь-яку теку й запустіть.
 
-Потрібна Windows 10 1903 або новіша (x64).
-
-## Політика підпису коду (Code signing policy)
-Безкоштовний підпис коду надає [SignPath.io](https://about.signpath.io), сертифікат — [SignPath Foundation](https://signpath.org).
-
-Це стосується релізів, в описі яких є посилання на цю політику; раніші релізи не підписані. Підписані файли збирає з цього репозиторію GitHub Actions, кожен запит на підпис схвалюється вручну.
-
-- Автори й рецензенти: [BaeronGreg](https://github.com/BaeronGreg)
-- Схвалює підпис: [BaeronGreg](https://github.com/BaeronGreg)
-
-### Приватність
-Програма не передає жодних даних іншим системам у мережі, якщо про це не попросив користувач або той, хто її встановлює чи обслуговує. Єдиний виняток — перевірка нової версії: якщо її не вимкнено («Налаштування → Запуск і навігація → Додому, запуск, вкладки → Перевіряти, чи є нова версія «Теки»»), під час запуску «Тека» запитує останній реліз у GitHub API; GitHub, як і за будь-якого вебзапиту, бачить вашу IP-адресу ([політика приватності GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)).
-До FTP, SFTP, WebDAV, Google Drive, OneDrive і Dropbox програма звертається, лише коли ви до них під'єднуєтеся; діють їхні власні політики приватності.
+Потрібна Windows 10 1903 або новіша (x64). Файли релізів збирає GitHub Actions з цього репозиторію, і вони підписані — див. [політику підпису коду](#політика-підпису-коду-code-signing-policy).
 
 ## Збирання з коду
 1. [Rust](https://rustup.rs) (набір **MSVC**, версію задає `teka/rust-toolchain.toml`).
@@ -74,6 +62,17 @@
 
 ## Переклади
 Текст у коді — українською, він же ключ перекладу. Переклади — `teka/assets/lang/<код>.txt`, пари рядків `uk:` / `en:`. Є `en`, `pl`, `de`, `es`, `fr`. Нова мова: скопіювати `en.txt`, замінити `en:` кодом мови, перекласти ці рядки, додати мову в `LANGS` і її код мови Windows у `system_lang` (`teka/src/i18n.rs`). Тест `languages_match_english` перевіряє, що в кожній мові є всі рядки й ті самі підстановки `{}`. Виправлення перекладів — вітаються.
+
+## Політика підпису коду (Code signing policy)
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Безкоштовний підпис коду — [SignPath.io](https://about.signpath.io), сертифікат — [SignPath Foundation](https://signpath.org).
+- Підписуються `Teka.exe` і `TekaSetup.exe` з [Releases](https://github.com/BaeronGreg/teka/releases). Їх збирає з цього репозиторію [GitHub Actions](.github/workflows/ci.yml); кожен запит на підпис підтверджується вручну.
+- Автори й рецензенти змін: [BaeronGreg](https://github.com/BaeronGreg)
+- Затверджує підпис: [BaeronGreg](https://github.com/BaeronGreg)
+
+## Приватність
+Див. [PRIVACY.md](PRIVACY.md). Коротко: «Тека» не збирає даних про вас чи ваші файли й не має телеметрії. Без вашої дії вона лише перевіряє нову версію на GitHub — це можна вимкнути в установнику й у налаштуваннях.
 
 ## Ліцензія
 MIT — див. [LICENSE](LICENSE).

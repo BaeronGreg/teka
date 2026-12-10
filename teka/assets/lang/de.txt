@@ -3913,3 +3913,33 @@ uk: Розширення великими
 de: Erweiterung groß
 uk: розширення малими
 de: Erweiterung klein
+uk: Запит прав адміністратора…
+de: Administratorrechte werden angefordert…
+uk: Встановлення «Теки» {}…
+de: Teka {} wird installiert…
+uk: Якщо Windows питає дозволу на зміни — підтвердіть; після цього «Тека» перезапуститься сама.
+de: Wenn Windows um Erlaubnis für Änderungen bittet, bestätigen Sie; danach startet Teka von selbst neu.
+uk: Перевіряти нові версії на GitHub під час запуску
+de: Beim Start auf GitHub nach neuen Versionen suchen
+uk: Приватність: «Тека» не збирає й не надсилає даних про вас чи ваші файли. Без вашої дії вона звертається лише до GitHub — по опис нової версії (цей пункт; потім — «Налаштування → Запуск і навігація → Додому, запуск, вкладки»). Сервери й хмарні сховища — лише ті, що ви підключаєте самі.
+de: Datenschutz: Teka sammelt und sendet keine Daten über Sie oder Ihre Dateien. Ohne Ihr Zutun kontaktiert sie nur GitHub, um die Beschreibung einer neuen Version abzurufen (diese Option; später — Einstellungen → Start und Navigation → Startseite, Start, Tabs). Server und Cloud-Speicher — nur die, die Sie selbst verbinden.
+uk: Журнал збоїв
+de: Absturzprotokoll
+uk: «Тека» минулого разу закрилася через помилку
+de: Teka wurde beim letzten Mal wegen eines Fehlers beendet
+uk: Запис про збій збережено лише на цьому комп'ютері. Якщо хочете допомогти виправити помилку — скопіюйте звіт і додайте його до повідомлення на GitHub (перегляньте, чи немає в ньому нічого особистого).
+de: Der Absturzbericht wird nur auf diesem Computer gespeichert. Wenn Sie bei der Behebung helfen möchten, kopieren Sie den Bericht und fügen Sie ihn einem Issue auf GitHub hinzu (prüfen Sie, dass er nichts Persönliches enthält).
+uk: Збоїв не було.
+de: Keine Abstürze.
+uk: Копіювати звіт
+de: Bericht kopieren
+uk: Звіт скопійовано
+de: Bericht kopiert
+uk: Повідомити на GitHub
+de: Auf GitHub melden
+uk: Копіює звіт і відкриває сторінку нового повідомлення про помилку — вставте звіт туди (Ctrl+V).
+de: Kopiert den Bericht und öffnet die Seite für ein neues Issue — fügen Sie den Bericht dort ein (Strg+V).
+uk: Відкрити теку журналу
+de: Protokollordner öffnen
+uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
+de: Alles außer dem Pfad zum aktuellen Ordner zuklappen.\nDoppelklick — den ganzen Baum zuklappen.

@@ -95,7 +95,7 @@ $ver = [Res]::Version($v[0], $v[1], $v[2], 0, @(
     'FileVersion',      $fileVer,
     'InternalName',     'Teka',
     'OriginalFilename', 'Teka.exe',
-    'ProductName',      'Тека',
+    'ProductName',      'Teka',  # назва проєкту (вимога SignPath: однакова в усіх підписаних файлах)
     'ProductVersion',   $fileVer,
     'Comments',         'Двопанельний файловий менеджер українською, Rust + egui'
 ))

@@ -6,12 +6,8 @@
     <parameter name="version" required="true" />
   </parameters>
   <zip-file>
-    <pe-file-set product-name="Тека" product-version="${version}" file-version="${version}">
-      <include path="Teka.exe" />
-      <include path="TekaSetup.exe" />
-      <for-each>
-        <authenticode-sign description="Teka" description-url="https://github.com/BaeronGreg/teka" />
-      </for-each>
-    </pe-file-set>
+    <pe-file path="Teka.exe" product-name="Teka" product-version="${version}" file-version="${version}">
+      <authenticode-sign description="Teka" description-url="https://github.com/BaeronGreg/teka" />
+    </pe-file>
   </zip-file>
 </artifact-configuration>

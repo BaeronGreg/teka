@@ -181,6 +181,9 @@ impl App {
                 ctx.copy_text(crate::tools::to_tsv(&rows));
                 self.status(crate::tr!("Скопійовано рядків: {} — можна вставити в Excel", rows.len() - 1));
             }
+            Action::ShowCrashLog => {
+                self.crash_report = Some((crate::crashlog::read_all(), false));
+            }
             Action::CheckUpdate => {
                 self.update_win = true;
                 crate::update::check();
@@ -330,10 +333,9 @@ impl App {
             }
             Action::RestartAdmin => {
                 self.save_config();
-                if crate::system::restart_as_admin() {
-                    std::process::exit(0);
-                }
-                self.status(crate::i18n::t("Перезапуск скасовано"));
+                crate::config::flush();
+                self.status(crate::i18n::t("Запит прав адміністратора…"));
+                crate::system::restart_as_admin(ctx);
             }
             Action::OpenShell(target) => {
                 win::run_verb("open", "explorer.exe", &target, None);

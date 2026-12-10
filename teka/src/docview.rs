@@ -101,8 +101,23 @@ pub fn viewable(p: &Path) -> bool {
     crate::imaging::is_image(p) || TEXT_EXT.contains(&ext_of(p).as_str()) || crate::preview::handler_clsid(p).is_some()
 }
 
+/// Файли, які Windows за подвійним кліком виконує (сценарії, .reg): подвійний клік їх запускає,
+/// а не відкриває у вбудованому переглядачі (0.44.3); переглянути — Shift+Enter.
+pub const RUN_EXT: &[&str] = &["bat", "cmd", "reg", "vbs", "vbe", "wsf"];
+
+pub fn runs_on_open(p: &Path) -> bool {
+    RUN_EXT.contains(&ext_of(p).as_str())
+}
+
 /// Байти → текст (UTF-8, UTF-16 з BOM, інакше кодування Windows); None — двійковий файл.
+#[cfg(test)]
 pub fn decode_text(b: &[u8]) -> Option<String> {
+    decode_text_cp(b, 0)
+}
+
+/// Те саме з кодовою сторінкою для не-UTF-8 тексту: 0 — ANSI (1251), 1 — OEM (866, як пише консоль:
+/// .bat/.cmd).
+pub fn decode_text_cp(b: &[u8], cp: u32) -> Option<String> {
     if b.starts_with(&[0xFF, 0xFE]) {
         let u: Vec<u16> = b[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
         return Some(String::from_utf16_lossy(&u));
@@ -117,7 +132,7 @@ pub fn decode_text(b: &[u8]) -> Option<String> {
     }
     Some(match std::str::from_utf8(body) {
         Ok(s) => s.to_string(),
-        Err(_) => crate::win::decode_ansi(body),
+        Err(_) => crate::win::decode_cp(body, cp),
     })
 }
 
@@ -157,7 +172,9 @@ pub fn open(path: &Path) -> DocView {
             },
         };
         let cut = &data[..data.len().min(MAX_TEXT)];
-        return match decode_text(cut) {
+        // .bat/.cmd у консольному кодуванні (OEM), а не ANSI — інакше кирилиця «кракозябрами»
+        let cp = if matches!(ext.as_str(), "bat" | "cmd") { 1 } else { 0 };
+        return match decode_text_cp(cut, cp) {
             Some(t) => DocView::Text { lines: t.lines().count(), markdown: is_md(path), text: t },
             None if has_handler => DocView::Host { file: real, host: None, error: None },
             None => hex(path),
@@ -451,6 +468,10 @@ mod tests {
     #[test]
     fn text_and_lists() {
         assert_eq!(decode_text(b"abc").as_deref(), Some("abc"));
+        // «Тест» у 866 (OEM) і 1251 (ANSI)
+        assert_eq!(crate::win::decode_cp(&[0x92, 0xA5, 0xE1, 0xE2], 866), "Тест");
+        assert_eq!(crate::win::decode_cp(&[0xD2, 0xE5, 0xF1, 0xF2], 1251), "Тест");
+        assert!(runs_on_open(Path::new("a.CMD")) && runs_on_open(Path::new("x.reg")) && !runs_on_open(Path::new("a.md")));
         assert!(decode_text(&[0, 1, 2, 0]).is_none());
         assert_eq!(decode_text(&[0xFF, 0xFE, b'h', 0, b'i', 0]).as_deref(), Some("hi"));
         assert_eq!(list_item("- пункт").map(|x| x.1), Some("пункт"));

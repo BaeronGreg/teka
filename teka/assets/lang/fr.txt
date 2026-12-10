@@ -3913,3 +3913,33 @@ uk: Розширення великими
 fr: Extension en majuscules
 uk: розширення малими
 fr: extension en minuscules
+uk: Запит прав адміністратора…
+fr: Demande des droits d’administrateur…
+uk: Встановлення «Теки» {}…
+fr: Installation de Teka {}…
+uk: Якщо Windows питає дозволу на зміни — підтвердіть; після цього «Тека» перезапуститься сама.
+fr: Si Windows demande l’autorisation d’apporter des modifications, confirmez ; Teka redémarrera ensuite d’elle-même.
+uk: Перевіряти нові версії на GitHub під час запуску
+fr: Rechercher de nouvelles versions sur GitHub au démarrage
+uk: Приватність: «Тека» не збирає й не надсилає даних про вас чи ваші файли. Без вашої дії вона звертається лише до GitHub — по опис нової версії (цей пункт; потім — «Налаштування → Запуск і навігація → Додому, запуск, вкладки»). Сервери й хмарні сховища — лише ті, що ви підключаєте самі.
+fr: Confidentialité : Teka ne collecte ni n’envoie aucune donnée sur vous ou vos fichiers. Sans action de votre part, elle contacte uniquement GitHub pour la description d’une nouvelle version (cette option ; ensuite — Paramètres → Démarrage et navigation → Accueil, démarrage, onglets). Serveurs et stockage en ligne : uniquement ceux que vous connectez vous-même.
+uk: Журнал збоїв
+fr: Journal des plantages
+uk: «Тека» минулого разу закрилася через помилку
+fr: La dernière fois, Teka s’est fermée à cause d’une erreur
+uk: Запис про збій збережено лише на цьому комп'ютері. Якщо хочете допомогти виправити помилку — скопіюйте звіт і додайте його до повідомлення на GitHub (перегляньте, чи немає в ньому нічого особистого).
+fr: Le rapport de plantage est enregistré uniquement sur cet ordinateur. Pour aider à corriger l’erreur, copiez le rapport et ajoutez-le à un ticket sur GitHub (vérifiez qu’il ne contient rien de personnel).
+uk: Збоїв не було.
+fr: Aucun plantage.
+uk: Копіювати звіт
+fr: Copier le rapport
+uk: Звіт скопійовано
+fr: Rapport copié
+uk: Повідомити на GitHub
+fr: Signaler sur GitHub
+uk: Копіює звіт і відкриває сторінку нового повідомлення про помилку — вставте звіт туди (Ctrl+V).
+fr: Copie le rapport et ouvre la page d’un nouveau ticket — collez-y le rapport (Ctrl+V).
+uk: Відкрити теку журналу
+fr: Ouvrir le dossier du journal
+uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
+fr: Tout replier sauf le chemin du dossier actuel.\nDouble-clic — replier toute l’arborescence.

@@ -35,6 +35,10 @@ pub struct Tree {
     was_pc: bool,
     /// Скільки ще кадрів прокручувати до «Цей ПК» (поки анімація згортання змінює висоту дерева).
     scroll_pc: u8,
+    /// Згорнути все дерево, включно з групами й «Цей ПК» (подвійний клік по «⊟», 0.44.4).
+    collapse_all: bool,
+    /// Згортання всього — у цьому кадрі (для `node`).
+    closing: bool,
 }
 
 /// Що зробити після клавіші в дереві.
@@ -159,6 +163,13 @@ impl Tree {
         }
     }
 
+    /// Згорнути все дерево на наступному кадрі: теки, групи («Обране», «Сервери»…), «Цей ПК».
+    pub fn collapse_all(&mut self, ctx: &egui::Context) {
+        self.collapse_except(ctx, None);
+        self.collapse_all = true;
+        ctx.request_repaint();
+    }
+
     /// Згорнути всі вузли, крім шляху до `keep`.
     pub fn collapse_except(&mut self, ctx: &egui::Context, keep: Option<&Path>) {
         for (p, id) in &self.visible {
@@ -188,6 +199,8 @@ impl Tree {
         self.was_pc = is_pc;
         // список вузлів минулого кадру потрібен для згортання вище — очищаємо лише тепер
         self.visible.clear();
+        self.closing = std::mem::take(&mut self.collapse_all);
+        let closing = self.closing;
         let ctx = ui.ctx().clone();
         let gap = |ui: &mut Ui| ui.add_space(9.0);
 
@@ -197,7 +210,7 @@ impl Tree {
         }
         // Обране
         let ic = cx.icons.stock(&ctx, SI_FOLDER);
-        group(ui, ic, crate::i18n::t("Обране"), "fav", true, |ui| {
+        group(ui, closing, ic, crate::i18n::t("Обране"), "fav", true, |ui| {
             if cx.favorites.is_empty() {
                 ui.label(RichText::new(crate::i18n::t("Правий клік на теці → «Додати в обране»")).small().weak());
             }
@@ -221,9 +234,9 @@ impl Tree {
             self.scroll_pc -= 1;
             ctx.request_repaint();
         }
-        if self.reveal.is_some() || scroll_pc {
+        if self.reveal.is_some() || scroll_pc || closing {
             let mut st = CollapsingState::load_with_default_open(&ctx, id, true);
-            st.set_open(true);
+            st.set_open(!closing);
             st.store(&ctx);
         }
         let ic = cx.icons.stock(&ctx, SI_PC);
@@ -259,7 +272,7 @@ impl Tree {
         if !cx.clouds.is_empty() {
             gap(ui);
             let ic = cx.clouds.first().and_then(|(_, p)| cx.icons.real(&ctx, p));
-            group(ui, ic, crate::i18n::t("Хмарні сховища"), "clouds", true, |ui| {
+            group(ui, closing, ic, crate::i18n::t("Хмарні сховища"), "clouds", true, |ui| {
                 for (n, p) in cx.clouds.to_vec() {
                     let ic = cx.icons.real(&ctx, &p);
                     self.node(ui, cx, &p, &n, ic, false, false);
@@ -269,7 +282,7 @@ impl Tree {
 
         gap(ui);
         let ic = cx.icons.stock(&ctx, SI_STACK);
-        group(ui, ic, crate::i18n::t("Колекції"), "colls", true, |ui| {
+        group(ui, closing, ic, crate::i18n::t("Колекції"), "colls", true, |ui| {
             for n in cx.collections.to_vec() {
                 let loc = Loc::Collection(n.clone());
                 let r = item(ui, crate::menuicons::icon(ui.ctx(), "library", crate::menuicons::Tone::Text), &n, cx.current == Some(&loc));
@@ -298,7 +311,7 @@ impl Tree {
 
         gap(ui);
         let ic = cx.icons.stock(&ctx, SI_FOLDER);
-        group(ui, ic, crate::i18n::t("Бібліотеки"), "libs", true, |ui| {
+        group(ui, closing, ic, crate::i18n::t("Бібліотеки"), "libs", true, |ui| {
             for (n, p) in cx.known.iter().skip(1).cloned().collect::<Vec<_>>() {
                 let ic = cx.icons.real(&ctx, &p);
                 self.node(ui, cx, &p, &n, ic, false, false);
@@ -308,7 +321,7 @@ impl Tree {
         gap(ui);
         let ic = cx.icons.stock(&ctx, SI_WORLD);
         // сервери з адресної книги: FTP, SFTP, WebDAV — тип у підказці й сірим після назви (0.36)
-        group(ui, ic, crate::i18n::t("Сервери"), "ftp", true, |ui| {
+        group(ui, closing, ic, crate::i18n::t("Сервери"), "ftp", true, |ui| {
             for s in cx.sites.to_vec() {
                 let cur = matches!(cx.current, Some(Loc::Ftp(b, p)) if format!("{b}{p}") == s.url);
                 let kind = crate::ftp::kind_label(&s.url);
@@ -338,6 +351,11 @@ impl Tree {
         }
         let scroll_here = reveal_here && self.reveal.as_deref() == Some(path);
         self.visible.push((path.to_path_buf(), id));
+        if self.closing {
+            let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
+            st.set_open(false);
+            st.store(ui.ctx());
+        }
         // «пружинне» розгортання з минулого кадру (у самому заголовку стан перезаписався б)
         if self.expand_next.as_deref() == Some(path) {
             self.expand_next = None;
@@ -415,8 +433,13 @@ impl Tree {
 }
 
 /// Група дерева (Обране, Колекції, Бібліотеки…): клік по назві згортає/розгортає.
-fn group(ui: &mut Ui, ic: Option<TextureId>, title: &str, key: &str, open: bool, add: impl FnOnce(&mut Ui)) {
+fn group(ui: &mut Ui, closing: bool, ic: Option<TextureId>, title: &str, key: &str, open: bool, add: impl FnOnce(&mut Ui)) {
     let id = ui.make_persistent_id(("section", key));
+    if closing {
+        let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
+        st.set_open(false);
+        st.store(ui.ctx());
+    }
     let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
     let header = st.show_header(ui, |ui| item(ui, ic, title, false));
     let (_, hr, _) = header.body(add);

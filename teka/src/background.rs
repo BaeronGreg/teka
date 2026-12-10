@@ -52,6 +52,28 @@ fn set_run_value(name: &str, enable: bool) -> Result<(), String> {
     }
 }
 
+/// Оновити шлях автозапуску під час запуску (exe могли перенести) — лише коли значення немає,
+/// воно вже про цей exe або його exe більше не існує (0.44.3). Інакше інша копія «Теки» з тим самим
+/// teka.json (портативна, тестова, debug-збірка) перехоплювала автозапуск встановленої.
+pub fn refresh_autostart() {
+    match crate::system::reg_get(RUN_KEY, Some(RUN_NAME)) {
+        Some(v) if !run_value_dead(&v) => {}
+        _ => {
+            let _ = set_autostart(true);
+        }
+    }
+}
+
+/// Значення Run веде до exe, якого вже немає.
+fn run_value_dead(v: &str) -> bool {
+    let v = v.trim();
+    let exe = match v.strip_prefix('"') {
+        Some(rest) => rest.split('"').next().unwrap_or(""),
+        None => v.split(' ').next().unwrap_or(""),
+    };
+    !exe.is_empty() && !std::path::Path::new(exe).exists()
+}
+
 /// Чи записано автозапуск саме цього exe.
 pub fn autostart_enabled() -> bool {
     run_value_is_ours(RUN_NAME)
@@ -241,7 +263,21 @@ impl Tray {
             })
             .map_err(|e| e.to_string())?;
         let hwnd = rx.recv().map_err(|e| e.to_string())??;
+        TRAY_HWND.store(hwnd, Ordering::Relaxed);
         Ok(Tray { hwnd })
+    }
+}
+
+static TRAY_HWND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Прибрати значок із трею перед `process::exit` (перезапуск, оновлення): Drop тоді не викликається,
+/// і в треї лишався «привид», що зникав лише під курсором (0.44.4).
+pub fn remove_tray() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageTimeoutW;
+    let h = TRAY_HWND.swap(0, Ordering::Relaxed);
+    if h != 0 {
+        let mut r = 0usize;
+        unsafe { SendMessageTimeoutW(h as _, 0x0010, 0, 0, 0x2, 1000, &mut r) }; // WM_CLOSE, SMTO_ABORTIFHUNG
     }
 }
 
@@ -537,6 +573,14 @@ impl Welcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn run_value_of_missing_exe() {
+        let me = std::env::current_exe().unwrap();
+        assert!(!run_value_dead(&format!("\"{}\" --background", me.display())), "наявний exe");
+        assert!(run_value_dead("\"C:\\немає\\такої\\Teka.exe\" --background"), "зниклий exe");
+        assert!(run_value_dead("C:\\nope\\Teka.exe --background"), "без лапок");
+    }
 
     #[test]
     fn double_click_detection() {
