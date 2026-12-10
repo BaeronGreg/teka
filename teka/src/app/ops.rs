@@ -256,11 +256,17 @@ impl App {
                 self.status(crate::tr!("Відкрито сторінку входу {kind} у браузері — увійдіть там", kind));
             }
             Some(Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, .. }) => {
-                let host = host.trim().to_string();
+                // у полі «Сервер» можна вписати й повну адресу «ftp://ім'я@сервер:порт/тека» (0.44.5)
+                let f = crate::ftp::host_field(&host);
+                let host = f.host;
                 if host.is_empty() {
                     self.status(crate::i18n::t("Вкажіть сервер"));
                     return;
                 }
+                let proto = f.proto.unwrap_or(proto);
+                let user = if user.trim().is_empty() || user.trim() == "anonymous" { f.user.unwrap_or(user) } else { user };
+                let port = if port.trim().is_empty() { f.port.unwrap_or(port) } else { port };
+                let path = if path.trim().is_empty() || path.trim() == "/" { f.path.unwrap_or(path) } else { path };
                 let scheme = crate::ftp::SCHEMES[(proto as usize).min(3)].0;
                 let user = user.trim();
                 let auth = if user.is_empty() { String::new() } else { format!("{user}@") };

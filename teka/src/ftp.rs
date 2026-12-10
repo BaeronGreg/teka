@@ -5,7 +5,8 @@
 //! Кожна операція відкриває власне з'єднання — можна виконувати в будь-якому потоці.
 //! Пароль у налаштуваннях не зберігається: лише в пам'яті на час роботи або (за бажанням)
 //! у Диспетчері облікових даних Windows (ціль «Teka:ftp://користувач@сервер»).
-//! Обмеження WinINet: назви файлів перетворюються через кодову сторінку ANSI (кирилиця на UTF-8-серверах може спотворитися).
+//! Назви (0.44.5): WinINet викликається A-функціями з сирими байтами — UTF-8 (після «OPTS UTF8 ON»);
+//! назви старих серверів, що не є UTF-8, читаються в кодовій сторінці ANSI і повертаються серверу тими самими байтами (`RAW_NAMES`).
 
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -144,6 +145,55 @@ pub fn parse(url: &str) -> Option<(Site, String, Option<String>)> {
     Some((Site { base, host, port, user, sftp, dav, cloud }, path, pass))
 }
 
+/// Вміст поля «Сервер» діалогу підключення, розібраний на частини (0.44.5): туди часто вставляють
+/// повну адресу («ftp://ім'я@192.168.0.2:2121/тека»), а не лише назву сервера.
+#[derive(Debug, Default, PartialEq)]
+pub struct HostField {
+    pub host: String,
+    /// Номер протоколу діалогу (0 FTP, 1 SFTP, 2 WebDAV HTTPS, 3 WebDAV HTTP), якщо адресу вказано зі схемою.
+    pub proto: Option<u8>,
+    pub user: Option<String>,
+    pub port: Option<String>,
+    pub path: Option<String>,
+}
+
+pub fn host_field(s: &str) -> HostField {
+    let mut s = s.trim().replace('\\', "/");
+    let mut f = HostField::default();
+    if let Some(i) = s.find("://") {
+        f.proto = match s[..i].to_ascii_lowercase().as_str() {
+            "ftp" => Some(0),
+            "sftp" | "ssh" => Some(1),
+            "davs" | "https" => Some(2),
+            "dav" | "http" => Some(3),
+            _ => None,
+        };
+        s = s[i + 3..].to_string();
+    }
+    if let Some(i) = s.find('/') {
+        let p = s[i..].trim_end_matches('/');
+        if !p.is_empty() {
+            f.path = Some(p.to_string());
+        }
+        s.truncate(i);
+    }
+    if let Some(i) = s.rfind('@') {
+        let u = s[..i].split(':').next().unwrap_or("");
+        if !u.is_empty() {
+            f.user = Some(pct_decode(u));
+        }
+        s = s[i + 1..].to_string();
+    }
+    if let Some((h, p)) = s.rsplit_once(':') {
+        if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) {
+            f.port = Some(p.to_string());
+            s = h.to_string();
+        }
+    }
+    f.host = s;
+    f
+}
+
 /// Повна адреса елемента.
 pub fn join(base: &str, dir: &str, name: &str) -> String {
     format!("{}{}/{}", base, dir.trim_end_matches('/'), name)
@@ -252,6 +302,8 @@ fn connect(site: &Site) -> Result<(Handle, Handle), String> {
             }
             return Err(e);
         }
+        // назви в UTF-8 (сервери, що не вміють, відповідають помилкою — тоді байти як є)
+        FtpCommandA(c.0, 0, FTP_TRANSFER_TYPE_ASCII, b"OPTS UTF8 ON\0".as_ptr(), 0, std::ptr::null_mut());
         Ok((s, c))
     }
 }
@@ -266,19 +318,52 @@ fn ft_to_time(ft: &windows_sys::Win32::Foundation::FILETIME) -> Option<SystemTim
     Some(SystemTime::UNIX_EPOCH + std::time::Duration::from_micros(unix))
 }
 
-fn find_name(d: &windows_sys::Win32::Storage::FileSystem::WIN32_FIND_DATAW) -> String {
+fn find_name(d: &windows_sys::Win32::Storage::FileSystem::WIN32_FIND_DATAA) -> String {
     let n = d.cFileName.iter().position(|&c| c == 0).unwrap_or(d.cFileName.len());
-    String::from_utf16_lossy(&d.cFileName[..n])
+    let b: Vec<u8> = d.cFileName[..n].iter().map(|&c| c as u8).collect();
+    from_srv(&b)
+}
+
+/// Назви сервера, що не є UTF-8 (старі сервери з кодовою сторінкою ANSI): показана назва → сирі байти.
+static RAW_NAMES: Mutex<Option<HashMap<String, Vec<u8>>>> = Mutex::new(None);
+
+/// Байти назви від сервера → текст: UTF-8, інакше кодова сторінка ANSI (і запам'ятати байти для зворотного шляху).
+fn from_srv(b: &[u8]) -> String {
+    match std::str::from_utf8(b) {
+        Ok(s) => s.to_string(),
+        Err(_) => {
+            let s = crate::win::decode_cp(b, 0); // CP_ACP
+            RAW_NAMES.lock().unwrap().get_or_insert_with(HashMap::new).insert(s.clone(), b.to_vec());
+            s
+        }
+    }
+}
+
+/// Шлях або команда для сервера: UTF-8 з нулем у кінці; частини шляху, прочитані зі старого сервера, — їхніми байтами.
+fn to_srv(path: impl AsRef<str>) -> Vec<u8> {
+    let m = RAW_NAMES.lock().unwrap();
+    let mut out = Vec::new();
+    for (i, part) in path.as_ref().split('/').enumerate() {
+        if i > 0 {
+            out.push(b'/');
+        }
+        match m.as_ref().and_then(|m| m.get(part)) {
+            Some(b) => out.extend_from_slice(b),
+            None => out.extend_from_slice(part.as_bytes()),
+        }
+    }
+    out.push(0);
+    out
 }
 
 /// Сирий перелік теки: (назва, тека?, розмір, час).
 fn list_raw(c: &Handle, dir: &str) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>, String> {
     unsafe {
-        if FtpSetCurrentDirectoryW(c.0, wide(dir).as_ptr()) == 0 {
+        if FtpSetCurrentDirectoryA(c.0, to_srv(dir).as_ptr()) == 0 {
             return Err(last_error(&crate::tr!("тека «{dir}»", dir)));
         }
-        let mut d: windows_sys::Win32::Storage::FileSystem::WIN32_FIND_DATAW = std::mem::zeroed();
-        let f = FtpFindFirstFileW(c.0, std::ptr::null(), &mut d, INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE, 0);
+        let mut d: windows_sys::Win32::Storage::FileSystem::WIN32_FIND_DATAA = std::mem::zeroed();
+        let f = FtpFindFirstFileA(c.0, std::ptr::null(), &mut d, INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE, 0);
         let mut v = Vec::new();
         if f.is_null() {
             let code = windows_sys::Win32::Foundation::GetLastError();
@@ -295,7 +380,7 @@ fn list_raw(c: &Handle, dir: &str) -> Result<Vec<(String, bool, u64, Option<Syst
                 let size = ((d.nFileSizeHigh as u64) << 32) | d.nFileSizeLow as u64;
                 v.push((name, is_dir, size, ft_to_time(&d.ftLastWriteTime)));
             }
-            if InternetFindNextFileW(f.0, &mut d as *mut _ as *mut c_void) == 0 {
+            if InternetFindNextFileA(f.0, &mut d as *mut _ as *mut c_void) == 0 {
                 break;
             }
         }
@@ -378,10 +463,10 @@ fn get_file(c: &Handle, remote: &str, local: &Path, size: Option<u64>) -> Result
     let part = part_path(local);
     let mut off = resume_offset(std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0), size);
     unsafe {
-        if off > 0 && FtpCommandW(c.0, 0, FTP_TRANSFER_TYPE_BINARY, wide(&format!("REST {off}")).as_ptr(), 0, std::ptr::null_mut()) == 0 {
+        if off > 0 && FtpCommandA(c.0, 0, FTP_TRANSFER_TYPE_BINARY, to_srv(&format!("REST {off}")).as_ptr(), 0, std::ptr::null_mut()) == 0 {
             off = 0; // сервер не вміє продовжувати — заново
         }
-        let h = FtpOpenFileW(c.0, wide(remote).as_ptr(), 0x8000_0000, FTP_TRANSFER_TYPE_BINARY | INTERNET_FLAG_RELOAD, 0); // GENERIC_READ
+        let h = FtpOpenFileA(c.0, to_srv(remote).as_ptr(), 0x8000_0000, FTP_TRANSFER_TYPE_BINARY | INTERNET_FLAG_RELOAD, 0); // GENERIC_READ
         if h.is_null() {
             return Err(last_error(&crate::tr!("завантаження «{remote}»", remote)));
         }
@@ -473,7 +558,7 @@ pub fn download(items: &[(PathBuf, bool)], dest: &Path) -> Result<Vec<PathBuf>, 
 fn put_tree(site: &Site, c: &Handle, local: &Path, remote: &str) -> Result<(), String> {
     unsafe {
         if local.is_dir() {
-            FtpCreateDirectoryW(c.0, wide(remote).as_ptr()); // може вже існувати
+            FtpCreateDirectoryA(c.0, to_srv(remote).as_ptr()); // може вже існувати
             for e in std::fs::read_dir(local).map_err(|e| crate::model::io_err(&e))?.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
                 put_tree(site, c, &e.path(), &format!("{}/{}", remote.trim_end_matches('/'), name))?;
@@ -492,8 +577,22 @@ fn put_file(site: &Site, c: &Handle, local: &Path, remote: &str) -> Result<(), S
     let off = remote_size(c, &part).map_or(0, |p| resume_offset(p, Some(total)));
     unsafe {
         if off == 0 {
-            if FtpPutFileW(c.0, wide(local).as_ptr(), wide(&part).as_ptr(), FTP_TRANSFER_TYPE_BINARY, 0) == 0 {
+            let h = FtpOpenFileA(c.0, to_srv(&part).as_ptr(), 0x4000_0000, FTP_TRANSFER_TYPE_BINARY, 0); // GENERIC_WRITE
+            if h.is_null() {
                 return Err(last_error(&crate::tr!("вивантаження «{}»", local.display())));
+            }
+            let h = Handle(h);
+            let mut f = std::fs::File::open(local).map_err(|e| crate::model::io_err(&e))?;
+            let mut buf = vec![0u8; 1 << 16];
+            loop {
+                let n = f.read(&mut buf).map_err(|e| crate::model::io_err(&e))?;
+                if n == 0 {
+                    break;
+                }
+                let mut w = 0u32;
+                if InternetWriteFile(h.0, buf.as_ptr() as _, n as u32, &mut w) == 0 || w as usize != n {
+                    return Err(last_error(&crate::tr!("вивантаження «{}» (обірвано — повторіть, продовжиться)", local.display())));
+                }
             }
         } else {
             // APPE — на окремому з'єднанні: WinINet не читає відповідь «226» після такої передачі,
@@ -501,7 +600,7 @@ fn put_file(site: &Site, c: &Handle, local: &Path, remote: &str) -> Result<(), S
             let (_s2, c2) = connect(site)?;
             let c = &c2;
             let mut h: *mut c_void = std::ptr::null_mut();
-            if FtpCommandW(c.0, 1, FTP_TRANSFER_TYPE_BINARY, wide(&format!("APPE {part}")).as_ptr(), 0, &mut h) == 0 || h.is_null() {
+            if FtpCommandA(c.0, 1, FTP_TRANSFER_TYPE_BINARY, to_srv(&format!("APPE {part}")).as_ptr(), 0, &mut h) == 0 || h.is_null() {
                 return Err(last_error(&crate::tr!("продовження вивантаження «{}»", local.display())));
             }
             let h = Handle(h);
@@ -522,8 +621,8 @@ fn put_file(site: &Site, c: &Handle, local: &Path, remote: &str) -> Result<(), S
         if remote_size(c, &part) != Some(total) {
             return Err(crate::tr!("FTP: вивантаження «{}»: розмір на сервері не збігся, повторіть", local.display()));
         }
-        FtpDeleteFileW(c.0, wide(remote).as_ptr()); // старий файл з тією ж назвою (може не бути)
-        if FtpRenameFileW(c.0, wide(&part).as_ptr(), wide(remote).as_ptr()) == 0 {
+        FtpDeleteFileA(c.0, to_srv(remote).as_ptr()); // старий файл з тією ж назвою (може не бути)
+        if FtpRenameFileA(c.0, to_srv(&part).as_ptr(), to_srv(remote).as_ptr()) == 0 {
             return Err(last_error(&crate::tr!("перейменування «{part}»", part)));
         }
     }
@@ -556,11 +655,11 @@ fn del_tree(c: &Handle, remote: &str, is_dir: bool) -> Result<(), String> {
             for (name, d, _, _) in list_raw(c, remote)? {
                 del_tree(c, &format!("{}/{}", remote.trim_end_matches('/'), name), d)?;
             }
-            FtpSetCurrentDirectoryW(c.0, wide("/").as_ptr());
-            if FtpRemoveDirectoryW(c.0, wide(remote).as_ptr()) == 0 {
+            FtpSetCurrentDirectoryA(c.0, to_srv("/").as_ptr());
+            if FtpRemoveDirectoryA(c.0, to_srv(remote).as_ptr()) == 0 {
                 return Err(last_error(&crate::tr!("видалення теки «{remote}»", remote)));
             }
-        } else if FtpDeleteFileW(c.0, wide(remote).as_ptr()) == 0 {
+        } else if FtpDeleteFileA(c.0, to_srv(remote).as_ptr()) == 0 {
             return Err(last_error(&crate::tr!("видалення «{remote}»", remote)));
         }
     }
@@ -605,7 +704,7 @@ pub fn mkdir(dir_url: &Path, name: &str) -> Result<(), String> {
     }
     let (_s, c) = connect(&site)?;
     unsafe {
-        if FtpCreateDirectoryW(c.0, wide(&format!("{}/{}", dir.trim_end_matches('/'), name)).as_ptr()) == 0 {
+        if FtpCreateDirectoryA(c.0, to_srv(&format!("{}/{}", dir.trim_end_matches('/'), name)).as_ptr()) == 0 {
             return Err(last_error(crate::i18n::t("нова тека")));
         }
     }
@@ -627,7 +726,7 @@ pub fn rename(item: &Path, new_name: &str) -> Result<(), String> {
     }
     let (_s, c) = connect(&site)?;
     unsafe {
-        if FtpRenameFileW(c.0, wide(&remote).as_ptr(), wide(&format!("{parent}/{new_name}")).as_ptr()) == 0 {
+        if FtpRenameFileA(c.0, to_srv(&remote).as_ptr(), to_srv(&format!("{parent}/{new_name}")).as_ptr()) == 0 {
             return Err(last_error(crate::i18n::t("перейменування")));
         }
     }
@@ -678,6 +777,26 @@ mod tests {
     /// Мережеві перевірки: запуск вручну (`cargo test ftp -- --ignored`).
     /// TEKA_FTP_LOCAL=ftp://test:pw@127.0.0.1:2121 — локальний тестовий сервер з правом запису.
     #[test]
+    fn host_field_parts() {
+        let f = host_field(" ftp://pc@192.168.0.241:7015/device/ ");
+        assert_eq!(f, HostField { host: "192.168.0.241".into(), proto: Some(0), user: Some("pc".into()), port: Some("7015".into()), path: Some("/device".into()) });
+        let f = host_field("192.168.0.241:7015");
+        assert_eq!((f.host.as_str(), f.proto, f.port.as_deref()), ("192.168.0.241", None, Some("7015")));
+        assert_eq!(host_field("sftp://srv").proto, Some(1));
+        assert_eq!(host_field("ftp.example.com").host, "ftp.example.com");
+    }
+
+    #[test]
+    fn server_names() {
+        assert_eq!(from_srv("Документи".as_bytes()), "Документи");
+        assert_eq!(to_srv("/a/Документи"), [b"/a/".as_slice(), "Документи".as_bytes(), b"\0"].concat());
+        // не UTF-8 (cp1251 «Тест») — показ через ANSI, назад — ті самі байти
+        let raw = [0xD2u8, 0xE5, 0xF1, 0xF2];
+        let shown = from_srv(&raw);
+        assert_eq!(to_srv(format!("/x/{shown}")), [b"/x/".as_slice(), &raw, b"\0"].concat());
+    }
+
+    #[test]
     fn resume_math() {
         assert_eq!(part_name("a.txt"), "a.txt.part");
         assert_eq!(part_path(Path::new(r"C:\t\фото.jpg")), PathBuf::from(r"C:\t\фото.jpg.part"));
@@ -702,19 +821,19 @@ mod tests {
             let (site, _, pw) = parse(&url).unwrap();
             remember_password(&site.base, &pw.unwrap(), false);
             let src = tmp.join("up");
-            std::fs::create_dir_all(src.join("sub")).unwrap();
-            std::fs::write(src.join("sub").join("a.txt"), "hello").unwrap();
+            std::fs::create_dir_all(src.join("тека")).unwrap();
+            std::fs::write(src.join("тека").join("файл.txt"), "hello").unwrap();
             let root = PathBuf::from(format!("{}/", site.base));
             mkdir(&root, "box").unwrap();
             let boxp = PathBuf::from(format!("{}/box", site.base));
             upload(&[src.clone()], &boxp).unwrap();
-            let names: Vec<String> = list(&site, "/box/up/sub").unwrap().into_iter().map(|e| e.name).collect();
-            assert_eq!(names, vec!["a.txt"]);
-            rename(&PathBuf::from(format!("{}/box/up/sub/a.txt", site.base)), "b.txt").unwrap();
+            let names: Vec<String> = list(&site, "/box/up/тека").unwrap().into_iter().map(|e| e.name).collect();
+            assert_eq!(names, vec!["файл.txt"]);
+            rename(&PathBuf::from(format!("{}/box/up/тека/файл.txt", site.base)), "готово.txt").unwrap();
             let back = tmp.join("back");
             std::fs::create_dir_all(&back).unwrap();
             download(&[(PathBuf::from(format!("{}/box/up", site.base)), true)], &back).unwrap();
-            assert_eq!(std::fs::read_to_string(back.join("up").join("sub").join("b.txt")).unwrap(), "hello");
+            assert_eq!(std::fs::read_to_string(back.join("up").join("тека").join("готово.txt")).unwrap(), "hello");
             // докачування: обірване завантаження (перша половина в «.part») і вивантаження
             let big: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
             std::fs::write(src.join("big.bin"), &big).unwrap();
