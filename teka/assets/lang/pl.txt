@@ -4035,3 +4035,15 @@ uk: На {server} немає відкритих спільних тек
 pl: {server} nie ma otwartych folderów udostępnionych
 uk: Мережевий пристрій
 pl: Urządzenie sieciowe
+uk: Клік — перейти; середня кнопка — у новій вкладці; права — меню
+pl: Kliknij, aby otworzyć; środkowy przycisk otwiera nową kartę, prawy — menu
+uk: Відкривати архіви в «Теці»…
+pl: Otwieraj archiwa w Tece…
+uk: Типову програму Windows дозволяє вибрати лише вам: у вікні, що відкриється, призначте «Теку» для .zip, .7z, .rar.
+pl: Domyślny program w Windows możesz wybrać tylko Ty: w oknie, które się otworzy, przypisz Tekę do .zip, .7z, .rar.
+uk: Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку». У вікні Провідника, яке ви відкрили самі, теки відкриваються там само; правий клік → «Відкрити в «Теці»».
+pl: Dwukrotne kliknięcie folderu lub dysku (na pulpicie, w menu Start itp.) oraz „Pokaż w folderze” w innych programach otworzą Tekę. W samodzielnie otwartym oknie Eksploratora foldery otwierają się w nim; prawy przycisk → „Otwórz w Tece”.
+uk: Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було. Панель керування та інші особливі теки Windows відкриваються в Провіднику.
+pl: Zmieniane są tylko ustawienia bieżącego użytkownika (HKCU); wyłączenie przywraca wszystko. Panel sterowania i inne specjalne foldery Windows otwierają się w Eksploratorze plików.
+uk: Архів
+pl: Archiwum

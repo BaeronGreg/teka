@@ -26,6 +26,9 @@ pub enum Loc {
     Network(Option<String>),
 }
 
+/// Префікс повідомлення запущеній «Теці»: відкрити архів (`Teka.exe --archive`).
+pub const ARCHIVE_MSG: &str = "archive:";
+
 impl Loc {
     pub fn title(&self) -> String {
         match self {
@@ -105,8 +108,12 @@ impl Loc {
             Loc::Network(s) => format!("network:{}", s.as_deref().unwrap_or("")),
         }
     }
+    /// Місце ззовні, що не є текою на диску: архів (`ARCHIVE_MSG`) або значок робочого столу.
     /// Значок робочого столу, відкритий оболонкою: «::{CLSID}» (`system::SHELL_ICONS`).
     pub fn from_shell(s: &str) -> Option<Loc> {
+        if let Some(z) = s.trim().strip_prefix(ARCHIVE_MSG) {
+            return Some(Loc::Archive(PathBuf::from(z), String::new()));
+        }
         let id = s.trim().strip_prefix("::")?;
         match crate::system::SHELL_ICONS.iter().position(|c| c.eq_ignore_ascii_case(id))? {
             0 => Some(Loc::ThisPc),

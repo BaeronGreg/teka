@@ -170,6 +170,8 @@ pub enum SettingsOut {
     Changed(Settings),
     Close,
     ExplorerReplace(bool),
+    /// Зареєструвати «Теку» для архівів і відкрити «Програми за замовчуванням».
+    ArchiveApps,
     WinE(bool),
     RestartAdmin,
     /// Зберегти резервну копію налаштувань.
@@ -662,9 +664,9 @@ impl SettingsWin {
                     }
                     ui.add_space(8.0);
                     ui.label(RichText::new(crate::i18n::t("Заміна Провідника")).strong());
-                    ui.label(crate::i18n::t("Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку»."));
+                    ui.label(crate::i18n::t("Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку». У вікні Провідника, яке ви відкрили самі, теки відкриваються там само; правий клік → «Відкрити в «Теці»»."));
                     ui.label(
-                        RichText::new(crate::i18n::t("Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було. Особливі теки Windows (Кошик, Панель керування, Мережа) завжди відкриваються в Провіднику."))
+                        RichText::new(crate::i18n::t("Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було. Панель керування та інші особливі теки Windows відкриваються в Провіднику."))
                             .small()
                             .color(crate::theme::pal().dim),
                     );
@@ -720,6 +722,14 @@ impl SettingsWin {
                     if ui.checkbox(&mut we, crate::i18n::t("Win+E відкриває «Теку»")).changed() {
                         self.win_e = we;
                         out = Some(SettingsOut::WinE(we));
+                    }
+                    ui.add_space(4.0);
+                    if ui
+                        .button(crate::i18n::t("Відкривати архіви в «Теці»…"))
+                        .on_hover_text(crate::i18n::t("Типову програму Windows дозволяє вибрати лише вам: у вікні, що відкриється, призначте «Теку» для .zip, .7z, .rar."))
+                        .clicked()
+                    {
+                        out = Some(SettingsOut::ArchiveApps);
                     }
                     ui.add_space(8.0);
                     ui.label(RichText::new(crate::i18n::t("Права адміністратора")).strong());

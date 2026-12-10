@@ -4035,3 +4035,15 @@ uk: На {server} немає відкритих спільних тек
 de: {server} hat keine freigegebenen Ordner
 uk: Мережевий пристрій
 de: Netzwerkgerät
+uk: Клік — перейти; середня кнопка — у новій вкладці; права — меню
+de: Klicken zum Öffnen; mittlere Maustaste öffnet einen neuen Tab; rechte Maustaste öffnet ein Menü
+uk: Відкривати архіви в «Теці»…
+de: Archive in Teka öffnen…
+uk: Типову програму Windows дозволяє вибрати лише вам: у вікні, що відкриється, призначте «Теку» для .zip, .7z, .rar.
+de: Das Standardprogramm können in Windows nur Sie wählen: Weisen Sie im geöffneten Fenster Teka den Typen .zip, .7z, .rar zu.
+uk: Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку». У вікні Провідника, яке ви відкрили самі, теки відкриваються там само; правий клік → «Відкрити в «Теці»».
+de: Ein Doppelklick auf einen Ordner oder ein Laufwerk (auf dem Desktop, im Startmenü usw.) und „Im Ordner anzeigen“ in anderen Programmen öffnen Teka. In einem selbst geöffneten Explorer-Fenster öffnen sich Ordner dort; Rechtsklick → „In Teka öffnen“.
+uk: Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було. Панель керування та інші особливі теки Windows відкриваються в Провіднику.
+de: Es werden nur die Einstellungen des aktuellen Benutzers (HKCU) geändert; Ausschalten stellt alles wieder her. Die Systemsteuerung und andere spezielle Windows-Ordner öffnen sich im Datei-Explorer.
+uk: Архів
+de: Archiv

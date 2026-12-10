@@ -386,7 +386,10 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                             last_left = ui.cursor().left();
                             let r = ui
                                 .add(Button::new(RichText::new(name).color(txt)).min_size(egui::vec2(0.0, h - 4.0)))
-                                .on_hover_text(crate::i18n::t("Клік — перейти; середня кнопка — у новій вкладці"));
+                                .on_hover_text(crate::i18n::t("Клік — перейти; середня кнопка — у новій вкладці; права — меню"));
+                            if r.secondary_clicked() && *loc != Loc::ThisPc {
+                                cx.actions.push(Action::ContextMenu(pi, crate::ctxmenu::MenuTarget::Crumb(loc.clone())));
+                            }
                             if r.clicked() {
                                 cx.actions.push(Action::Navigate(pi, loc.clone()));
                             }
@@ -406,8 +409,12 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                         }
                         // «майбутній» шлях з історії «Вперед» — сірим курсивом
                         for (name, loc) in &ghost {
-                            if ui.add(Button::new(RichText::new(name).italics().color(ghost_c)).min_size(egui::vec2(0.0, h - 4.0))).clicked() {
+                            let r = ui.add(Button::new(RichText::new(name).italics().color(ghost_c)).min_size(egui::vec2(0.0, h - 4.0)));
+                            if r.clicked() {
                                 cx.actions.push(Action::Navigate(pi, loc.clone()));
+                            }
+                            if r.secondary_clicked() {
+                                cx.actions.push(Action::ContextMenu(pi, crate::ctxmenu::MenuTarget::Crumb(loc.clone())));
                             }
                             ui.add_space(2.0);
                             ui.label(RichText::new("›").color(ghost_c));

@@ -454,11 +454,18 @@ impl eframe::App for App {
         // «Показати в теці» з інших програм (якщо «Тека» замінює Провідник)
         let folders = {
             let (panes, active, dual, ..) = self.main_state();
-            std::array::from_fn(|i| match &panes[i].tab().loc {
+            let mut v: [Option<PathBuf>; 2] = std::array::from_fn(|i| match &panes[i].tab().loc {
+                // відкритий архів — його тека: без зареєстрованого вікна «Показати в теці» йшло в Провідник (0.44.18)
+                Loc::Archive(z, _) if (dual || i == active) && !win::is_net_path(z) => z.parent().map(Path::to_path_buf),
                 // мережеву — ні: Windows шукала б її в мережі в цьому потоці
                 Loc::Dir(d) if (dual || i == active) && !win::is_net_path(d) => Some(d.clone()),
                 _ => None,
-            })
+            });
+            // головне вікно реєструється першим — його місце не має лишатися порожнім
+            if v[0].is_none() {
+                v.swap(0, 1);
+            }
+            v
         };
         crate::shellwin::sync(ctx, &self.inbox, folders);
     }

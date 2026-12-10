@@ -498,7 +498,14 @@ pub(crate) fn reg_delete_value(key: &str, name: Option<&str>) {
 }
 
 pub fn explorer_replaced() -> bool {
-    reg_get_default(r"Software\Classes\Directory\shell").as_deref() == Some("teka")
+    reg_get_default(r"Software\Classes\Directory\shell").is_some_and(|v| is_our_default(&v))
+}
+
+/// Типові дії тек: у вікні Провідника видно лише «tekahere» (відкрити там само, 0.44.18), деінде — «teka».
+const DEFAULT_VERBS: &str = "tekahere,teka";
+
+fn is_our_default(v: &str) -> bool {
+    v == "teka" || v == DEFAULT_VERBS
 }
 
 pub fn win_e_replaced() -> bool {
@@ -513,6 +520,85 @@ fn exe_str() -> Result<String, String> {
 /// оболонка (для тек-винятків, `shell_passthrough`).
 fn folder_command(exe: &str) -> String {
     format!("\"{exe}\" --from-shell \"%1\"")
+}
+
+/// Те саме для «tekahere»: запит із вікна Провідника лишається в ньому (`explorer_here`).
+fn here_command(exe: &str) -> String {
+    format!("\"{exe}\" --from-shell --here \"%1\"")
+}
+
+/// Теку відкривають подвійним кліком у вікні Провідника, яке користувач відкрив сам, — перейти в неї в
+/// тому ж вікні (0.44.18). false — запит не з вікна Провідника або перейти не вдалося: відкриває «Тека».
+pub fn explorer_here(path: &str) -> bool {
+    use windows::core::{w, Interface};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{CoCreateInstance, IServiceProvider, CLSCTX_ALL};
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::Shell::{IShellBrowser, IShellWindows, IWebBrowser2, SID_STopLevelBrowser, ShellWindows};
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetClassNameW, GetForegroundWindow};
+    unsafe {
+        let fg = GetForegroundWindow();
+        let mut buf = [0u16; 64];
+        let n = GetClassNameW(fg, &mut buf).max(0) as usize;
+        if !matches!(String::from_utf16_lossy(&buf[..n]).as_str(), "CabinetWClass" | "ExploreWClass") {
+            return false;
+        }
+        crate::win::com_init();
+        // у Windows 11 вікно має кілька вкладок з одним HWND; активна — перша за порядком
+        let tab = FindWindowExW(Some(fg), None, w!("ShellTabWindowClass"), None).ok().filter(|h| !h.is_invalid());
+        let Ok(sw) = CoCreateInstance::<_, IShellWindows>(&ShellWindows, None, CLSCTX_ALL) else { return false };
+        for i in 0..sw.Count().unwrap_or(0) {
+            let Ok(wb) = sw.Item(&VARIANT::from(i)).and_then(|d| d.cast::<IWebBrowser2>()) else { continue };
+            if !wb.HWND().is_ok_and(|h| HWND(h.0 as _) == fg) {
+                continue;
+            }
+            if let Some(tab) = tab {
+                let own = wb.cast::<IServiceProvider>().and_then(|s| s.QueryService::<IShellBrowser>(&SID_STopLevelBrowser)).and_then(|b| b.GetWindow());
+                if own.ok() != Some(tab) {
+                    continue;
+                }
+            }
+            // «Цей ПК», Кошик — «::{CLSID}»
+            let url = if path.starts_with("::") { format!("shell:{path}") } else { path.to_string() };
+            let e = VARIANT::default();
+            return wb.Navigate2(&VARIANT::from(url.as_str()), Some(&e), Some(&e), Some(&e), Some(&e)).is_ok();
+        }
+    }
+    false
+}
+
+const ARCHIVE_PROGID: &str = r"Software\Classes\Teka.Archive";
+const CAPABILITIES: &str = r"Software\Teka\Capabilities";
+const ARCHIVE_EXT: [&str; 10] = ["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab"];
+
+/// Зробити «Теку» доступною для архівів: «Відкрити за допомогою» й «Програми за замовчуванням» (0.44.18).
+/// Типову програму Windows дозволяє вибрати лише користувачеві — тут її не змінено.
+pub fn register_archives(enable: bool) -> Result<(), String> {
+    if enable {
+        let exe = exe_str()?;
+        reg_set(ARCHIVE_PROGID, None, crate::i18n::t("Архів"))?;
+        reg_set(&format!(r"{ARCHIVE_PROGID}\shell\open\command"), None, &format!("\"{exe}\" --archive \"%1\""))?;
+        reg_set(CAPABILITIES, Some("ApplicationName"), crate::i18n::t("Тека"))?;
+        reg_set(CAPABILITIES, Some("ApplicationDescription"), crate::i18n::t("Двопанельний файловий менеджер українською."))?;
+        for e in ARCHIVE_EXT {
+            reg_set(&format!(r"Software\Classes\.{e}\OpenWithProgids"), Some("Teka.Archive"), "")?;
+            reg_set(&format!(r"{CAPABILITIES}\FileAssociations"), Some(&format!(".{e}")), "Teka.Archive")?;
+        }
+        reg_set(r"Software\RegisteredApplications", Some("Teka"), CAPABILITIES)
+    } else {
+        for e in ARCHIVE_EXT {
+            reg_delete_value(&format!(r"Software\Classes\.{e}\OpenWithProgids"), Some("Teka.Archive"));
+        }
+        reg_delete_value(r"Software\RegisteredApplications", Some("Teka"));
+        reg_delete_tree(CAPABILITIES);
+        reg_delete_tree(ARCHIVE_PROGID);
+        Ok(())
+    }
+}
+
+/// Чи веде реєстрація архівів на цей exe.
+pub fn archives_registered_here() -> bool {
+    exe_str().is_ok_and(|exe| reg_get(&format!(r"{ARCHIVE_PROGID}\shell\open\command"), None).is_some_and(|c| c.to_lowercase().contains(&exe.to_lowercase())))
 }
 
 /// Команду в реєстрі переписати на цей exe: лише якщо вона веде сюди ж (старий формат без `--from-shell`)
@@ -542,7 +628,7 @@ pub fn refresh_explorer_commands() {
     }
     // заміну ввімкнено ще до появи значків робочого столу (0.44.16) — дописати їх, якщо вона веде сюди
     let ours = explorer_replaced() && reg_get(r"Software\Classes\Directory\shell\teka\command", None).is_some_and(|c| c.eq_ignore_ascii_case(&folder_command(&exe)));
-    if ours && SHELL_ICONS.iter().any(|c| reg_get(&format!(r"{}\teka\command", icon_root(c)), None).is_none()) {
+    if ours && (SHELL_ICONS.iter().any(|c| reg_get(&format!(r"{}\teka\command", icon_root(c)), None).is_none()) || reg_get_default(r"Software\Classes\Directory\shell").as_deref() != Some(DEFAULT_VERBS)) {
         let _ = set_explorer_replacement(true);
     }
     if win_e_replaced() && should_refresh(reg_get(&format!(r"{WIN_E_KEY}\shell\opennewwindow\command"), None), &exe, &format!("\"{exe}\" --show")) {
@@ -611,10 +697,14 @@ pub fn set_explorer_replacement(enable: bool) -> Result<(), String> {
         if enable {
             reg_set(&format!(r"{root}\teka"), None, crate::i18n::t("Відкрити в «Теці»"))?;
             reg_set(&format!(r"{root}\teka\command"), None, &folder_command(&exe))?;
-            reg_set(root, None, "teka")?;
+            reg_set(&format!(r"{root}\tekahere"), None, crate::i18n::t("Відкрити"))?;
+            reg_set(&format!(r"{root}\tekahere"), Some("OnlyInBrowserWindow"), "")?;
+            reg_set(&format!(r"{root}\tekahere\command"), None, &here_command(&exe))?;
+            reg_set(root, None, DEFAULT_VERBS)?;
         } else {
             reg_delete_tree(&format!(r"{root}\teka"));
-            if reg_get_default(root).as_deref() == Some("teka") {
+            reg_delete_tree(&format!(r"{root}\tekahere"));
+            if reg_get_default(root).is_some_and(|v| is_our_default(&v)) {
                 reg_delete_default(root);
             }
         }
@@ -757,6 +847,13 @@ pub fn run_custom(c: &CustomCmd, selection: &[std::path::PathBuf], dir: Option<&
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_verbs() {
+        assert!(is_our_default("teka") && is_our_default("tekahere,teka"));
+        assert!(!is_our_default("open") && !is_our_default(""));
+        assert_eq!(here_command(r"C:\T\Teka.exe"), r#""C:\T\Teka.exe" --from-shell --here "%1""#);
+    }
 
     #[test]
     fn desktop_icons() {

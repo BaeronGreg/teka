@@ -528,6 +528,9 @@ pub fn run_uninstall() {
     }
     // заміну Провідника знімаємо, лише якщо вона веде на цю копію (а не на портативну «Теку» деінде)
     let ours = std::env::current_exe().ok().zip(reg_get(r"Software\Classes\Directory\shell\teka\command", None)).is_some_and(|(e, c)| c.to_lowercase().contains(&e.to_string_lossy().to_lowercase()));
+    if crate::system::archives_registered_here() {
+        let _ = crate::system::register_archives(false);
+    }
     if ours && crate::system::explorer_replaced() {
         let _ = crate::system::set_explorer_replacement(false);
     }

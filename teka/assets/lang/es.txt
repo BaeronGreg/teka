@@ -4035,3 +4035,15 @@ uk: На {server} немає відкритих спільних тек
 es: {server} no tiene carpetas compartidas abiertas
 uk: Мережевий пристрій
 es: Dispositivo de red
+uk: Клік — перейти; середня кнопка — у новій вкладці; права — меню
+es: Haga clic para abrir; el botón central abre una pestaña nueva; el derecho, un menú
+uk: Відкривати архіви в «Теці»…
+es: Abrir archivos comprimidos en Teka…
+uk: Типову програму Windows дозволяє вибрати лише вам: у вікні, що відкриється, призначте «Теку» для .zip, .7z, .rar.
+es: Windows solo le permite a usted elegir el programa predeterminado: en la ventana que se abrirá, asigne Teka a .zip, .7z, .rar.
+uk: Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку». У вікні Провідника, яке ви відкрили самі, теки відкриваються там само; правий клік → «Відкрити в «Теці»».
+es: Al hacer doble clic en una carpeta o unidad (en el escritorio, el menú Inicio, etc.) y con «Mostrar en la carpeta» de otros programas se abrirá Teka. En una ventana del Explorador abierta por usted, las carpetas se abren allí mismo; clic derecho → «Abrir en Teka».
+uk: Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було. Панель керування та інші особливі теки Windows відкриваються в Провіднику.
+es: Solo se cambia la configuración del usuario actual (HKCU); al desactivarlo se restaura todo. El Panel de control y otras carpetas especiales de Windows se abren en el Explorador de archivos.
+uk: Архів
+es: Archivo comprimido

@@ -4035,3 +4035,15 @@ uk: На {server} немає відкритих спільних тек
 en: {server} has no open shared folders
 uk: Мережевий пристрій
 en: Network device
+uk: Клік — перейти; середня кнопка — у новій вкладці; права — меню
+en: Click to open; middle button opens a new tab; right button opens a menu
+uk: Відкривати архіви в «Теці»…
+en: Open archives in Teka…
+uk: Типову програму Windows дозволяє вибрати лише вам: у вікні, що відкриється, призначте «Теку» для .zip, .7z, .rar.
+en: Windows lets only you choose the default program: in the window that opens, assign Teka to .zip, .7z, .rar.
+uk: Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку». У вікні Провідника, яке ви відкрили самі, теки відкриваються там само; правий клік → «Відкрити в «Теці»».
+en: Double-clicking a folder or drive (on the desktop, in the Start menu, etc.) and “Show in folder” in other programs will open Teka. In a File Explorer window you opened yourself, folders open in that window; right-click → “Open in Teka”.
+uk: Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було. Панель керування та інші особливі теки Windows відкриваються в Провіднику.
+en: Only the current user's settings (HKCU) are changed; turning it off restores everything. Control Panel and other special Windows folders open in File Explorer.
+uk: Архів
+en: Archive

@@ -40,6 +40,8 @@ pub enum MenuTarget {
     Drive(PathBuf),
     /// Тека в дереві (шлях, чи це пункт «Обраного»).
     Tree(PathBuf, bool),
+    /// Частина рядка шляху (0.44.18): тека, диск, архів або місце всередині архіву чи на сервері.
+    Crumb(Loc),
 }
 
 /// Меню «Вигляд»: режим, мініатюри, стовпці, сортування, групування.
@@ -359,6 +361,30 @@ fn tree_items_full(pi: usize, path: &Path, fav: bool) -> Vec<MI> {
     v
 }
 
+/// Меню частини рядка шляху. Пункти Windows додаються, якщо це файл чи тека на диску (`crumb_file`).
+pub fn crumb_items(pi: usize, loc: &Loc) -> Vec<MI> {
+    let mut v = vec![item("Відкрити в новій вкладці", "", Action::NewTab(pi, loc.clone())), item("Відкрити в іншій панелі", "", Action::Navigate(1 - pi, loc.clone()))];
+    match loc {
+        Loc::Archive(z, inner) if inner.is_empty() => {
+            v.push(item("Відкрити теку з файлом", "", Action::Reveal(pi, z.clone())));
+        }
+        Loc::Dir(p) if p.parent().is_some() => {
+            v.push(item("Додати в обране", "", Action::AddFavorite(p.clone())));
+        }
+        _ => {}
+    }
+    v
+}
+
+/// Файл чи тека на диску, якій відповідає частина шляху.
+pub fn crumb_file(loc: &Loc) -> Option<PathBuf> {
+    match loc {
+        Loc::Dir(p) => Some(p.clone()),
+        Loc::Archive(z, inner) if inner.is_empty() => Some(z.clone()),
+        _ => None,
+    }
+}
+
 // ---- Налаштування пунктів «Теки» (0.32): приховування й порядок ----
 
 /// Види меню для налаштувань: (ключ, назва).
@@ -379,7 +405,7 @@ impl MenuTarget {
             MenuTarget::Selection => "sel",
             MenuTarget::Background(_) | MenuTarget::VirtualBg => "bg",
             MenuTarget::Drive(_) => "drive",
-            MenuTarget::Tree(..) => "tree",
+            MenuTarget::Tree(..) | MenuTarget::Crumb(_) => "tree",
         }
     }
 }

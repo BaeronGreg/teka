@@ -384,6 +384,7 @@ impl App {
                     MenuTarget::Background(d) => (Vec::new(), Some(d.clone()), cm::background_items(i, tab, Some(d))),
                     MenuTarget::VirtualBg => (Vec::new(), None, cm::background_items(i, tab, None)),
                     MenuTarget::Drive(r) => (vec![r.clone()], None, cm::drive_items(i, r, self.nav.menu_full)),
+                    MenuTarget::Crumb(l) => (cm::crumb_file(l).into_iter().collect(), None, cm::crumb_items(i, l)),
                     MenuTarget::Tree(p, fav) => (vec![p.clone()], None, cm::tree_items(i, p, *fav, self.nav.menu_full)),
                 };
                 // власні кнопки з позначкою «Правий клік» (0.34); у меню дерева й дисків — зі шляхом вузла (0.35)
@@ -392,10 +393,15 @@ impl App {
                     MenuTarget::Drive(r) | MenuTarget::Tree(r, _) => Some(r.as_path()),
                     _ => None,
                 };
+                let crumb = match &target {
+                    MenuTarget::Crumb(l) => cm::crumb_file(l),
+                    _ => None,
+                };
+                let on = on.or(crumb.as_deref());
                 let items = cm::with_custom(items, &customs, on);
                 let items = cm::customize(items, target.kind(), &self.nav.ctx_hidden, &self.nav.ctx_order);
                 let on_selection = matches!(target, MenuTarget::Selection);
-                let intercept = matches!(target, MenuTarget::Selection | MenuTarget::Background(_));
+                let intercept = matches!(target, MenuTarget::Selection | MenuTarget::Background(_)) || crumb.as_ref().is_some_and(|p| p.parent().is_some());
                 match crate::shellmenu::show(&files, bg.as_deref(), extended, intercept, items) {
                     Ok(Picked::Teka(a)) => self.apply(a, ctx),
                     // «Видалити»/«Перейменувати» з меню Windows — через «Теку» (журнал, перейменування в списку)
@@ -403,6 +409,7 @@ impl App {
                     Ok(Picked::Delete) if !matches!(target, MenuTarget::Drive(_)) => {
                         self.run_op(if extended { FileOp::Delete } else { FileOp::Recycle }, files, None)
                     }
+                    Ok(Picked::Rename) if crumb.is_some() => self.apply(Action::RenamePath(crumb.unwrap()), ctx),
                     Ok(Picked::Rename) if on_selection => self.apply(Action::StartRename, ctx),
                     Ok(Picked::Properties(path)) => self.props = Some(crate::propwin::PropWin::new(path, ctx)),
                     Ok(Picked::Invoked) => self.reload_all(),

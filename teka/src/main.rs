@@ -103,11 +103,19 @@ fn main() -> eframe::Result<()> {
     }
 
     // Запуск з шляхом (заміна Провідника) або «--show» (Win+E): якщо «Тека» вже відкрита — передати їй і вийти.
-    let startup: Vec<String> = args.iter().skip(1).filter(|a| !a.starts_with("--")).map(|a| system::shell_arg(a)).collect();
+    let mut startup: Vec<String> = args.iter().skip(1).filter(|a| !a.starts_with("--")).map(|a| system::shell_arg(a)).collect();
     let background = args.iter().any(|a| a == "--background");
+    // архів, для якого «Теку» вибрано програмою: відкрити його вміст, а не виділити файл у теці
+    if args.iter().any(|a| a == "--archive") {
+        startup.iter_mut().for_each(|p| *p = format!("{}{p}", pane::ARCHIVE_MSG));
+    }
     // тека-виняток із заміни Провідника (0.42) — одразу Провідникові, «Теку» не відкривати
     if args.iter().any(|a| a == "--from-shell") {
         if let Some(p) = startup.first() {
+            // подвійний клік у вікні Провідника — лишитися в ньому; «Відкрити в «Теці»» іде без --here
+            if args.iter().any(|a| a == "--here") && system::explorer_here(p) {
+                return Ok(());
+            }
             let nav = config::Config::load().nav;
             if nav.explorer_except_on && system::path_excluded(&nav.explorer_except, std::path::Path::new(p)) && system::shell_passthrough(p) {
                 return Ok(());

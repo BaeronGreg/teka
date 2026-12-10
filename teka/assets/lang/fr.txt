@@ -4035,3 +4035,15 @@ uk: На {server} немає відкритих спільних тек
 fr: {server} n’a aucun dossier partagé ouvert
 uk: Мережевий пристрій
 fr: Périphérique réseau
+uk: Клік — перейти; середня кнопка — у новій вкладці; права — меню
+fr: Cliquez pour ouvrir ; le bouton du milieu ouvre un nouvel onglet ; le bouton droit, un menu
+uk: Відкривати архіви в «Теці»…
+fr: Ouvrir les archives dans Teka…
+uk: Типову програму Windows дозволяє вибрати лише вам: у вікні, що відкриється, призначте «Теку» для .zip, .7z, .rar.
+fr: Windows vous laisse seul choisir le programme par défaut : dans la fenêtre qui s’ouvre, associez Teka à .zip, .7z, .rar.
+uk: Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку». У вікні Провідника, яке ви відкрили самі, теки відкриваються там само; правий клік → «Відкрити в «Теці»».
+fr: Un double-clic sur un dossier ou un lecteur (sur le bureau, dans le menu Démarrer, etc.) et « Afficher dans le dossier » d’autres programmes ouvriront Teka. Dans une fenêtre de l’Explorateur que vous avez ouverte, les dossiers s’ouvrent sur place ; clic droit → « Ouvrir dans Teka ».
+uk: Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було. Панель керування та інші особливі теки Windows відкриваються в Провіднику.
+fr: Seuls les paramètres de l’utilisateur actuel (HKCU) sont modifiés ; la désactivation rétablit tout. Le Panneau de configuration et les autres dossiers spéciaux de Windows s’ouvrent dans l’Explorateur de fichiers.
+uk: Архів
+fr: Archive

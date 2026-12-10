@@ -670,6 +670,12 @@ impl App {
                     Ok(()) => self.status(if on { crate::i18n::t("Теки тепер відкриваються в «Теці»") } else { crate::i18n::t("Повернуто Провідник Windows") }),
                     Err(e) => self.status(e),
                 },
+                Some(crate::settings::SettingsOut::ArchiveApps) => match crate::system::register_archives(true) {
+                    Ok(()) => {
+                        win::run_verb("open", "ms-settings:defaultapps?registeredAppUser=Teka", "", None);
+                    }
+                    Err(e) => self.status(e),
+                },
                 Some(crate::settings::SettingsOut::WinE(on)) => {
                     self.wine = None;
                     let r = crate::system::set_win_e(on).and_then(|_| if on { crate::background::WinEHook::start(ctx.clone()).map(|h| self.wine = Some(h)) } else { Ok(()) });
