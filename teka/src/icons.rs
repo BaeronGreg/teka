@@ -127,6 +127,10 @@ impl Icons {
         if let Some(v) = self.map.get(&key) {
             return *v;
         }
+        // справжній значок недоступного мережевого диска Windows шукає до тайм-ауту мережі — стоковий
+        if win::is_net_root(path) {
+            return self.stock_sized(ctx, 9, !large); // SIID_DRIVENET
+        }
         if let Some((w, h, rgba)) = win::cloud_icon_resource(path).and_then(|spec| win::icon_from_resource(&spec, large)) {
             let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
             let id = t.id();

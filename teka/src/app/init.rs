@@ -4,6 +4,10 @@ use super::*;
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, cfg: Config, startup: Vec<String>) -> Self {
+        // канал — найперше: поки триває запуск, повторний запуск має знайти цю «Теку», а не відкрити другу
+        let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(startup));
+        crate::system::start_server(cc.egui_ctx.clone(), inbox.clone());
+        win::set_drives_waker(cc.egui_ctx.clone());
         setup_style(&cc.egui_ctx);
         crate::theme::apply(&cc.egui_ctx, &cfg.theme);
         crate::copier::set_ctx(cc.egui_ctx.clone());
@@ -28,8 +32,6 @@ impl App {
         if cfg.nav.update_check {
             crate::update::check();
         }
-        let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(startup));
-        crate::system::start_server(cc.egui_ctx.clone(), inbox.clone());
         // після оновлення чи перенесення exe — команди заміни Провідника мають вести сюди
         crate::system::refresh_explorer_commands();
         let hotkey = if cfg.hotkey { crate::system::Hotkey::start(cc.egui_ctx.clone()).ok() } else { None };

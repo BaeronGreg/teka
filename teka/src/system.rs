@@ -220,8 +220,7 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
                             continue;
                         }
                         inbox.lock().unwrap().push(s);
-                        bring_to_front();
-                        ctx.request_repaint();
+                        show_async(&ctx);
                     }
                 }
                 DisconnectNamedPipe(h);
@@ -335,6 +334,23 @@ fn find_main_window() -> *mut c_void {
         EnumWindows(Some(cb), &mut found as *mut HWND as LPARAM);
     }
     found as *mut c_void
+}
+
+/// `bring_to_front` в окремому потоці: виклики Win32 до вікна чекають на його потік, і якщо той зайнятий,
+/// канал переставав відповідати — новий запуск вважав «Теку» мертвою й відкривав другу.
+pub fn show_async(ctx: &egui::Context) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::AcqRel) {
+        ctx.request_repaint();
+        return; // вікно вже виводиться
+    }
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        bring_to_front();
+        BUSY.store(false, Ordering::Release);
+        ctx.request_repaint();
+    });
 }
 
 /// Показати головне вікно (зокрема сховане у фоновому режимі) і вивести на передній план.

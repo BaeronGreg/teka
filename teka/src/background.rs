@@ -302,9 +302,8 @@ unsafe fn tray_menu(hwnd: *mut c_void) {
 
 /// Показати «Теку» з фону.
 pub fn show_main() {
-    crate::system::bring_to_front();
     if let Some(c) = TRAY_CTX.get() {
-        c.request_repaint();
+        crate::system::show_async(c);
     }
 }
 
@@ -314,8 +313,7 @@ fn quit() {
     QUIT.store(true, Ordering::Relaxed);
     let h = crate::system::main_window();
     if !h.is_null() {
-        // показати, щоб egui обробив кадр із запитом закриття (схованому вікну кадри не малюються)
-        crate::system::bring_to_front();
+        // сховане вікно теж обробить запит: закриття — в `App::logic`, а не в `App::ui`
         unsafe {
             PostMessageW(h as _, 0x0010, 0, 0); // WM_CLOSE
         }

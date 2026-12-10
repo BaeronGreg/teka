@@ -290,12 +290,37 @@ impl eframe::App for App {
         crate::theme::pal().list_bg.to_normalized_gamma_f32()
     }
 
-    fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = &root.ctx().clone();
+    /// Перед кожним `ui`, а для згорнутого, схованого чи перекритого вікна — замість нього (eframe тоді
+    /// `ui` не викликає). Тут усе, що має спрацювати за будь-якого стану вікна: вихід, закриття, оновлення.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if crate::system::take_admin_started() {
             self.save_config();
             crate::config::flush();
             crate::system::quit_now();
+        }
+        self.update_steps();
+        if ctx.input(|i| i.viewport().close_requested()) {
+            self.save_config();
+            if self.tray.is_some() && !crate::background::quitting() {
+                // фоновий режим: вікно лише ховається, «Тека» лишається в треї
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            } else {
+                self.tray = None; // прибрати значок до виходу процесу
+                self.desk = None;
+                crate::shellwin::revoke_all();
+                // звичайний вихід процесу (після run_native) інколи висить: процес без вікна лишається
+                // з одним потоком і тримає канал — завершитися одразу, налаштування вже записано (0.44.8)
+                crate::config::flush();
+                crate::system::quit_now();
+            }
+        }
+    }
+
+    fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = &root.ctx().clone();
+        if win::take_drives_changed() {
+            self.drives = win::drives();
         }
         if crate::system::take_admin_cancelled() {
             self.status(crate::i18n::t("Перезапуск скасовано"));
@@ -405,22 +430,6 @@ impl eframe::App for App {
             if w.ui(ctx) {
                 let w = self.welcome.take().unwrap();
                 self.finish_welcome(ctx, w);
-            }
-        }
-        if ctx.input(|i| i.viewport().close_requested()) {
-            self.save_config();
-            if self.tray.is_some() && !crate::background::quitting() {
-                // фоновий режим: вікно лише ховається, «Тека» лишається в треї
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-            } else {
-                self.tray = None; // прибрати значок до виходу процесу
-                self.desk = None;
-                crate::shellwin::revoke_all();
-                // звичайний вихід процесу (після run_native) інколи висить: процес без вікна лишається
-                // з одним потоком і тримає канал — завершитися одразу, налаштування вже записано (0.44.8)
-                crate::config::flush();
-                crate::system::quit_now();
             }
         }
         self.autosave_tabs();

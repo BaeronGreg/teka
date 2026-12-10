@@ -124,7 +124,170 @@ pub fn is_fixed_drive(p: &Path) -> bool {
     unsafe { GetDriveTypeW(w.as_ptr()) == 3 } // DRIVE_FIXED
 }
 
-/// Усі диски, впорядковані за групою, потім за літерою.
+/// Назва, розмір і файлова система диска. Для недоступного мережевого диска кожен із цих викликів
+/// чекає на тайм-аут мережі (≈ 20 с) — не викликати для мережевих дисків у потоці вікна.
+#[derive(Clone, Default, PartialEq)]
+struct DriveData {
+    name: Option<String>,
+    total: u64,
+    free: u64,
+    fs: String,
+}
+
+fn drive_data(root: &str) -> DriveData {
+    let w = wide(root);
+    let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
+    let ok = unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut avail, &mut total, &mut free) } != 0;
+    let mut fsbuf = [0u16; 64];
+    let mut label = [0u16; 261];
+    let vol_ok = unsafe {
+        GetVolumeInformationW(
+            w.as_ptr(),
+            label.as_mut_ptr(),
+            label.len() as u32,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            fsbuf.as_mut_ptr(),
+            fsbuf.len() as u32,
+        )
+    } != 0;
+    DriveData {
+        name: display_name(Path::new(root)),
+        total: if ok { total } else { 0 },
+        free: if ok { free } else { 0 },
+        fs: if vol_ok { from_wide(&fsbuf) } else { String::new() },
+    }
+}
+
+/// Відомості про мережевий диск з останнього фонового опитування.
+#[derive(Default)]
+struct NetDrive {
+    data: DriveData,
+    busy: bool,
+    checked: Option<std::time::Instant>,
+}
+
+static NET_DRIVES: std::sync::Mutex<std::collections::BTreeMap<char, NetDrive>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+static NET_CHANGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static NET_WAKER: std::sync::OnceLock<eframe::egui::Context> = std::sync::OnceLock::new();
+
+pub fn set_drives_waker(ctx: eframe::egui::Context) {
+    let _ = NET_WAKER.set(ctx);
+}
+
+/// Чи змінилися відомості про мережеві диски від минулого разу (тоді перечитати `drives`).
+pub fn take_drives_changed() -> bool {
+    NET_CHANGED.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Мережевий диск: одразу — те, що вже відомо, а свіжі відомості збирає окремий потік
+/// (не більше одного на диск і не частіше ніж раз на 5 с).
+fn net_drive_data(letter: char) -> DriveData {
+    let mut m = NET_DRIVES.lock().unwrap();
+    let d = m.entry(letter).or_default();
+    if !d.busy && d.checked.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(5)) {
+        d.busy = std::thread::Builder::new()
+            .name("net-drive".into())
+            .spawn(move || {
+                com_init();
+                let new = drive_data(&format!("{letter}:\\"));
+                let mut m = NET_DRIVES.lock().unwrap();
+                let d = m.entry(letter).or_default();
+                let changed = d.data != new;
+                *d = NetDrive { data: new, busy: false, checked: Some(std::time::Instant::now()) };
+                drop(m);
+                if changed {
+                    NET_CHANGED.store(true, std::sync::atomic::Ordering::Relaxed);
+                    if let Some(c) = NET_WAKER.get() {
+                        c.request_repaint();
+                    }
+                }
+            })
+            .is_ok();
+    }
+    d.data.clone()
+}
+
+/// Корінь мережевого шляху: «M:\» для мережевого диска, «\\сервер\ресурс\» для UNC; `None` — шлях локальний.
+fn net_root(p: &Path) -> Option<PathBuf> {
+    use std::path::{Component, Prefix};
+    let Some(Component::Prefix(pre)) = p.components().next() else { return None };
+    let root = PathBuf::from(format!("{}\\", pre.as_os_str().to_string_lossy()));
+    match pre.kind() {
+        Prefix::UNC(..) | Prefix::VerbatimUNC(..) => Some(root),
+        Prefix::Disk(_) if unsafe { GetDriveTypeW(wide(&root).as_ptr()) } == 4 => Some(root),
+        _ => None,
+    }
+}
+
+/// Перевірені мережеві теки: чи є і коли перевірено (`None` — ще в черзі).
+#[derive(Default)]
+struct NetDirs {
+    known: std::collections::BTreeMap<PathBuf, (bool, Option<std::time::Instant>)>,
+    queue: Vec<PathBuf>,
+    running: bool,
+}
+
+static NET_DIRS: std::sync::Mutex<NetDirs> = std::sync::Mutex::new(NetDirs { known: std::collections::BTreeMap::new(), queue: Vec::new(), running: false });
+
+/// Чи є тека, без очікування на мережу: локальна перевіряється одразу, для мережевої повертається останній
+/// відомий стан (спершу — «немає»), а перевіряє її один фоновий потік, раз на 30 с.
+pub fn dir_available(p: &Path) -> bool {
+    if net_root(p).is_none() {
+        return p.is_dir();
+    }
+    let mut m = NET_DIRS.lock().unwrap();
+    let (ok, fresh) = match m.known.get(p) {
+        Some((ok, at)) => (*ok, at.is_none_or(|t| t.elapsed() < std::time::Duration::from_secs(30))),
+        None => (false, false),
+    };
+    if !fresh {
+        m.known.insert(p.to_path_buf(), (ok, None));
+        m.queue.push(p.to_path_buf());
+        if !m.running {
+            m.running = std::thread::Builder::new().name("net-dirs".into()).spawn(check_net_dirs).is_ok();
+        }
+    }
+    ok
+}
+
+fn check_net_dirs() {
+    // недоступний сервер відповідає тайм-аутом на кожен запит — решту його тек у цій черзі не питати
+    let mut dead: Vec<PathBuf> = Vec::new();
+    loop {
+        let p = {
+            let mut m = NET_DIRS.lock().unwrap();
+            match m.queue.pop() {
+                Some(p) => p,
+                None => {
+                    m.running = false;
+                    return;
+                }
+            }
+        };
+        let root = net_root(&p).unwrap_or_default();
+        let ok = !dead.contains(&root) && p.is_dir();
+        if !ok && !dead.contains(&root) && !root.is_dir() {
+            dead.push(root);
+        }
+        let old = NET_DIRS.lock().unwrap().known.insert(p, (ok, Some(std::time::Instant::now())));
+        if old.is_none_or(|(o, _)| o != ok) {
+            if let Some(c) = NET_WAKER.get() {
+                c.request_repaint();
+            }
+        }
+    }
+}
+
+/// Корінь мережевого диска («M:\»); сам диск не опитується.
+pub fn is_net_root(p: &Path) -> bool {
+    let s = p.to_string_lossy();
+    let b = s.as_bytes();
+    (b.len() == 2 || (b.len() == 3 && b[2] == b'\\')) && b[1] == b':' && unsafe { GetDriveTypeW(wide(&format!("{}:\\", b[0] as char)).as_ptr()) } == 4
+}
+
+/// Усі диски, впорядковані за групою, потім за літерою. Не чекає на мережу (`net_drive_data`).
 pub fn drives() -> Vec<DriveInfo> {
     let mut v = Vec::new();
     let mask = unsafe { GetLogicalDrives() };
@@ -136,22 +299,7 @@ pub fn drives() -> Vec<DriveInfo> {
         let root = format!("{letter}:\\");
         let w = wide(&root);
         let dt = unsafe { GetDriveTypeW(w.as_ptr()) };
-        let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
-        let ok = unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut avail, &mut total, &mut free) } != 0;
-        let mut fsbuf = [0u16; 64];
-        let mut label = [0u16; 261];
-        let vol_ok = unsafe {
-            GetVolumeInformationW(
-                w.as_ptr(),
-                label.as_mut_ptr(),
-                label.len() as u32,
-                null_mut(),
-                null_mut(),
-                null_mut(),
-                fsbuf.as_mut_ptr(),
-                fsbuf.len() as u32,
-            )
-        } != 0;
+        let data = if dt == 4 { net_drive_data(letter) } else { drive_data(&root) };
         let kind = match dt {
             2 => DriveKind::Removable,
             3 => match seek_penalty(letter) {
@@ -162,15 +310,8 @@ pub fn drives() -> Vec<DriveInfo> {
             5 => DriveKind::Optical,
             _ => DriveKind::Other,
         };
-        let name = display_name(Path::new(&root)).unwrap_or_else(|| crate::tr!("Диск ({letter}:)", letter));
-        v.push(DriveInfo {
-            root: PathBuf::from(&root),
-            name,
-            kind,
-            total: if ok { total } else { 0 },
-            free: if ok { free } else { 0 },
-            fs: if vol_ok { from_wide(&fsbuf) } else { String::new() },
-        });
+        let name = data.name.unwrap_or_else(|| crate::tr!("Диск ({letter}:)", letter));
+        v.push(DriveInfo { root: PathBuf::from(&root), name, kind, total: data.total, free: data.free, fs: data.fs });
     }
     v.sort_by_key(|d| DriveKind::ORDER.iter().position(|k| *k == d.kind));
     v
@@ -1257,6 +1398,20 @@ mod tests {
         assert_eq!(std::fs::read_dir(&a).unwrap().count(), 2);
         file_op(FileOp::Move, &[f.clone()], Some(&b.join("sub"))).unwrap_or(());
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn network_paths() {
+        assert_eq!(net_root(Path::new(r"\\srv\share\a\b")), Some(PathBuf::from(r"\\srv\share\")));
+        assert!(net_root(Path::new(r"C:\Windows")).is_none());
+        assert!(!is_net_root(Path::new(r"C:\")));
+        assert!(!is_net_root(Path::new(r"C:\Windows")));
+        assert!(dir_available(Path::new(r"C:\Windows")));
+        assert!(!dir_available(Path::new(r"C:\немає такої")));
+        // недоступний сервер: відповідь одразу, а не після тайм-ауту мережі
+        let t = std::time::Instant::now();
+        assert!(!dir_available(Path::new(r"\\192.0.2.1\share\тека")));
+        assert!(t.elapsed() < std::time::Duration::from_secs(1));
     }
 
     #[test]

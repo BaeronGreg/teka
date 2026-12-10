@@ -75,11 +75,11 @@ pub(super) fn set_wallpaper(p: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Часто відвідувані теки (найчастіші спершу), лише наявні.
+/// Часто відвідувані теки (найчастіші спершу), лише наявні. Викликається щокадру — не чекає на мережу.
 pub fn frequent(n: &crate::config::NavPrefs, max: usize) -> Vec<PathBuf> {
     let mut v: Vec<(&String, &u32)> = n.visits.iter().filter(|(_, c)| **c >= 3).collect();
     v.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
-    v.into_iter().map(|(p, _)| PathBuf::from(p)).filter(|p| p.is_dir()).take(max).collect()
+    v.into_iter().map(|(p, _)| PathBuf::from(p)).filter(|p| win::dir_available(p)).take(max).collect()
 }
 
 /// Куди веде кнопка «Додому».

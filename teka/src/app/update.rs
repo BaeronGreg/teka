@@ -49,6 +49,28 @@ impl App {
         }
     }
 
+    /// Кроки оновлення, що не залежать від вікна: викликається з `App::logic`, бо для згорнутого чи схованого
+    /// вікна `App::ui` не працює — exe вже замінено, а стара «Тека» лишалася поруч із новою.
+    pub(super) fn update_steps(&mut self) {
+        match crate::update::state() {
+            // файл готовий: зберегти налаштування, замінити exe, запустити нову версію
+            State::Ready(r) => {
+                self.save_config();
+                crate::config::flush();
+                if self.nav.backup_auto {
+                    let _ = crate::settings::auto_backup(self.nav.backup_keep as usize, true);
+                }
+                crate::update::apply_async(r);
+            }
+            State::Applied => {
+                self.save_config();
+                crate::config::flush();
+                crate::system::restart();
+            }
+            _ => {}
+        }
+    }
+
     pub(super) fn update_ui(&mut self, ctx: &egui::Context) {
         if crate::update::take_fresh() {
             // перевірка під час запуску показує вікно лише коли є нова версія, яку не просили пропустити
@@ -62,20 +84,6 @@ impl App {
             return;
         }
         let st = crate::update::state();
-        // файл готовий: зберегти налаштування, замінити exe, запустити нову версію
-        if let State::Ready(r) = &st {
-            self.save_config();
-            crate::config::flush();
-            if self.nav.backup_auto {
-                let _ = crate::settings::auto_backup(self.nav.backup_keep as usize, true);
-            }
-            crate::update::apply_async(r.clone());
-        }
-        if let State::Applied = &st {
-            self.save_config();
-            crate::config::flush();
-            crate::system::restart();
-        }
         let mut open = true;
         let mut close = false;
         egui::Window::new(crate::i18n::t("Оновлення «Теки»")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
