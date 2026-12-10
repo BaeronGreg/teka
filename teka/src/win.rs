@@ -415,6 +415,20 @@ fn seek_penalty(letter: char) -> Option<bool> {
 // ---------------------------------------------------------------- shell info
 
 fn file_info(path: &str, attrs: u32, use_attrs: bool, flags: u32) -> Option<SHFILEINFOW> {
+    // назва оболонки (`::{…}\…` — пристрої «Мережі»): рядком SHGetFileInfo її не знаходить, лише через PIDL
+    if path.starts_with("::{") {
+        return unsafe {
+            let w = wide(path);
+            let mut pidl = std::ptr::null_mut();
+            if windows_sys::Win32::UI::Shell::SHParseDisplayName(w.as_ptr(), std::ptr::null_mut(), &mut pidl, 0, std::ptr::null_mut()) < 0 || pidl.is_null() {
+                return None;
+            }
+            let mut fi: SHFILEINFOW = zeroed();
+            let r = SHGetFileInfoW(pidl as *const u16, 0, &mut fi, size_of::<SHFILEINFOW>() as u32, flags | windows_sys::Win32::UI::Shell::SHGFI_PIDL);
+            windows_sys::Win32::System::Com::CoTaskMemFree(pidl as _);
+            (r != 0).then_some(fi)
+        };
+    }
     unsafe {
         let w = wide(path);
         let mut fi: SHFILEINFOW = zeroed();
@@ -433,6 +447,11 @@ pub fn display_name(path: &Path) -> Option<String> {
     let fi = file_info(&path.to_string_lossy(), 0, false, SHGFI_DISPLAYNAME)?;
     let s = from_wide(&fi.szDisplayName);
     (!s.is_empty()).then_some(s)
+}
+
+/// Тип елемента оболонки за повним шляхом чи назвою `::{…}` (пристрій «Мережі»).
+pub fn type_name_of(path: &str) -> Option<String> {
+    file_info(path, 0, false, SHGFI_TYPENAME).map(|fi| from_wide(&fi.szTypeName)).filter(|s| !s.is_empty())
 }
 
 /// Назва типу файлу за розширенням («Текстовий документ»), як в Провіднику.
@@ -646,10 +665,6 @@ pub fn open_terminal(dir: &Path) {
     if shell_execute("open", "wt.exe", Some(&format!("-d \"{d}\"")), Some(dir)) <= 32 {
         shell_execute("open", "powershell.exe", Some("-NoExit"), Some(dir));
     }
-}
-
-pub fn open_recycle_bin() {
-    shell_execute("open", "explorer.exe", Some("shell:RecycleBinFolder"), None);
 }
 
 // ---------------------------------------------------------------- файлові операції

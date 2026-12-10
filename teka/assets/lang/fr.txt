@@ -4001,3 +4001,37 @@ uk: Відкриття «{name}»
 fr: Ouverture de « {name} »
 uk: не в мережі
 fr: hors ligne
+uk: Звідки
+fr: Emplacement d’origine
+uk: Видалено
+fr: Date de suppression
+uk: Читання…
+fr: Lecture…
+uk: Очистити Кошик
+fr: Vider la Corbeille
+uk: Відкрити Кошик у Провіднику
+fr: Ouvrir la Corbeille dans l’Explorateur
+uk: Очищення Кошика
+fr: Vidage de la Corbeille
+uk: Видалення з Кошика: {what}
+fr: Suppression de la Corbeille : {what}
+uk: Відновлення з Кошика: {what}
+fr: Restauration depuis la Corbeille : {what}
+uk: Видалити назавжди {what}?\nЦе не можна відмінити.
+fr: Supprimer définitivement {what} ?\nCette action est irréversible.
+uk: Очистити Кошик на всіх дисках?\nЦе не можна відмінити.
+fr: Vider la Corbeille sur tous les lecteurs ?\nCette action est irréversible.
+uk: «{}» уже немає в Кошику
+fr: « {} » n’est plus dans la Corbeille
+uk: Не вдалося очистити Кошик (0x{:08X})
+fr: Impossible de vider la Corbeille (0x{:08X})
+uk: «Мережа» недоступна
+fr: « Réseau » n’est pas disponible
+uk: Пристроїв у мережі не знайдено. Увімкніть виявлення мережі в Windows або введіть адресу \\\\комп'ютер у рядку шляху.
+fr: Aucun appareil trouvé sur le réseau. Activez la découverte du réseau dans Windows ou saisissez \\\\ordinateur dans la barre d’adresse.
+uk: Не вдалося отримати спільні теки {server}: {}
+fr: Impossible d’obtenir les dossiers partagés de {server} : {}
+uk: На {server} немає відкритих спільних тек
+fr: {server} n’a aucun dossier partagé ouvert
+uk: Мережевий пристрій
+fr: Périphérique réseau

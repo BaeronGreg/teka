@@ -1,6 +1,6 @@
 [package]
 name = "teka"
-version = "0.44.14"
+version = "0.44.15"
 edition = "2021"
 description = "Тека — двопанельний файловий менеджер українською"
 
@@ -59,6 +59,7 @@ features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_System_LibraryLoader",
     "Win32_Graphics_Dwm",
+    "Win32_NetworkManagement_NetManagement",
 ]
 
 [profile.release]

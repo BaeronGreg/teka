@@ -17,6 +17,8 @@ mod dupes;
 mod evalcol;
 mod format;
 mod ftp;
+mod network;
+mod recycle;
 mod webdav;
 mod cloud;
 mod icons;

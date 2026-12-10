@@ -274,6 +274,10 @@ pub enum SortKey {
     DriveUsed,
     /// «Цей ПК»: файлова система.
     FileSys,
+    /// Кошик: звідки видалено (тека).
+    DeletedFrom,
+    /// Кошик: коли видалено.
+    Deleted,
 }
 
 impl SortKey {
@@ -288,6 +292,8 @@ impl SortKey {
             SortKey::DriveFree => crate::i18n::t("Вільно"),
             SortKey::DriveUsed => crate::i18n::t("Заповнено"),
             SortKey::FileSys => crate::i18n::t("ФС"),
+            SortKey::DeletedFrom => crate::i18n::t("Звідки"),
+            SortKey::Deleted => crate::i18n::t("Видалено"),
             SortKey::NameNoExt => crate::i18n::t("Назва без розширення"),
             SortKey::FullPath => crate::i18n::t("Повний шлях"),
             SortKey::Accessed => crate::i18n::t("Відкрито"),
@@ -315,6 +321,8 @@ impl SortKey {
             SortKey::DriveFree => 80.0,
             SortKey::DriveUsed => 110.0,
             SortKey::FileSys => 70.0,
+            SortKey::DeletedFrom => 260.0,
+            SortKey::Deleted => 118.0,
             SortKey::NameNoExt => 200.0,
             SortKey::FullPath => 320.0,
             SortKey::Accessed => 118.0,
@@ -332,7 +340,7 @@ impl SortKey {
     }
     /// Напрямок сортування за замовчуванням: великі/нові — зверху.
     pub fn default_asc(self) -> bool {
-        !matches!(self, SortKey::Size | SortKey::Modified | SortKey::Created | SortKey::Accessed | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::DriveFree | SortKey::DriveUsed)
+        !matches!(self, SortKey::Size | SortKey::Modified | SortKey::Created | SortKey::Accessed | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::DriveFree | SortKey::DriveUsed | SortKey::Deleted)
     }
     /// Вирівнювати значення праворуч (числа).
     pub fn right(self) -> bool {
@@ -375,7 +383,7 @@ pub fn sort_entries(v: &mut [Entry], key: SortKey, asc: bool) {
                 SortKey::Age => b.modified.cmp(&a.modified).then_with(name),
                 // справжній порядок задає Tab::resort (список назв теки); тут — запасний за назвою
                 SortKey::Manual | SortKey::DriveFree | SortKey::DriveUsed | SortKey::FileSys => name(),
-                SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::Custom(_) => {
+                SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::Custom(_) | SortKey::DeletedFrom | SortKey::Deleted => {
                     // порожні — завжди в кінці; числа — як числа, решта — «природно»
                     let (x, y) = (a.extra_val(key), b.extra_val(key));
                     let empty = |v: Option<&ColVal>| v.is_none_or(|v| v.text.is_empty());
@@ -474,7 +482,7 @@ pub fn group_of(e: &Entry, g: crate::format::GroupKey, today: Option<i64>) -> (u
                 t if t.is_empty() => (2, crate::i18n::t("(порожньо)").into()),
                 t => (1, t),
             },
-            SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount => match e.extra_val(k) {
+            SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::DeletedFrom | SortKey::Deleted => match e.extra_val(k) {
                 Some(v) if !v.text.is_empty() => (1, v.text.clone()),
                 Some(_) => (2, crate::i18n::t("(порожньо)").into()),
                 None => (3, crate::i18n::t("(ще читається…)").into()),

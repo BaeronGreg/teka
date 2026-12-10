@@ -102,7 +102,7 @@ impl App {
                     Loc::Dir(d) => d.clone(),
                     Loc::Search(s, _) => s.root.clone(),
                     Loc::Archive(z, _) => z.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("C:\\")),
-                    Loc::ThisPc | Loc::Collection(_) | Loc::Ftp(..) => self.tab(p).cursor.clone().filter(|c| !crate::ftp::is_ftp_path(c)).unwrap_or_else(|| PathBuf::from("C:\\")),
+                    Loc::ThisPc | Loc::Collection(_) | Loc::Ftp(..) | Loc::Recycle | Loc::Network(_) => self.tab(p).cursor.clone().filter(|c| !crate::ftp::is_ftp_path(c)).unwrap_or_else(|| PathBuf::from("C:\\")),
                 };
                 self.dupes = Some(DupWin::new(root, self.show_hidden));
             }

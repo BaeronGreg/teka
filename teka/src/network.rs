@@ -1,0 +1,207 @@
+//! «Мережа» в панелі «Теки» (0.44.13): комп'ютери, які бачить Windows («Мережа» Провідника),
+//! і спільні теки комп'ютера (`\\сервер`). Далі — звичайні теки `\\сервер\тека`.
+//! Усе читається у фоновому потоці: мережа може відповідати секундами.
+
+use std::path::{Path, PathBuf};
+
+use crate::model::Entry;
+
+/// `\\сервер` без теки (корінь сервера).
+pub fn is_server_root(p: &Path) -> bool {
+    let s = p.to_string_lossy();
+    let s = s.trim_end_matches('\\');
+    s.starts_with(r"\\") && !s.starts_with(r"\\?\") && !s.starts_with(r"\\.\") && s.len() > 2 && !s[2..].contains('\\')
+}
+
+/// `\\сервер\тека` (корінь спільної теки) → `\\сервер`.
+pub fn share_server(p: &Path) -> Option<String> {
+    let s = p.to_string_lossy();
+    let s = s.trim_end_matches('\\');
+    let rest = s.strip_prefix(r"\\").filter(|_| !s.starts_with(r"\\?\") && !s.starts_with(r"\\.\"))?;
+    let (srv, share) = rest.split_once('\\')?;
+    (!srv.is_empty() && !share.is_empty() && !share.contains('\\')).then(|| format!(r"\\{srv}"))
+}
+
+fn entry(name: &str, path: PathBuf) -> Entry {
+    let mut e = Entry::blank();
+    e.wname = crate::win::wide(name);
+    e.name = name.to_string();
+    e.path = path;
+    e.is_dir = true;
+    e.attrs = 0x10;
+    e
+}
+
+/// Вміст: `None` — комп'ютери мережі, `Some("\\сервер")` — його спільні теки.
+pub fn list(server: Option<&str>) -> Result<Vec<Entry>, String> {
+    match server {
+        None => computers(),
+        Some(s) => shares(s),
+    }
+}
+
+/// Пристрій «Мережі», що не є комп'ютером (роутер, медіапристрій, принтер): шлях — назва оболонки `::{…}\…`.
+pub fn is_device(p: &Path) -> bool {
+    p.to_string_lossy().starts_with("::{")
+}
+
+/// Відкрити пристрій так, як це робить Провідник (типова дія оболонки — зазвичай вебсторінка пристрою).
+pub fn open_device(p: &Path) {
+    let p = p.to_path_buf();
+    std::thread::spawn(move || unsafe {
+        use windows_sys::Win32::UI::Shell::{SHParseDisplayName, ShellExecuteExW, SEE_MASK_IDLIST, SHELLEXECUTEINFOW};
+        crate::win::com_init();
+        let w = crate::win::wide(p.as_os_str());
+        let mut pidl = std::ptr::null_mut();
+        if SHParseDisplayName(w.as_ptr(), std::ptr::null_mut(), &mut pidl, 0, std::ptr::null_mut()) < 0 || pidl.is_null() {
+            return;
+        }
+        let mut si: SHELLEXECUTEINFOW = std::mem::zeroed();
+        si.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        si.fMask = SEE_MASK_IDLIST;
+        si.lpIDList = pidl as _;
+        si.nShow = 1; // SW_SHOWNORMAL
+        ShellExecuteExW(&mut si);
+        windows_sys::Win32::System::Com::CoTaskMemFree(pidl as _);
+    });
+}
+
+/// Тип пристрою, як його пише Провідник («Маршрутизатор», «Медіапристрій»…).
+fn type_of(parse: &str) -> String {
+    crate::win::type_name_of(parse).unwrap_or_default()
+}
+
+/// Комп'ютери й інші пристрої з «Мережі» Windows (через оболонку: так само, як їх бачить Провідник).
+fn computers() -> Result<Vec<Entry>, String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::Common::ITEMIDLIST;
+    use windows::Win32::UI::Shell::{IShellFolder, SHBindToObject, SHParseDisplayName, StrRetToStrW, SHCONTF_FOLDERS, SHCONTF_NONFOLDERS, SHGDN_FORPARSING, SHGDN_NORMAL};
+    crate::win::com_init();
+    let mut v = Vec::new();
+    unsafe {
+        // «Мережа» (FOLDERID_NetworkFolder)
+        let w = crate::win::wide("::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}");
+        let mut pidl: *mut ITEMIDLIST = std::ptr::null_mut();
+        SHParseDisplayName(PCWSTR(w.as_ptr()), None, &mut pidl, 0, None).map_err(|_| crate::i18n::t("«Мережа» недоступна").to_string())?;
+        let folder: Result<IShellFolder, _> = SHBindToObject(None, pidl, None);
+        windows::Win32::System::Com::CoTaskMemFree(Some(pidl as *const _));
+        let folder = folder.map_err(|_| crate::i18n::t("«Мережа» недоступна").to_string())?;
+        let mut en = None;
+        let _ = folder.EnumObjects(windows::Win32::Foundation::HWND::default(), (SHCONTF_FOLDERS.0 | SHCONTF_NONFOLDERS.0) as u32, &mut en);
+        let Some(en) = en else { return Ok(v) };
+        loop {
+            let mut items = [std::ptr::null_mut::<ITEMIDLIST>(); 1];
+            let mut got = 0u32;
+            if en.Next(&mut items, Some(&mut got)).is_err() || got == 0 {
+                break;
+            }
+            let child = items[0];
+            let name_of = |flags| {
+                let mut sr = Default::default();
+                folder.GetDisplayNameOf(child, flags, &mut sr).ok()?;
+                let mut p = windows::core::PWSTR::null();
+                StrRetToStrW(&mut sr, Some(child), &mut p).ok()?;
+                let s = p.to_string().ok();
+                windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
+                s
+            };
+            let parse = name_of(SHGDN_FORPARSING);
+            let shown = name_of(SHGDN_NORMAL);
+            windows::Win32::System::Com::CoTaskMemFree(Some(child as *const _));
+            let Some(p) = parse.filter(|p| !p.is_empty()) else { continue };
+            if is_server_root(Path::new(&p)) {
+                // комп'ютер (\\ІМ'Я) — далі його спільні теки
+                let shown = shown.unwrap_or_else(|| p.trim_start_matches('\\').to_string());
+                let mut e = entry(&shown, PathBuf::from(&p));
+                e.type_name = crate::i18n::t("Комп'ютер").into();
+                v.push(e);
+            } else {
+                // роутер, медіапристрій, принтер… — відкривається оболонкою
+                let shown = shown.unwrap_or_else(|| p.clone());
+                let mut e = entry(&shown, PathBuf::from(&p));
+                e.is_dir = false;
+                e.attrs = 0;
+                e.type_name = type_of(&p);
+                if e.type_name.is_empty() {
+                    e.type_name = crate::i18n::t("Мережевий пристрій").into();
+                }
+                v.push(e);
+            }
+        }
+    }
+    if v.is_empty() {
+        return Err(crate::i18n::t("Пристроїв у мережі не знайдено. Увімкніть виявлення мережі в Windows або введіть адресу \\\\комп'ютер у рядку шляху.").into());
+    }
+    Ok(v)
+}
+
+/// Спільні теки комп'ютера (без прихованих «$» і службових).
+fn shares(server: &str) -> Result<Vec<Entry>, String> {
+    use windows_sys::Win32::NetworkManagement::NetManagement::NetApiBufferFree;
+    use windows_sys::Win32::Storage::FileSystem::{NetShareEnum, SHARE_INFO_1, STYPE_DISKTREE, STYPE_SPECIAL};
+    let srv = crate::win::wide(server);
+    let mut v = Vec::new();
+    unsafe {
+        let mut buf: *mut u8 = std::ptr::null_mut();
+        let (mut read, mut total, mut resume) = (0u32, 0u32, 0u32);
+        let rc = NetShareEnum(srv.as_ptr(), 1, &mut buf, u32::MAX, &mut read, &mut total, &mut resume);
+        if rc != 0 && rc != 234 {
+            if !buf.is_null() {
+                NetApiBufferFree(buf as _);
+            }
+            let msg = std::io::Error::from_raw_os_error(rc as i32);
+            return Err(crate::tr!("Не вдалося отримати спільні теки {server}: {}", crate::model::io_err(&msg), server));
+        }
+        let items = std::slice::from_raw_parts(buf as *const SHARE_INFO_1, read as usize);
+        for it in items {
+            if it.shi1_type & !STYPE_SPECIAL != STYPE_DISKTREE || it.shi1_type & STYPE_SPECIAL != 0 {
+                continue;
+            }
+            let name = it.shi1_netname;
+            if name.is_null() {
+                continue;
+            }
+            let n = (0..).take_while(|&i| *name.add(i) != 0).count();
+            let name = String::from_utf16_lossy(std::slice::from_raw_parts(name, n));
+            if name.ends_with('$') {
+                continue;
+            }
+            v.push(entry(&name, PathBuf::from(format!(r"{server}\{name}"))));
+        }
+        if !buf.is_null() {
+            NetApiBufferFree(buf as _);
+        }
+    }
+    if v.is_empty() {
+        return Err(crate::tr!("На {server} немає відкритих спільних тек", server));
+    }
+    Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unc_shapes() {
+        assert!(is_server_root(Path::new(r"\\MAC")));
+        assert!(is_server_root(Path::new(r"\\mac-mini.local\")));
+        assert!(!is_server_root(Path::new(r"\\MAC\Users")));
+        assert!(!is_server_root(Path::new(r"\\?\C:\x")));
+        assert!(!is_server_root(Path::new(r"C:\")));
+        assert_eq!(share_server(Path::new(r"\\MAC\Users")).as_deref(), Some(r"\\MAC"));
+        assert_eq!(share_server(Path::new(r"\\MAC\Users\")).as_deref(), Some(r"\\MAC"));
+        assert_eq!(share_server(Path::new(r"\\MAC\Users\a")), None);
+        assert_eq!(share_server(Path::new(r"\\MAC")), None);
+    }
+
+    /// Спільні теки цього ПК (адміністративні C$ і IPC$ — сховані).
+    #[test]
+    fn local_shares() {
+        let me = format!(r"\\{}", std::env::var("COMPUTERNAME").unwrap_or("localhost".into()));
+        if let Ok(v) = shares(&me) {
+            // порожній перелік — помилка з поясненням, тож сюди доходять лише відкриті теки
+            assert!(v.iter().all(|e| !e.name.ends_with('$')), "{:?}", v.iter().map(|e| &e.name).collect::<Vec<_>>());
+        }
+    }
+}

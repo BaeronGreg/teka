@@ -156,7 +156,7 @@ fn compact(full: Vec<MI>, top: Vec<MI>) -> Vec<MI> {
 /// Пункти для вибраних файлів і тек. `full` — повне меню (інакше компактне).
 pub fn selection_items(pi: usize, tab: &Tab, colls: &[String], full: bool) -> Vec<MI> {
     let all = selection_items_full(pi, tab, colls);
-    if full || matches!(tab.loc, Loc::Ftp(..) | Loc::Archive(..)) {
+    if full || matches!(tab.loc, Loc::Ftp(..) | Loc::Archive(..) | Loc::Recycle | Loc::Network(_)) {
         return all;
     }
     let sel = tab.selection();
@@ -177,6 +177,31 @@ pub fn selection_items(pi: usize, tab: &Tab, colls: &[String], full: bool) -> Ve
 
 fn selection_items_full(pi: usize, tab: &Tab, colls: &[String]) -> Vec<MI> {
     let sel = tab.selection();
+    if let Loc::Recycle = &tab.loc {
+        return vec![
+            item("Відновити", "", Action::RecycleRestore),
+            item("Видалити назавжди", "Del", Action::Delete(true)),
+            MI::Sep,
+            item("Копіювати назви", "", Action::CopyNames),
+            MI::Sep,
+            item("Очистити Кошик", "", Action::EmptyRecycleBin),
+        ];
+    }
+    if let (Loc::Network(_), Some(dev)) = (&tab.loc, sel.first().filter(|p| crate::network::is_device(p))) {
+        return vec![
+            item("Відкрити", "Enter", Action::Open(pi, dev.clone(), false)),
+            MI::Sep,
+            item("Відкрити «Мережу» в Провіднику", "", Action::OpenShell("shell:NetworkPlacesFolder".into())),
+        ];
+    }
+    if let Loc::Network(_) = &tab.loc {
+        return vec![
+            item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(sel.first().cloned().unwrap_or_default()))),
+            item("Копіювати шлях", "", Action::CopyPath),
+            MI::Sep,
+            item("Відкрити «Мережу» в Провіднику", "", Action::OpenShell("shell:NetworkPlacesFolder".into())),
+        ];
+    }
     if let Loc::Ftp(..) = &tab.loc {
         return vec![
             item("Завантажити в іншу панель", "", Action::TransferToOther(false)),
@@ -272,6 +297,13 @@ pub fn background_items(pi: usize, tab: &Tab, dir: Option<&Path>) -> Vec<MI> {
     }
     if let Loc::Archive(..) = &tab.loc {
         v.push(item("Розпакувати весь архів в іншу панель", "", Action::ExtractAll(true)));
+    }
+    if let Loc::Recycle = &tab.loc {
+        v.push(item("Очистити Кошик", "", Action::EmptyRecycleBin));
+        v.push(item("Відкрити Кошик у Провіднику", "", Action::OpenShell("shell:RecycleBinFolder".into())));
+    }
+    if let Loc::Network(_) = &tab.loc {
+        v.push(item("Відкрити «Мережу» в Провіднику", "", Action::OpenShell("shell:NetworkPlacesFolder".into())));
     }
     v.push(MI::Sub("Список".into(), list));
     if let Some(d) = dir {

@@ -74,6 +74,13 @@ impl Icons {
     /// Іконка елемента: мала (16) або велика (32 px).
     pub fn for_entry_sized(&mut self, ctx: &Context, e: &Entry, large: bool) -> Option<TextureId> {
         let sfx = if large { ":L" } else { "" };
+        // «Мережа»: комп'ютер — стоковий значок сервера, інший пристрій — його значок з оболонки
+        if crate::network::is_device(&e.path) {
+            return self.real_sized(ctx, &e.path, large);
+        }
+        if e.is_dir && crate::network::is_server_root(&e.path) {
+            return self.stock_sized(ctx, 15, !large); // SIID_SERVER
+        }
         if e.is_dir {
             if special_dir(&e.path, e.attrs) {
                 if let Some(t) = self.real_sized(ctx, &e.path, large) {

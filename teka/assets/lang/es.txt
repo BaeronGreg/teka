@@ -4001,3 +4001,37 @@ uk: Відкриття «{name}»
 es: Abriendo «{name}»
 uk: не в мережі
 es: sin conexión
+uk: Звідки
+es: Ubicación original
+uk: Видалено
+es: Fecha de eliminación
+uk: Читання…
+es: Leyendo…
+uk: Очистити Кошик
+es: Vaciar la Papelera
+uk: Відкрити Кошик у Провіднику
+es: Abrir la Papelera en el Explorador
+uk: Очищення Кошика
+es: Vaciando la Papelera
+uk: Видалення з Кошика: {what}
+es: Eliminando de la Papelera: {what}
+uk: Відновлення з Кошика: {what}
+es: Restaurando de la Papelera: {what}
+uk: Видалити назавжди {what}?\nЦе не можна відмінити.
+es: ¿Eliminar {what} permanentemente?\nNo se puede deshacer.
+uk: Очистити Кошик на всіх дисках?\nЦе не можна відмінити.
+es: ¿Vaciar la Papelera en todas las unidades?\nNo se puede deshacer.
+uk: «{}» уже немає в Кошику
+es: «{}» ya no está en la Papelera
+uk: Не вдалося очистити Кошик (0x{:08X})
+es: No se pudo vaciar la Papelera (0x{:08X})
+uk: «Мережа» недоступна
+es: «Red» no está disponible
+uk: Пристроїв у мережі не знайдено. Увімкніть виявлення мережі в Windows або введіть адресу \\\\комп'ютер у рядку шляху.
+es: No se encontraron dispositivos en la red. Active la detección de redes en Windows o escriba \\\\equipo en la barra de ruta.
+uk: Не вдалося отримати спільні теки {server}: {}
+es: No se pudieron obtener las carpetas compartidas de {server}: {}
+uk: На {server} немає відкритих спільних тек
+es: {server} no tiene carpetas compartidas abiertas
+uk: Мережевий пристрій
+es: Dispositivo de red

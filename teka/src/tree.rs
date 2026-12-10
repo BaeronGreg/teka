@@ -264,12 +264,12 @@ impl Tree {
                 self.in_drives = false;
             });
         let ic = cx.icons.stock(&ctx, SI_NETWORK);
-        if leaf(ui, ic, crate::i18n::t("Мережа")).on_hover_text(crate::i18n::t("Відкрити «Мережу» в Провіднику")).clicked() {
-            cx.actions.push(Action::OpenShell("shell:NetworkPlacesFolder".into()));
+        if leaf(ui, ic, crate::i18n::t("Мережа")).clicked() {
+            cx.actions.push(Action::Navigate(cx.pane, Loc::Network(None)));
         }
         let ic = cx.icons.stock(&ctx, SI_RECYCLER);
         if leaf(ui, ic, crate::i18n::t("Кошик")).clicked() {
-            cx.actions.push(Action::OpenRecycleBin);
+            cx.actions.push(Action::Navigate(cx.pane, Loc::Recycle));
         }
 
         if !cx.clouds.is_empty() {

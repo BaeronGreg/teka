@@ -4001,3 +4001,37 @@ uk: Відкриття «{name}»
 en: Opening “{name}”
 uk: не в мережі
 en: offline
+uk: Звідки
+en: Original location
+uk: Видалено
+en: Date deleted
+uk: Читання…
+en: Reading…
+uk: Очистити Кошик
+en: Empty Recycle Bin
+uk: Відкрити Кошик у Провіднику
+en: Open Recycle Bin in File Explorer
+uk: Очищення Кошика
+en: Emptying Recycle Bin
+uk: Видалення з Кошика: {what}
+en: Deleting from Recycle Bin: {what}
+uk: Відновлення з Кошика: {what}
+en: Restoring from Recycle Bin: {what}
+uk: Видалити назавжди {what}?\nЦе не можна відмінити.
+en: Delete {what} permanently?\nThis cannot be undone.
+uk: Очистити Кошик на всіх дисках?\nЦе не можна відмінити.
+en: Empty the Recycle Bin on all drives?\nThis cannot be undone.
+uk: «{}» уже немає в Кошику
+en: “{}” is no longer in the Recycle Bin
+uk: Не вдалося очистити Кошик (0x{:08X})
+en: Could not empty the Recycle Bin (0x{:08X})
+uk: «Мережа» недоступна
+en: “Network” is unavailable
+uk: Пристроїв у мережі не знайдено. Увімкніть виявлення мережі в Windows або введіть адресу \\\\комп'ютер у рядку шляху.
+en: No devices found on the network. Turn on network discovery in Windows or type \\\\computer in the path bar.
+uk: Не вдалося отримати спільні теки {server}: {}
+en: Could not get shared folders of {server}: {}
+uk: На {server} немає відкритих спільних тек
+en: {server} has no open shared folders
+uk: Мережевий пристрій
+en: Network device

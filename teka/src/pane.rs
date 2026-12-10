@@ -20,6 +20,10 @@ pub enum Loc {
     Archive(PathBuf, String),
     /// Тека на FTP-сервері: (адреса сервера без пароля «ftp://user@host:port», шлях «/a/b»).
     Ftp(String, String),
+    /// Кошик Windows (усі локальні диски), див. recycle.rs.
+    Recycle,
+    /// Мережа: `None` — комп'ютери, `Some("\\\\сервер")` — спільні теки сервера (network.rs).
+    Network(Option<String>),
 }
 
 impl Loc {
@@ -40,11 +44,16 @@ impl Loc {
                 Some(last) => last.to_string(),
                 None => crate::ftp::strip_scheme(b).rsplit('@').next().unwrap_or(b).to_string(),
             },
+            Loc::Recycle => crate::i18n::t("Кошик").into(),
+            Loc::Network(None) => crate::i18n::t("Мережа").into(),
+            Loc::Network(Some(s)) => s.trim_start_matches('\\').to_string(),
         }
     }
     pub fn parent(&self) -> Option<Loc> {
         match self {
             Loc::ThisPc => None,
+            // корінь спільної теки \\сервер\тека → спільні теки сервера
+            Loc::Dir(p) if crate::network::share_server(p).is_some() => Some(Loc::Network(crate::network::share_server(p))),
             Loc::Dir(p) => Some(p.parent().map_or(Loc::ThisPc, |x| Loc::Dir(x.to_path_buf()))),
             Loc::Search(s, _) => Some(Loc::Dir(s.root.clone())),
             Loc::Collection(_) => None,
@@ -52,6 +61,8 @@ impl Loc {
             Loc::Archive(z, inner) => Some(Loc::Archive(z.clone(), inner.rsplit_once('/').map(|(a, _)| a.to_string()).unwrap_or_default())),
             Loc::Ftp(_, p) if p == "/" => None,
             Loc::Ftp(b, p) => Some(Loc::Ftp(b.clone(), p.rsplit_once('/').map(|(a, _)| a).filter(|a| !a.is_empty()).unwrap_or("/").to_string())),
+            Loc::Recycle | Loc::Network(None) => None,
+            Loc::Network(Some(_)) => Some(Loc::Network(None)),
         }
     }
     pub fn dir(&self) -> Option<&Path> {
@@ -65,7 +76,7 @@ impl Loc {
     }
     /// Віртуальна панель (пошук, плоский вигляд, колекція): немає «поточної теки».
     pub fn is_virtual(&self) -> bool {
-        matches!(self, Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..))
+        matches!(self, Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) | Loc::Recycle | Loc::Network(_))
     }
     /// Повний шлях для підказки / рядка шляху.
     pub fn full(&self) -> String {
@@ -76,6 +87,9 @@ impl Loc {
             Loc::Collection(n) => crate::tr!("Колекція «{n}»", n),
             Loc::Archive(z, inner) => crate::tr!("Архів {}  {}", z.display(), inner),
             Loc::Ftp(b, p) => format!("{b}{p}"),
+            Loc::Recycle => crate::i18n::t("Кошик").into(),
+            Loc::Network(None) => crate::i18n::t("Мережа").into(),
+            Loc::Network(Some(s)) => s.clone(),
         }
     }
     /// У налаштування пошук зберігається як тека, де шукали.
@@ -87,11 +101,19 @@ impl Loc {
             Loc::Collection(n) => format!("collection:{n}"),
             Loc::Archive(z, _) => z.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
             Loc::Ftp(b, p) => format!("{b}{p}"),
+            Loc::Recycle => "recycle:".into(),
+            Loc::Network(s) => format!("network:{}", s.as_deref().unwrap_or("")),
         }
     }
     pub fn from_config(s: &str) -> Loc {
         if let Some(n) = s.strip_prefix("collection:") {
             return Loc::Collection(n.to_string());
+        }
+        if s == "recycle:" {
+            return Loc::Recycle;
+        }
+        if let Some(n) = s.strip_prefix("network:") {
+            return Loc::Network((!n.is_empty()).then(|| n.to_string()));
         }
         if let Some((site, path, _)) = crate::ftp::parse(s) {
             return Loc::Ftp(site.base, path);
@@ -260,6 +282,11 @@ impl Tab {
     }
 
     pub fn navigate(&mut self, loc: Loc) {
+        // \\сервер — не тека, а перелік його спільних тек
+        let loc = match loc {
+            Loc::Dir(p) if crate::network::is_server_root(&p) => Loc::Network(Some(p.to_string_lossy().trim_end_matches('\\').to_string())),
+            l => l,
+        };
         if loc != self.loc {
             let old = std::mem::replace(&mut self.loc, loc);
             self.back.push(old);
@@ -317,7 +344,7 @@ impl Tab {
             }
             // результати пошуку наповнює App::poll_searches
             // вміст наповнює App (пошук, колекція, архів)
-            Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) => self.error = None,
+            Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) | Loc::Recycle | Loc::Network(_) => self.error = None,
             Loc::Dir(p) => {
                 let net = self.net_ready.take();
                 self.net_shown = matches!(net, Some(Ok(_)));
@@ -544,6 +571,29 @@ fn wildcard_contains(name: &str, pat: &str) -> bool {
 }
 
 /// Формат вкладки з результатами пошуку: зі стовпцем «Тека».
+/// Текст у панелі, поки читається Кошик чи Мережа.
+pub const READING: &str = "Читання…";
+
+/// Кошик: звідки й коли видалено; найновіші зверху.
+pub fn recycle_format(mut f: FolderFormat) -> FolderFormat {
+    f.cols = vec![SortKey::Name, SortKey::DeletedFrom, SortKey::Deleted, SortKey::Size, SortKey::Type];
+    f.group = GroupKey::None;
+    f.view = crate::format::ViewMode::Details;
+    f.sort = SortKey::Deleted;
+    f.asc = false;
+    f
+}
+
+/// «Мережа»: розмірів і дат у комп'ютерів і пристроїв немає.
+pub fn network_format(mut f: FolderFormat) -> FolderFormat {
+    f.cols = vec![SortKey::Name, SortKey::Type];
+    f.group = GroupKey::None;
+    f.view = crate::format::ViewMode::Details;
+    f.sort = SortKey::Name;
+    f.asc = true;
+    f
+}
+
 pub fn search_format(mut f: FolderFormat) -> FolderFormat {
     f.cols = vec![SortKey::Name, SortKey::Location, SortKey::Size, SortKey::Type, SortKey::Modified];
     f.group = GroupKey::None;

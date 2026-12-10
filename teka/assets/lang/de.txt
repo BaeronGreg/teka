@@ -4001,3 +4001,37 @@ uk: Відкриття «{name}»
 de: „{name}“ wird geöffnet
 uk: не в мережі
 de: offline
+uk: Звідки
+de: Ursprungsort
+uk: Видалено
+de: Gelöscht am
+uk: Читання…
+de: Wird gelesen…
+uk: Очистити Кошик
+de: Papierkorb leeren
+uk: Відкрити Кошик у Провіднику
+de: Papierkorb im Explorer öffnen
+uk: Очищення Кошика
+de: Papierkorb leeren
+uk: Видалення з Кошика: {what}
+de: Aus dem Papierkorb löschen: {what}
+uk: Відновлення з Кошика: {what}
+de: Aus dem Papierkorb wiederherstellen: {what}
+uk: Видалити назавжди {what}?\nЦе не можна відмінити.
+de: {what} endgültig löschen?\nDies kann nicht rückgängig gemacht werden.
+uk: Очистити Кошик на всіх дисках?\nЦе не можна відмінити.
+de: Papierkorb auf allen Laufwerken leeren?\nDies kann nicht rückgängig gemacht werden.
+uk: «{}» уже немає в Кошику
+de: „{}“ ist nicht mehr im Papierkorb
+uk: Не вдалося очистити Кошик (0x{:08X})
+de: Papierkorb konnte nicht geleert werden (0x{:08X})
+uk: «Мережа» недоступна
+de: „Netzwerk“ ist nicht verfügbar
+uk: Пристроїв у мережі не знайдено. Увімкніть виявлення мережі в Windows або введіть адресу \\\\комп'ютер у рядку шляху.
+de: Keine Geräte im Netzwerk gefunden. Aktivieren Sie die Netzwerkerkennung in Windows oder geben Sie \\\\Computer in die Pfadleiste ein.
+uk: Не вдалося отримати спільні теки {server}: {}
+de: Freigegebene Ordner von {server} konnten nicht abgerufen werden: {}
+uk: На {server} немає відкритих спільних тек
+de: {server} hat keine freigegebenen Ordner
+uk: Мережевий пристрій
+de: Netzwerkgerät

@@ -38,6 +38,10 @@ pub enum Action {
     EditPath(usize),
     FocusFilter,
     OpenRecycleBin,
+    /// Кошик: відновити вибране на місце.
+    RecycleRestore,
+    /// Кошик: очистити (із запитом).
+    EmptyRecycleBin,
     ShowDialog(Dialog),
     Exit,
     // --- фаза 1
@@ -212,6 +216,10 @@ pub enum ConfirmThen {
     ServerDelete(Vec<(PathBuf, bool)>, String),
     /// Крок `@confirm` сценарію: «Так» — сценарій іде далі, «Ні» — зупиняється.
     Script,
+    /// Кошик: видалити вибране назавжди.
+    RecyclePurge(Vec<PathBuf>),
+    /// Очистити весь Кошик.
+    EmptyBin,
 }
 
 pub enum Dialog {

@@ -2,6 +2,10 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.15
+- **The Recycle Bin opens in Teka.** Clicking “Recycle Bin” in the folder tree opens it in the panel instead of File Explorer: deleted files from all drives, “Original location” and “Date deleted” columns (newest first), preview and thumbnails as for ordinary files. Right-click — “Restore” (to the original place; if a file with that name is already there — next to it, with “(2)”), “Delete permanently” (Del) and “Empty Recycle Bin”, with a confirmation. A restore can be undone (Ctrl+Z puts it back into the Recycle Bin).
+- **Network opens in Teka.** Clicking “Network” shows what Windows sees: computers and other devices (a router, media devices, printers). Double-clicking a device opens it the way File Explorer does (usually its web page); a computer shows its shared folders, which open as ordinary network folders. Typing `\\computer` in the path bar also lists its shared folders; “Up” from a shared folder goes back to them. If no computers are visible (network discovery is off, the network is “Public”), Teka says so. File Explorer is still in the right-click menu.
+
 ### What's new in 0.44.14
 - **A sleeping computer no longer freezes Teka.** Folders of another computer connected as a drive (a MacBook, a NAS) are now read in the background: while it sleeps or is turned off, Teka keeps working and shows “Connecting to the server…”, then a message with a “Try again” button. When the computer is back, the folder opens by itself.
 - **Such computers are under “Servers”.** In the folder tree, network drives moved from “This PC” to “Servers”; if the computer does not respond, it is marked “offline”.

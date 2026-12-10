@@ -4001,3 +4001,37 @@ uk: Відкриття «{name}»
 pl: Otwieranie „{name}”
 uk: не в мережі
 pl: offline
+uk: Звідки
+pl: Oryginalna lokalizacja
+uk: Видалено
+pl: Data usunięcia
+uk: Читання…
+pl: Odczyt…
+uk: Очистити Кошик
+pl: Opróżnij Kosz
+uk: Відкрити Кошик у Провіднику
+pl: Otwórz Kosz w Eksploratorze
+uk: Очищення Кошика
+pl: Opróżnianie Kosza
+uk: Видалення з Кошика: {what}
+pl: Usuwanie z Kosza: {what}
+uk: Відновлення з Кошика: {what}
+pl: Przywracanie z Kosza: {what}
+uk: Видалити назавжди {what}?\nЦе не можна відмінити.
+pl: Usunąć trwale {what}?\nTego nie można cofnąć.
+uk: Очистити Кошик на всіх дисках?\nЦе не можна відмінити.
+pl: Opróżnić Kosz na wszystkich dyskach?\nTego nie można cofnąć.
+uk: «{}» уже немає в Кошику
+pl: „{}” nie ma już w Koszu
+uk: Не вдалося очистити Кошик (0x{:08X})
+pl: Nie udało się opróżnić Kosza (0x{:08X})
+uk: «Мережа» недоступна
+pl: „Sieć” jest niedostępna
+uk: Пристроїв у мережі не знайдено. Увімкніть виявлення мережі в Windows або введіть адресу \\\\комп'ютер у рядку шляху.
+pl: Nie znaleziono urządzeń w sieci. Włącz odnajdowanie sieci w Windows lub wpisz \\\\komputer w pasku ścieżki.
+uk: Не вдалося отримати спільні теки {server}: {}
+pl: Nie udało się pobrać folderów udostępnionych {server}: {}
+uk: На {server} немає відкритих спільних тек
+pl: {server} nie ma otwartych folderów udostępnionych
+uk: Мережевий пристрій
+pl: Urządzenie sieciowe

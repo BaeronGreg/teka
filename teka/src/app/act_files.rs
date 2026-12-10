@@ -45,6 +45,44 @@ impl App {
                 let paths = self.sel();
                 self.run_op(if mv { FileOp::Move } else { FileOp::Copy }, paths, Some(dest));
             }
+            // у Кошику «Видалити» — назавжди (повернути в Кошик те, що вже там, не можна)
+            Action::Delete(_) if self.tab(p).loc == Loc::Recycle => {
+                let paths = self.sel();
+                if paths.is_empty() {
+                    return None;
+                }
+                let names: Vec<String> = self.tab(p).entries.iter().filter(|e| paths.contains(&e.path)).map(|e| e.name.clone()).collect();
+                let what = match names.as_slice() {
+                    [one] => format!("«{one}»"),
+                    _ => plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів")),
+                };
+                self.dialog = Some(Dialog::Confirm {
+                    title: crate::i18n::t("Кошик").into(),
+                    text: crate::tr!("Видалити назавжди {what}?\nЦе не можна відмінити.", what),
+                    danger: true,
+                    then: ConfirmThen::RecyclePurge(paths),
+                });
+            }
+            Action::RecycleRestore => {
+                let paths = self.sel();
+                if paths.is_empty() {
+                    return None;
+                }
+                let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+                // «Скасувати» — знову в Кошик
+                self.jobs.submit(crate::tr!("Відновлення з Кошика: {what}", what), move || {
+                    let back = crate::recycle::restore(&paths)?;
+                    Ok((!back.is_empty()).then_some(crate::jobs::Undo::Recycle(back)))
+                });
+            }
+            Action::EmptyRecycleBin => {
+                self.dialog = Some(Dialog::Confirm {
+                    title: crate::i18n::t("Кошик").into(),
+                    text: crate::i18n::t("Очистити Кошик на всіх дисках?\nЦе не можна відмінити.").into(),
+                    danger: true,
+                    then: ConfirmThen::EmptyBin,
+                });
+            }
             Action::Delete(false) if matches!(self.tab(p).loc, Loc::Collection(_)) => {
                 self.apply(Action::RemoveFromCollection, ctx);
             }
@@ -99,7 +137,8 @@ impl App {
                     Loc::Dir(d) => t.selection().into_iter().next().or_else(|| Some(d.clone())),
                     Loc::Search(..) | Loc::Collection(_) => t.selection().into_iter().next(),
                     Loc::Archive(z, _) => Some(z.clone()),
-                    Loc::Ftp(..) => None,
+                    Loc::Ftp(..) | Loc::Network(_) => None,
+                    Loc::Recycle => t.selection().into_iter().next(),
                 };
                 match target {
                     // диски — стандартне вікно Windows (місце на диску, інструменти)
@@ -339,6 +378,8 @@ impl App {
                 let tab = self.tab(i);
                 let (files, bg, items) = match &target {
                     MenuTarget::Selection if sel.is_empty() => return None,
+                    // Кошик і Мережа — лише пункти «Теки» (меню Windows для $R-файлів чи комп'ютерів тут ні до чого)
+                    MenuTarget::Selection if matches!(tab.loc, Loc::Recycle | Loc::Network(_)) => (Vec::new(), None, cm::selection_items(i, tab, &colls, self.nav.menu_full)),
                     MenuTarget::Selection => (sel, None, cm::selection_items(i, tab, &colls, self.nav.menu_full)),
                     MenuTarget::Background(d) => (Vec::new(), Some(d.clone()), cm::background_items(i, tab, Some(d))),
                     MenuTarget::VirtualBg => (Vec::new(), None, cm::background_items(i, tab, None)),

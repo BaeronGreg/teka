@@ -329,6 +329,32 @@ impl App {
                     self.ftp_lists.retain(|x| x.0 != p);
                     self.ftp_lists.push((p, loc, rx));
                 }
+                // Кошик і Мережа — у фоні (мережа може відповідати секундами), результат — як для серверів
+                let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
+                if matches!(tab.loc, Loc::Recycle | Loc::Network(_)) {
+                    if tab.fmt_pending {
+                        tab.fmt = match tab.loc {
+                            Loc::Recycle => crate::pane::recycle_format(tab.sticky.clone()),
+                            _ => crate::pane::network_format(tab.sticky.clone()),
+                        };
+                        tab.fmt_pending = false;
+                    }
+                    let loc = tab.loc.clone();
+                    tab.entries.clear();
+                    tab.resort();
+                    tab.error = Some(crate::pane::READING.into());
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let l2 = loc.clone();
+                    std::thread::spawn(move || {
+                        let r = match &l2 {
+                            Loc::Network(s) => crate::network::list(s.as_deref()),
+                            _ => crate::recycle::list(),
+                        };
+                        let _ = tx.send(r);
+                    });
+                    self.ftp_lists.retain(|x| x.0 != p);
+                    self.ftp_lists.push((p, loc, rx));
+                }
                 let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
                 if let Loc::Archive(z, inner) = &tab.loc {
                     let (z, inner) = (z.clone(), inner.clone());
@@ -410,12 +436,18 @@ impl App {
                 Err(_) => Err(crate::i18n::t("З'єднання перервано").into()),
             };
             let (_, loc, _) = self.ftp_lists.remove(i);
-            // вкладка з цією текою — у будь-якому вікні
-            let Some(tab) = all_panes!(self).map(|pn| pn.tab_mut()).find(|t| t.loc == loc) else { continue };
+            // вкладка з цією текою — у будь-якому вікні; спершу та, що ще чекає (дві панелі можуть
+            // показувати одне місце, і кожна читає його сама)
+            let waiting = |t: &Tab| matches!(t.error.as_deref(), Some(e) if e == crate::ftp::LOADING || e == crate::pane::READING);
+            let has_waiting = all_panes!(self).map(|pn| pn.tab()).any(|t| t.loc == loc && waiting(t));
+            let Some(tab) = all_panes!(self).map(|pn| pn.tab_mut()).find(|t| t.loc == loc && (!has_waiting || waiting(t))) else { continue };
             match res {
                 Ok(mut v) => {
                     for e in &mut v {
-                        e.type_name = self.types.get(&e.ext, e.is_dir);
+                        // пристрої «Мережі» приходять зі своїм типом
+                        if e.type_name.is_empty() {
+                            e.type_name = self.types.get(&e.ext, e.is_dir);
+                        }
                     }
                     tab.entries = v;
                     tab.error = None;

@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.44.14** (2026-12-10). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.44.15** (2026-12-10). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -49,6 +49,7 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 
 ## History of completed plans
 - 0.44.2: more compact path bar without “This PC” at the start, OneDrive icon, garbled names.
+- 0.44.15: Recycle Bin and Network open in Teka's panel (restore, delete permanently, shared folders of computers).
 - 0.44.14: network folders are read in the background, network drives are under Servers, freezes are in the crash log.
 - 0.44.13: an unreachable network drive does not block the window, no second Teka, updating and closing with a minimized window.
 - 0.44.12: separate queue for server operations; SFTP detects a dropped connection quickly.

@@ -124,7 +124,7 @@ fn pipe_sddl(user_sid: &str) -> String {
 }
 
 /// SID поточного користувача рядком («S-1-5-21-…»).
-fn user_sid() -> Option<String> {
+pub fn user_sid() -> Option<String> {
     use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
     use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
     use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};

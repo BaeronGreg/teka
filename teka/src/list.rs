@@ -762,7 +762,7 @@ fn cell_text(k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) -> St
         SortKey::NameNoExt => crate::model::stem(&e.name, e.is_dir).to_string(),
         SortKey::FullPath => e.path.to_string_lossy().into_owned(),
         SortKey::Age => crate::model::age_str(e.modified),
-        SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount => e.extra_val(k).map(|v| v.text.clone()).unwrap_or_default(),
+        SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::DeletedFrom | SortKey::Deleted => e.extra_val(k).map(|v| v.text.clone()).unwrap_or_default(),
         SortKey::Manual => String::new(),
         SortKey::Custom(id) => crate::evalcol::value(id, e).text(),
     }
@@ -796,7 +796,7 @@ fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path
                 ui.add(Label::new(RichText::new(crate::model::age_str(e.modified)).color(crate::app::dim())).selectable(false));
             });
         }
-        SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::Custom(_) => {
+        SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::Custom(_) | SortKey::DeletedFrom | SortKey::Deleted => {
             let t = match k {
                 SortKey::Custom(id) => crate::evalcol::value(id, e).text(),
                 _ => e.extra_val(k).map(|v| v.text.clone()).unwrap_or_default(),

@@ -181,6 +181,7 @@ impl App {
                 self.active = i;
                 self.tab_mut(i).navigate(Loc::Archive(path, String::new()));
             }
+            Action::Open(_, path, false) if crate::network::is_device(&path) => crate::network::open_device(&path),
             Action::Open(i, path, is_dir) => {
                 if is_dir {
                     self.active = i;
@@ -221,6 +222,8 @@ impl App {
                     Loc::Collection(_) => String::new(),
                     Loc::Archive(z, _) => z.to_string_lossy().into_owned(),
                     Loc::Ftp(b, p) => format!("{b}{p}"),
+                    Loc::Recycle => String::new(),
+                    Loc::Network(s) => s.clone().unwrap_or_else(|| "\\\\".into()),
                 });
                 t.focus_path_edit = true;
             }
@@ -237,7 +240,10 @@ impl App {
                     self.linked = false;
                 }
             }
-            Action::OpenRecycleBin => win::open_recycle_bin(),
+            Action::OpenRecycleBin => {
+                let a = self.active;
+                self.tab_mut(a).navigate(Loc::Recycle);
+            }
             Action::StartTabLabel(pane, idx) => {
                 if let Some(t) = self.panes[pane].tabs.get(idx) {
                     let text = if t.label.is_empty() { t.loc.title() } else { t.label.clone() };

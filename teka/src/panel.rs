@@ -140,9 +140,9 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                     crate::list::list_view(ui, pi, tab, cx, z.parent().unwrap_or(Path::new("")), true)
                 }
             }
-            Loc::Ftp(..) => {
+            Loc::Ftp(..) | Loc::Recycle | Loc::Network(_) => {
                 match tab.error.clone() {
-                    Some(e) if e == crate::ftp::LOADING => {
+                    Some(e) if e == crate::ftp::LOADING || e == crate::pane::READING => {
                         ui.add_space(24.0);
                         ui.vertical_centered(|ui| {
                             ui.add(egui::Spinner::new());
@@ -454,7 +454,7 @@ fn crumbs(tab: &Tab) -> (Vec<(String, Loc)>, Vec<(String, Loc)>) {
         Loc::Dir(p) => Some(p.clone()),
         Loc::Search(s, _) => Some(s.root.clone()),
         Loc::Archive(z, _) => z.parent().map(Path::to_path_buf),
-        Loc::ThisPc | Loc::Collection(_) | Loc::Ftp(..) => None,
+        Loc::ThisPc | Loc::Collection(_) | Loc::Ftp(..) | Loc::Recycle | Loc::Network(_) => None,
     };
     let name_of = |a: &Path| {
         a.file_name()
@@ -560,7 +560,7 @@ fn crumb_menu(ui: &mut Ui, pi: usize, loc: &Loc, cx: &mut Cx) {
                 }
             }
         }
-        Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) => {
+        Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) | Loc::Recycle | Loc::Network(_) => {
             ui.weak(crate::i18n::t("Віртуальна панель"));
         }
         Loc::Dir(p) => {
@@ -613,7 +613,8 @@ fn tab_label(t: &Tab) -> String {
         Loc::Search(..) => format!("🔎 {}", t.loc.title()),
         Loc::Collection(_) => format!("📚 {}", t.loc.title()),
         Loc::Archive(..) => format!("📦 {}", t.loc.title()),
-        Loc::Ftp(..) => format!("🌐 {}", t.loc.title()),
+        Loc::Ftp(..) | Loc::Network(_) => format!("🌐 {}", t.loc.title()),
+        Loc::Recycle => format!("🗑 {}", t.loc.title()),
     };
     let label = if t.label.trim().is_empty() { label } else { t.label.clone() };
     if t.locked { format!("🔒 {label}") } else { label }
@@ -858,7 +859,7 @@ fn status_line(ui: &mut Ui, tab: &Tab, cx: &Cx) {
             let free: u64 = local.iter().map(|d| d.free).sum();
             crate::tr!("{}  ·  {} / {} вільно на локальних дисках", plural(cx.drives.len(), crate::i18n::t("диск"), crate::i18n::t("диски"), crate::i18n::t("дисків")), fmt_size(free), fmt_size(total))
         }
-        Loc::Dir(_) | Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) => {
+        Loc::Dir(_) | Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) | Loc::Recycle | Loc::Network(_) => {
             let (mut dirs, mut files, mut size) = (0usize, 0usize, 0u64);
             let (mut sn, mut ssize) = (0usize, 0u64);
             for e in tab.view_paths() {
