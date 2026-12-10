@@ -16,11 +16,19 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::t("Дерево тек")).small().color(dim()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add(Button::new(RichText::new("✕").small()).frame(false)).on_hover_text(crate::i18n::t("Сховати дерево")).clicked() {
+                        // значки Lucide (0.44.4), як кнопки в рядку шляху панелей
+                        let ibtn = |ui: &mut Ui, icon: &'static str| {
+                            let b = match crate::menuicons::icon(ui.ctx(), icon, crate::menuicons::Tone::Text) {
+                                Some(t) => Button::image(egui::Image::new(egui::load::SizedTexture::new(t, vec2(15.0, 15.0)))),
+                                None => Button::new("?"),
+                            };
+                            ui.add(b.frame(false).min_size(vec2(22.0, 22.0)))
+                        };
+                        if ibtn(ui, "x").on_hover_text(crate::i18n::t("Сховати дерево")).clicked() {
                             self.actions.push(Action::ToggleTree);
                         }
                         // клік — усе, крім шляху до поточної теки; подвійний клік — усе дерево (0.44.4)
-                        let r = ui.add(Button::new(RichText::new("⊟").small()).frame(false)).on_hover_text(crate::i18n::t("Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево."));
+                        let r = ibtn(ui, "copy-minus").on_hover_text(crate::i18n::t("Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево."));
                         if r.double_clicked() {
                             self.actions.push(Action::TreeCollapseAll);
                         } else if r.clicked() {

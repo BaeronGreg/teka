@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{
-    self, pos2, vec2, Align, Align2, Button, Color32, CornerRadius, Frame, Id, Key, Label, Layout, Margin,
+    self, vec2, Align, Button, Color32, CornerRadius, Frame, Id, Key, Label, Layout, Margin,
     Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui,
 };
 
@@ -893,15 +893,14 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                 let heights: Vec<f32> = rows.iter().map(|r| if matches!(r, DRow::Group(..)) { 26.0 } else { 22.0 }).collect();
                 body.heterogeneous_rows(heights.into_iter(), |mut row| match rows[row.index()] {
                     DRow::Group(kind, n, open) => {
-                        let txt = format!("{} {}  ({n})", if open { "⏷" } else { "⏵" }, kind.group());
-                        // підпис і лінія групи — на всю ширину рядка (як групи в теках)
+                        // підпис групи — смугою на всю ширину рядка (як групи в теках)
                         row.col(|ui| {
                             let cell = ui.max_rect();
                             let clip = Rect::from_x_y_ranges(cell.left()..=pane_clip.right(), cell.y_range()).intersect(pane_clip);
                             let font = egui::TextStyle::Body.resolve(ui.style());
                             let p = ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(clip);
-                            let g = p.text(pos2(cell.left() + 4.0, cell.center().y), Align2::LEFT_CENTER, txt, font, accent());
-                            p.hline((g.right() + 10.0)..=(clip.right() - 8.0), cell.center().y, Stroke::new(1.0_f32, accent().gamma_multiply(0.6)));
+                            let band = Rect::from_x_y_ranges(cell.left()..=(clip.right() - 6.0), cell.y_range());
+                            crate::list::paint_group(&p, band, open, kind.group(), n, font);
                         });
                         for _ in 1..cols.len() {
                             row.col(|_| {});

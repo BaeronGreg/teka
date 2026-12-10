@@ -2,6 +2,10 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.5
+- **Group headers without lines.** Groups in the list and in This PC (Solid-state drives, Hard disks…) are now marked by a light full-width band; the name in the accent colour, the count next to it, dimmer. The thin line after the name is gone.
+- **New icons in the folder tree header.** Collapse and Hide tree use icons in the style of the rest of the program instead of the “⊟” and “✕” symbols.
+
 ### What's new in 0.44.4
 - **Updates no longer hang.** The program file is replaced in the background, so Teka does not freeze while the Windows permission prompt (UAC) is open, and the prompt appears on top of Teka. The old copy exits right away after an update or Admin restart, and the new one stops it if it still has not closed — before, the old process sometimes stayed and the new version did not start. No more ghost icons in the tray.
 - **Crash log.** If Teka crashes (a program error or an abnormal termination), a record is saved in `teka-crash.log` next to the settings — only on your computer, nothing is sent. On the next start a window shows the record with “Copy report”, “Report on GitHub” (copies the report and opens the new issue page) and “Open log folder”. The whole log — Help → Crash log.

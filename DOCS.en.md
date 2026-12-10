@@ -104,6 +104,10 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.44.5
+- **Group headers without lines.** Groups in the list and in This PC (Solid-state drives, Hard disks…) are now marked by a light full-width band; the name in the accent colour, the count next to it, dimmer. The thin line after the name is gone.
+- **New icons in the folder tree header.** Collapse and Hide tree use icons in the style of the rest of the program instead of the “⊟” and “✕” symbols.
+
 ### What's new in 0.44.4
 - **Updates no longer hang.** The program file is replaced in the background, so Teka does not freeze while the Windows permission prompt (UAC) is open, and the prompt appears on top of Teka. The old copy exits right away after an update or Admin restart, and the new one stops it if it still has not closed — before, the old process sometimes stayed and the new version did not start. No more ghost icons in the tray.
 - **Crash log.** If Teka crashes (a program error or an abnormal termination), a record is saved in `teka-crash.log` next to the settings — only on your computer, nothing is sent. On the next start a window shows the record with “Copy report”, “Report on GitHub” (copies the report and opens the new issue page) and “Open log folder”. The whole log — Help → Crash log.
@@ -518,6 +522,7 @@ Ctrl+L — path · Ctrl+Shift+L — filter and search in the folder (the field i
 The full list (including your changes) is in the program: Help → Keyboard shortcuts. Change them in Settings → Keys.
 
 ## Release history (short)
+- **2026-12-10 — 0.44.5.** Group headers as a band, icons in the tree header.
 - **2026-12-10 — 0.44.4.** Updates without freezing or a leftover process, privacy option in the installer, code signing preparation, trial DirectX 12, local crash log, collapse the whole tree.
 - **2026-12-10 — 0.44.3.** Admin restart without disappearing or freezing; theme-coloured background under the preview handler; the built-in document viewer is on by default; another copy no longer takes over autostart.
 - **2026-12-09 — 0.44.2.** More compact path bar with free space at the right and without “This PC” at the start; OneDrive icon from the registry; garbled names shown properly.

@@ -157,19 +157,13 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                 let ri = row.index();
                 match &tab.rows[ri] {
                     Row::Group { label, count, open } => {
-                        let txt = format!("{} {label}  ({count})", if *open { "⏷" } else { "⏵" });
                         // підпис групи — на всю ширину рядка, а не лише в першому (можливо, вузькому) стовпці
                         row.col(|ui| {
                             let cell = ui.max_rect();
                             let clip = Rect::from_x_y_ranges(cell.left()..=pane_clip.right(), cell.y_range()).intersect(pane_clip);
                             let font = egui::TextStyle::Body.resolve(ui.style());
-                            ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(clip).text(
-                                egui::pos2(cell.left() + 4.0, cell.center().y),
-                                egui::Align2::LEFT_CENTER,
-                                txt,
-                                font,
-                                accent(),
-                            );
+                            let band = Rect::from_x_y_ranges(cell.left()..=(clip.right() - 6.0), cell.y_range());
+                            paint_group(&ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(clip), band, *open, label, *count, font);
                         });
                         for _ in 1..cols.len() + extra {
                             row.col(|_| {});
@@ -840,14 +834,7 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                     let Row::Group { label, count, open } = &tab.rows[*ri] else { continue };
                     let rect = Rect::from_min_size(origin + vec2(4.0, y), vec2(avail - 8.0, h));
                     let r = ui.interact(rect, Id::unique(("grp", tab.uid, label)), Sense::click());
-                    let g = painter.text(
-                        rect.left_center(),
-                        egui::Align2::LEFT_CENTER,
-                        format!("{} {label}  ({count})", if *open { "⏷" } else { "⏵" }),
-                        FontId::proportional(14.0),
-                        accent(),
-                    );
-                    painter.hline((g.right() + 10.0)..=rect.right(), rect.center().y, Stroke::new(1.0_f32, accent().gamma_multiply(0.5)));
+                    paint_group(&painter, rect, *open, label, *count, FontId::proportional(14.0));
                     if r.clicked() {
                         cx.actions.push(Action::ToggleGroup(pi, label.clone()));
                     }
@@ -1184,4 +1171,14 @@ pub fn file_tools_menu(ui: &mut Ui, a: &mut Vec<Action>, colls: &[String], in_co
             }
         }
     });
+}
+
+/// Заголовок групи (0.44.4): легка смуга на всю ширину рядка замість тонкої лінії; стрілка й назва —
+/// акцентом, кількість — тьмяніше. Спільний для «Деталей», плиток і «Цей ПК».
+pub fn paint_group(p: &egui::Painter, rect: Rect, open: bool, label: &str, count: usize, font: FontId) {
+    let band = rect.shrink2(vec2(0.0, 2.5));
+    p.rect_filled(band, 5.0, accent().gamma_multiply(0.12));
+    let y = band.center().y;
+    let g = p.text(egui::pos2(band.left() + 8.0, y), egui::Align2::LEFT_CENTER, format!("{} {label}", if open { "⏷" } else { "⏵" }), font.clone(), accent());
+    p.text(egui::pos2(g.right() + 8.0, y), egui::Align2::LEFT_CENTER, count.to_string(), font, crate::app::dim());
 }
