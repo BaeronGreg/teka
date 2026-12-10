@@ -213,7 +213,7 @@ const CATS: &[(&str, &str, &str, u8)] = &[
     ("Операції з файлами", "Копіювання", "копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут", 16),
     ("Операції з файлами", "Видалення й архіви", "кошик видалення підтвердження архіви zip 7z", 10),
     ("Переглядач", "Зовнішні декодери", "декодер плагін формат мініатюри imagemagick ffmpeg inkscape heic відео", 23),
-    ("Переглядач", "Фото й документи", "переглядач фото зображення документи pdf markdown фон шахівка поверх накладка f10", 11),
+    ("Переглядач", "Фото й документи", "переглядач фото зображення документи pdf markdown office word excel формати розширення програма відкривати фон шахівка поверх накладка f10", 11),
     ("Запуск і навігація", "Додому, запуск, вкладки", "додому домашня кнопка запуск старт нова вкладка", 4),
     ("Запуск і навігація", "Псевдоніми тек", "псевдонім псевдоніми alias коротка назва тека шлях", 18),
     ("Запуск і навігація", "Хмарні сховища", "хмара хмарні google drive onedrive dropbox oauth ідентифікатор клієнта вхід", 25),
@@ -301,6 +301,9 @@ impl SettingsWin {
             11 => {
                 s.image_viewer = d.image_viewer;
                 n.view_docs = dn.view_docs;
+                n.doc_windows = dn.doc_windows.clone();
+                n.ext_teka = dn.ext_teka.clone();
+                n.ext_windows = dn.ext_windows.clone();
                 n.viewer_bg = dn.viewer_bg;
                 n.viewer_top = dn.viewer_top;
                 n.viewer_info = dn.viewer_info;
@@ -839,6 +842,40 @@ impl SettingsWin {
                 ui.add_space(8.0);
                 ui.label(RichText::new(crate::i18n::t("Документи")).strong());
                 ui.checkbox(&mut n.view_docs, crate::i18n::t("Подвійний клік по документу чи тексту (PDF, Office, Markdown, код…) — вбудований переглядач"));
+                // які саме документи — у «Теці», а які програмою Windows (0.44.8)
+                ui.add_enabled_ui(n.view_docs, |ui| {
+                    ui.indent("doc-groups", |ui| {
+                        ui.label(crate::i18n::t("Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):"));
+                        egui::Grid::new("doc-groups-grid").num_columns(2).spacing([24.0, 4.0]).show(ui, |ui| {
+                            for (k, (key, name, exts)) in crate::docview::DOC_GROUPS.iter().enumerate() {
+                                let mut on = !n.doc_windows.iter().any(|g| g == key);
+                                let tip = if exts.is_empty() { String::new() } else { exts.join(", ") };
+                                let r = ui.checkbox(&mut on, crate::i18n::t(name));
+                                let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
+                                if r.changed() {
+                                    n.doc_windows.retain(|g| g != key);
+                                    if !on {
+                                        n.doc_windows.push(key.to_string());
+                                    }
+                                }
+                                if k % 2 == 1 {
+                                    ui.end_row();
+                                }
+                            }
+                        });
+                    });
+                });
+                ui.add_space(6.0);
+                ui.label(RichText::new(crate::i18n::t("Свої розширення")).strong());
+                egui::Grid::new("ext-lists").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                    ui.label(crate::i18n::t("Завжди в «Теці»:"));
+                    ui.add(TextEdit::singleline(&mut n.ext_teka).hint_text("md; txt; log").desired_width(360.0));
+                    ui.end_row();
+                    ui.label(crate::i18n::t("Завжди програмою Windows:"));
+                    ui.add(TextEdit::singleline(&mut n.ext_windows).hint_text("docx; xlsx; html").desired_width(360.0));
+                    ui.end_row();
+                });
+                note(ui, crate::i18n::t("Розширення через «;». Ці списки важливіші за позначки вище — і для фото та архівів (напр. «jpg» у другому списку відкриває фото програмою Windows). Програму для типу файлів можна задати в «Список файлів → Типи файлів»."));
                 note(ui, crate::i18n::t("Будь-який файл можна переглянути й так: Shift+Enter або правий клік → «Переглянути в «Теці»»."));
             }
             12 => {

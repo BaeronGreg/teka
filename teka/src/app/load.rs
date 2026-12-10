@@ -4,14 +4,34 @@
 use super::*;
 
 impl App {
-    /// Шляхи від інших запусків («Тека» шлях, заміна Провідника) — відкрити у вкладках.
+    /// Шляхи від інших запусків («Тека» шлях, заміна Провідника) — відкрити у вкладках того вікна
+    /// «Теки», з яким працювали останнім (0.44.8): головне — одразу, друге — у його кадрі (`take_ext_paths`).
     pub(super) fn poll_inbox(&mut self) {
         let items = std::mem::take(&mut *self.inbox.lock().unwrap());
+        let second = self.ui_win != 0 && self.wins.iter().any(|w| w.id == self.ui_win);
         for msg in items {
             for line in msg.lines().map(str::trim).filter(|l| !l.is_empty()) {
-                self.open_external(PathBuf::from(line.trim_matches('"')));
+                let p = PathBuf::from(line.trim_matches('"'));
+                if second {
+                    self.ext_paths.push(p);
+                } else {
+                    self.open_external(p);
+                }
             }
         }
+    }
+
+    /// У кадрі другого вікна: відкрити шляхи ззовні, що чекають на нього, і вивести вікно наперед.
+    pub(super) fn take_ext_paths(&mut self, ctx: &egui::Context) {
+        if self.ext_paths.is_empty() || self.cur_win() == 0 || self.cur_win() != self.ui_win {
+            return;
+        }
+        for p in std::mem::take(&mut self.ext_paths) {
+            self.open_external(p);
+        }
+        // головне вікно вже виведено наперед (канал), тож фокус у межах свого процесу дозволено
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 
     /// Шлях ззовні (0.42): якщо тека вже відкрита у вкладці (спершу активна панель, у ній — активна

@@ -3943,3 +3943,47 @@ uk: Відкрити теку журналу
 es: Abrir carpeta del registro
 uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
 es: Contraer todo excepto la ruta a la carpeta actual.\nDoble clic: contraer todo el árbol.
+uk: Текст і код
+es: Texto y código
+uk: Веб-сторінки
+es: Páginas web
+uk: Документи Word
+es: Documentos de Word
+uk: Таблиці Excel
+es: Hojas de Excel
+uk: Презентації PowerPoint
+es: Presentaciones de PowerPoint
+uk: Інші (через обробники перегляду Windows)
+es: Otros (con los controladores de vista previa de Windows)
+uk: Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):
+es: Abrir en Teka (desmarcar: con el programa de Windows, p. ej. Microsoft Office):
+uk: Свої розширення
+es: Extensiones propias
+uk: Завжди в «Теці»:
+es: Siempre en Teka:
+uk: Завжди програмою Windows:
+es: Siempre con el programa de Windows:
+uk: Розширення через «;». Ці списки важливіші за позначки вище — і для фото та архівів (напр. «jpg» у другому списку відкриває фото програмою Windows). Програму для типу файлів можна задати в «Список файлів → Типи файлів».
+es: Extensiones separadas por «;». Estas listas tienen prioridad sobre las casillas de arriba, también para fotos y archivos comprimidos (p. ej. «jpg» en la segunda lista abre las fotos con el programa de Windows). Un programa para un tipo de archivo se puede definir en Lista de archivos → Tipos de archivo.
+uk: більший
+es: mayor
+uk: новіший
+es: más reciente
+uk: «{}» уже є в цій теці
+es: «{}» ya está en esta carpeta
+uk: Виберіть, що зробити з файлом, який копіюється.
+es: Elija qué hacer con el archivo que se copia.
+uk: Для всіх наступних конфліктів (або Shift)
+es: Para todos los conflictos siguientes (o Mayús)
+uk: Залишити наявний, новий не копіювати
+es: Conservar el existente, no copiar el nuevo
+uk: Записати новий замість наявного
+es: Escribir el nuevo en lugar del existente
+uk: Зберегти обидва
+es: Conservar ambos
+uk: Наявний — у теці призначення
+es: Existente — en la carpeta de destino
+uk: Новий отримає назву «{}»
+es: El nuevo se llamará «{}»
+uk: Новий — звідки копіюється
+es: Nuevo — origen de la copia

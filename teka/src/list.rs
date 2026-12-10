@@ -28,6 +28,90 @@ struct Ev {
     reorder: Option<(usize, bool)>,
     /// Вкладка в режимі ручного сортування.
     manual: bool,
+    /// Початок виділення рамкою (екранна точка натискання) — цей кадр.
+    lasso_press: Option<egui::Pos2>,
+}
+
+// ---------------------------------------------------------------- виділення рамкою
+
+/// Виділення рамкою: початок — у координатах вмісту (не зсувається під час прокрутки).
+#[derive(Clone)]
+struct Lasso {
+    start: egui::Pos2,
+    /// Виділення до початку (для Ctrl/Shift).
+    base: Vec<PathBuf>,
+    /// 0 — замінити виділення, 1 — Ctrl (перемкнути), 2 — Shift (додати).
+    mode: u8,
+}
+
+fn lasso_id(pi: usize) -> Id {
+    Id::unique(("lasso", pi))
+}
+
+/// Починає/веде рамку; повертає (рамка у координатах вмісту, точка вказівника на екрані).
+fn lasso_track(ctx: &egui::Context, pi: usize, press: Option<egui::Pos2>, tab: &Tab, to_content: impl Fn(egui::Pos2) -> egui::Pos2) -> Option<(Lasso, Rect, egui::Pos2)> {
+    let id = lasso_id(pi);
+    if let Some(p) = press {
+        let m = ctx.input(|i| i.modifiers);
+        let mode = if m.ctrl { 1 } else if m.shift { 2 } else { 0 };
+        let base = if mode == 0 { Vec::new() } else { tab.selected.iter().cloned().collect() };
+        ctx.data_mut(|d| d.insert_temp(id, Lasso { start: to_content(p), base, mode }));
+    }
+    let l: Lasso = ctx.data(|d| d.get_temp(id))?;
+    let (down, pos) = ctx.input(|i| (i.pointer.primary_down(), i.pointer.latest_pos()));
+    if !down {
+        ctx.data_mut(|d| d.remove::<Lasso>(id));
+    }
+    let pos = pos?;
+    let r = Rect::from_two_pos(l.start, to_content(pos));
+    ctx.request_repaint();
+    Some((l, r, pos))
+}
+
+/// Виділення з елементів під рамкою (`hits` — індекси у `view` за порядком).
+fn lasso_apply(tab: &mut Tab, l: &Lasso, hits: &[usize], down: bool) {
+    tab.selected.clear();
+    tab.selected.extend(l.base.iter().cloned());
+    for &vi in hits {
+        let p = tab.entries[tab.view[vi]].path.clone();
+        if l.mode == 1 && tab.selected.contains(&p) {
+            tab.selected.remove(&p);
+        } else {
+            tab.selected.insert(p);
+        }
+    }
+    let (first, last) = (hits.first(), hits.last());
+    let (a, c) = if down { (first, last) } else { (last, first) };
+    if let (Some(&a), Some(&c)) = (a, c) {
+        tab.anchor = Some(tab.entries[tab.view[a]].path.clone());
+        tab.cursor = Some(tab.entries[tab.view[c]].path.clone());
+    }
+}
+
+/// Прямокутник рамки на екрані.
+fn lasso_paint(ctx: &egui::Context, pi: usize, screen: Rect, clip: Rect) {
+    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique(("lasso-paint", pi)))).with_clip_rect(clip);
+    p.rect_filled(screen, CornerRadius::same(2), accent().gamma_multiply(0.16));
+    p.rect_stroke(screen, CornerRadius::same(2), Stroke::new(1.0_f32, accent()), StrokeKind::Inside);
+}
+
+/// Вказівник біля верхнього/нижнього краю списку під час рамки — прокрутити.
+fn lasso_scroll(ui: &mut Ui, pi: usize) {
+    if !ui.ctx().data(|d| d.get_temp::<Lasso>(lasso_id(pi)).is_some()) {
+        return;
+    }
+    let Some(p) = ui.ctx().pointer_latest_pos() else { return };
+    let c = ui.clip_rect();
+    let d = if p.y < c.top() + 12.0 {
+        (c.top() + 12.0 - p.y).min(80.0)
+    } else if p.y > c.bottom() - 12.0 {
+        -(p.y - c.bottom() + 12.0).min(80.0)
+    } else {
+        0.0
+    };
+    if d != 0.0 {
+        ui.scroll_with_delta(vec2(0.0, d * 0.4));
+    }
 }
 
 /// Індекс у `view` для кожного рядка (None — заголовок групи).
@@ -51,8 +135,12 @@ fn cursor_row(tab: &Tab) -> Option<usize> {
 
 /// `search` — вкладка результатів пошуку: без скидання файлів у неї, з пунктом «Відкрити теку з файлом».
 pub fn list_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, search: bool) {
-    let bg = ui.interact(ui.max_rect(), Id::unique(("bg", pi)), Sense::click());
+    // порожнє місце: клік — зняти виділення, перетягування — виділення рамкою
+    let bg = ui.interact(ui.max_rect(), Id::unique(("bg", pi)), Sense::click_and_drag());
     let mut ev = Ev { manual: tab.fmt.sort == SortKey::Manual && !search, ..Default::default() };
+    if bg.drag_started() {
+        ev.lasso_press = ui.input(|i| i.pointer.press_origin());
+    }
     match tab.fmt.view {
         ViewMode::Details => details(ui, pi, tab, cx, &mut ev),
         ViewMode::Thumbs | ViewMode::List | ViewMode::Tiles => thumbs_grid(ui, pi, tab, cx, &mut ev),
@@ -96,6 +184,16 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
     let row_h = if thumb_col { (fmt.thumb * 0.375).clamp(32.0, 96.0).max(base_h) } else { base_h };
     let extra = checkboxes as usize + thumb_col as usize;
     let mut checks: Vec<PathBuf> = Vec::new();
+    // рамка: верх кожного рядка у вмісті таблиці й зсув «екран − вміст» (з будь-якого видимого рядка)
+    let heights: Vec<f32> = tab.rows.iter().map(|r| if matches!(r, Row::Group { .. }) { 26.0 } else { row_h }).collect();
+    let mut row_top = Vec::with_capacity(heights.len());
+    let mut acc = 0.0_f32;
+    for h in &heights {
+        row_top.push(acc);
+        acc += h;
+    }
+    let mut y_off: Option<f32> = None;
+    let mut body_clip = Rect::NOTHING;
     // перетягування межі в заголовку: (стовпець, зміна ширини, відпущено)
     let mut resize: Option<(SortKey, f32, bool)> = None;
     // подвійний клік по межі: ширина за вмістом
@@ -150,10 +248,11 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                 h.col(|ui| header_cell(ui, pi, *k, &fmt, cx, &mut resize, &mut autofit, header_menu));
             }
         })
-        .body(|body| {
+        .body(|mut body| {
+            body_clip = body.ui_mut().clip_rect();
+            lasso_scroll(body.ui_mut(), pi);
             // рядки груп — низькі навіть у режимі зі стовпцем мініатюр
-            let heights: Vec<f32> = tab.rows.iter().map(|r| if matches!(r, Row::Group { .. }) { 26.0 } else { row_h }).collect();
-            body.heterogeneous_rows(heights.into_iter(), |mut row| {
+            body.heterogeneous_rows(heights.clone().into_iter(), |mut row| {
                 let ri = row.index();
                 match &tab.rows[ri] {
                     Row::Group { label, count, open } => {
@@ -178,6 +277,8 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                         row.set_selected(tab.selected.contains(&e.path));
                         let ic = cx.icons.for_entry_sized(&ctx, e, fmt.big_icons || scale > 1.4);
                         let mut cb_rect = Rect::NOTHING;
+                        // правий край тексту назви: перетягування правіше — рамка, а не перенесення файлів
+                        let mut text_right = f32::INFINITY;
                         if checkboxes {
                             let on = tab.selected.contains(&e.path);
                             row.col(|ui| {
@@ -255,6 +356,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                         if out.response.has_focus() {
                                             *cx.text_focus = true;
                                         }
+                                        text_right = ui.max_rect().right();
                                         if out.response.lost_focus() {
                                             rename_done = Some(!ui.input(|i| i.key_pressed(Key::Escape)));
                                         }
@@ -269,12 +371,16 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                         if let Some(c) = crate::tools::label_color(e.label).filter(|_| cx.label_style != 1) {
                                             t = t.color(c);
                                         }
-                                        ui.add(Label::new(t).selectable(false).truncate());
+                                        text_right = ui.add(Label::new(t).selectable(false).truncate()).rect.right();
                                     }
                                 }
                             });
                         }
                         let r = row.response();
+                        if y_off.is_none() {
+                            y_off = Some(r.rect.top() - row_top[ri]);
+                        }
+                        let lasso_here = !dragging && r.drag_started() && ui_press_x(&ctx).is_some_and(|x| x > text_right + 8.0);
                         let on_box = checkboxes && r.interact_pointer_pos().or(r.hover_pos()).is_some_and(|p| cb_rect.contains(p));
                         if on_box {
                             if r.clicked() || r.double_clicked() {
@@ -282,6 +388,10 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                             }
                         } else {
                             item_events(&r, vi, e, ev, dragging, &ctx);
+                        }
+                        if lasso_here {
+                            ev.drag_start = None;
+                            ev.lasso_press = ctx.input(|i| i.pointer.press_origin());
                         }
                         if cx.info_tips && !dragging {
                             info_tip(&r, e, cx);
@@ -296,6 +406,18 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
         });
     });
 
+    // виділення рамкою: рядки, що перетинають рамку по висоті (рядок займає всю ширину)
+    if let Some(off) = y_off {
+        if let Some((l, r, pos)) = lasso_track(&ctx, pi, ev.lasso_press.take(), tab, |p| pos2(p.x, p.y - off)) {
+            let hits: Vec<usize> = (0..tab.rows.len())
+                .filter(|&ri| row_top[ri] < r.max.y && row_top[ri] + heights[ri] > r.min.y)
+                .filter_map(|ri| row_vi[ri])
+                .collect();
+            lasso_apply(tab, &l, &hits, pos.y - off >= l.start.y);
+            let screen = Rect::from_two_pos(pos2(l.start.x, l.start.y + off), pos);
+            lasso_paint(&ctx, pi, screen, body_clip);
+        }
+    }
     if let Some(k) = autofit {
         {
             let font = egui::TextStyle::Body.resolve(ui.style());
@@ -820,6 +942,7 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
         ui.set_min_height(total);
         ui.set_min_width(avail);
         let origin = ui.min_rect().min;
+        lasso_scroll(ui, pi);
         if let Some(li) = scroll_line {
             ui.scroll_to_rect(Rect::from_min_size(origin + vec2(0.0, ys[li]), vec2(10.0, heights[li])), None);
         }
@@ -935,6 +1058,27 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                 }
             }
         }
+        // виділення рамкою: плитки, що перетинають рамку
+        let to_c = |p: egui::Pos2| p - origin.to_vec2();
+        if let Some((l, r, pos)) = lasso_track(&ctx, pi, ev.lasso_press.take(), tab, to_c) {
+            let mut hits = Vec::new();
+            for (li, line) in lines.iter().enumerate() {
+                let Line::Tiles(items) = line else { continue };
+                if ys[li] > r.max.y || ys[li] + heights[li] < r.min.y {
+                    continue;
+                }
+                for (ci, ri) in items.iter().enumerate() {
+                    let t = Rect::from_min_size(pos2(ci as f32 * tile.x, ys[li]), tile).shrink(3.0);
+                    if t.intersects(r) {
+                        if let Some(vi) = row_vi[*ri] {
+                            hits.push(vi);
+                        }
+                    }
+                }
+            }
+            lasso_apply(tab, &l, &hits, to_c(pos).y >= l.start.y);
+            lasso_paint(&ctx, pi, Rect::from_two_pos(l.start + origin.to_vec2(), pos), ui.clip_rect());
+        }
     });
 }
 
@@ -980,6 +1124,11 @@ fn info_tip(r: &Response, e: &crate::model::Entry, cx: &mut Cx) {
             ui.label(t);
         }
     });
+}
+
+/// Екранна x-координата натискання кнопки миші, з якого почалося перетягування.
+fn ui_press_x(ctx: &egui::Context) -> Option<f32> {
+    ctx.input(|i| i.pointer.press_origin()).map(|p| p.x)
 }
 
 fn item_events(r: &Response, vi: usize, e: &Entry, ev: &mut Ev, dragging: bool, ctx: &egui::Context) {

@@ -3943,3 +3943,47 @@ uk: Відкрити теку журналу
 en: Open log folder
 uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
 en: Collapse everything except the path to the current folder.\nDouble-click — collapse the whole tree.
+uk: Текст і код
+en: Text and code
+uk: Веб-сторінки
+en: Web pages
+uk: Документи Word
+en: Word documents
+uk: Таблиці Excel
+en: Excel spreadsheets
+uk: Презентації PowerPoint
+en: PowerPoint presentations
+uk: Інші (через обробники перегляду Windows)
+en: Other (via Windows preview handlers)
+uk: Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):
+en: Open in Teka (untick to use the Windows program, e.g. Microsoft Office):
+uk: Свої розширення
+en: Your own extensions
+uk: Завжди в «Теці»:
+en: Always in Teka:
+uk: Завжди програмою Windows:
+en: Always with the Windows program:
+uk: Розширення через «;». Ці списки важливіші за позначки вище — і для фото та архівів (напр. «jpg» у другому списку відкриває фото програмою Windows). Програму для типу файлів можна задати в «Список файлів → Типи файлів».
+en: Extensions separated by “;”. These lists win over the ticks above — also for photos and archives (e.g. “jpg” in the second list opens photos with the Windows program). A program for a file type can be set in File list → File types.
+uk: більший
+en: larger
+uk: новіший
+en: newer
+uk: «{}» уже є в цій теці
+en: “{}” is already in this folder
+uk: Виберіть, що зробити з файлом, який копіюється.
+en: Choose what to do with the file being copied.
+uk: Для всіх наступних конфліктів (або Shift)
+en: For all following conflicts (or Shift)
+uk: Залишити наявний, новий не копіювати
+en: Keep the existing one, don't copy the new one
+uk: Записати новий замість наявного
+en: Write the new file over the existing one
+uk: Зберегти обидва
+en: Keep both
+uk: Наявний — у теці призначення
+en: Existing — in the destination folder
+uk: Новий отримає назву «{}»
+en: The new one will be named “{}”
+uk: Новий — звідки копіюється
+en: New — being copied from

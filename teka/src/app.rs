@@ -210,6 +210,8 @@ pub struct App {
     hide_frames: u8,
     welcome: Option<crate::background::Welcome>,
     inbox: Arc<Mutex<Vec<String>>>,
+    /// Шляхи ззовні для другого вікна, з яким працювали останнім (`ui_win`), — відкриваються в його кадрі (0.44.8).
+    ext_paths: Vec<PathBuf>,
     /// Відбиток вкладок головного вікна для `autosave_tabs`.
     tabs_sig: u64,
     settings: Option<crate::settings::SettingsWin>,
@@ -414,6 +416,10 @@ impl eframe::App for App {
                 self.tray = None; // прибрати значок до виходу процесу
                 self.desk = None;
                 crate::shellwin::revoke_all();
+                // звичайний вихід процесу (після run_native) інколи висить: процес без вікна лишається
+                // з одним потоком і тримає канал — завершитися одразу, налаштування вже записано (0.44.8)
+                crate::config::flush();
+                crate::system::quit_now();
             }
         }
         self.autosave_tabs();

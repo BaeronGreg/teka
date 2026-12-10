@@ -201,6 +201,7 @@ impl App {
             hide_frames: if started_bg { 3 } else { 0 },
             welcome,
             inbox,
+            ext_paths: Vec::new(),
             tabs_sig: 0,
             settings: None,
             layouts: cfg.layouts.clone(),

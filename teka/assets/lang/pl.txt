@@ -3943,3 +3943,47 @@ uk: Відкрити теку журналу
 pl: Otwórz folder dziennika
 uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
 pl: Zwiń wszystko oprócz ścieżki do bieżącego folderu.\nPodwójne kliknięcie — zwiń całe drzewo.
+uk: Текст і код
+pl: Tekst i kod
+uk: Веб-сторінки
+pl: Strony internetowe
+uk: Документи Word
+pl: Dokumenty Word
+uk: Таблиці Excel
+pl: Arkusze Excel
+uk: Презентації PowerPoint
+pl: Prezentacje PowerPoint
+uk: Інші (через обробники перегляду Windows)
+pl: Inne (przez programy obsługi podglądu Windows)
+uk: Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):
+pl: Otwieraj w Tece (odznacz — programem Windows, np. Microsoft Office):
+uk: Свої розширення
+pl: Własne rozszerzenia
+uk: Завжди в «Теці»:
+pl: Zawsze w Tece:
+uk: Завжди програмою Windows:
+pl: Zawsze programem Windows:
+uk: Розширення через «;». Ці списки важливіші за позначки вище — і для фото та архівів (напр. «jpg» у другому списку відкриває фото програмою Windows). Програму для типу файлів можна задати в «Список файлів → Типи файлів».
+pl: Rozszerzenia oddzielone „;”. Te listy mają pierwszeństwo przed zaznaczeniami powyżej — także dla zdjęć i archiwów (np. „jpg” na drugiej liście otwiera zdjęcia programem Windows). Program dla typu plików można ustawić w Lista plików → Typy plików.
+uk: більший
+pl: większy
+uk: новіший
+pl: nowszy
+uk: «{}» уже є в цій теці
+pl: „{}” już jest w tym folderze
+uk: Виберіть, що зробити з файлом, який копіюється.
+pl: Wybierz, co zrobić z kopiowanym plikiem.
+uk: Для всіх наступних конфліктів (або Shift)
+pl: Dla wszystkich kolejnych konfliktów (lub Shift)
+uk: Залишити наявний, новий не копіювати
+pl: Zachowaj istniejący, nie kopiuj nowego
+uk: Записати новий замість наявного
+pl: Zapisz nowy zamiast istniejącego
+uk: Зберегти обидва
+pl: Zachowaj oba
+uk: Наявний — у теці призначення
+pl: Istniejący — w folderze docelowym
+uk: Новий отримає назву «{}»
+pl: Nowy otrzyma nazwę „{}”
+uk: Новий — звідки копіюється
+pl: Nowy — skąd jest kopiowany

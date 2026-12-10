@@ -2,6 +2,16 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.8
+- **Admin no longer closes Teka.** Sometimes a Teka process did not finish after closing: the window was gone but the process hung on. A new Teka (after the Admin button or a shortcut) handed its request to that process and quit — so there was no Teka at all, or a second Teka appeared in the tray. Now a new Teka waits for an answer from the running one and, if there is none, opens itself.
+- **Folders from outside open in the window you used.** With several Teka windows open, a folder opened from the desktop or Explorer appears as a new tab in the window you used last, and that window comes to the front.
+- **“Teka.exe --quit”** closes the running Teka, even when it is hidden in the tray.
+- **Rubber-band selection.** Hold the left button on empty space in the list and drag — every file under the rectangle is selected (Ctrl toggles, Shift adds). In Details you can also start it on a row, to the right of the file name; dragging the name itself still moves files. The list scrolls by itself near its edge.
+- **Drag files out of Teka.** Drag files onto the desktop, into Explorer, another Teka window or another program: as soon as the pointer leaves the window, Windows takes over the drag (Shift moves).
+- **You can see what you drag.** A compact file icon (a thumbnail for photos) sits above and to the left of the cursor, with the file count and an action mark (“+” copies, an arrow moves with Shift).
+- **New “File already exists” window.** Two cards, New and Existing, with thumbnails, size, date and “larger”/“newer” tags; large buttons with an explanation: Replace, Skip, Keep newer, Keep both (showing the name the copy will get).
+- **Which files open in Teka and which in Windows programs.** Settings → Viewer → Photos and documents: ticks for groups (Markdown, text and code, web pages, PDF, Word, Excel, PowerPoint, other) and two extension lists, “always in Teka” and “always with the Windows program” (they also apply to photos and archives). For example: .md in Teka, Office documents in Microsoft Office.
+
 ### What's new in 0.44.7
 - **One Teka in the tray, even when running as administrator.** When Teka ran as administrator (the Admin button), a normal start — a shortcut, autostart, opening a folder — could not reach it and opened a second Teka, so two icons appeared in the tray. Now a normal start passes the folder to the running Teka and brings its window up.
 

@@ -2,6 +2,7 @@
 
 mod app;
 mod textmenu;
+mod dragout;
 mod archive;
 mod background;
 mod backups;
@@ -110,6 +111,11 @@ fn main() -> eframe::Result<()> {
                 return Ok(());
             }
         }
+    }
+    // «Teka.exe --quit» — закрити запущену «Теку» (тести, сценарії)
+    if args.iter().any(|a| a == "--quit") {
+        system::send_to_running("--quit");
+        return Ok(());
     }
     if background && system::send_to_running("--background") {
         return Ok(());

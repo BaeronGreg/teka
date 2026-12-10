@@ -12,30 +12,107 @@ use crate::win::wide;
 
 /// Канал окремий для кожної копії exe (за шляхом): тестова збірка не заважає робочій «Теці».
 fn pipe_name() -> String {
+    // «teka2» (0.44.8): новий протокол з відповіддю; канали старих версій, що лишилися від завислих
+    // процесів, з цією назвою не перетинаються
+    pipe_name_v("teka2")
+}
+
+/// Канал версій до 0.44.8 (лише для «--quit» установника, якщо працює стара «Тека»).
+fn legacy_pipe_name() -> String {
+    pipe_name_v("teka")
+}
+
+fn pipe_name_v(prefix: &str) -> String {
     let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
     let mut h: u32 = 0x811c_9dc5; // FNV-1a
     for b in exe.bytes() {
         h = (h ^ b as u32).wrapping_mul(0x0100_0193);
     }
-    format!(r"\\.\pipe\teka-{}-{h:08x}", std::env::var("USERNAME").unwrap_or_default())
+    format!(r"\\.\pipe\{prefix}-{}-{h:08x}", std::env::var("USERNAME").unwrap_or_default())
 }
 
-/// Передати шлях уже запущеній «Теці». true — передано (цей процес можна завершити).
+/// Перший байт повідомлення «відповідай» (0.44.8): сервер пише у відповідь `ACK` і лише тоді вважається живим.
+const ACK: u8 = 0x06;
+
+/// Передати шлях уже запущеній «Теці». true — «Тека» відповіла (цей процес можна завершити).
+///
+/// Процес «Теки», що завис на виході (лишився один потік, вікна вже немає), тримає канал: раніше
+/// повідомлення йшло йому, новий запуск завершувався — і «Теки» не було зовсім (так зникала «Тека» після
+/// кнопки «Адмін»). Тепер без відповіді за 3 с канал вважається мертвим; завислий примірник каналу
+/// «з'їдає» лише одне з'єднання, тому спроб кілька.
 pub fn send_to_running(msg: &str) -> bool {
+    if msg == "--quit" {
+        legacy_quit();
+    }
+    for _ in 0..8 {
+        match send_once(msg) {
+            Some(true) => return true,
+            Some(false) => continue, // з'єдналися, але відповіді немає — спробувати інший примірник каналу
+            None => return false,    // каналу немає — «Тека» не працює
+        }
+    }
+    false
+}
+
+/// «--quit» старій «Теці» (до 0.44.8) за старим протоколом — без відповіді.
+fn legacy_quit() {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{CreateFileW, WriteFile, OPEN_EXISTING};
     unsafe {
-        let h = CreateFileW(wide(&pipe_name()).as_ptr(), 0x4000_0000, 0, null(), OPEN_EXISTING, 0, null_mut());
+        let h = CreateFileW(wide(&legacy_pipe_name()).as_ptr(), 0x4000_0000, 0, null(), OPEN_EXISTING, 0, null_mut());
+        if h != INVALID_HANDLE_VALUE {
+            let mut n = 0u32;
+            WriteFile(h, b"--quit".as_ptr(), 6, &mut n, null_mut());
+            CloseHandle(h);
+        }
+    }
+}
+
+/// Одна спроба: None — каналу немає, Some(відповіла?).
+fn send_once(msg: &str) -> Option<bool> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Storage::FileSystem::{CreateFileW, ReadFile, WriteFile, OPEN_EXISTING};
+    use windows_sys::Win32::System::Pipes::PeekNamedPipe;
+    unsafe {
+        // GENERIC_READ | GENERIC_WRITE
+        let name = wide(&pipe_name());
+        let h = CreateFileW(name.as_ptr(), 0xC000_0000, 0, null(), OPEN_EXISTING, 0, null_mut());
         if h == INVALID_HANDLE_VALUE {
-            return false;
+            return match windows_sys::Win32::Foundation::GetLastError() {
+                // примірник каналу старої версії (лише для запису) — можливо, завислий процес; спробувати інший
+                5 => Some(false),
+                // усі примірники зайняті — зачекати на вільний
+                231 => {
+                    windows_sys::Win32::System::Pipes::WaitNamedPipeW(name.as_ptr(), 500);
+                    Some(false)
+                }
+                _ => None,
+            };
         }
         // дозволити «Теці», що вже працює (зокрема з правами адміністратора), вийти на передній план
         windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(u32::MAX);
-        let b = msg.as_bytes();
+        let mut b = vec![ACK];
+        b.extend_from_slice(msg.as_bytes());
         let mut n = 0u32;
-        let ok = WriteFile(h, b.as_ptr(), b.len() as u32, &mut n, null_mut()) != 0;
+        let mut ok = WriteFile(h, b.as_ptr(), b.len() as u32, &mut n, null_mut()) != 0;
+        if ok {
+            ok = false;
+            let t0 = std::time::Instant::now();
+            while t0.elapsed() < std::time::Duration::from_secs(3) {
+                let mut avail = 0u32;
+                if PeekNamedPipe(h, null_mut(), 0, null_mut(), &mut avail, null_mut()) == 0 {
+                    break; // сервер закрив канал без відповіді
+                }
+                if avail > 0 {
+                    let mut r = [0u8; 4];
+                    ok = ReadFile(h, r.as_mut_ptr(), 4, &mut n, null_mut()) != 0 && n > 0 && r[0] == ACK;
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
         CloseHandle(h);
-        ok
+        Some(ok)
     }
 }
 
@@ -88,7 +165,7 @@ fn pipe_security() -> Option<windows_sys::Win32::Security::PSECURITY_DESCRIPTOR>
 /// Сервер: приймає шляхи від інших запусків, кладе їх у `inbox` і виводить вікно на передній план.
 pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
     use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::Storage::FileSystem::ReadFile;
+    use windows_sys::Win32::Storage::FileSystem::{FlushFileBuffers, ReadFile, WriteFile};
     use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe};
     std::thread::Builder::new()
         .name("pipe".into())
@@ -102,8 +179,8 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
             let sa_ptr = if sd.is_some() { &sa as *const _ } else { null() };
             loop {
             let name = wide(&pipe_name());
-            // PIPE_ACCESS_INBOUND, PIPE_TYPE_BYTE|PIPE_WAIT, PIPE_UNLIMITED_INSTANCES
-            let h = unsafe { CreateNamedPipeW(name.as_ptr(), 1, 0, 255, 0, 8192, 0, sa_ptr) };
+            // PIPE_ACCESS_DUPLEX (відповідь `ACK`), PIPE_TYPE_BYTE|PIPE_WAIT, PIPE_UNLIMITED_INSTANCES
+            let h = unsafe { CreateNamedPipeW(name.as_ptr(), 3, 0, 255, 64, 8192, 0, sa_ptr) };
             if h.is_null() || h as isize == -1 {
                 return;
             }
@@ -113,7 +190,15 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
                     let mut buf = vec![0u8; 8192];
                     let mut n = 0u32;
                     if ReadFile(h, buf.as_mut_ptr(), buf.len() as u32, &mut n, null_mut()) != 0 || n > 0 {
-                        let s = String::from_utf8_lossy(&buf[..n as usize]).into_owned();
+                        let mut msg = &buf[..n as usize];
+                        // новий запуск чекає на відповідь: «Тека» жива (старі версії її не просять)
+                        if msg.first() == Some(&ACK) {
+                            msg = &msg[1..];
+                            let mut w = 0u32;
+                            WriteFile(h, [ACK].as_ptr(), 1, &mut w, null_mut());
+                            FlushFileBuffers(h);
+                        }
+                        let s = String::from_utf8_lossy(msg).into_owned();
                         // «--background» (автозапуск, коли «Тека» вже працює) — нічого не показувати
                         if s == "--background" {
                             DisconnectNamedPipe(h);
@@ -125,6 +210,11 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
                             crate::background::request_quit();
                             ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
                             ctx.request_repaint();
+                            // сховане вікно кадрів не малює, і команда вище не виконується — закрити через Windows
+                            let w = main_window();
+                            if !w.is_null() {
+                                windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(w as _, 0x0010, 0, 0); // WM_CLOSE
+                            }
                             DisconnectNamedPipe(h);
                             CloseHandle(h);
                             continue;
@@ -517,9 +607,22 @@ pub fn wait_pid(pid: u32, ms: u32) {
         let h = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, 0, pid);
         let h = if h.is_null() { OpenProcess(SYNCHRONIZE, 0, pid) } else { h };
         if !h.is_null() {
-            if WaitForSingleObject(h, ms) != 0 {
-                windows_sys::Win32::System::Threading::TerminateProcess(h, 1);
-                WaitForSingleObject(h, 3000);
+            // процес, що завис на виході, ніколи не стає «сигнальним», але код виходу вже має —
+            // тоді не чекати 15 с (0.44.8)
+            let t0 = std::time::Instant::now();
+            loop {
+                if WaitForSingleObject(h, 100) == 0 {
+                    break;
+                }
+                let mut code = 0u32;
+                if windows_sys::Win32::System::Threading::GetExitCodeProcess(h, &mut code) != 0 && code != 259 {
+                    break; // STILL_ACTIVE = 259
+                }
+                if t0.elapsed().as_millis() as u32 >= ms {
+                    windows_sys::Win32::System::Threading::TerminateProcess(h, 1);
+                    WaitForSingleObject(h, 3000);
+                    break;
+                }
             }
             CloseHandle(h);
         }

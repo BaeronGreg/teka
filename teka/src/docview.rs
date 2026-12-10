@@ -101,6 +101,67 @@ pub fn viewable(p: &Path) -> bool {
     crate::imaging::is_image(p) || TEXT_EXT.contains(&ext_of(p).as_str()) || crate::preview::handler_clsid(p).is_some()
 }
 
+/// Групи документів для вибору «у «Теці» чи програмою Windows» (0.44.8): (ключ, назва, розширення).
+/// Розширення з `TEXT_EXT`, яких тут немає, — «Текст і код»; усе інше, що вміє переглядач, — «Інші».
+pub const DOC_GROUPS: &[(&str, &str, &[&str])] = &[
+    ("md", "Markdown", &["md", "markdown"]),
+    ("text", "Текст і код", &[]),
+    ("html", "Веб-сторінки", &["html", "htm", "mht", "mhtml"]),
+    ("pdf", "PDF", &["pdf"]),
+    ("word", "Документи Word", &["doc", "docx", "docm", "dot", "dotx", "rtf", "odt"]),
+    ("excel", "Таблиці Excel", &["xls", "xlsx", "xlsm", "xlsb", "csv", "ods"]),
+    ("ppt", "Презентації PowerPoint", &["ppt", "pptx", "pptm", "pps", "ppsx", "odp"]),
+    ("other", "Інші (через обробники перегляду Windows)", &[]),
+];
+
+/// Ключ групи документа за розширенням.
+pub fn doc_group(ext: &str) -> &'static str {
+    if let Some(g) = DOC_GROUPS.iter().find(|g| g.2.contains(&ext)) {
+        return g.0;
+    }
+    if TEXT_EXT.contains(&ext) {
+        "text"
+    } else {
+        "other"
+    }
+}
+
+/// Список розширень з поля налаштувань («md; .txt, *.log») — малими, без «*.» і «.».
+pub fn ext_set(s: &str) -> Vec<String> {
+    s.split(|c: char| c == ';' || c == ',' || c.is_whitespace())
+        .map(|x| x.trim().trim_start_matches('*').trim_start_matches('.').to_lowercase())
+        .filter(|x| !x.is_empty())
+        .collect()
+}
+
+/// Явний вибір для розширення: Some(true) — завжди в «Теці», Some(false) — завжди програмою Windows.
+pub fn forced(nav: &crate::config::NavPrefs, p: &Path) -> Option<bool> {
+    let e = ext_of(p);
+    if e.is_empty() {
+        return None;
+    }
+    if ext_set(&nav.ext_windows).contains(&e) {
+        Some(false)
+    } else if ext_set(&nav.ext_teka).contains(&e) {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// Подвійний клік по файлу (не фото й не архів) відкриває вбудований переглядач, а не програму Windows.
+pub fn open_in_teka(nav: &crate::config::NavPrefs, p: &Path) -> bool {
+    if let Some(b) = forced(nav, p) {
+        return b;
+    }
+    nav.view_docs
+        && !crate::imaging::is_image(p)
+        && !crate::archive::is_archive(p)
+        && !runs_on_open(p)
+        && !nav.doc_windows.iter().any(|g| g == doc_group(&ext_of(p)))
+        && viewable(p)
+}
+
 /// Файли, які Windows за подвійним кліком виконує (сценарії, .reg): подвійний клік їх запускає,
 /// а не відкриває у вбудованому переглядачі (0.44.3); переглянути — Shift+Enter.
 pub const RUN_EXT: &[&str] = &["bat", "cmd", "reg", "vbs", "vbe", "wsf"];
@@ -464,6 +525,26 @@ fn list_item(t: &str) -> Option<(String, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_choice() {
+        let mut nav = crate::config::NavPrefs::default();
+        let md = Path::new("README.md");
+        assert!(open_in_teka(&nav, md));
+        assert_eq!(doc_group("docx"), "word");
+        assert_eq!(doc_group("rs"), "text");
+        assert_eq!(doc_group("csv"), "excel");
+        nav.doc_windows = vec!["md".into()];
+        assert!(!open_in_teka(&nav, md), "група «Markdown» — програмою Windows");
+        nav.ext_teka = "*.MD; .log".into();
+        assert!(open_in_teka(&nav, md), "список «завжди в «Теці»» важливіший за групу");
+        nav.ext_windows = "md".into();
+        assert!(!open_in_teka(&nav, md), "«завжди програмою Windows» — найважливіший");
+        assert_eq!(forced(&nav, Path::new("x.jpg")), None);
+        nav.ext_windows = "jpg".into();
+        assert_eq!(forced(&nav, Path::new("x.JPG")), Some(false));
+        assert!(!open_in_teka(&nav, Path::new("run.cmd")));
+    }
 
     #[test]
     fn text_and_lists() {

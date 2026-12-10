@@ -3943,3 +3943,47 @@ uk: Відкрити теку журналу
 de: Protokollordner öffnen
 uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
 de: Alles außer dem Pfad zum aktuellen Ordner zuklappen.\nDoppelklick — den ganzen Baum zuklappen.
+uk: Текст і код
+de: Text und Code
+uk: Веб-сторінки
+de: Webseiten
+uk: Документи Word
+de: Word-Dokumente
+uk: Таблиці Excel
+de: Excel-Tabellen
+uk: Презентації PowerPoint
+de: PowerPoint-Präsentationen
+uk: Інші (через обробники перегляду Windows)
+de: Andere (über Windows-Vorschauhandler)
+uk: Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):
+de: In Teka öffnen (Häkchen entfernen — mit dem Windows-Programm, z. B. Microsoft Office):
+uk: Свої розширення
+de: Eigene Erweiterungen
+uk: Завжди в «Теці»:
+de: Immer in Teka:
+uk: Завжди програмою Windows:
+de: Immer mit dem Windows-Programm:
+uk: Розширення через «;». Ці списки важливіші за позначки вище — і для фото та архівів (напр. «jpg» у другому списку відкриває фото програмою Windows). Програму для типу файлів можна задати в «Список файлів → Типи файлів».
+de: Erweiterungen durch „;“ getrennt. Diese Listen haben Vorrang vor den Häkchen oben — auch für Fotos und Archive (z. B. öffnet „jpg“ in der zweiten Liste Fotos mit dem Windows-Programm). Ein Programm für einen Dateityp lässt sich unter Dateiliste → Dateitypen festlegen.
+uk: більший
+de: größer
+uk: новіший
+de: neuer
+uk: «{}» уже є в цій теці
+de: „{}“ ist bereits in diesem Ordner
+uk: Виберіть, що зробити з файлом, який копіюється.
+de: Wählen Sie, was mit der kopierten Datei geschehen soll.
+uk: Для всіх наступних конфліктів (або Shift)
+de: Für alle folgenden Konflikte (oder Umschalt)
+uk: Залишити наявний, новий не копіювати
+de: Vorhandene behalten, neue nicht kopieren
+uk: Записати новий замість наявного
+de: Neue Datei statt der vorhandenen schreiben
+uk: Зберегти обидва
+de: Beide behalten
+uk: Наявний — у теці призначення
+de: Vorhanden — im Zielordner
+uk: Новий отримає назву «{}»
+de: Die neue erhält den Namen „{}“
+uk: Новий — звідки копіюється
+de: Neu — Quelle der Kopie

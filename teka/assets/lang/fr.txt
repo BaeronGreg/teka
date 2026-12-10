@@ -3943,3 +3943,47 @@ uk: Відкрити теку журналу
 fr: Ouvrir le dossier du journal
 uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
 fr: Tout replier sauf le chemin du dossier actuel.\nDouble-clic — replier toute l’arborescence.
+uk: Текст і код
+fr: Texte et code
+uk: Веб-сторінки
+fr: Pages web
+uk: Документи Word
+fr: Documents Word
+uk: Таблиці Excel
+fr: Classeurs Excel
+uk: Презентації PowerPoint
+fr: Présentations PowerPoint
+uk: Інші (через обробники перегляду Windows)
+fr: Autres (via les gestionnaires d’aperçu de Windows)
+uk: Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):
+fr: Ouvrir dans Teka (décocher : avec le programme Windows, p. ex. Microsoft Office) :
+uk: Свої розширення
+fr: Vos extensions
+uk: Завжди в «Теці»:
+fr: Toujours dans Teka :
+uk: Завжди програмою Windows:
+fr: Toujours avec le programme Windows :
+uk: Розширення через «;». Ці списки важливіші за позначки вище — і для фото та архівів (напр. «jpg» у другому списку відкриває фото програмою Windows). Програму для типу файлів можна задати в «Список файлів → Типи файлів».
+fr: Extensions séparées par « ; ». Ces listes l’emportent sur les cases ci-dessus — aussi pour les photos et les archives (p. ex. « jpg » dans la seconde liste ouvre les photos avec le programme Windows). Un programme pour un type de fichier se règle dans Liste des fichiers → Types de fichiers.
+uk: більший
+fr: plus grand
+uk: новіший
+fr: plus récent
+uk: «{}» уже є в цій теці
+fr: « {} » existe déjà dans ce dossier
+uk: Виберіть, що зробити з файлом, який копіюється.
+fr: Choisissez quoi faire du fichier copié.
+uk: Для всіх наступних конфліктів (або Shift)
+fr: Pour tous les conflits suivants (ou Maj)
+uk: Залишити наявний, новий не копіювати
+fr: Garder l’existant, ne pas copier le nouveau
+uk: Записати новий замість наявного
+fr: Écrire le nouveau à la place de l’existant
+uk: Зберегти обидва
+fr: Garder les deux
+uk: Наявний — у теці призначення
+fr: Existant — dans le dossier de destination
+uk: Новий отримає назву «{}»
+fr: Le nouveau s’appellera « {} »
+uk: Новий — звідки копіюється
+fr: Nouveau — source de la copie

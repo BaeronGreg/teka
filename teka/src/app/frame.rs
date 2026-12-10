@@ -256,19 +256,97 @@ impl App {
         }
     }
 
-    pub(super) fn drag_tooltip(&self, ctx: &egui::Context) {
+    /// Файли витягнуто за межі вікна — далі перетягування веде Windows: робочий стіл, Провідник,
+    /// інше вікно «Теки» (воно приймає їх як звичайне перетягування ззовні, `external_drop`).
+    pub(super) fn drag_out(&mut self, ctx: &egui::Context) {
+        thread_local! {
+            /// Файли, перетягування яких віддається Windows на початку наступного кадру.
+            /// (вікно, файли, скільки кадрів ще почекати)
+            static PENDING: std::cell::RefCell<Option<(usize, Vec<PathBuf>, u8)>> = const { std::cell::RefCell::new(None) };
+        }
+        // кадр без підказки має дійти до екрана (показ відстає на кадр-два) — тоді модальний цикл Windows
+        // (кадри egui на цей час стоять, і на екрані «застигла» б підказка)
+        let wait = PENDING.with(|p| match p.borrow_mut().as_mut() {
+            Some((_, _, n)) if *n > 0 => {
+                *n -= 1;
+                true
+            }
+            _ => false,
+        });
+        if wait {
+            ctx.request_repaint();
+            return;
+        }
+        if let Some((h, paths, _)) = PENDING.with(|p| p.borrow_mut().take()) {
+            // переміщення робить сама ціль; зміни на диску «Тека» побачить через стеження за теками
+            let _ = crate::dragout::start(h as *mut std::ffi::c_void, &paths);
+            ctx.request_repaint();
+            return;
+        }
+        if !ctx.input(|i| i.pointer.primary_down()) {
+            return;
+        }
+        let Some(pl) = DragAndDrop::payload::<DragFiles>(ctx) else { return };
+        let hwnd = unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow() } as *mut std::ffi::c_void;
+        if hwnd.is_null() || !crate::dragout::cursor_outside(hwnd) {
+            return;
+        }
+        // файли архівів і серверів на диску не існують — їх лише всередині «Теки»
+        if !pl.paths.iter().any(|p| p.exists()) {
+            return;
+        }
+        let paths = pl.paths.clone();
+        DragAndDrop::clear_payload(ctx);
+        PENDING.with(|p| *p.borrow_mut() = Some((hwnd as usize, paths, 3)));
+        ctx.request_repaint();
+    }
+
+    /// Що тягнемо — компактно біля курсора: «стос» значків (фото — мініатюрами) ліворуч і вище курсора,
+    /// лічильник і позначка дії («+» — копіювати, стрілка — перемістити з Shift). Без тексту.
+    pub(super) fn drag_tooltip(&mut self, ctx: &egui::Context) {
         let Some(pl) = DragAndDrop::payload::<DragFiles>(ctx) else { return };
         let Some(pos) = ctx.pointer_hover_pos() else { return };
         let shift = ctx.input(|i| i.modifiers.shift);
-        let what = plural(pl.paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
-        let txt = if shift { crate::tr!("Перемістити {what}", what) } else { crate::tr!("Копіювати {what}  (Shift — перемістити)", what) };
-        egui::Area::new(Id::unique("drag-tip"))
-            .order(egui::Order::Tooltip)
-            .fixed_pos(pos + vec2(16.0, 16.0))
-            .interactable(false)
-            .show(ctx, |ui| {
-                Frame::popup(ui.style()).show(ui, |ui| ui.label(txt));
-            });
+        let n = pl.paths.len();
+        // до трьох перших елементів: (текстура, розмір)
+        let mut pics: Vec<(egui::TextureId, egui::Vec2)> = Vec::new();
+        if let Some(pn) = self.panes.get(pl.from) {
+            for p in pl.paths.iter().take(3) {
+                let Some(e) = pn.tab().entries.iter().find(|e| &e.path == p) else { continue };
+                let thumb = if !e.is_dir && crate::imaging::is_image(&e.path) { self.thumbs.get(&e.path, 96, crate::thumbs::mtime_key(e.modified)) } else { None };
+                match thumb {
+                    Some((id, sz)) => pics.push((id, sz / ctx.pixels_per_point())),
+                    None => {
+                        if let Some(id) = self.icons.for_entry_sized(ctx, e, true) {
+                            pics.push((id, vec2(32.0, 32.0)));
+                        }
+                    }
+                }
+            }
+        }
+        let pal = crate::theme::pal();
+        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, Id::unique("drag-ghost")));
+        // курсор «тримає» файл за правий нижній кут
+        let side = 44.0;
+        let r = egui::Rect::from_min_max(pos - vec2(side + 6.0, side + 6.0), pos - vec2(6.0, 6.0));
+        painter.rect(r.expand(3.0), 6.0, pal.list_bg.gamma_multiply(0.85), egui::Stroke::new(1.0, pal.line), egui::StrokeKind::Inside);
+        for (i, (id, sz)) in pics.iter().enumerate().rev() {
+            let off = vec2(-(i as f32) * 4.0, -(i as f32) * 4.0);
+            let s = (side / sz.x.max(1.0)).min(side / sz.y.max(1.0)).min(if sz.x <= 32.0 { 1.0 } else { 9.0 });
+            let rr = egui::Rect::from_center_size(r.center() + off, *sz * s);
+            painter.image(*id, rr, crate::app::uv(), Color32::from_white_alpha(if i == 0 { 235 } else { 140 }));
+        }
+        if n > 1 {
+            let c = r.left_top() + vec2(2.0, 2.0);
+            let t = if n > 99 { "99+".to_string() } else { n.to_string() };
+            let w = (t.len() as f32 * 6.5 + 8.0).max(18.0);
+            painter.rect_filled(egui::Rect::from_center_size(c, vec2(w, 18.0)), 9.0, crate::app::accent());
+            painter.text(c, egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(11.5), Color32::WHITE);
+        }
+        // дія — біля курсора
+        let c = r.right_bottom() - vec2(1.0, 1.0);
+        painter.circle(c, 8.0, pal.accent, egui::Stroke::new(1.5, pal.list_bg));
+        painter.text(c, egui::Align2::CENTER_CENTER, if shift { "→" } else { "+" }, egui::FontId::proportional(12.0), Color32::WHITE);
     }
 
     /// Усе, що належить одному вікну: клавіші, меню, панелі, діалоги, дії (0.28 — і для другого вікна).
@@ -280,6 +358,7 @@ impl App {
         if !modal && ctx.input(|i| i.viewport().focused == Some(true)) {
             self.ui_win = self.cur_win();
         }
+        self.take_ext_paths(ctx);
         self.handle_keys(ctx);
         self.text_focus = false;
 
@@ -334,6 +413,7 @@ impl App {
             self.tool_windows(ctx);
         }
         self.external_drop(ctx);
+        self.drag_out(ctx);
         self.drag_tooltip(ctx);
         if self.nav.animations {
             press_fx(ctx);

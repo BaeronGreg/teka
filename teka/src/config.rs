@@ -117,6 +117,11 @@ pub struct NavPrefs {
     /// З 0.44.3 типово ввімкнено; ключ у teka.json новий (`view_docs2`), тож старе «вимкнено» не діє.
     #[serde(rename = "view_docs2")]
     pub view_docs: bool,
+    /// Групи документів (`docview::DOC_GROUPS`, ключі), що відкриваються програмою Windows, а не в «Теці» (0.44.8).
+    pub doc_windows: Vec<String>,
+    /// Розширення, що завжди відкриваються в «Теці» / завжди програмою Windows («md; txt»), — важливіші за групи.
+    pub ext_teka: String,
+    pub ext_windows: String,
     /// Панелі одна над одною (інакше — поруч).
     pub vertical: bool,
     /// Підказки при наведенні на файл.
@@ -228,7 +233,7 @@ pub struct NavPrefs {
 
 impl Default for NavPrefs {
     fn default() -> Self {
-        NavPrefs { home: 0, home_path: String::new(), startup: 0, new_tab: 0, archives_as_folders: true, confirm_recycle: true, animations: true, anim_ms: 180, view_docs: true, vertical: false, info_tips: true, checkboxes: false, label_style: 0, ui_scale: 1.0, lang: String::new(), slow_rename: true, tree_follow: true, tree_collapse_pc: true, menu_full: false, label_ads: true, copy_conflict: 0, copy_clear_ro: false, sizes_local: false, list_font: 100, list_mono: false, label_defs: Vec::new(), viewer_bg: 0, viewer_top: false, viewer_info: false, power_select: false, drive_buttons: false, aliases: Vec::new(), hide_patterns: String::new(), background: false, autostart: false, desktop_dbl: false, explorer_except_on: false, explorer_except: Vec::new(), file_types: Vec::new(), tabs_top: false, custom_cols: Vec::new(), user_bars: Vec::new(), restore_windows: true, menu_hidden: Vec::new(), menu_order: Default::default(), menu_place: Default::default(), events_on: false, ev_start: String::new(), ev_enter: String::new(), ev_select: String::new(), ev_op: String::new(), ev_tab: String::new(), ev_new: String::new(), ctx_hidden: Vec::new(), ctx_order: Default::default(), ext_decoders: Vec::new(), visits: Default::default(), cloud_gdrive: String::new(), cloud_gdrive_secret: String::new(), cloud_onedrive: String::new(), cloud_dropbox: String::new(), index_on: false, index_roots: Vec::new(), index_refresh: true, update_check: true, backup_auto: true, backup_keep: 10, backup_dir: String::new(), update_skip: String::new() }
+        NavPrefs { home: 0, home_path: String::new(), startup: 0, new_tab: 0, archives_as_folders: true, confirm_recycle: true, animations: true, anim_ms: 180, view_docs: true, doc_windows: Vec::new(), ext_teka: String::new(), ext_windows: String::new(), vertical: false, info_tips: true, checkboxes: false, label_style: 0, ui_scale: 1.0, lang: String::new(), slow_rename: true, tree_follow: true, tree_collapse_pc: true, menu_full: false, label_ads: true, copy_conflict: 0, copy_clear_ro: false, sizes_local: false, list_font: 100, list_mono: false, label_defs: Vec::new(), viewer_bg: 0, viewer_top: false, viewer_info: false, power_select: false, drive_buttons: false, aliases: Vec::new(), hide_patterns: String::new(), background: false, autostart: false, desktop_dbl: false, explorer_except_on: false, explorer_except: Vec::new(), file_types: Vec::new(), tabs_top: false, custom_cols: Vec::new(), user_bars: Vec::new(), restore_windows: true, menu_hidden: Vec::new(), menu_order: Default::default(), menu_place: Default::default(), events_on: false, ev_start: String::new(), ev_enter: String::new(), ev_select: String::new(), ev_op: String::new(), ev_tab: String::new(), ev_new: String::new(), ctx_hidden: Vec::new(), ctx_order: Default::default(), ext_decoders: Vec::new(), visits: Default::default(), cloud_gdrive: String::new(), cloud_gdrive_secret: String::new(), cloud_onedrive: String::new(), cloud_dropbox: String::new(), index_on: false, index_roots: Vec::new(), index_refresh: true, update_check: true, backup_auto: true, backup_keep: 10, backup_dir: String::new(), update_skip: String::new() }
     }
 }
 
