@@ -104,6 +104,11 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.44.13
+- **An unreachable network drive no longer freezes Teka.** If a computer whose folder is mapped as a drive is turned off, Windows waits about 20 s for every request to that drive, and Teka's window froze with it — at startup, in “This PC” and when closing. Network drives and frequent folders are now checked in the background. Opening a folder on such a drive yourself still has to wait for the network.
+- **No second Teka.** While the window was busy, another launch got no answer and opened a second copy. Now the running Teka always answers.
+- **Updating and closing work with a minimized window.** If the window was minimized or hidden during an update, the update did not finish and the old version stayed running; closing a minimized window quit Teka instead of hiding it to the tray.
+
 ### What's new in 0.44.12
 - **A server that went to sleep no longer freezes Teka.** Server operations (FTP, SFTP, WebDAV, cloud) now run in their own queue: if a server stops responding (for example, you closed the lid of a laptop you were connected to over SFTP), local copies, renames and new folders run right away instead of waiting for it.
 - **SFTP: a dropped connection is detected in about 15 s** (it used to take up to 80 s per operation), with a clear message: “the server is not responding — the connection was lost”. A drop during sign-in no longer clears the saved password. An interrupted download resumes where it stopped once the server is back.
