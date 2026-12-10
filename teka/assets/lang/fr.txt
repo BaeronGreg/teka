@@ -3987,3 +3987,9 @@ uk: Новий отримає назву «{}»
 fr: Le nouveau s’appellera « {} »
 uk: Новий — звідки копіюється
 fr: Nouveau — source de la copie
+uk: Усі вкладки
+fr: Tous les onglets
+uk: Клік — гортати вкладки праворуч, утримання — список усіх вкладок
+fr: Clic : faire défiler les onglets vers la droite ; maintenir : liste de tous les onglets
+uk: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок
+fr: Clic : faire défiler les onglets vers la gauche ; maintenir : liste de tous les onglets

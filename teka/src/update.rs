@@ -176,8 +176,7 @@ pub fn apply_elevated(new: &Path, exe: &Path) -> Result<(), String> {
     if !exe.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("Teka.exe")) || !new.is_file() {
         return Err(crate::i18n::t("невідомий файл").into());
     }
-    let old = old_path(exe);
-    let _ = std::fs::remove_file(&old);
+    let old = free_old_path(exe);
     std::fs::rename(exe, &old).map_err(|e| crate::tr!("не вдалося відкласти стару версію: {e}", e))?;
     if let Err(e) = std::fs::copy(new, exe) {
         let _ = std::fs::rename(&old, exe);
@@ -190,6 +189,19 @@ pub fn apply_elevated(new: &Path, exe: &Path) -> Result<(), String> {
 
 fn old_path(exe: &Path) -> PathBuf {
     exe.with_extension("exe.old")
+}
+
+/// Вільна назва для старої версії (0.44.9): «Teka.exe.old», а якщо його не видалити (ще працює
+/// процес, запущений з нього, — у власника процеси «Теки» інколи зависають на виході) — «Teka.exe.old2»…
+fn free_old_path(exe: &Path) -> PathBuf {
+    for k in 1..100 {
+        let p = if k == 1 { old_path(exe) } else { exe.with_extension(format!("exe.old{k}")) };
+        let _ = std::fs::remove_file(&p);
+        if !p.exists() {
+            return p;
+        }
+    }
+    exe.with_extension(format!("exe.old-{}", std::process::id()))
 }
 
 fn sha256_file(p: &Path) -> Result<String, String> {
@@ -275,11 +287,11 @@ pub fn cancel() {
 /// Замінити exe завантаженим: старий → «.old», новий → на його місце. Якщо другий крок не вдався,
 /// старий повертається назад.
 pub fn apply_at(exe: &Path) -> Result<(), String> {
-    let (new, old) = (new_path(exe), old_path(exe));
+    let new = new_path(exe);
     if !new.is_file() {
         return Err(crate::i18n::t("завантаженого файлу немає").into());
     }
-    let _ = std::fs::remove_file(&old);
+    let old = free_old_path(exe);
     std::fs::rename(exe, &old).map_err(|e| crate::tr!("не вдалося відкласти стару версію: {e}", e))?;
     if let Err(e) = std::fs::rename(&new, exe) {
         let _ = std::fs::rename(&old, exe);
@@ -311,7 +323,10 @@ pub fn apply_async(r: Release) {
 /// Прибрати рештки попереднього оновлення (стару версію й недовантажений файл).
 pub fn cleanup() {
     if let Ok(e) = std::env::current_exe() {
-        let _ = std::fs::remove_file(old_path(&e));
+        for k in 1..100 {
+            let p = if k == 1 { old_path(&e) } else { e.with_extension(format!("exe.old{k}")) };
+            let _ = std::fs::remove_file(p);
+        }
         let _ = std::fs::remove_file(new_path(&e));
     }
 }
@@ -377,6 +392,15 @@ mod tests {
         assert_eq!(std::fs::read(&exe).unwrap(), b"MZnew!");
         assert_eq!(std::fs::read(old_path(&exe)).unwrap(), b"MZold");
         assert!(!new_path(&exe).exists());
+        // стара версія зайнята (відкрита без дозволу видалення) — береться «.old2»
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _busy = std::fs::OpenOptions::new().read(true).share_mode(1).open(old_path(&exe)).unwrap();
+            std::fs::write(new_path(&exe), b"MZnewer").unwrap();
+            apply_at(&exe).unwrap();
+            assert_eq!(std::fs::read(&exe).unwrap(), b"MZnewer");
+            assert_eq!(std::fs::read(exe.with_extension("exe.old2")).unwrap(), b"MZnew!");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

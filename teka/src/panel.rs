@@ -594,22 +594,105 @@ fn tab_groups_menu(ui: &mut Ui, pi: usize, groups: &[String], a: &mut Vec<Action
     });
 }
 
+/// Підпис вкладки (значок місця, власна назва, замок).
+fn tab_label(t: &Tab) -> String {
+    let label = match &t.loc {
+        Loc::ThisPc => format!("🖥 {}", t.loc.title()),
+        Loc::Dir(_) => format!("📁 {}", t.loc.title()),
+        Loc::Search(s, _) if s.flat => format!("⧉ {}", t.loc.title()),
+        Loc::Search(..) => format!("🔎 {}", t.loc.title()),
+        Loc::Collection(_) => format!("📚 {}", t.loc.title()),
+        Loc::Archive(..) => format!("📦 {}", t.loc.title()),
+        Loc::Ftp(..) => format!("🌐 {}", t.loc.title()),
+    };
+    let label = if t.label.trim().is_empty() { label } else { t.label.clone() };
+    if t.locked { format!("🔒 {label}") } else { label }
+}
+
+/// Кнопка гортання смуги вкладок («««» / «»»): повертає `true` на короткий клік;
+/// утримання ≥ 0,45 с відкриває список усіх вкладок.
+fn tab_scroll_btn(ui: &mut Ui, icon: &'static str, tip: &str, enabled: bool, pi: usize, pane: &Pane, actions: &mut Vec<Action>) -> bool {
+    let ctx = ui.ctx().clone();
+    let b = match crate::menuicons::icon(&ctx, icon, crate::menuicons::Tone::Text) {
+        Some(t) => egui::Button::image(egui::Image::new(egui::load::SizedTexture::new(t, egui::vec2(14.0, 14.0)))),
+        None => egui::Button::new(if icon.ends_with("left") { "«" } else { "»" }),
+    };
+    let r = ui.add_enabled(enabled, b.frame(false)).on_hover_text(crate::i18n::t(tip));
+    let hid = r.id.with("hold");
+    let now = ctx.input(|i| i.time);
+    // (коли натиснули, чи список уже відкрито цим утриманням)
+    let (start, fired): (f64, bool) = ctx.data(|d| d.get_temp(hid)).unwrap_or((-1.0, false));
+    let mut open_cmd = None;
+    let mut click = false;
+    if r.is_pointer_button_down_on() {
+        let start = if start < 0.0 { now } else { start };
+        let long = now - start >= 0.45;
+        if long && !fired {
+            open_cmd = Some(egui::SetOpenCommand::Bool(true));
+        }
+        ctx.data_mut(|d| d.insert_temp(hid, (start, fired || long)));
+        ctx.request_repaint_after(std::time::Duration::from_millis(60));
+    } else {
+        click = r.clicked() && !fired;
+        ctx.data_mut(|d| d.remove::<(f64, bool)>(hid));
+    }
+    egui::Popup::menu(&r).open_memory(open_cmd).show(|ui| {
+        ui.set_min_width(190.0);
+        for (i, t) in pane.tabs.iter().enumerate() {
+            mi(ui, actions, &crate::app::check(i == pane.active, &tab_label(t)), "", Action::SelectTab(pi, i));
+        }
+    });
+    click
+}
+
+/// Смуга вкладок (0.44.9): прокручується вбік (коліщатко над смугою) з плавною анімацією, вибрана вкладка
+/// сама прокручується у видиму частину; коли вкладки не вміщуються — «««» ліворуч і «»» праворуч
+/// (клік — гортати, утримання — список усіх вкладок).
 fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
+        let ctx = ui.ctx().clone();
         let n = pane.tabs.len();
+        let sid = ui.make_persistent_id(("tabs-scroll", pi));
+        // (ціль прокрутки, активна вкладка й кількість минулого кадру, чи не вміщувались, найбільший зсув)
+        let (mut target, last_active, last_n, overflow, max_off): (f32, usize, usize, bool, f32) =
+            ctx.data(|d| d.get_temp(sid)).unwrap_or((0.0, usize::MAX, 0, false, 0.0));
+        let reveal = last_active != pane.active || last_n != n;
+        let btn_w = if overflow { 26.0 + 2.0 * 22.0 } else { 26.0 };
+        let strip_w = (ui.available_width() - btn_w).max(60.0);
+        let step = (strip_w * 0.7).max(60.0);
+        let at_start = target <= 0.5;
+        let at_end = target >= max_off - 0.5;
+        if overflow && tab_scroll_btn(ui, "chevrons-left", "Клік — гортати вкладки ліворуч, утримання — список усіх вкладок", !at_start, pi, pane, cx.actions) {
+            target = (target - step).max(0.0);
+        }
+        let mut new_overflow = overflow;
+        let mut new_max = max_off;
+        // ширина самих вкладок (без порожнього місця для подвійного кліку)
+        let mut tabs_w = 0.0_f32;
+        // місце вибраної вкладки в смузі (від початку вкладок)
+        let mut active_x: Option<(f32, f32)> = None;
+        ui.allocate_ui_with_layout(egui::vec2(strip_w, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            // коліщатко над смугою — гортати вкладки вбік
+            if ui.rect_contains_pointer(ui.max_rect()) {
+                let d = ctx.input(|i| i.smooth_scroll_delta);
+                let d = if d.x.abs() > d.y.abs() { d.x } else { d.y };
+                if d != 0.0 {
+                    target = (target - d * 1.5).clamp(0.0, max_off.max(0.0));
+                }
+            }
+            // показаний зсув плавно йде за ціллю
+            let off = ctx.animate_value_with_time(sid.with("anim"), target, 0.22);
+            let out = egui::ScrollArea::horizontal()
+                .id_salt(("tabs-scroll-area", pi))
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .auto_shrink([false, true])
+                .horizontal_scroll_offset(off)
+                .show(ui, |ui| {
+        ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let x0 = ui.max_rect().left();
         for (i, t) in pane.tabs.iter().enumerate() {
-            let label = match &t.loc {
-                Loc::ThisPc => format!("🖥 {}", t.loc.title()),
-                Loc::Dir(_) => format!("📁 {}", t.loc.title()),
-                Loc::Search(s, _) if s.flat => format!("⧉ {}", t.loc.title()),
-                Loc::Search(..) => format!("🔎 {}", t.loc.title()),
-                Loc::Collection(_) => format!("📚 {}", t.loc.title()),
-                Loc::Archive(..) => format!("📦 {}", t.loc.title()),
-                Loc::Ftp(..) => format!("🌐 {}", t.loc.title()),
-            };
-            let label = if t.label.trim().is_empty() { label } else { t.label.clone() };
-            let label = if t.locked { format!("🔒 {label}") } else { label };
+            let label = tab_label(t);
             let col = crate::tools::label_color(t.color);
             let tint = col.filter(|_| i != pane.active);
             let r = crate::menuicons::gtab(ui, &label, i == pane.active, |s| match tint {
@@ -617,6 +700,9 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 None => RichText::new(s),
             })
             .interact(egui::Sense::click_and_drag());
+            if i == pane.active {
+                active_x = Some((r.rect.left() - x0, r.rect.right() - x0));
+            }
             // колір вкладки — смужка знизу
             if let Some(c) = col {
                 let rr = r.rect;
@@ -709,11 +795,9 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 mi(ui, a, crate::i18n::t("Відновити закриту вкладку"), "Ctrl+Shift+T", Action::RestoreTab);
             });
         }
-        if ui.small_button("+").on_hover_text(crate::i18n::t("Нова вкладка (Ctrl+T; або подвійний клік по смузі вкладок)")).clicked() {
-            cx.actions.push(Action::NewTabDefault(pi));
-        }
+        tabs_w = ui.min_rect().width();
         // подвійний клік по порожньому місцю смуги — нова вкладка
-        let rest = ui.allocate_response(egui::vec2(ui.available_width().max(0.0), 18.0), egui::Sense::click());
+        let rest = ui.allocate_response(egui::vec2((strip_w - tabs_w - 4.0).max(24.0), 18.0), egui::Sense::click());
         if rest.double_clicked() {
             cx.actions.push(Action::NewTabDefault(pi));
         }
@@ -727,6 +811,32 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 }
             }
         }
+        });
+                });
+            let view_w = out.inner_rect.width();
+            new_overflow = tabs_w > view_w + 1.0;
+            new_max = (tabs_w - view_w + 4.0).max(0.0);
+            // вибрана вкладка змінилась — плавно довести її у видиму частину
+            if let (true, Some((l, r))) = (reveal, active_x) {
+                if l < target {
+                    target = (l - 6.0).max(0.0);
+                } else if r > target + view_w {
+                    target = r - view_w + 6.0;
+                }
+            }
+            target = target.clamp(0.0, new_max);
+        });
+        if new_overflow != overflow {
+            ctx.request_repaint();
+        }
+        if ui.small_button("+").on_hover_text(crate::i18n::t("Нова вкладка (Ctrl+T; або подвійний клік по смузі вкладок)")).clicked() {
+            cx.actions.push(Action::NewTabDefault(pi));
+        }
+        // «»» (як на панелі інструментів): клік — гортати праворуч (з кінця — знову на початок)
+        if overflow && tab_scroll_btn(ui, "chevrons-right", "Клік — гортати вкладки праворуч, утримання — список усіх вкладок", true, pi, pane, cx.actions) {
+            target = if at_end { 0.0 } else { (target + step).min(new_max) };
+        }
+        ctx.data_mut(|d| d.insert_temp(sid, (target, pane.active, n, new_overflow, new_max)));
     });
 }
 

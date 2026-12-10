@@ -24,6 +24,7 @@ pub const ICONS: &[(&str, &str)] = &[
     ("chevron-left", r#"<path d="m15 18-6-6 6-6" />"#),
     ("chevron-right", r#"<path d="m9 18 6-6-6-6" />"#),
     ("chevron-up", r#"<path d="m18 15-6-6-6 6" />"#),
+    ("chevrons-left", r#"<path d="m11 17-5-5 5-5" /><path d="m18 17-5-5 5-5" />"#),
     ("chevrons-right", r#"<path d="m6 17 5-5-5-5" /><path d="m13 17 5-5-5-5" />"#),
     ("circle-check", r#"<circle cx="12" cy="12" r="10" /> <path d="m9 12 2 2 4-4" />"#),
     ("circle-help", r#"<circle cx="12" cy="12" r="10" /> <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /> <path d="M12 17h.01" />"#),

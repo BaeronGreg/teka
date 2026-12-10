@@ -3987,3 +3987,9 @@ uk: Новий отримає назву «{}»
 en: The new one will be named “{}”
 uk: Новий — звідки копіюється
 en: New — being copied from
+uk: Усі вкладки
+en: All tabs
+uk: Клік — гортати вкладки праворуч, утримання — список усіх вкладок
+en: Click — scroll tabs to the right, hold — list of all tabs
+uk: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок
+en: Click — scroll tabs to the left, hold — list of all tabs

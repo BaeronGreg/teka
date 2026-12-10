@@ -3987,3 +3987,9 @@ uk: Новий отримає назву «{}»
 es: El nuevo se llamará «{}»
 uk: Новий — звідки копіюється
 es: Nuevo — origen de la copia
+uk: Усі вкладки
+es: Todas las pestañas
+uk: Клік — гортати вкладки праворуч, утримання — список усіх вкладок
+es: Clic: desplazar las pestañas a la derecha; mantener: lista de todas las pestañas
+uk: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок
+es: Clic: desplazar las pestañas a la izquierda; mantener: lista de todas las pestañas
