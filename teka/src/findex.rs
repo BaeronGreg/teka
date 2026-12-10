@@ -468,7 +468,7 @@ pub fn roots_of(chosen: &[String]) -> Vec<PathBuf> {
 }
 
 pub fn fixed_drives() -> Vec<PathBuf> {
-    crate::win::drives().into_iter().filter(|d| matches!(d.kind, crate::win::DriveKind::Ssd | crate::win::DriveKind::Hdd)).map(|d| d.root).collect()
+    crate::win::drives_known().into_iter().filter(|d| matches!(d.kind, crate::win::DriveKind::Ssd | crate::win::DriveKind::Hdd)).map(|d| d.root).collect()
 }
 
 /// Застосувати налаштування (запуск програми й «Застосувати»): файл індексу — поруч з exe.

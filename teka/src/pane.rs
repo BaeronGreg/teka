@@ -135,8 +135,8 @@ impl Loc {
         if let Some((site, path, _)) = crate::ftp::parse(s) {
             return Loc::Ftp(site.base, path);
         }
-        // мережеву теку не перевіряти: комп'ютер може спати, а список однаково читається у фоні
-        if s.is_empty() || !(crate::win::is_net_path(Path::new(s)) || Path::new(s).is_dir()) {
+        // мережеву теку й теку сплячого диска не перевіряти: список однаково читається у фоні
+        if s.is_empty() || !crate::win::is_dir_quick(Path::new(s)).unwrap_or(true) {
             Loc::ThisPc
         } else {
             Loc::Dir(PathBuf::from(s))
@@ -599,6 +599,11 @@ fn wildcard_contains(name: &str, pat: &str) -> bool {
 /// Формат вкладки з результатами пошуку: зі стовпцем «Тека».
 /// Текст у панелі, поки читається Кошик чи Мережа.
 pub const READING: &str = "Читання…";
+
+/// Напис, поки тека читається у фоні.
+pub fn loading(dir: &Path) -> &'static str {
+    if crate::win::is_net_path(dir) { crate::ftp::LOADING } else { READING }
+}
 
 /// Кошик: звідки й коли видалено; найновіші зверху.
 pub fn recycle_format(mut f: FolderFormat) -> FolderFormat {

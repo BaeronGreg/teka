@@ -266,7 +266,7 @@ unsafe fn tray_data(hwnd: *mut c_void) -> windows_sys::Win32::UI::Shell::NOTIFYI
     nid.uCallbackMessage = WM_TRAY;
     let sz = (GetSystemMetrics(SM_CXSMICON).max(16)) as usize;
     nid.hIcon = make_icon(sz) as _;
-    let tip = wide(crate::i18n::t("Тека"));
+    let tip = wide(crate::i18n::app_name());
     nid.szTip[..tip.len()].copy_from_slice(&tip);
     nid
 }

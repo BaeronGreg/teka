@@ -43,7 +43,7 @@ impl App {
                     if s.len() == 2 && s.ends_with(':') {
                         path = PathBuf::from(format!("{s}\\"));
                     }
-                    if (win::is_net_path(&path) && path.extension().is_none()) || path.is_dir() {
+                    if win::is_dir_quick(&path).unwrap_or_else(|| path.extension().is_none() || path.is_dir()) {
                         self.tab_mut(i).navigate(Loc::Dir(path));
                     } else if path.is_file() && self.image_viewer && crate::imaging::is_image(&path) {
                         // фото за шляхом — у вбудованому переглядачі (з фото тієї ж теки)
@@ -62,9 +62,7 @@ impl App {
                         // шлях усередині архіву: «…\архів.zip\тека»
                         self.tab_mut(i).navigate(Loc::Archive(arc, inner));
                     } else if path.is_file() {
-                        if let Err(e) = win::open(&path) {
-                            self.status(e);
-                        }
+                        win::open_bg(move || Ok(path));
                     } else {
                         self.status(crate::tr!("Шлях не знайдено: {s}", s));
                     }
@@ -137,14 +135,7 @@ impl App {
                 if is_dir {
                     self.tab_mut(i).navigate(Loc::Archive(z, inner));
                 } else {
-                    match crate::archive::extract_temp(&z, &inner) {
-                        Ok(f) => {
-                            if let Err(e) = win::open(&f) {
-                                self.status(e);
-                            }
-                        }
-                        Err(e) => self.status(e),
-                    }
+                    win::open_bg(move || crate::archive::extract_temp(&z, &inner));
                 }
             }
             Action::Open(i, path, is_dir) if matches!(self.tab(i).loc, Loc::Ftp(..)) => {
@@ -193,10 +184,7 @@ impl App {
                         win::open(&path).map(|_| None)
                     });
                 } else {
-                    crate::crashlog::doing(format!("відкриття: {}", path.display()));
-                    if let Err(e) = win::open(&path) {
-                        self.status(e);
-                    }
+                    win::open_bg(move || Ok(path));
                 }
             }
             Action::AddFavorite(path) => {

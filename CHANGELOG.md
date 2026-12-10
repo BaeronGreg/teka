@@ -2,6 +2,14 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.19
+- **A sleeping drive no longer freezes Teka.** A hard drive that Windows has turned off can take several seconds to spin up. Teka now waits for a drive at most 0.15 s: if it has not answered, the panel shows “Reading…” and you can keep working; the folder appears by itself. This covers folders, the tree, “This PC”, archives, icons and the preview pane.
+- **Opening a file does not hold the window** while Windows starts the program.
+- **Short freezes are in the crash log.** Teka now records a window that did not respond for 2 s or more (before — 10 s). Short freezes are not reported at the next start.
+- **Google documents can be downloaded.** In Google Drive, Docs, Sheets and Slides are shown as .docx, .xlsx and .pptx (drawings — as .pdf) and can be opened and copied like ordinary files. Google limits such files to 10 MB. Changes are not sent back to the Google document: an uploaded file is saved next to it.
+- **Language in the installer.** The setup window has a language choice; Teka starts in the same language.
+- **The name of the program is no longer translated.** With a language other than Ukrainian, Windows showed Teka as “Folder” in the list of installed programs and in the tray; the window title was always Ukrainian. Now it is “Teka” everywhere.
+
 ### What's new in 0.44.18
 - **File Explorer opened on purpose stays File Explorer.** When Teka replaces File Explorer and you open an Explorer window yourself, folders in it open in the same window. To go to Teka, right-click → “Open in Teka”. Folders on the desktop and from other programs open in Teka as before.
 - **Right-click in the path bar.** Right-clicking a folder or an archive in the path opens the same menu as in the list: Windows items (open with, copy, delete, rename, properties) and Teka's. Parts inside an archive or on a server have “Open in new tab” and “Open in the other pane”.

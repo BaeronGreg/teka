@@ -578,7 +578,7 @@ pub fn register_archives(enable: bool) -> Result<(), String> {
         let exe = exe_str()?;
         reg_set(ARCHIVE_PROGID, None, crate::i18n::t("Архів"))?;
         reg_set(&format!(r"{ARCHIVE_PROGID}\shell\open\command"), None, &format!("\"{exe}\" --archive \"%1\""))?;
-        reg_set(CAPABILITIES, Some("ApplicationName"), crate::i18n::t("Тека"))?;
+        reg_set(CAPABILITIES, Some("ApplicationName"), crate::i18n::app_name())?;
         reg_set(CAPABILITIES, Some("ApplicationDescription"), crate::i18n::t("Двопанельний файловий менеджер українською."))?;
         for e in ARCHIVE_EXT {
             reg_set(&format!(r"Software\Classes\.{e}\OpenWithProgids"), Some("Teka.Archive"), "")?;

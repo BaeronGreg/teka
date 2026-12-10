@@ -144,14 +144,7 @@ impl App {
         if want == self.watched {
             return;
         }
-        if let Some(w) = &mut self.watcher {
-            for d in self.watched.difference(&want).filter(|d| !win::is_net_path(d)) {
-                let _ = w.unwatch(d);
-            }
-            for d in want.difference(&self.watched).filter(|d| !win::is_net_path(d)) {
-                let _ = w.watch(d, notify::RecursiveMode::NonRecursive);
-            }
-        }
+        let _ = self.disk_watch.send(want.iter().filter(|d| !win::is_net_path(d)).cloned().collect());
         let _ = self.net_watch.send(want.iter().filter(|d| win::is_net_path(d)).cloned().collect());
         self.watched = want;
     }
@@ -176,7 +169,7 @@ impl App {
                     None
                 };
                 match target {
-                    Some(t) if t.is_dir() => self.panes[1 - k].tab_mut().navigate(Loc::Dir(t)),
+                    Some(t) if win::is_dir_quick(&t).unwrap_or_else(|| t.is_dir()) => self.panes[1 - k].tab_mut().navigate(Loc::Dir(t)),
                     Some(t) => self.status(crate::tr!("Пов'язана панель: немає теки «{}»", t.display())),
                     None => {}
                 }

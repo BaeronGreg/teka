@@ -55,13 +55,14 @@ impl App {
             }
             return;
         }
-        let (dir, file) = if win::is_net_path(&path) {
-            // мережу в потоці вікна не питати: з розширенням — файл, без нього — тека
+        let is_dir = win::is_dir_quick(&path);
+        let (dir, file) = if is_dir.is_none() {
+            // мережу й сплячий диск у потоці вікна не питати: з розширенням — файл, без нього — тека
             match path.parent().filter(|_| path.extension().is_some()).map(Path::to_path_buf) {
                 Some(d) => (d, Some(path)),
                 None => (path, None),
             }
-        } else if path.is_dir() {
+        } else if is_dir == Some(true) {
             (path, None)
         } else if path.is_file() {
             match path.parent() {
@@ -238,8 +239,10 @@ impl App {
         self.sizes_dirty = true;
     }
 
-    /// Мережева тека (0.44.14): почати читання у фоні. true — списку ще немає, вкладку не завантажувати;
-    /// коли він буде готовий, `poll_net` позначить її на завантаження знову.
+    /// Тека на диску: читати у фоні. true — списку ще немає, вкладку не завантажувати; коли він буде
+    /// готовий, `poll_net` позначить її на завантаження знову. На мережеву теку вікно не чекає зовсім
+    /// (0.44.14), на локальну — щонайбільше `win::DISK_WAIT`: звичайний диск устигає, і список з'являється
+    /// в тому ж кадрі, а сплячий прокидається, поки «Текою» можна користуватися далі (0.44.19).
     fn defer_net(&mut self, p: usize) -> bool {
         let hidden = self.show_hidden;
         let tab = self.panes[p].tab_mut();
@@ -250,27 +253,49 @@ impl App {
         let net = win::is_net_path(d);
         // велика локальна тека змінилася (щось завантажується, пише програма): читання, мітки й сортування
         // тисяч файлів — помітний ривок під час гортання (0.44.17). Після дій користувача — одразу, як і було
-        if !net && !(tab.quiet && tab.error.is_none() && tab.entries.len() >= 300) {
-            // старіший список, що ще читається, не має замінити щойно прочитаний
-            self.net_lists.retain(|x| x.0 != tab.loc);
-            return false;
-        }
+        let wait = !net && !(tab.quiet && tab.error.is_none() && tab.entries.len() >= 300);
         let d = d.clone();
+        let loc = tab.loc.clone();
         tab.loaded = true;
         tab.quiet = false;
-        if net && !tab.net_shown {
+        // старіший список, що ще читається, не має замінити щойно прочитаний
+        let old = self.net_lists.iter().position(|x| x.0 == loc);
+        let replaced = wait && old.is_some();
+        match old {
+            Some(i) if wait => drop(self.net_lists.remove(i)),
+            Some(i) => {
+                self.net_lists[i].1 = true; // уже читається — зміни після початку читання забере повторне
+                return true;
+            }
+            None => {}
+        }
+        let rx = crate::model::list_dir_bg(d.clone(), tab.expanded.clone(), hidden, (tab.fmt.sort, tab.fmt.asc), !net && self.nav.label_ads);
+        if wait {
+            if let Ok(res) = rx.recv_timeout(win::DISK_WAIT) {
+                // на відкинуте читання могли чекати й інші вкладки з цією текою
+                if replaced {
+                    for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc) {
+                        t.net_ready = Some(res.clone());
+                        t.loaded = false;
+                    }
+                }
+                let tab = self.panes[p].tab_mut();
+                tab.net_ready = Some(res);
+                tab.loaded = false;
+                return false;
+            }
+        }
+        let tab = self.panes[p].tab_mut();
+        if !tab.net_shown {
             tab.entries.clear();
-            tab.error = Some(crate::ftp::LOADING.into());
+            tab.error = Some(crate::pane::loading(&d).into());
             tab.resort();
         }
-        match self.net_lists.iter_mut().find(|x| x.0 == tab.loc) {
-            Some(x) => x.1 = true, // уже читається — зміни після початку читання забере повторне
-            None => self.net_lists.push((tab.loc.clone(), false, crate::model::list_dir_bg(d, tab.expanded.clone(), hidden, (tab.fmt.sort, tab.fmt.asc), !net && self.nav.label_ads))),
-        }
+        self.net_lists.push((loc, false, rx));
         true
     }
 
-    /// Забрати прочитані у фоні мережеві теки.
+    /// Забрати прочитані у фоні теки.
     pub(super) fn poll_net(&mut self) {
         let mut i = 0;
         while i < self.net_lists.len() {
@@ -395,7 +420,19 @@ impl App {
                         tab.fmt = tab.sticky.clone();
                         tab.fmt_pending = false;
                     }
-                    let res = crate::archive::list(&z, &inner);
+                    // великий архів або диск, що спить, — дочитується у фоні (0.44.19)
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(crate::archive::list(&z, &inner));
+                        win::wake();
+                    });
+                    let res = rx.recv_timeout(win::DISK_WAIT);
+                    let loc = self.tab(p).loc.clone();
+                    self.ftp_lists.retain(|x| x.0 != p);
+                    let res = res.unwrap_or_else(|_| {
+                        self.ftp_lists.push((p, loc, rx));
+                        Err(crate::pane::READING.into())
+                    });
                     let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
                     match res {
                         Ok(mut v) => {

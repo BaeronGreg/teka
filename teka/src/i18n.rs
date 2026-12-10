@@ -75,6 +75,11 @@ pub fn set(code: &str) {
     CUR.store(i as u8, Relaxed);
 }
 
+/// Назва програми. Не `t("Тека")`: звичайне слово «тека» перекладається («Folder», «Ordner»…).
+pub fn app_name() -> &'static str {
+    if is_uk() { "Тека" } else { "Teka" }
+}
+
 /// Чи українська зараз.
 pub fn is_uk() -> bool {
     CUR.load(Relaxed) == 0

@@ -22,7 +22,8 @@ fn dir_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context) -> Opt
     .ok()
 }
 
-/// Стеження за мережевими теками в окремому потоці: `watch` і `unwatch` чекають на відповідь мережі.
+/// Стеження за теками в окремому потоці: `watch` і `unwatch` чекають на відповідь мережі чи диска.
+/// Мережеві й локальні теки — у різних потоках, щоб недоступний сервер не тримав локальних.
 /// У канал надсилається весь набір потрібних тек.
 fn net_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context) -> std::sync::mpsc::Sender<HashSet<PathBuf>> {
     use notify::Watcher;
@@ -121,7 +122,7 @@ impl App {
         }
 
         let changed: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
-        let watcher = dir_watcher(changed.clone(), cc.egui_ctx.clone());
+        let disk_watch = net_watcher(changed.clone(), cc.egui_ctx.clone());
         let net_watch = net_watcher(changed.clone(), cc.egui_ctx.clone());
 
         App {
@@ -143,7 +144,7 @@ impl App {
             labels: cfg.labels.clone(),
             status_marks: cfg.status_marks.clone(),
             collections: cfg.collections.clone(),
-            watcher,
+            disk_watch,
             watched: HashSet::new(),
             changed,
             last_reload: Instant::now(),

@@ -3,6 +3,7 @@
 //! `teka-crash.new` з останнім записом — наступний запуск показує його у вікні (`take_new`).
 //! Зависання (0.44.14): завислу програму закриває Windows або користувач, без паніки й винятку, тому
 //! окремий потік (`watch_hangs`) стежить, чи відповідає вікно, і пише запис, поки воно ще висить.
+//! Короткі фризи (від 2 с, 0.44.19) теж записуються, але наступний запуск про них не повідомляє.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -93,26 +94,33 @@ fn responds(h: usize, ms: u32) -> bool {
     }
 }
 
-/// Стежити за головним вікном: не відповідає понад ≈ 10 с — запис у журнал.
+/// Стежити за головним вікном: не відповідає понад 2 с — запис у журнал, понад ≈ 10 с — ще й позначка
+/// для наступного запуску (таку програму зазвичай закриває Windows або користувач).
 pub fn watch_hangs() {
     use std::time::{Duration, Instant};
     let _ = std::thread::Builder::new().name("watchdog".into()).spawn(|| loop {
-        std::thread::sleep(Duration::from_secs(5));
+        std::thread::sleep(Duration::from_secs(1));
         let h = crate::system::main_window() as usize;
         let t = Instant::now();
-        // двічі: після пробудження комп'ютера перша перевірка може не встигнути
-        if h == 0 || responds(h, 5000) || responds(h, 5000) {
+        // перевірка тривала значно довше за свій тайм-аут — спав увесь комп'ютер, а не вікно
+        if h == 0 || responds(h, 2000) || t.elapsed() > Duration::from_secs(4) {
             continue;
         }
         // окремо від запису: потік вікна не тримає цей замок довше, ніж пише рядок
         let what = DOING.try_lock().map(|g| g.clone()).unwrap_or_default();
-        record(&format!("Зависання: вікно не відповідає понад 10 с\nОстання дія: {}\nСтек потоку вікна (модуль + зсув):\n{}", if what.is_empty() { "—" } else { &what }, window_stack(h)));
-        while !responds(h, 2000) {
-            std::thread::sleep(Duration::from_millis(500));
+        let entry = format!("{}Вікно не відповідає понад 2 с\nОстання дія: {}\nСтек потоку вікна (модуль + зсув):\n{}\n", header(), if what.is_empty() { "—" } else { &what }, window_stack(h));
+        append(&entry);
+        let mut marked = false;
+        while !responds(h, 500) {
+            if !marked && t.elapsed() > Duration::from_secs(10) {
+                marked = true;
+                let _ = std::fs::write(new_path(), entry.as_bytes());
+            }
+            std::thread::sleep(Duration::from_millis(100));
         }
         // «Тека» жива — наступному запуску показувати нічого
         let _ = std::fs::remove_file(new_path());
-        append(&format!("Вікно знову відповідає, зависання тривало {} с\n\n", t.elapsed().as_secs()));
+        append(&format!("Вікно знову відповідає, зависання тривало {:.1} с\n\n", t.elapsed().as_secs_f32()));
     });
 }
 

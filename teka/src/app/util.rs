@@ -87,7 +87,7 @@ pub fn home_loc(n: &crate::config::NavPrefs) -> Loc {
     let dir = match n.home {
         1 => win::known_folder(&folders::PROFILE),
         2 => win::known_folder(&folders::DESKTOP),
-        3 => Some(PathBuf::from(win::expand_env(n.home_path.trim()))).filter(|p| p.is_dir()),
+        3 => Some(PathBuf::from(win::expand_env(n.home_path.trim()))).filter(|p| win::is_dir_quick(p).unwrap_or(true)),
         _ => None,
     };
     dir.map(Loc::Dir).unwrap_or(Loc::ThisPc)

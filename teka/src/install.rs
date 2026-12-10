@@ -154,7 +154,7 @@ pub fn install_to(src: &Path, t: &Target, version: &str) -> Result<PathBuf, Stri
     let exe_s = exe.to_string_lossy();
     let lnks = t.lnks.iter().map(|l| l.to_string_lossy().into_owned()).collect::<Vec<_>>().join("|");
     for (name, val) in [
-        ("DisplayName", crate::i18n::t("Тека").to_string()),
+        ("DisplayName", crate::i18n::app_name().to_string()),
         ("DisplayVersion", version.to_string()),
         ("Publisher", "BaeronGreg".to_string()),
         ("DisplayIcon", exe_s.to_string()),
@@ -238,7 +238,7 @@ fn has_data(dir: &Path) -> bool {
 
 /// Увімкнути в налаштуваннях (тека `dir` — `config::data_dir_for`) фоновий режим і/або автозапуск (вимкнене не
 /// чіпаємо: під час оновлення це вже вибір користувача). Інші налаштування зберігаються.
-pub fn apply_options(dir: &Path, background: bool, autostart: bool, update_check: bool) {
+pub fn apply_options(dir: &Path, background: bool, autostart: bool, update_check: bool, lang: &str) {
     let _ = std::fs::create_dir_all(dir);
     let p = dir.join("teka.json");
     let mut cfg: crate::config::Config = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
@@ -246,6 +246,7 @@ pub fn apply_options(dir: &Path, background: bool, autostart: bool, update_check
     cfg.nav.autostart |= autostart;
     // єдиний мережевий запит без дії користувача — перевірка оновлень на GitHub; вибір — в установнику (0.44.4)
     cfg.nav.update_check = update_check;
+    cfg.nav.lang = lang.to_string();
     if let Ok(s) = serde_json::to_string_pretty(&cfg) {
         let _ = std::fs::write(p, s);
     }
@@ -304,6 +305,8 @@ struct Setup {
     autostart: bool,
     update_check: bool,
     launch: bool,
+    /// Мова «Теки» (код з `i18n::LANGS`); порожньо — за мовою Windows.
+    lang: String,
     old: Option<String>,
     error: Option<String>,
     page: Page,
@@ -320,7 +323,10 @@ impl Setup {
         let cfg: Option<crate::config::Config> = old_dir.as_ref().and_then(|d| std::fs::read_to_string(crate::config::data_dir_for(d).join("teka.json")).ok()).and_then(|s| serde_json::from_str(&s).ok());
         let had = reg_get(uninstall_key(), Some("Shortcuts")).unwrap_or_default().to_lowercase();
         let desk = desktop_lnk().map(|l| l.to_string_lossy().to_lowercase());
+        let lang = cfg.as_ref().map(|c| c.nav.lang.clone()).unwrap_or_default();
+        crate::i18n::set(&lang);
         Setup {
+            lang,
             dir: dir.to_string_lossy().into_owned(),
             desktop: old.is_some() && desk.is_some_and(|d| had.contains(&d)),
             start_menu: true,
@@ -356,7 +362,7 @@ impl Setup {
         let t = Target { dir, lnks, key: uninstall_key().into() };
         match install_to(&src, &t, &crate::update::current()) {
             Ok(exe) => {
-                apply_options(&crate::config::data_dir_for(&t.dir), self.background, self.autostart, self.update_check);
+                apply_options(&crate::config::data_dir_for(&t.dir), self.background, self.autostart, self.update_check, &self.lang);
                 self.error = None;
                 self.page = Page::Done(exe);
             }
@@ -375,7 +381,17 @@ impl eframe::App for Setup {
         egui::CentralPanel::default().frame(egui::Frame::default().fill(pl.side).inner_margin(20)).show(root, |ui| {
             ui.spacing_mut().item_spacing.y = 7.0;
             ui.spacing_mut().button_padding = egui::vec2(12.0, 5.0);
-            ui.heading(crate::tr!("Тека {}", ver.strip_suffix(".0").unwrap_or(&ver)));
+            ui.horizontal(|ui| {
+                ui.heading(crate::tr!("Тека {}", ver.strip_suffix(".0").unwrap_or(&ver)));
+                if matches!(self.page, Page::Form) {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if language_combo(ui, &mut self.lang) {
+                            crate::i18n::set(&self.lang);
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Title(crate::i18n::t("Встановлення «Теки»").into()));
+                        }
+                    });
+                }
+            });
             match &self.page {
                 Page::Form => {
                     let sub = match &self.old {
@@ -459,6 +475,21 @@ impl eframe::App for Setup {
     }
 }
 
+/// Вибір мови «Теки»: мова Windows або одна з `i18n::LANGS`. true — змінено.
+fn language_combo(ui: &mut egui::Ui, lang: &mut String) -> bool {
+    let old = lang.clone();
+    let name = |code: &str| crate::i18n::LANGS.iter().find(|l| l.0 == code).map_or(code.to_string(), |l| l.1.to_string());
+    let auto = format!("{} ({})", crate::i18n::t("Як у Windows"), name(crate::i18n::system_lang()));
+    let shown = if lang.is_empty() { auto.clone() } else { name(lang) };
+    egui::ComboBox::from_id_salt("setup-lang").selected_text(shown).width(190.0).show_ui(ui, |ui| {
+        ui.selectable_value(lang, String::new(), auto);
+        for l in crate::i18n::LANGS {
+            ui.selectable_value(lang, l.0.to_string(), l.1);
+        }
+    });
+    *lang != old
+}
+
 /// Установник: окреме невелике вікно (тека, ярлики, фоновий режим).
 pub fn run_setup() -> eframe::Result<()> {
     crate::i18n::set("");
@@ -501,6 +532,7 @@ fn ask(kind: Ask, title: &str, text: &str) -> i32 {
 /// Видалення (викликає Windows з «Встановлених програм»): запит, прибирання слідів у системі,
 /// видалення файлів після завершення цього процесу.
 pub fn run_uninstall() {
+    crate::i18n::set(&crate::config::Config::load().nav.lang);
     let title = crate::i18n::t("Видалення «Теки»");
     // видаляємо лише справжню встановлену копію: портативну «Теку» цей параметр не чіпає
     let dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
@@ -620,7 +652,7 @@ mod tests {
         assert_eq!(reg_get(&key, Some("UninstallString")), Some(format!("\"{}\" --uninstall", exe.display())));
         assert!(has_data(&t.dir));
         // параметри установника потрапляють у налаштування, решта налаштувань лишається
-        apply_options(&t.dir, true, false, true);
+        apply_options(&t.dir, true, false, true, "pl");
         let cfg: crate::config::Config = serde_json::from_str(&std::fs::read_to_string(t.dir.join("teka.json")).unwrap()).unwrap();
         assert!(cfg.nav.background && !cfg.nav.autostart && !cfg.dual);
         // повторне встановлення з самої встановленої копії нічого не ламає

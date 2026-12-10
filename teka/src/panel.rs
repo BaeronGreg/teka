@@ -134,7 +134,12 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                 if let Some(e) = &tab.error {
                     ui.add_space(24.0);
                     ui.vertical_centered(|ui| {
-                        ui.colored_label(crate::theme::pal().error, format!("⚠ {e}"));
+                        if e == crate::pane::READING {
+                            ui.add(egui::Spinner::new());
+                            ui.weak(crate::i18n::t(e));
+                        } else {
+                            ui.colored_label(crate::theme::pal().error, format!("⚠ {e}"));
+                        }
                     });
                 } else {
                     crate::list::list_view(ui, pi, tab, cx, z.parent().unwrap_or(Path::new("")), true)
@@ -146,7 +151,7 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                         ui.add_space(24.0);
                         ui.vertical_centered(|ui| {
                             ui.add(egui::Spinner::new());
-                            ui.weak(e);
+                            ui.weak(crate::i18n::t(&e));
                         });
                     }
                     Some(e) => {
@@ -162,11 +167,11 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                 }
             }
             Loc::Dir(dir) => {
-                if tab.error.as_deref() == Some(crate::ftp::LOADING) {
+                if let Some(e) = tab.error.as_deref().filter(|e| *e == crate::ftp::LOADING || *e == crate::pane::READING) {
                     ui.add_space(24.0);
                     ui.vertical_centered(|ui| {
                         ui.add(egui::Spinner::new());
-                        ui.weak(crate::i18n::t(crate::ftp::LOADING));
+                        ui.weak(crate::i18n::t(e));
                     });
                 } else if let Some(e) = &tab.error {
                     ui.add_space(24.0);
@@ -573,7 +578,7 @@ fn crumb_menu(ui: &mut Ui, pi: usize, loc: &Loc, cx: &mut Cx) {
         Loc::Dir(p) => {
             let subs = list_subdirs_bg(p, false);
             if subs.as_ref().is_none_or(|s| s.is_empty()) {
-                ui.weak(crate::i18n::t(if subs.is_none() { crate::ftp::LOADING } else { "Немає підтек" }));
+                ui.weak(crate::i18n::t(if subs.is_none() { crate::pane::loading(p) } else { "Немає підтек" }));
             }
             let subs = subs.unwrap_or_default();
             for (n, sp) in subs {

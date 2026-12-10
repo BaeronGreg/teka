@@ -17,6 +17,8 @@ pub struct Tree {
     cache: HashMap<PathBuf, Vec<(String, PathBuf)>>,
     /// Теки, що змінилися: показуються старі підтеки, поки фоновий потік читає нові.
     stale: std::collections::HashSet<PathBuf>,
+    /// Теки дисків, що засинають: ще читаються вперше.
+    reading: std::collections::HashSet<PathBuf>,
     fresh: std::sync::Arc<std::sync::Mutex<Vec<(PathBuf, Vec<(String, PathBuf)>)>>>,
     /// Дерево має фокус клавіатури (клік по вузлу); клік у списку файлів його знімає.
     pub focus: bool,
@@ -83,6 +85,7 @@ impl Tree {
     pub fn clear(&mut self) {
         self.cache.clear();
         self.stale.clear();
+        self.reading.clear();
     }
 
     pub fn invalidate(&mut self, dirs: &std::collections::HashSet<PathBuf>) {
@@ -92,24 +95,31 @@ impl Tree {
     /// Забрати перечитані у фоні підтеки (раз на кадр).
     fn poll_fresh(&mut self) {
         for (p, v) in std::mem::take(&mut *self.fresh.lock().unwrap()) {
-            if let Some(c) = self.cache.get_mut(&p) {
-                *c = v;
+            if self.reading.remove(&p) || self.cache.contains_key(&p) {
+                self.cache.insert(p, v);
             }
         }
     }
 
-    /// `None` — мережева тека ще читається.
+    /// `None` — тека ще читається.
     fn subdirs(&mut self, p: &Path, hidden: bool) -> Option<Vec<(String, PathBuf)>> {
         if crate::win::is_net_path(p) {
             return crate::model::list_subdirs_bg(p, hidden);
         }
-        if self.stale.remove(p) && self.cache.contains_key(p) {
+        let first = !self.cache.contains_key(p) && crate::win::is_slow_path(p);
+        if first && !self.reading.insert(p.to_path_buf()) {
+            return None;
+        }
+        if first || (self.stale.remove(p) && self.cache.contains_key(p)) {
             let (dir, fresh) = (p.to_path_buf(), self.fresh.clone());
             std::thread::spawn(move || {
                 let v = list_subdirs(&dir, hidden);
                 fresh.lock().unwrap().push((dir, v));
                 crate::win::wake();
             });
+            if first {
+                return None;
+            }
         }
         Some(self.cache.entry(p.to_path_buf()).or_insert_with(|| list_subdirs(p, hidden)).clone())
     }
@@ -451,7 +461,7 @@ impl Tree {
             .body(|ui| {
                 let subs = self.subdirs(path, cx.hidden);
                 if subs.as_ref().is_none_or(|s| s.is_empty()) {
-                    ui.weak(crate::i18n::t(if subs.is_none() { crate::ftp::LOADING } else { "(порожньо)" }));
+                    ui.weak(crate::i18n::t(if subs.is_none() { crate::pane::loading(path) } else { "(порожньо)" }));
                 }
                 let subs = subs.unwrap_or_default();
                 let ctx = ui.ctx().clone();

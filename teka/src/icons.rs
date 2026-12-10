@@ -90,13 +90,23 @@ pub fn shown_name<'a>(path: &Path, attrs: Option<u32>, name: &'a str) -> std::bo
     }
     let mut g = NAMES.lock().unwrap_or_else(|e| e.into_inner());
     let map = g.get_or_insert_with(HashMap::new);
-    let v = map.entry(path.to_path_buf()).or_insert_with(|| {
-        use std::os::windows::fs::MetadataExt;
-        let sp = attrs.is_some() || std::fs::metadata(path).is_ok_and(|m| m.is_dir() && special_dir(path, m.file_attributes()));
-        sp.then(|| crate::win::display_name(path)).flatten().filter(|s| s != name && !s.is_empty())
-    });
+    let v = match map.get(path) {
+        Some(v) => v.clone(),
+        None => {
+            let (p, n) = (path.to_path_buf(), name.to_string());
+            let read = move || {
+                use std::os::windows::fs::MetadataExt;
+                let sp = attrs.is_some() || std::fs::metadata(&p).is_ok_and(|m| m.is_dir() && special_dir(&p, m.file_attributes()));
+                sp.then(|| crate::win::display_name(&p)).flatten().filter(|s| *s != n && !s.is_empty())
+            };
+            // диск, що спить, тут не чекати — назва зміниться, коли він відповість (0.44.19)
+            let Some(v) = (if win::is_slow_path(path) { win::quick(path, read) } else { Some(read()) }) else { return Cow::Borrowed(name) };
+            map.insert(path.to_path_buf(), v.clone());
+            v
+        }
+    };
     match v {
-        Some(s) => Cow::Owned(s.clone()),
+        Some(s) => Cow::Owned(s),
         None => Cow::Borrowed(name),
     }
 }
@@ -178,9 +188,19 @@ impl Icons {
             None => {
                 use std::os::windows::fs::MetadataExt;
                 // спершу перевірка вигляду шляху (без звертання до диска для мережі й серверів)
-                let v = special_dir(path, 0x1) && std::fs::metadata(path).map(|m| special_dir(path, m.file_attributes())).unwrap_or(false);
-                self.special.insert(path.to_path_buf(), v);
-                v
+                let p = path.to_path_buf();
+                let read = move || std::fs::metadata(&p).map(|m| special_dir(&p, m.file_attributes())).unwrap_or(false);
+                let v = if !special_dir(path, 0x1) {
+                    Some(false)
+                } else if win::is_slow_path(path) {
+                    win::quick(path, read)
+                } else {
+                    Some(read())
+                };
+                if let Some(v) = v {
+                    self.special.insert(path.to_path_buf(), v);
+                }
+                v.unwrap_or(false)
             }
         };
         if sp {
@@ -209,6 +229,17 @@ impl Icons {
             return self.stock_sized(ctx, 9, !large); // SIID_DRIVENET
         }
         if win::is_net_path(path) {
+            let sfx = if large { ":L" } else { "" };
+            return self.load(ctx, format!("<dir>{sfx}"), "folder", 0x10, true, large);
+        }
+        // диск, що засинає: значок читає фоновий потік, поки що — звичайний значок диска чи теки (0.44.19)
+        if path.is_absolute() && win::is_slow_path(path) {
+            if let Some(t) = self.from_file(ctx, key, path, large) {
+                return Some(t);
+            }
+            if path.parent().is_none() {
+                return self.stock_sized(ctx, 8, !large); // SIID_DRIVEFIXED
+            }
             let sfx = if large { ":L" } else { "" };
             return self.load(ctx, format!("<dir>{sfx}"), "folder", 0x10, true, large);
         }

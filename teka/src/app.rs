@@ -9,7 +9,6 @@ use eframe::egui::{
     self, pos2, vec2, Align, Align2, Button, Color32, DragAndDrop, Frame, Id, Key, Label, Layout, Margin, Modifiers,
     Rect, RichText, ScrollArea, Sense, TextEdit, TextureId, Ui,
 };
-use notify::Watcher;
 
 mod chrome;
 mod menubar;
@@ -92,7 +91,8 @@ pub struct App {
     labels: std::collections::HashMap<String, u8>,
     status_marks: std::collections::HashMap<String, u8>,
     collections: Vec<crate::config::Collection>,
-    watcher: Option<notify::RecommendedWatcher>,
+    /// Стеження за локальними теками — теж в окремому потоці: диск може спати (0.44.19).
+    disk_watch: std::sync::mpsc::Sender<HashSet<PathBuf>>,
     watched: HashSet<PathBuf>,
     changed: Arc<Mutex<HashSet<PathBuf>>>,
     last_reload: Instant,
@@ -324,7 +324,7 @@ impl eframe::App for App {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = &root.ctx().clone();
         if win::take_drives_changed() {
-            self.drives = win::drives();
+            self.drives = win::drives_known();
             // комп'ютер знову в мережі — відкрити теки, які не вдалося прочитати
             for t in crate::app::wins::all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
                 let dead = t.error.as_deref().is_some_and(|e| e != crate::ftp::LOADING);
@@ -336,6 +336,9 @@ impl eframe::App for App {
         if self.drives.iter().any(|d| d.kind == win::DriveKind::Network) {
             win::poll_net_drives(&self.drives);
             ctx.request_repaint_after(Duration::from_secs(31));
+        }
+        for e in win::take_open_errors() {
+            self.status(e);
         }
         if crate::system::take_admin_cancelled() {
             self.status(crate::i18n::t("Перезапуск скасовано"));
@@ -417,9 +420,7 @@ impl eframe::App for App {
                         Err(e) => self.status(e),
                     },
                     crate::imgview::ViewOut::OpenExternal(p) => {
-                        if let Err(e) = win::open(&p) {
-                            self.status(e);
-                        }
+                        win::open_bg(move || Ok(p));
                     }
                 }
             }

@@ -11,7 +11,8 @@
 //!
 //! HTTP — через WinINet (як WebDAV): TLS і проксі системні, без нових залежностей. Великі файли вивантажуються
 //! частинами по 10 МБ (сесії вивантаження всіх трьох сервісів), завантаження продовжується з «.part» (Range).
-//! Видалення переносить у кошик сервісу. Документи Google (Docs, Sheets…) видно в списку, але завантажити їх не можна.
+//! Видалення переносить у кошик сервісу. Документи Google видно як .docx, .xlsx, .pptx і .pdf: файлу такого типу на
+//! сервері немає, Google створює його під час завантаження (`G_DOCS`, 0.44.19; до 10 МБ).
 //!
 //! Перевірка без справжніх сервісів: `TEKA_CLOUD_MOCK=http://127.0.0.1:8095` — усі адреси `https://хост/…`
 //! перетворюються на `http://127.0.0.1:8095/хост/…` (сервер-імітація `minicloud.py`).
@@ -730,7 +731,7 @@ struct Meta {
     id: String,
     /// OneDrive — пряма адреса завантаження.
     dl: Option<String>,
-    /// Google — тип (документи Google не завантажуються).
+    /// Google — тип (для документів Google — з `G_DOCS`).
     mime: String,
 }
 
@@ -1035,6 +1036,41 @@ const GU: &str = "https://www.googleapis.com/upload/drive/v3";
 const FOLDER: &str = "application/vnd.google-apps.folder";
 const GFIELDS: &str = "id,name,mimeType,size,modifiedTime";
 
+/// Документи Google, які можна завантажити: тип, розширення в «Теці», тип файлу для `files.export`.
+const G_DOCS: &[(&str, &str, &str)] = &[
+    ("application/vnd.google-apps.document", ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    ("application/vnd.google-apps.spreadsheet", ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ("application/vnd.google-apps.presentation", ".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+    ("application/vnd.google-apps.drawing", ".pdf", "application/pdf"),
+];
+
+/// Позначка в назві, коли поруч є справжній файл «Звіт.docx» і документ Google «Звіт».
+const G_MARK: &str = " (Google)";
+
+fn g_doc(mime: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
+    G_DOCS.iter().find(|d| d.0 == mime)
+}
+
+/// Назва документа Google у списку. `taken` — чи є вже файл з такою назвою.
+fn g_shown(name: &str, mime: &str, taken: impl Fn(&str) -> bool) -> String {
+    let Some((_, ext, _)) = g_doc(mime) else { return name.to_string() };
+    let n = format!("{name}{ext}");
+    if taken(&n) { format!("{name}{G_MARK}{ext}") } else { n }
+}
+
+/// Справжні назви, яким може відповідати показана: (назва документа, його тип).
+fn g_real(shown: &str) -> Vec<(String, &'static str)> {
+    let mut v = Vec::new();
+    for (mime, ext, _) in G_DOCS {
+        let Some(stem) = shown.strip_suffix(ext).filter(|s| !s.is_empty()) else { continue };
+        v.push((stem.to_string(), *mime));
+        if let Some(s) = stem.strip_suffix(G_MARK).filter(|s| !s.is_empty()) {
+            v.push((s.to_string(), *mime));
+        }
+    }
+    v
+}
+
 /// Кеш шлях → (ідентифікатор, тип): у Google Drive немає шляхів, лише ідентифікатори.
 static GIDS: Mutex<Option<HashMap<String, (String, String)>>> = Mutex::new(None);
 
@@ -1071,7 +1107,27 @@ fn g_meta_of(it: &Value) -> Meta {
 }
 
 fn g_find(site: &Site, pid: &str, name: &str) -> Result<Option<Meta>, String> {
-    let q = format!("'{}' in parents and name = '{}' and trashed = false", gq(pid), gq(name));
+    g_find_type(site, pid, name, "")
+}
+
+/// Елемент за назвою зі списку: файл чи тека з такою назвою, інакше — документ Google.
+fn g_find_shown(site: &Site, pid: &str, name: &str) -> Result<Option<Meta>, String> {
+    if let Some(m) = g_find(site, pid, name)? {
+        return Ok(Some(m));
+    }
+    for (n, mime) in g_real(name) {
+        if let Some(m) = g_find_type(site, pid, &n, mime)? {
+            return Ok(Some(m));
+        }
+    }
+    Ok(None)
+}
+
+fn g_find_type(site: &Site, pid: &str, name: &str, mime: &str) -> Result<Option<Meta>, String> {
+    let mut q = format!("'{}' in parents and name = '{}' and trashed = false", gq(pid), gq(name));
+    if !mime.is_empty() {
+        q.push_str(&format!(" and mimeType = '{mime}'"));
+    }
     let url = format!("{GD}/files?q={}&fields={}&pageSize=10", enc_q(&q), enc_q(&format!("files({GFIELDS})")));
     let r = api(site, "GET", &url, "", Body::None)?;
     if !r.ok() {
@@ -1095,7 +1151,7 @@ fn g_meta(site: &Site, path: &str) -> Result<Option<Meta>, String> {
         let (id, mime) = match cached {
             Some(x) => x,
             None => {
-                let Some(m) = g_find(site, &pid, c)? else { return Ok(None) };
+                let Some(m) = g_find_shown(site, &pid, c)? else { return Ok(None) };
                 gcache(site, &cur, &m.id, &m.mime);
                 if last {
                     return Ok(Some(m));
@@ -1129,14 +1185,21 @@ fn g_list(site: &Site, dir: &str) -> Result<Vec<Raw>, String> {
         for it in j["files"].as_array().into_iter().flatten() {
             let mm = g_meta_of(it);
             let name = it["name"].as_str().unwrap_or("").to_string();
-            gcache(site, &join_path(dir, &name), &mm.id, &mm.mime);
-            v.push((name, mm.is_dir, mm.size, it["modifiedTime"].as_str().and_then(parse_iso)));
+            v.push((name, mm, it["modifiedTime"].as_str().and_then(parse_iso)));
         }
         match j["nextPageToken"].as_str() {
             Some(t) if !t.is_empty() => token = t.to_string(),
-            _ => return Ok(v),
+            _ => break,
         }
     }
+    let files: std::collections::HashSet<String> = v.iter().filter(|(_, m, _)| g_doc(&m.mime).is_none()).map(|(n, ..)| n.clone()).collect();
+    Ok(v.into_iter()
+        .map(|(name, m, time)| {
+            let name = g_shown(&name, &m.mime, |n| files.contains(n));
+            gcache(site, &join_path(dir, &name), &m.id, &m.mime);
+            (name, m.is_dir, m.size, time)
+        })
+        .collect())
 }
 
 fn g_put(site: &Site, local: &Path, remote: &str) -> Result<(), String> {
@@ -1148,8 +1211,9 @@ fn g_put(site: &Site, local: &Path, remote: &str) -> Result<(), String> {
     let hdr = format!("Content-Type: application/json; charset=UTF-8\r\nX-Upload-Content-Type: application/octet-stream\r\nX-Upload-Content-Length: {total}\r\n");
     let r = match &existing {
         Some(m) if m.is_dir => return Err(crate::tr!("Google Drive: «{remote}»: уже є тека з такою назвою", remote)),
-        Some(m) => api(site, "PATCH", &format!("{GU}/files/{}?uploadType=resumable", m.id), &hdr, Body::Bytes(b"{}"))?,
-        None => {
+        // документ Google з точно такою назвою — не перезаписувати: це інший документ, а не цей файл
+        Some(m) if !m.mime.starts_with("application/vnd.google-apps.") => api(site, "PATCH", &format!("{GU}/files/{}?uploadType=resumable", m.id), &hdr, Body::Bytes(b"{}"))?,
+        _ => {
             let b = json!({"name": name, "parents": [p.id]}).to_string();
             api(site, "POST", &format!("{GU}/files?uploadType=resumable"), &hdr, Body::Bytes(b.as_bytes()))?
         }
@@ -1220,7 +1284,13 @@ fn g_patch(site: &Site, path: &str, query: &str, body: Value, what: &str) -> Res
 
 fn g_move(site: &Site, from: &str, to: &str) -> Result<(), String> {
     let (fp, _) = split_last(from);
-    let (tp, name) = split_last(to);
+    let (tp, mut name) = split_last(to);
+    // розширення документа Google додала «Тека» — у назву на сервері воно не входить
+    if let Some((_, ext, _)) = g_meta(site, from)?.and_then(|m| g_doc(&m.mime)) {
+        if let Some(s) = name.strip_suffix(ext) {
+            name = s.strip_suffix(G_MARK).unwrap_or(s).to_string();
+        }
+    }
     let mut q = String::new();
     if fp != tp {
         let a = g_meta(site, &fp)?.ok_or(crate::i18n::t("Google Drive: перенесення: немає теки"))?;
@@ -1257,6 +1327,11 @@ fn get_file(site: &Site, k: Kind, remote: &str, local: &Path) -> Result<(), Stri
         }
         Kind::Dropbox => fetch_file(site, k, "POST", &format!("{DBC}/files/download"), &db_arg(json!({ "path": db_path(remote) })), true, remote, local, Some(m.size)),
         Kind::GDrive => {
+            if let Some((_, _, export)) = g_doc(&m.mime) {
+                // файл створюється заново на кожен запит: продовжувати попереднє завантаження не можна
+                let _ = std::fs::remove_file(crate::ftp::part_path(local));
+                return fetch_file(site, k, "GET", &format!("{GD}/files/{}/export?mimeType={}", m.id, enc_q(export)), "", true, remote, local, None);
+            }
             if m.mime.starts_with("application/vnd.google-apps.") {
                 return Err(crate::tr!("Google Drive: «{remote}» — документ Google, його можна відкрити лише в браузері", remote));
             }
@@ -1374,6 +1449,57 @@ mod tests {
         assert_eq!(od_ref("/Фото 1"), "/root:/%D0%A4%D0%BE%D1%82%D0%BE%201:");
         assert_eq!(gq("it's"), "it\\'s");
         assert_eq!(db_path("/"), "");
+    }
+
+    #[test]
+    fn google_docs_names() {
+        let doc = G_DOCS[0].0;
+        assert_eq!(g_shown("Звіт", doc, |_| false), "Звіт.docx");
+        assert_eq!(g_shown("Звіт", doc, |n| n == "Звіт.docx"), "Звіт (Google).docx");
+        assert_eq!(g_shown("фото.jpg", "image/jpeg", |_| false), "фото.jpg");
+        assert_eq!(g_real("Звіт.docx"), vec![("Звіт".to_string(), doc)]);
+        assert_eq!(g_real("Звіт (Google).docx"), vec![("Звіт (Google)".to_string(), doc), ("Звіт".to_string(), doc)]);
+        assert!(g_real("фото.jpg").is_empty() && g_real(".docx").is_empty());
+    }
+
+    /// Документи Google на сервері-імітації, де вже є документ «Звіт», файл «Звіт.docx» і таблиця «Облік».
+    #[test]
+    #[ignore]
+    fn mock_google_docs() {
+        if super::mock().is_none() {
+            return;
+        }
+        let tmp = std::env::temp_dir().join(format!("teka-gdocs-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        set_store(Some(tmp.join("teka-cloud.dat")));
+        let base = "gdrive://документи";
+        let (site, _, _) = crate::ftp::parse(base).unwrap();
+        login_with(base, |u| {
+            let _ = send("GET", &u, "", Body::None).map(|r| r.bytes());
+        })
+        .unwrap();
+        let names = || {
+            let mut v: Vec<String> = list(&site, "/").unwrap().into_iter().map(|x| x.0).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(names(), ["Звіт (Google).docx", "Звіт.docx", "Облік.xlsx", "Форма"]);
+        let get = |n: &str| download(&site, &[(format!("/{n}"), false)], &tmp).map(|_| std::fs::read_to_string(tmp.join(n)).unwrap());
+        assert_eq!(get("Звіт.docx").unwrap(), "справжній файл");
+        assert_eq!(get("Звіт (Google).docx").unwrap(), format!("export doc {}", G_DOCS[0].2));
+        // недозавантажений залишок не продовжується, а читається заново
+        std::fs::write(crate::ftp::part_path(&tmp.join("Облік.xlsx")), "xxx").unwrap();
+        assert_eq!(get("Облік.xlsx").unwrap(), format!("export sheet {}", G_DOCS[1].2));
+        assert!(get("Форма").is_err());
+        rename(&site, "/Облік.xlsx", "/Облік 2.xlsx").unwrap();
+        assert_eq!(names(), ["Звіт (Google).docx", "Звіт.docx", "Облік 2.xlsx", "Форма"]);
+        // видалення документа не чіпає файл з такою самою назвою
+        delete(&site, &[("/Звіт (Google).docx".into(), false)]).unwrap();
+        assert_eq!(names(), ["Звіт.docx", "Облік 2.xlsx", "Форма"]);
+        assert_eq!(get("Звіт.docx").unwrap(), "справжній файл");
+        logout(&site.base);
+        set_store(None);
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 
     /// Сервер-імітація всіх трьох сервісів: `minicloud.py` (scratchpad) +

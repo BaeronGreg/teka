@@ -90,7 +90,7 @@ impl Entry {
 }
 
 /// Кеш локалізованих назв типів за розширенням.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct TypeNames(HashMap<String, String>);
 
 impl TypeNames {
@@ -164,13 +164,15 @@ pub fn list_expanded(out: &mut Vec<Entry>, expanded: &std::collections::HashSet<
     }
 }
 
-/// Тека у фоновому потоці (мережева або велика локальна, що змінилася); готовий список забирає `App::poll_net`.
+/// Тека у фоновому потоці; готовий список забирає `App::poll_net` (або одразу `App::defer_net`).
 /// `sort` — поточне сортування вкладки: потік вікна отримує вже впорядковане. `labels` — прочитати й мітки з потоків NTFS.
 pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, show_hidden: bool, sort: (SortKey, bool), labels: bool) -> std::sync::mpsc::Receiver<Result<Vec<Entry>, String>> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         win::com_init();
-        let mut types = TypeNames::default();
+        // назви типів спільні для всіх читань: питати їх у Windows для кожної теки заново довго
+        static TYPES: std::sync::Mutex<Option<TypeNames>> = std::sync::Mutex::new(None);
+        let mut types = TYPES.lock().unwrap().clone().unwrap_or_default();
         let r = list_dir(&dir, show_hidden, &mut types).map_err(|e| io_err(&e)).map(|mut v| {
             list_expanded(&mut v, &expanded, show_hidden, &mut types);
             // стовпці, що обчислюються окремо, тут ще без значень — їх упорядкує вкладка
@@ -186,6 +188,7 @@ pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, s
         });
         let _ = tx.send(r);
         win::wake();
+        TYPES.lock().unwrap().get_or_insert_default().0.extend(types.0);
     });
     rx
 }
@@ -193,20 +196,21 @@ pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, s
 /// Мітки з потоків NTFS — лише в теках розумного розміру (кожен файл — окреме читання).
 pub const MAX_LABEL_FILES: usize = 5000;
 
-/// Підтеки для дерева й меню «›»: локальні — одразу; мережеві — останні відомі (`None` — ще читаються),
+/// Підтеки для меню «›» і мережевих тек дерева: з SSD — одразу; з мережі й дисків, що засинають, — останні відомі (`None` — ще читаються),
 /// а свіжі дочитує фоновий потік.
 pub fn list_subdirs_bg(dir: &Path, show_hidden: bool) -> Option<Vec<(String, PathBuf)>> {
     use std::time::{Duration, Instant};
     type Subs = (Option<Vec<(String, PathBuf)>>, Option<Instant>);
     static SUBS: std::sync::Mutex<std::collections::BTreeMap<(PathBuf, bool), Subs>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
-    if !win::is_net_path(dir) {
+    if !win::is_slow_path(dir) {
         return Some(list_subdirs(dir, show_hidden));
     }
+    let local = !win::is_net_path(dir);
     let key = (dir.to_path_buf(), show_hidden);
     let mut m = SUBS.lock().unwrap();
     let (subs, read) = match m.get(&key) {
         // порожній список міг бути тому, що комп'ютер не відповів, — питати частіше
-        Some((s, at)) => (s.clone(), at.is_some_and(|t| t.elapsed() > Duration::from_secs(if s.as_ref().is_some_and(|v| !v.is_empty()) { 60 } else { 15 }))),
+        Some((s, at)) => (s.clone(), at.is_some_and(|t| t.elapsed() > Duration::from_secs(if local { 2 } else if s.as_ref().is_some_and(|v| !v.is_empty()) { 60 } else { 15 }))),
         None => (None, true),
     };
     if read {

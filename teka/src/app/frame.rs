@@ -624,6 +624,7 @@ impl App {
                         crate::tools::set_labels(&s.nav.label_defs);
                     }
                     crate::i18n::set(&s.nav.lang);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Title(crate::i18n::app_name().into()));
                     crate::cloud::set_ids(crate::cloud::ids_of(&s.nav));
                     if s.nav.custom_cols != self.nav.custom_cols {
                         crate::evalcol::set_cols(&s.nav.custom_cols);

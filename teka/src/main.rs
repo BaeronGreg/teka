@@ -145,9 +145,10 @@ fn main() -> eframe::Result<()> {
         panic!("тестова паніка (TEKA_CRASH_TEST)");
     }
     let cfg = config::Config::load();
+    i18n::set(&cfg.nav.lang); // до створення вікна: його заголовок — теж мовою інтерфейсу
     let (w, h, max) = cfg.window.unwrap_or((1400.0, 860.0, false));
     let viewport = egui::ViewportBuilder::default()
-        .with_title(crate::i18n::t("Тека"))
+        .with_title(i18n::app_name())
         .with_inner_size([w, h])
         .with_min_inner_size([720.0, 420.0])
         .with_maximized(max && !background)
@@ -158,5 +159,5 @@ fn main() -> eframe::Result<()> {
     // OpenGL (glow). Пробний DirectX 12 (0.44.4) прибрано в 0.44.6: «тіні» під час зміни розміру
     // були й з ним — їх прибирає профіль програми в панелі NVIDIA (див. «Пастки» в CLAUDE.md).
     let options = eframe::NativeOptions { viewport, ..Default::default() };
-    eframe::run_native(crate::i18n::t("Тека"), options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, cfg, startup)))))
+    eframe::run_native(i18n::app_name(), options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, cfg, startup)))))
 }

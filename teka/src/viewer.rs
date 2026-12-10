@@ -32,10 +32,55 @@ pub struct Viewer {
     /// Обробник перегляду Windows (PDF, Office…) і помилка для файлу.
     host: Option<crate::preview::PreviewHost>,
     host_err: Option<(PathBuf, String)>,
+    /// Читання, на які вікно не дочекалося: диск прокидається або файл великий (0.44.19).
+    text_rx: Option<Reading<Text>>,
+    props_rx: Option<Reading<Vec<(String, String)>>>,
+    /// Чи файл справді є на диску (а не в архіві чи на сервері).
+    real: Option<(PathBuf, bool)>,
     /// Чи потрібен обробник для файлу (кеш пошуку в реєстрі).
     wanted: Option<(PathBuf, bool)>,
     /// Обробник показано в цьому кадрі.
     used: bool,
+}
+
+type Reading<T> = (PathBuf, Option<SystemTime>, std::sync::mpsc::Receiver<T>);
+
+/// Прочитати у фоні, почекавши щонайбільше `win::DISK_WAIT`. `None` — ще читається; наступні кадри
+/// питають те саме читання, а не починають нове.
+fn read_bg<T: Send + 'static>(slot: &mut Option<Reading<T>>, e: &Entry, work: impl FnOnce(&Path) -> T + Send + 'static) -> Option<T> {
+    use std::sync::mpsc::TryRecvError;
+    if let Some((p, m, rx)) = slot {
+        if *p == e.path && *m == e.modified {
+            return match rx.try_recv() {
+                Ok(v) => {
+                    *slot = None;
+                    Some(v)
+                }
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => {
+                    *slot = None;
+                    None
+                }
+            };
+        }
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let path = e.path.clone();
+    std::thread::spawn(move || {
+        crate::win::com_init();
+        let _ = tx.send(work(&path));
+        crate::win::wake();
+    });
+    match rx.recv_timeout(crate::win::DISK_WAIT) {
+        Ok(v) => {
+            *slot = None;
+            Some(v)
+        }
+        Err(_) => {
+            *slot = Some((e.path.clone(), e.modified, rx));
+            None
+        }
+    }
 }
 
 /// Запит на збереження метаданих: файл, нові значення (індекс поля, значення), старі значення (для відміни).
@@ -60,8 +105,15 @@ impl Viewer {
             let w = ui.available_width();
             let is_text = !e.is_dir && (TEXT_EXT.contains(&e.ext.as_str()) || (e.ext.is_empty() && e.size < MAX_TEXT));
 
+            if self.real.as_ref().is_none_or(|r| r.0 != e.path) {
+                // на диску, що спить, перевірити в наступних кадрах
+                let p = e.path.clone();
+                let r = if crate::win::is_net_path(&p) { Some(true) } else if crate::win::is_slow_path(&p) { crate::win::quick(&e.path, move || p.exists()) } else { Some(p.exists()) };
+                self.real = r.map(|r| (e.path.clone(), r));
+            }
+            let real = self.real.as_ref().is_some_and(|r| r.1);
             // документ з обробником Windows (PDF, Office…) — справжній перегляд
-            let doc = (!is_text || matches!(e.ext.as_str(), "md" | "markdown" | "html" | "htm")) && !e.is_dir && (crate::win::is_net_path(&e.path) || e.path.exists()) && {
+            let doc = (!is_text || matches!(e.ext.as_str(), "md" | "markdown" | "html" | "htm")) && !e.is_dir && real && {
                 if self.wanted.as_ref().is_none_or(|(p, _)| p != &e.path) {
                     self.wanted = Some((e.path.clone(), crate::preview::wanted(&e.path)));
                 }
@@ -139,10 +191,14 @@ impl Viewer {
             }
 
             // метадані Windows: розміри зображення, камера, тривалість, виконавець, автор…
-            if crate::win::is_net_path(&e.path) || e.path.exists() {
+            if real {
                 let fresh = matches!(&self.props, Some((p, m, _)) if p == &e.path && *m == e.modified);
                 if !fresh {
-                    self.props = Some((e.path.clone(), e.modified, crate::win::file_properties(&e.path)));
+                    self.props = read_bg(&mut self.props_rx, e, crate::win::file_properties).map(|v| (e.path.clone(), e.modified, v));
+                    if self.props.is_none() {
+                        ui.add_space(4.0);
+                        ui.weak(crate::i18n::t(crate::pane::READING));
+                    }
                 }
                 // те, що вже показано вище, і службовий «шум» не дублюємо (Windows пише апостроф як ’)
                 const SKIP: &[&str] = &[
@@ -151,7 +207,7 @@ impl Viewer {
                     "Вміст створено", "Атрибути", "Шлях до папки", "Папка", "Шлях", "Розташування", "Розташування папки",
                     "Комп'ютер", "Спільний ресурс", "Стан спільного доступу", "Вид", "Дата імпортування",
                 ];
-                let list: Vec<&(String, String)> = self.props.as_ref().unwrap().2.iter()
+                let list: Vec<&(String, String)> = self.props.iter().flat_map(|p| p.2.iter())
                     .filter(|(n, v)| !SKIP.contains(&n.replace('\u{2019}', "'").as_str()) && !v.starts_with('{'))
                     .collect();
                 if !list.is_empty() {
@@ -168,7 +224,7 @@ impl Viewer {
                             }
                         });
                 }
-                if !e.is_dir {
+                if !e.is_dir && self.props.is_some() {
                     save = self.meta_editor(ui, &e.path, text_focus);
                 }
             }
@@ -177,19 +233,22 @@ impl Viewer {
                 ui.separator();
                 let fresh = matches!(&self.cache, Some((p, m, _)) if p == &e.path && *m == e.modified);
                 if !fresh {
-                    self.cache = Some((e.path.clone(), e.modified, load_text(&e.path)));
+                    self.cache = read_bg(&mut self.text_rx, e, load_text).map(|t| (e.path.clone(), e.modified, t));
                 }
-                match &self.cache.as_ref().unwrap().2 {
-                    Text::Shown(s, cut) => {
+                match self.cache.as_ref().map(|c| &c.2) {
+                    None => {
+                        ui.weak(crate::i18n::t(crate::pane::READING));
+                    }
+                    Some(Text::Shown(s, cut)) => {
                         ui.add(egui::Label::new(RichText::new(s.as_str()).monospace().size(12.5)).wrap());
                         if *cut {
                             ui.weak(crate::tr!("… показано перші {}", fmt_size(MAX_TEXT)));
                         }
                     }
-                    Text::Binary => {
+                    Some(Text::Binary) => {
                         ui.weak(crate::i18n::t("Двійковий файл — текст не показується"));
                     }
-                    Text::Failed(err) => {
+                    Some(Text::Failed(err)) => {
                         ui.colored_label(crate::theme::pal().error, err);
                     }
                 }

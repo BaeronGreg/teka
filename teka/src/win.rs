@@ -132,6 +132,8 @@ struct DriveData {
     total: u64,
     free: u64,
     fs: String,
+    /// `seek_penalty`: true — жорсткий диск, false — SSD.
+    seek: Option<bool>,
 }
 
 fn drive_data(root: &str) -> DriveData {
@@ -157,10 +159,11 @@ fn drive_data(root: &str) -> DriveData {
         total: if ok { total } else { 0 },
         free: if ok { free } else { 0 },
         fs: if vol_ok { from_wide(&fsbuf) } else { String::new() },
+        seek: None,
     }
 }
 
-/// Відомості про мережевий диск з останнього фонового опитування.
+/// Відомості про диск з останнього фонового опитування.
 #[derive(Default)]
 struct NetDrive {
     data: DriveData,
@@ -176,27 +179,32 @@ pub fn set_drives_waker(ctx: eframe::egui::Context) {
     let _ = NET_WAKER.set(ctx);
 }
 
-/// Чи змінилися відомості про мережеві диски від минулого разу (тоді перечитати `drives`).
+/// Чи змінилися відомості про диски від минулого разу (тоді перечитати `drives`).
 pub fn take_drives_changed() -> bool {
     NET_CHANGED.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Мережевий диск: одразу — те, що вже відомо, а свіжі відомості збирає окремий потік
-/// (не більше одного на диск і не частіше ніж раз на 5 с).
-fn net_drive_data(letter: char) -> DriveData {
+/// Диск: одразу — те, що вже відомо, а свіжі відомості збирає окремий потік (не більше одного на диск
+/// і не частіше ніж раз на `every`). Друге значення — чи цей виклик почав опитування.
+fn poll_drive(letter: char, net: bool, every: std::time::Duration) -> (DriveData, bool) {
     let mut m = NET_DRIVES.lock().unwrap();
     let d = m.entry(letter).or_default();
-    if !d.busy && d.checked.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(5)) {
+    let mut started = false;
+    if !d.busy && d.checked.is_none_or(|t| t.elapsed() > every) {
         d.busy = std::thread::Builder::new()
             .name("net-drive".into())
             .spawn(move || {
                 com_init();
-                let new = drive_data(&format!("{letter}:\\"));
+                let mut new = drive_data(&format!("{letter}:\\"));
+                if !net {
+                    new.seek = seek_penalty(letter);
+                }
                 let mut m = NET_DRIVES.lock().unwrap();
                 let d = m.entry(letter).or_default();
                 let changed = d.data != new;
                 *d = NetDrive { data: new, busy: false, checked: Some(std::time::Instant::now()) };
                 drop(m);
+                DRIVE_READY.notify_all();
                 if changed {
                     NET_CHANGED.store(true, std::sync::atomic::Ordering::Relaxed);
                     if let Some(c) = NET_WAKER.get() {
@@ -205,8 +213,91 @@ fn net_drive_data(letter: char) -> DriveData {
                 }
             })
             .is_ok();
+        started = d.busy;
     }
-    d.data.clone()
+    (d.data.clone(), started)
+}
+
+const NET_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Скільки потік вікна може чекати на диск. Звичайний відповідає за частки мілісекунди, тож список
+/// з'являється в тому ж кадрі; сплячий розкручується секундами — його відповідь прийде пізніше (0.44.19).
+pub const DISK_WAIT: std::time::Duration = std::time::Duration::from_millis(150);
+
+static DRIVE_READY: std::sync::Condvar = std::sync::Condvar::new();
+
+/// Диски, що не відповіли за `DISK_WAIT`: поки запит триває, на них більше не чекати.
+static STUCK: std::sync::Mutex<std::collections::BTreeMap<PathBuf, usize>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn disk_of(p: &Path) -> PathBuf {
+    p.components().next().map(|c| PathBuf::from(c.as_os_str())).unwrap_or_default()
+}
+
+/// Запит до диска, на який вікно чекає щонайбільше `DISK_WAIT`. `None` — диск ще не відповів
+/// (або досі зайнятий попереднім запитом); коли відповість, вікно перемалюється.
+pub fn quick<T: Send + 'static>(p: &Path, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let disk = disk_of(p);
+    if STUCK.lock().unwrap().contains_key(&disk) {
+        return None;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let stuck = std::sync::Arc::new(std::sync::Mutex::new((false, false))); // (відповів, не дочекалися)
+    let (st, d) = (stuck.clone(), disk.clone());
+    std::thread::Builder::new()
+        .name("disk".into())
+        .spawn(move || {
+            com_init();
+            let _ = tx.send(work());
+            let mut s = st.lock().unwrap();
+            s.0 = true;
+            if s.1 {
+                let mut m = STUCK.lock().unwrap();
+                if let Some(n) = m.get_mut(&d) {
+                    *n -= 1;
+                    if *n == 0 {
+                        m.remove(&d);
+                    }
+                }
+                drop(m);
+                wake();
+            }
+        })
+        .ok()?;
+    if let Ok(v) = rx.recv_timeout(DISK_WAIT) {
+        return Some(v);
+    }
+    let mut s = stuck.lock().unwrap();
+    if s.0 {
+        return rx.try_recv().ok();
+    }
+    s.1 = true;
+    *STUCK.lock().unwrap().entry(disk).or_default() += 1;
+    None
+}
+
+/// Чи може диск відповідати секундами: мережа або не SSD (жорсткий диск, флешка, дисковод — вони засинають).
+pub fn is_slow_path(p: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    let Some(Component::Prefix(pre)) = p.components().next() else { return false };
+    match pre.kind() {
+        Prefix::Disk(l) | Prefix::VerbatimDisk(l) => {
+            let l = l.to_ascii_uppercase() as char;
+            NET_DRIVES.lock().unwrap().get(&l).is_none_or(|d| d.data.seek != Some(false))
+        }
+        _ => true,
+    }
+}
+
+/// Чи це тека, без довгого очікування. `None` — невідомо: мережа або диск ще не відповів.
+pub fn is_dir_quick(p: &Path) -> Option<bool> {
+    if !is_slow_path(p) {
+        return Some(p.is_dir());
+    }
+    if is_net_path(p) {
+        return None;
+    }
+    let q = p.to_path_buf();
+    quick(p, move || q.is_dir())
 }
 
 /// Раз на 30 с перевірити мережеві диски у фоні: комп'ютер міг прокинутися або заснути.
@@ -214,7 +305,7 @@ pub fn poll_net_drives(drives: &[DriveInfo]) {
     for l in drives.iter().filter(|d| d.kind == DriveKind::Network).filter_map(|d| d.root.to_string_lossy().chars().next()) {
         let old = NET_DRIVES.lock().unwrap().get(&l).is_some_and(|d| d.checked.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(30)));
         if old {
-            net_drive_data(l);
+            poll_drive(l, true, NET_EVERY);
         }
     }
 }
@@ -260,11 +351,36 @@ struct NetDirs {
 
 static NET_DIRS: std::sync::Mutex<NetDirs> = std::sync::Mutex::new(NetDirs { known: std::collections::BTreeMap::new(), queue: Vec::new(), running: false });
 
-/// Чи є тека, без очікування на мережу: локальна перевіряється одразу, для мережевої повертається останній
+/// Чи є тека, без очікування на мережу: на SSD перевіряється одразу, для мережевої повертається останній
 /// відомий стан (спершу — «немає»), а перевіряє її один фоновий потік, раз на 30 с.
+/// Для інших дисків — так само останній стан, але спершу «є» і раз на 5 с (0.44.19).
 pub fn dir_available(p: &Path) -> bool {
-    if net_root(p).is_none() {
+    if !is_slow_path(p) {
         return p.is_dir();
+    }
+    if net_root(p).is_none() {
+        let known = NET_DIRS.lock().unwrap().known.get(p).copied();
+        let Some((ok, at)) = known else {
+            let r = is_dir_quick(p);
+            let now = std::time::Instant::now();
+            // не відповів — перевірити ще раз у наступних кадрах
+            if let Some(ok) = r {
+                NET_DIRS.lock().unwrap().known.insert(p.to_path_buf(), (ok, Some(now)));
+            }
+            return r.unwrap_or(true);
+        };
+        if at.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(5)) {
+            let q = p.to_path_buf();
+            NET_DIRS.lock().unwrap().known.insert(q.clone(), (ok, None));
+            std::thread::spawn(move || {
+                let new = q.is_dir();
+                NET_DIRS.lock().unwrap().known.insert(q, (new, Some(std::time::Instant::now())));
+                if new != ok {
+                    wake();
+                }
+            });
+        }
+        return ok;
     }
     let mut m = NET_DIRS.lock().unwrap();
     let (ok, fresh) = match m.known.get(p) {
@@ -316,22 +432,45 @@ pub fn is_net_root(p: &Path) -> bool {
     (b.len() == 2 || (b.len() == 3 && b[2] == b'\\')) && b[1] == b':' && unsafe { GetDriveTypeW(wide(&format!("{}:\\", b[0] as char)).as_ptr()) } == 4
 }
 
-/// Усі диски, впорядковані за групою, потім за літерою. Не чекає на мережу (`net_drive_data`).
+/// Усі диски, впорядковані за групою, потім за літерою, зі свіжими відомостями. Не чекає на мережу,
+/// а на локальні диски — щонайбільше `DISK_WAIT` (`poll_drive`): сплячий покаже останнє відоме, а коли
+/// прокинеться — `take_drives_changed`.
 pub fn drives() -> Vec<DriveInfo> {
-    let mut v = Vec::new();
+    drives_with(Some(std::time::Duration::from_millis(300)))
+}
+
+/// Те саме, але з уже відомого: диски, які вже опитано, не чіпаються.
+pub fn drives_known() -> Vec<DriveInfo> {
+    drives_with(None)
+}
+
+fn drives_with(every: Option<std::time::Duration>) -> Vec<DriveInfo> {
     let mask = unsafe { GetLogicalDrives() };
-    for i in 0..26u32 {
-        if mask & (1 << i) == 0 {
-            continue;
+    let found: Vec<(char, String, u32)> = (0..26u32)
+        .filter(|i| mask & (1 << i) != 0)
+        .map(|i| {
+            let letter = (b'A' + i as u8) as char;
+            let root = format!("{letter}:\\");
+            let dt = unsafe { GetDriveTypeW(wide(&root).as_ptr()) };
+            (letter, root, dt)
+        })
+        .collect();
+    // усі диски питати одночасно, чекати — лише на ті, що почали щойно
+    let mut wait: Vec<char> = Vec::new();
+    for (l, _, dt) in &found {
+        let (_, started) = poll_drive(*l, *dt == 4, if *dt == 4 { NET_EVERY } else { every.unwrap_or(std::time::Duration::MAX) });
+        if started && *dt != 4 {
+            wait.push(*l);
         }
-        let letter = (b'A' + i as u8) as char;
-        let root = format!("{letter}:\\");
-        let w = wide(&root);
-        let dt = unsafe { GetDriveTypeW(w.as_ptr()) };
-        let data = if dt == 4 { net_drive_data(letter) } else { drive_data(&root) };
+    }
+    let known = NET_DRIVES.lock().unwrap();
+    let (known, _) = DRIVE_READY.wait_timeout_while(known, DISK_WAIT, |m| wait.iter().any(|l| m.get(l).is_some_and(|d| d.busy))).unwrap();
+    let mut v = Vec::new();
+    for (letter, root, dt) in found {
+        let data = known.get(&letter).map(|d| d.data.clone()).unwrap_or_default();
         let kind = match dt {
             2 => DriveKind::Removable,
-            3 => match seek_penalty(letter) {
+            3 => match data.seek {
                 Some(false) => DriveKind::Ssd,
                 _ => DriveKind::Hdd,
             },
@@ -641,6 +780,28 @@ pub fn open(path: &Path) -> Result<(), String> {
         return Ok(());
     }
     Err(crate::tr!("Не вдалося відкрити «{}» (код {r})", s, r))
+}
+
+/// Не вдалося відкрити у фоні — для рядка стану (`take_open_errors`).
+static OPEN_ERRORS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub fn take_open_errors() -> Vec<String> {
+    std::mem::take(&mut *OPEN_ERRORS.lock().unwrap())
+}
+
+/// `open` у фоні (0.44.19): поки Windows запускає програму, антивірус її перевіряє, а диск прокидається,
+/// вікно не чекає. `path` обчислюється теж у фоні (напр. файл спершу дістається з архіву).
+pub fn open_bg(path: impl FnOnce() -> Result<PathBuf, String> + Send + 'static) {
+    std::thread::spawn(move || {
+        com_init();
+        if let Err(e) = path().and_then(|p| open(&p)) {
+            OPEN_ERRORS.lock().unwrap().push(e);
+            wake();
+            return;
+        }
+        // деякі програми отримують файл уже після запуску — потік, що їх відкривав, має ще пожити
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    });
 }
 
 pub fn properties(path: &Path) {
