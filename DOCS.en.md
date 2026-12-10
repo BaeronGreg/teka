@@ -104,6 +104,9 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.44.6
+- **Trial DirectX 12 removed.** Testing showed DirectX 12 does not remove the ghosting while resizing the window, so it is gone; Teka draws with OpenGL only, and the program file is ≈ 3 MB smaller. If you see ghosting while resizing on an NVIDIA card, a program profile in the NVIDIA control panel helps: “Vulkan/OpenGL present method” → “Auto”.
+
 ### What's new in 0.44.5
 - **Cyrillic on FTP.** File and folder names on FTP servers (a phone, for example) are shown correctly instead of garbled text; opening, copying, renaming and deleting such files works too. Old servers using a Windows code page still work.
 - **Full address in the Server field.** In the Connect to server window you can type the whole address — “ftp://192.168.0.2:2121”, “ftp://name@server/folder” — not only the server name: the protocol, user, port and folder are taken from it.
@@ -524,6 +527,7 @@ Ctrl+L — path · Ctrl+Shift+L — filter and search in the folder (the field i
 The full list (including your changes) is in the program: Help → Keyboard shortcuts. Change them in Settings → Keys.
 
 ## Release history (short)
+- **2026-12-10 — 0.44.6.** Trial DirectX 12 removed — OpenGL only.
 - **2026-12-10 — 0.44.5.** Group headers as a band, icons in the tree header, Cyrillic names on FTP, full address in the Server field.
 - **2026-12-10 — 0.44.4.** Updates without freezing or a leftover process, privacy option in the installer, code signing preparation, trial DirectX 12, local crash log, collapse the whole tree.
 - **2026-12-10 — 0.44.3.** Admin restart without disappearing or freezing; theme-coloured background under the preview handler; the built-in document viewer is on by default; another copy no longer takes over autostart.

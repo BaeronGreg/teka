@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.44.6
+- **Trial DirectX 12 removed.** Testing showed DirectX 12 does not remove the ghosting while resizing the window, so it is gone; Teka draws with OpenGL only, and the program file is ≈ 3 MB smaller. If you see ghosting while resizing on an NVIDIA card, a program profile in the NVIDIA control panel helps: “Vulkan/OpenGL present method” → “Auto”.
+
 ### What's new in 0.44.5
 - **Cyrillic on FTP.** File and folder names on FTP servers (a phone, for example) are shown correctly instead of garbled text; opening, copying, renaming and deleting such files works too. Old servers using a Windows code page still work.
 - **Full address in the Server field.** In the Connect to server window you can type the whole address — “ftp://192.168.0.2:2121”, “ftp://name@server/folder” — not only the server name: the protocol, user, port and folder are taken from it.

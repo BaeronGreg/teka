@@ -139,33 +139,8 @@ fn main() -> eframe::Result<()> {
         // без білого спалаху (автозапуск у фоні ховає його знову, лишається значок у треї)
         .with_visible(false)
         .with_icon(egui::IconData { rgba: icons::app_icon(64), width: 64, height: 64 });
-    // Рушій (пробно, 0.44.4): DirectX 12 через wgpu — кадри йдуть прямо в DXGI, тож параметр NVIDIA
-    // «Метод відображення Vulkan/OpenGL» (шар DXGI для OpenGL дає «тіні» під час зміни розміру)
-    // «Теку» не зачіпає. Якщо DX12 не запускається (стара відеокарта, віддалений стіл) — OpenGL.
-    // Поки DX12 на перевірці (0.44.4) — типово OpenGL; `TEKA_RENDERER=dx12` вмикає DirectX 12.
-    let state = std::rc::Rc::new(std::cell::RefCell::new(Some((cfg, startup))));
-    let run = |renderer: eframe::Renderer, viewport: egui::ViewportBuilder| {
-        let st = state.clone();
-        let mut options = eframe::NativeOptions { viewport, renderer, ..Default::default() };
-        if let eframe::egui_wgpu::WgpuSetup::CreateNew(c) = &mut options.wgpu_options.wgpu_setup {
-            c.instance_descriptor.backends = wgpu::Backends::DX12;
-        }
-        eframe::run_native(
-            crate::i18n::t("Тека"),
-            options,
-            Box::new(move |cc| {
-                let (cfg, startup) = st.borrow_mut().take().expect("App створюється один раз");
-                Ok(Box::new(app::App::new(cc, cfg, startup)))
-            }),
-        )
-    };
-    let dx12 = std::env::var("TEKA_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("dx12"));
-    if dx12 {
-        match run(eframe::Renderer::Wgpu, viewport.clone()) {
-            // App уже створено — програма відпрацювала (або впала пізніше): не перезапускати
-            r if state.borrow().is_none() => return r,
-            r => eprintln!("DirectX 12 недоступний, OpenGL: {:?}", r.err()),
-        }
-    }
-    run(eframe::Renderer::Glow, viewport)
+    // OpenGL (glow). Пробний DirectX 12 (0.44.4) прибрано в 0.44.6: «тіні» під час зміни розміру
+    // були й з ним — їх прибирає профіль програми в панелі NVIDIA (див. «Пастки» в CLAUDE.md).
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    eframe::run_native(crate::i18n::t("Тека"), options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, cfg, startup)))))
 }
