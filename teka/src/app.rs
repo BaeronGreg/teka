@@ -282,6 +282,7 @@ impl eframe::App for App {
     /// Події контекстного меню текстових полів (`textmenu`) — у вхід наступного кадру.
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::textmenu::inject(raw_input);
+        App::external_hover(_ctx, raw_input);
     }
 
     /// Колір вікна до першого намальованого кадру — у тон теми (не білий).

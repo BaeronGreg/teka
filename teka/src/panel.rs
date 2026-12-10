@@ -979,6 +979,11 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     }
 
     let pane_clip = ui.clip_rect();
+    // порожнє місце під дисками й між ними (0.44.11): клік — зняти виділення, перетягування — рамка;
+    // зареєстроване до таблиці, тож рядки (лише клік) лежать поверх, а перетягування з рядка теж іде сюди
+    let bg = ui.interact(ui.available_rect_before_wrap(), Id::unique(("drv-bg", pi, tab.uid)), Sense::click_and_drag());
+    let order: Vec<PathBuf> = rows.iter().filter_map(|r| if let DRow::Drive(i) = r { Some(cx.drives[*i].root.clone()) } else { None }).collect();
+    let mut hit_rects: Vec<(PathBuf, Rect)> = Vec::new();
     ui.push_id(("drives", tab.uid), |ui| {
         // відступ від лівого краю панелі: значки дисків не впираються в межу
         Frame::default().inner_margin(Margin { left: 6, ..Margin::ZERO }).show(ui, |ui| {
@@ -1060,9 +1065,28 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                             let pct = (100.0 * drive_used(&d)).round();
                             resp = resp.on_hover_text(crate::tr!("Заповнено {pct}%  ·  вільно {} з {}", pct, fmt_size(d.free), fmt_size(d.total)));
                         }
+                        hit_rects.push((d.root.clone(), resp.rect));
+                        let m = ctx.input(|i| i.modifiers);
                         if resp.double_clicked() {
                             cx.actions.push(Action::Open(pi, d.root.clone(), true));
-                        } else if resp.clicked() || resp.secondary_clicked() {
+                        } else if resp.clicked() && m.command {
+                            // Ctrl — додати/зняти диск
+                            if !tab.selected.remove(&d.root) {
+                                tab.selected.insert(d.root.clone());
+                            }
+                            tab.cursor = Some(d.root.clone());
+                            tab.anchor = Some(d.root.clone());
+                        } else if resp.clicked() && m.shift {
+                            // Shift — від попереднього до цього
+                            let a = tab.anchor.as_ref().and_then(|a| order.iter().position(|p| p == a));
+                            let b = order.iter().position(|p| p == &d.root);
+                            if let (Some(a), Some(b)) = (a, b) {
+                                tab.selected = order[a.min(b)..=a.max(b)].iter().cloned().collect();
+                            } else {
+                                tab.selected = [d.root.clone()].into();
+                            }
+                            tab.cursor = Some(d.root.clone());
+                        } else if resp.clicked() || (resp.secondary_clicked() && !tab.selected.contains(&d.root)) {
                             tab.selected = [d.root.clone()].into();
                             tab.cursor = Some(d.root.clone());
                             tab.anchor = Some(d.root.clone());
@@ -1076,6 +1100,27 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
         });
         });
     });
+
+    // клік по порожньому місцю — зняти виділення
+    if bg.clicked() && !ctx.input(|i| i.modifiers.command || i.modifiers.shift) {
+        tab.selected.clear();
+        tab.cursor = None;
+    }
+    // рамка: диски, яких вона торкається
+    let press = if bg.drag_started() { ctx.input(|i| i.pointer.press_origin()) } else { None };
+    if let Some((l, r, _)) = crate::list::lasso_track(&ctx, pi, press, tab, |p| p) {
+        tab.selected = l.base.iter().cloned().collect();
+        for (root, rr) in &hit_rects {
+            if rr.intersects(r) {
+                if l.mode == 1 && tab.selected.contains(root) {
+                    tab.selected.remove(root);
+                } else {
+                    tab.selected.insert(root.clone());
+                }
+            }
+        }
+        crate::list::lasso_paint(&ctx, pi, r, pane_clip);
+    }
 
     // межа в заголовку: ширина (як у теках)
     if let Some((k, d, done)) = resize {

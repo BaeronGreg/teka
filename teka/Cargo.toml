@@ -1,6 +1,6 @@
 [package]
 name = "teka"
-version = "0.44.10"
+version = "0.44.11"
 edition = "2021"
 description = "Тека — двопанельний файловий менеджер українською"
 

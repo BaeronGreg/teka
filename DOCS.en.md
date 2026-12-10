@@ -104,6 +104,10 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.44.11
+- **Several drives in “This PC”.** Drag a selection rectangle from empty space (or from a drive row), Ctrl+click adds or removes a drive, Shift+click selects a range; clicking empty space clears the selection.
+- **Files from the desktop and Explorer go where you drop them.** Dragging in from outside now works like dragging inside Teka: drop on a folder in the list, a tab or a tree node, hover over a folder to open it, or drop on empty space for the folder of the panel under the cursor. Before, files went to the active panel’s folder, and if that was “This PC” you only got “Drag files onto a panel with a folder”.
+
 ### What's new in 0.44.10
 - **Teka starts right after signing in to Windows.** Autostart is now a scheduled task “at sign-in” (no administrator rights, normal priority) that Windows runs together with Explorer. Before, Teka was in the general startup queue, and Windows started it with a delay — up to two minutes after the desktop appeared, so double-clicking the desktop did not work for a long time. Existing autostart is moved over on the first run of the new version.
 - **Updating cleans up leftovers of old versions** (“Teka.exe.old”, “.old2”…) from previous updates.
@@ -548,6 +552,7 @@ Ctrl+L — path · Ctrl+Shift+L — filter and search in the folder (the field i
 The full list (including your changes) is in the program: Help → Keyboard shortcuts. Change them in Settings → Keys.
 
 ## Release history (short)
+- **2026-12-10 — 0.44.11.** “This PC”: rubber-band and Ctrl/Shift selection of drives.
 - **2026-12-10 — 0.44.10.** Autostart via a scheduled task at sign-in; updates clean up old `.old*` files.
 - **2026-12-10 — 0.44.9.** Scrollable tab strip with a “»” button (click scrolls, hold lists all tabs).
 - **2026-12-10 — 0.44.8.** Single-instance pipe with an answer (survives a hung process), folders from outside open in the last used window, `--quit` on the command line, rubber-band selection, dragging files out to the desktop and other windows, drag image, new “File already exists” window, per-type choice between the viewer and Windows programs.

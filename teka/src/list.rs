@@ -36,12 +36,12 @@ struct Ev {
 
 /// Виділення рамкою: початок — у координатах вмісту (не зсувається під час прокрутки).
 #[derive(Clone)]
-struct Lasso {
-    start: egui::Pos2,
+pub(crate) struct Lasso {
+    pub(crate) start: egui::Pos2,
     /// Виділення до початку (для Ctrl/Shift).
-    base: Vec<PathBuf>,
+    pub(crate) base: Vec<PathBuf>,
     /// 0 — замінити виділення, 1 — Ctrl (перемкнути), 2 — Shift (додати).
-    mode: u8,
+    pub(crate) mode: u8,
 }
 
 fn lasso_id(pi: usize) -> Id {
@@ -49,7 +49,7 @@ fn lasso_id(pi: usize) -> Id {
 }
 
 /// Починає/веде рамку; повертає (рамка у координатах вмісту, точка вказівника на екрані).
-fn lasso_track(ctx: &egui::Context, pi: usize, press: Option<egui::Pos2>, tab: &Tab, to_content: impl Fn(egui::Pos2) -> egui::Pos2) -> Option<(Lasso, Rect, egui::Pos2)> {
+pub(crate) fn lasso_track(ctx: &egui::Context, pi: usize, press: Option<egui::Pos2>, tab: &Tab, to_content: impl Fn(egui::Pos2) -> egui::Pos2) -> Option<(Lasso, Rect, egui::Pos2)> {
     let id = lasso_id(pi);
     if let Some(p) = press {
         let m = ctx.input(|i| i.modifiers);
@@ -89,7 +89,7 @@ fn lasso_apply(tab: &mut Tab, l: &Lasso, hits: &[usize], down: bool) {
 }
 
 /// Прямокутник рамки на екрані.
-fn lasso_paint(ctx: &egui::Context, pi: usize, screen: Rect, clip: Rect) {
+pub(crate) fn lasso_paint(ctx: &egui::Context, pi: usize, screen: Rect, clip: Rect) {
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique(("lasso-paint", pi)))).with_clip_rect(clip);
     p.rect_filled(screen, CornerRadius::same(2), accent().gamma_multiply(0.16));
     p.rect_stroke(screen, CornerRadius::same(2), Stroke::new(1.0_f32, accent()), StrokeKind::Inside);

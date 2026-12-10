@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.44.10** (2026-12-10). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.44.11** (2026-12-10). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -49,6 +49,7 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 
 ## History of completed plans
 - 0.44.2: more compact path bar without “This PC” at the start, OneDrive icon, garbled names.
+- 0.44.11: multi-select of drives in “This PC” (rectangle, Ctrl/Shift); files dragged in from outside go to the folder/tab/tree node under the cursor.
 - 0.44.10: autostart via a scheduled task (right after sign-in), cleanup of old `.old*`.
 - 0.44.9: smooth scrollable tab strip, “«”/“»” buttons (click scrolls, hold lists all tabs); updating with a busy “.old”.
 - 0.44.8: Admin no longer loses Teka (hung processes), folders from outside open in the last used window; rubber-band selection, dragging to the desktop and between windows, drag image, new “File already exists” window, per-type choice between the viewer and Windows programs.

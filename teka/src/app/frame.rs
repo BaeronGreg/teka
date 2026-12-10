@@ -246,8 +246,22 @@ impl App {
 
     pub(super) fn external_drop(&mut self, ctx: &egui::Context) {
         let files: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
+        let ours = egui::DragAndDrop::payload::<DragFiles>(ctx).is_some_and(|p| p.from == EXTERNAL);
         if files.is_empty() {
+            // файли винесли з вікна, не відпустивши, — прибрати «чуже» перетягування
+            if ours && !hovering {
+                egui::DragAndDrop::clear_payload(ctx);
+            }
             return;
+        }
+        let hooked = EXT_DROP.swap(false, std::sync::atomic::Ordering::Relaxed);
+        if hooked && !ours {
+            // файли вже взяла ціль під курсором (тека в списку, вкладка, вузол дерева)
+            return;
+        }
+        if ours {
+            egui::DragAndDrop::clear_payload(ctx);
         }
         let p = self.hover_pane.unwrap_or(self.active);
         match self.cur_dir(p) {
@@ -256,6 +270,57 @@ impl App {
         }
     }
 
+    /// Файли тягнуть у вікно ззовні (Провідник, робочий стіл) — 0.44.11. Windows у цей час не надсилає
+    /// вікну рухів миші, тож egui не знав, над чим курсор: файли падали в поточну теку останньої
+    /// активної панелі, а в «Цей ПК» — лише повідомлення. Тепер позиція береться з `GetCursorPos`
+    /// і додається подією, а самі файли стають звичайним перетягуванням «Теки» (`DragFiles`), яке
+    /// приймають теки списку, вкладки й дерево; відпускання — подія відпускання кнопки.
+    /// Викликається з `raw_input_hook` (лише головне вікно).
+    pub(super) fn external_hover(ctx: &egui::Context, raw: &mut egui::RawInput) {
+        let hovered: Vec<PathBuf> = raw.hovered_files.iter().filter_map(|f| f.path.clone()).collect();
+        let dropped: Vec<PathBuf> = raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect();
+        if hovered.is_empty() && dropped.is_empty() {
+            return;
+        }
+        let Some(pos) = cursor_in_window(ctx) else { return };
+        raw.events.push(egui::Event::PointerMoved(pos));
+        let paths = if dropped.is_empty() { hovered } else { dropped.clone() };
+        if !egui::DragAndDrop::has_payload_of_type::<DragFiles>(ctx) && !paths.is_empty() {
+            egui::DragAndDrop::set_payload(ctx, DragFiles { from: EXTERNAL, paths });
+        }
+        if !dropped.is_empty() {
+            raw.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: ctx.input(|i| i.modifiers) });
+            EXT_DROP.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        ctx.request_repaint();
+    }
+
+}
+
+/// `DragFiles::from` для файлів, які тягнуть ззовні.
+pub(super) const EXTERNAL: usize = usize::MAX;
+static EXT_DROP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Курсор у точках egui головного вікна.
+fn cursor_in_window(ctx: &egui::Context) -> Option<egui::Pos2> {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let h = crate::system::main_window();
+    if h.is_null() {
+        return None;
+    }
+    let mut p = POINT { x: 0, y: 0 };
+    unsafe {
+        if GetCursorPos(&mut p) == 0 || ScreenToClient(h as _, &mut p) == 0 {
+            return None;
+        }
+    }
+    let ppp = ctx.pixels_per_point();
+    Some(egui::pos2(p.x as f32 / ppp, p.y as f32 / ppp))
+}
+
+impl App {
     /// Файли витягнуто за межі вікна — далі перетягування веде Windows: робочий стіл, Провідник,
     /// інше вікно «Теки» (воно приймає їх як звичайне перетягування ззовні, `external_drop`).
     pub(super) fn drag_out(&mut self, ctx: &egui::Context) {
