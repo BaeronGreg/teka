@@ -145,6 +145,68 @@ pub fn make_entry(path: PathBuf, name: String, md: &std::fs::Metadata) -> Entry 
     }
 }
 
+/// Дочитати вміст розгорнутих у списку тек (рекурсивно).
+pub fn list_expanded(out: &mut Vec<Entry>, expanded: &std::collections::HashSet<PathBuf>, show_hidden: bool, types: &mut TypeNames) {
+    if expanded.is_empty() {
+        return;
+    }
+    let mut stack: Vec<(PathBuf, u8)> = out.iter().filter(|e| e.is_dir && expanded.contains(&e.path)).map(|e| (e.path.clone(), 1)).collect();
+    while let Some((d, depth)) = stack.pop() {
+        if let Ok(v) = list_dir(&d, show_hidden, types) {
+            for mut e in v {
+                e.depth = depth;
+                if e.is_dir && expanded.contains(&e.path) && depth < 32 {
+                    stack.push((e.path.clone(), depth + 1));
+                }
+                out.push(e);
+            }
+        }
+    }
+}
+
+/// Мережева тека — у фоновому потоці; готовий список забирає `App::poll_net`.
+pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, show_hidden: bool) -> std::sync::mpsc::Receiver<Result<Vec<Entry>, String>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        win::com_init();
+        let mut types = TypeNames::default();
+        let r = list_dir(&dir, show_hidden, &mut types).map_err(|e| io_err(&e)).map(|mut v| {
+            list_expanded(&mut v, &expanded, show_hidden, &mut types);
+            v
+        });
+        let _ = tx.send(r);
+        win::wake();
+    });
+    rx
+}
+
+/// Підтеки для дерева й меню «›»: локальні — одразу; мережеві — останні відомі (`None` — ще читаються),
+/// а свіжі дочитує фоновий потік.
+pub fn list_subdirs_bg(dir: &Path, show_hidden: bool) -> Option<Vec<(String, PathBuf)>> {
+    use std::time::{Duration, Instant};
+    type Subs = (Option<Vec<(String, PathBuf)>>, Option<Instant>);
+    static SUBS: std::sync::Mutex<std::collections::BTreeMap<(PathBuf, bool), Subs>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    if !win::is_net_path(dir) {
+        return Some(list_subdirs(dir, show_hidden));
+    }
+    let key = (dir.to_path_buf(), show_hidden);
+    let mut m = SUBS.lock().unwrap();
+    let (subs, read) = match m.get(&key) {
+        // порожній список міг бути тому, що комп'ютер не відповів, — питати частіше
+        Some((s, at)) => (s.clone(), at.is_some_and(|t| t.elapsed() > Duration::from_secs(if s.as_ref().is_some_and(|v| !v.is_empty()) { 60 } else { 15 }))),
+        None => (None, true),
+    };
+    if read {
+        m.insert(key.clone(), (subs.clone(), None));
+        std::thread::spawn(move || {
+            let v = list_subdirs(&key.0, key.1);
+            SUBS.lock().unwrap().insert(key, (Some(v), Some(Instant::now())));
+            win::wake();
+        });
+    }
+    subs
+}
+
 /// Лише підтеки (для дерева та меню «›» у рядку шляху).
 pub fn list_subdirs(dir: &Path, show_hidden: bool) -> Vec<(String, PathBuf)> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };

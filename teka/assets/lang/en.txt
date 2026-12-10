@@ -3997,3 +3997,7 @@ uk: рукостискання
 en: handshake
 uk: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
 en: the server is not responding — the connection was lost (did the computer go to sleep or leave the network?)
+uk: Відкриття «{name}»
+en: Opening “{name}”
+uk: не в мережі
+en: offline

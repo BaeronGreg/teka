@@ -85,8 +85,12 @@ impl Tree {
         self.cache.retain(|k, _| !dirs.contains(k));
     }
 
-    fn subdirs(&mut self, p: &Path, hidden: bool) -> Vec<(String, PathBuf)> {
-        self.cache.entry(p.to_path_buf()).or_insert_with(|| list_subdirs(p, hidden)).clone()
+    /// `None` — мережева тека ще читається.
+    fn subdirs(&mut self, p: &Path, hidden: bool) -> Option<Vec<(String, PathBuf)>> {
+        if crate::win::is_net_path(p) {
+            return crate::model::list_subdirs_bg(p, hidden);
+        }
+        Some(self.cache.entry(p.to_path_buf()).or_insert_with(|| list_subdirs(p, hidden)).clone())
     }
 
     /// Клавіші, коли дерево у фокусі: ↑/↓ — курсор, →/+ — розгорнути, ←/− — згорнути (← на згорнутому — до батька),
@@ -252,14 +256,13 @@ impl Tree {
             })
             .body(|ui| {
                 self.in_drives = true;
-                for d in cx.drives.to_vec() {
+                // мережеві диски — у «Серверах» нижче (0.44.14)
+                for d in cx.drives.iter().filter(|d| d.kind != crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
                     let ic = cx.icons.real(&ctx, &d.root);
                     self.node(ui, cx, &d.root, &d.name, ic, false, false);
                 }
                 self.in_drives = false;
             });
-        // гілку показано — більше не розгортати силоміць (користувач може згорнути)
-        self.reveal = None;
         let ic = cx.icons.stock(&ctx, SI_NETWORK);
         if leaf(ui, ic, crate::i18n::t("Мережа")).on_hover_text(crate::i18n::t("Відкрити «Мережу» в Провіднику")).clicked() {
             cx.actions.push(Action::OpenShell("shell:NetworkPlacesFolder".into()));
@@ -322,6 +325,14 @@ impl Tree {
         let ic = cx.icons.stock(&ctx, SI_WORLD);
         // сервери з адресної книги: FTP, SFTP, WebDAV — тип у підказці й сірим після назви (0.36)
         group(ui, closing, ic, crate::i18n::t("Сервери"), "ftp", true, |ui| {
+            // тека іншого комп'ютера, підключена як диск
+            self.in_drives = true;
+            for d in cx.drives.iter().filter(|d| d.kind == crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
+                let ic = cx.icons.real(&ctx, &d.root);
+                let label = if crate::win::net_drive_offline(&d.root) { format!("{}  · {}", d.name, crate::i18n::t("не в мережі")) } else { d.name.clone() };
+                self.node(ui, cx, &d.root, &label, ic, false, false);
+            }
+            self.in_drives = false;
             for s in cx.sites.to_vec() {
                 let cur = matches!(cx.current, Some(Loc::Ftp(b, p)) if format!("{b}{p}") == s.url);
                 let kind = crate::ftp::kind_label(&s.url);
@@ -333,6 +344,8 @@ impl Tree {
                 cx.actions.push(Action::FtpConnect);
             }
         });
+        // гілку показано — більше не розгортати силоміць (користувач може згорнути)
+        self.reveal = None;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -415,9 +428,10 @@ impl Tree {
             })
             .body(|ui| {
                 let subs = self.subdirs(path, cx.hidden);
-                if subs.is_empty() {
-                    ui.weak(crate::i18n::t("(порожньо)"));
+                if subs.as_ref().is_none_or(|s| s.is_empty()) {
+                    ui.weak(crate::i18n::t(if subs.is_none() { crate::ftp::LOADING } else { "(порожньо)" }));
                 }
+                let subs = subs.unwrap_or_default();
                 let ctx = ui.ctx().clone();
                 for (n, p) in subs {
                     let ic = cx.icons.for_dir(&ctx, &p);

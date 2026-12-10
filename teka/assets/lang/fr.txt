@@ -3997,3 +3997,7 @@ uk: рукостискання
 fr: négociation
 uk: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
 fr: le serveur ne répond pas — la connexion a été perdue (l’ordinateur s’est-il mis en veille ou a-t-il quitté le réseau ?)
+uk: Відкриття «{name}»
+fr: Ouverture de « {name} »
+uk: не в мережі
+fr: hors ligne

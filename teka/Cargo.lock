@@ -3064,7 +3064,7 @@ dependencies = [
 
 [[package]]
 name = "teka"
-version = "0.44.13"
+version = "0.44.14"
 dependencies = [
  "arboard",
  "eframe",

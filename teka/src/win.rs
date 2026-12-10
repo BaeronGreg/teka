@@ -209,6 +209,22 @@ fn net_drive_data(letter: char) -> DriveData {
     d.data.clone()
 }
 
+/// Раз на 30 с перевірити мережеві диски у фоні: комп'ютер міг прокинутися або заснути.
+pub fn poll_net_drives(drives: &[DriveInfo]) {
+    for l in drives.iter().filter(|d| d.kind == DriveKind::Network).filter_map(|d| d.root.to_string_lossy().chars().next()) {
+        let old = NET_DRIVES.lock().unwrap().get(&l).is_some_and(|d| d.checked.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(30)));
+        if old {
+            net_drive_data(l);
+        }
+    }
+}
+
+/// Чи не відповів мережевий диск на останню перевірку (комп'ютер вимкнено або він спить).
+pub fn net_drive_offline(root: &Path) -> bool {
+    let Some(l) = root.to_string_lossy().chars().next() else { return false };
+    NET_DRIVES.lock().unwrap().get(&l).is_some_and(|d| d.checked.is_some() && d.data.total == 0)
+}
+
 /// Корінь мережевого шляху: «M:\» для мережевого диска, «\\сервер\ресурс\» для UNC; `None` — шлях локальний.
 fn net_root(p: &Path) -> Option<PathBuf> {
     use std::path::{Component, Prefix};
@@ -218,6 +234,19 @@ fn net_root(p: &Path) -> Option<PathBuf> {
         Prefix::UNC(..) | Prefix::VerbatimUNC(..) => Some(root),
         Prefix::Disk(_) if unsafe { GetDriveTypeW(wide(&root).as_ptr()) } == 4 => Some(root),
         _ => None,
+    }
+}
+
+/// Чи шлях на мережевому диску або сервері (без звертання до мережі). Такі шляхи не читати в потоці вікна:
+/// комп'ютер може спати, і кожен запит чекатиме на тайм-аут.
+pub fn is_net_path(p: &Path) -> bool {
+    net_root(p).is_some()
+}
+
+/// Перемалювати вікно (фоновий потік закінчив роботу).
+pub fn wake() {
+    if let Some(c) = NET_WAKER.get() {
+        c.request_repaint();
     }
 }
 

@@ -37,7 +37,13 @@ impl App {
     /// Шлях ззовні (0.42): якщо тека вже відкрита у вкладці (спершу активна панель, у ній — активна
     /// вкладка), перейти до цієї вкладки, а файл — виділити в ній; інакше нова вкладка в активній панелі.
     pub(super) fn open_external(&mut self, path: PathBuf) {
-        let (dir, file) = if path.is_dir() {
+        let (dir, file) = if win::is_net_path(&path) {
+            // мережу в потоці вікна не питати: з розширенням — файл, без нього — тека
+            match path.parent().filter(|_| path.extension().is_some()).map(Path::to_path_buf) {
+                Some(d) => (d, Some(path)),
+                None => (path, None),
+            }
+        } else if path.is_dir() {
             (path, None)
         } else if path.is_file() {
             match path.parent() {
@@ -111,7 +117,8 @@ impl App {
     /// Підставити мітки з бази в елементи вкладки.
     pub(super) fn apply_labels(labels: &std::collections::HashMap<String, u8>, marks: &std::collections::HashMap<String, u8>, rules: &[(crate::filters::Compiled, u8)], ads: bool, tab: &mut Tab) {
         // мітки з потоків NTFS — лише для звичайних тек розумного розміру (кожен файл — окреме читання)
-        let ads = ads && matches!(tab.loc, Loc::Dir(_)) && tab.entries.len() <= 5000;
+        // (у мережевій теці це запит до сервера на кожен файл — там лише мітки з налаштувань)
+        let ads = ads && tab.loc.dir().is_some_and(|d| matches!(tab.loc, Loc::Dir(_)) && !win::is_net_path(d)) && tab.entries.len() <= 5000;
         if labels.is_empty() && marks.is_empty() && rules.is_empty() && !ads {
             return;
         }
@@ -210,9 +217,56 @@ impl App {
         self.sizes_dirty = true;
     }
 
+    /// Мережева тека (0.44.14): почати читання у фоні. true — списку ще немає, вкладку не завантажувати;
+    /// коли він буде готовий, `poll_net` позначить її на завантаження знову.
+    fn defer_net(&mut self, p: usize) -> bool {
+        let hidden = self.show_hidden;
+        let tab = self.panes[p].tab_mut();
+        let Loc::Dir(d) = &tab.loc else { return false };
+        if tab.net_ready.is_some() || !win::is_net_path(d) {
+            return false;
+        }
+        let d = d.clone();
+        tab.loaded = true;
+        if !tab.net_shown {
+            tab.entries.clear();
+            tab.error = Some(crate::ftp::LOADING.into());
+            tab.resort();
+        }
+        match self.net_lists.iter_mut().find(|x| x.0 == tab.loc) {
+            Some(x) => x.1 = true, // уже читається — зміни після початку читання забере повторне
+            None => self.net_lists.push((tab.loc.clone(), false, crate::model::list_dir_bg(d, tab.expanded.clone(), hidden))),
+        }
+        true
+    }
+
+    /// Забрати прочитані у фоні мережеві теки.
+    pub(super) fn poll_net(&mut self) {
+        let mut i = 0;
+        while i < self.net_lists.len() {
+            let res = match self.net_lists[i].2.try_recv() {
+                Ok(r) => r,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    i += 1;
+                    continue;
+                }
+                Err(_) => Err(crate::i18n::t("З'єднання перервано").into()),
+            };
+            let (loc, again, _) = self.net_lists.remove(i);
+            for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc) {
+                // після невдачі не питати вдруге одразу: ще один тайм-аут
+                t.net_ready = if again && res.is_ok() { None } else { Some(res.clone()) };
+                t.loaded = false;
+            }
+        }
+    }
+
     pub(super) fn ensure_loaded(&mut self) {
         for p in self.visible_panes() {
             if !self.tab(p).loaded {
+                if self.defer_net(p) {
+                    continue;
+                }
                 if self.tab(p).loc == Loc::ThisPc {
                     self.drives = win::drives();
                     let f = self.drives_fmt.clone();
@@ -243,6 +297,7 @@ impl App {
                     }
                 }
                 tab.manual = tab.loc.dir().and_then(|d| self.manual_orders.get(&d.to_string_lossy().to_lowercase())).cloned().unwrap_or_default();
+                crate::crashlog::doing(format!("читання: {}", tab.loc.title()));
                 tab.load(hidden, &mut self.types);
                 // глобальні фільтри: ці шаблони не показуються ніколи
                 let pats: Vec<String> = self.nav.hide_patterns.split(';').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect();

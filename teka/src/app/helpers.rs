@@ -145,13 +145,14 @@ impl App {
             return;
         }
         if let Some(w) = &mut self.watcher {
-            for d in self.watched.difference(&want) {
+            for d in self.watched.difference(&want).filter(|d| !win::is_net_path(d)) {
                 let _ = w.unwatch(d);
             }
-            for d in want.difference(&self.watched) {
+            for d in want.difference(&self.watched).filter(|d| !win::is_net_path(d)) {
                 let _ = w.watch(d, notify::RecursiveMode::NonRecursive);
             }
         }
+        let _ = self.net_watch.send(want.iter().filter(|d| win::is_net_path(d)).cloned().collect());
         self.watched = want;
     }
 

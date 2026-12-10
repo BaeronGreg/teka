@@ -43,7 +43,7 @@ impl App {
                     if s.len() == 2 && s.ends_with(':') {
                         path = PathBuf::from(format!("{s}\\"));
                     }
-                    if path.is_dir() {
+                    if (win::is_net_path(&path) && path.extension().is_none()) || path.is_dir() {
                         self.tab_mut(i).navigate(Loc::Dir(path));
                     } else if path.is_file() && self.image_viewer && crate::imaging::is_image(&path) {
                         // фото за шляхом — у вбудованому переглядачі (з фото тієї ж теки)
@@ -185,8 +185,17 @@ impl App {
                 if is_dir {
                     self.active = i;
                     self.tab_mut(i).navigate(Loc::Dir(path));
-                } else if let Err(e) = win::open(&path) {
-                    self.status(e);
+                } else if win::is_net_path(&path) {
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    self.jobs.submit_net(crate::tr!("Відкриття «{name}»", name), move || {
+                        win::com_init();
+                        win::open(&path).map(|_| None)
+                    });
+                } else {
+                    crate::crashlog::doing(format!("відкриття: {}", path.display()));
+                    if let Err(e) = win::open(&path) {
+                        self.status(e);
+                    }
                 }
             }
             Action::AddFavorite(path) => {

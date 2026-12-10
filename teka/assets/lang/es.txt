@@ -3997,3 +3997,7 @@ uk: рукостискання
 es: negociación
 uk: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
 es: el servidor no responde: se perdió la conexión (¿el equipo entró en suspensión o salió de la red?)
+uk: Відкриття «{name}»
+es: Abriendo «{name}»
+uk: не в мережі
+es: sin conexión

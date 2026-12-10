@@ -12,7 +12,7 @@ use crate::app::{check, mi, nav_btn, Action, accent, BAR_BLUE, BAR_RED, dim};
 use crate::format::FolderFormat;
 use egui_extras::{Column, TableBuilder};
 use crate::icons::Icons;
-use crate::model::{fmt_size, list_subdirs, plural, SortKey};
+use crate::model::{fmt_size, list_subdirs_bg, plural, SortKey};
 use crate::pane::{Loc, Pane, Tab};
 use crate::sizes::DirSizes;
 use crate::thumbs::Thumbs;
@@ -162,10 +162,19 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                 }
             }
             Loc::Dir(dir) => {
-                if let Some(e) = &tab.error {
+                if tab.error.as_deref() == Some(crate::ftp::LOADING) {
+                    ui.add_space(24.0);
+                    ui.vertical_centered(|ui| {
+                        ui.add(egui::Spinner::new());
+                        ui.weak(crate::i18n::t(crate::ftp::LOADING));
+                    });
+                } else if let Some(e) = &tab.error {
                     ui.add_space(24.0);
                     ui.vertical_centered(|ui| {
                         ui.colored_label(crate::theme::pal().error, crate::tr!("⚠ Не вдалося відкрити теку\n{e}", e));
+                        if ui.button(crate::i18n::t("Спробувати ще раз")).clicked() {
+                            cx.actions.push(Action::Refresh(pi));
+                        }
                     });
                 } else {
                     crate::list::list_view(ui, pi, tab, cx, &dir, false);
@@ -555,10 +564,11 @@ fn crumb_menu(ui: &mut Ui, pi: usize, loc: &Loc, cx: &mut Cx) {
             ui.weak(crate::i18n::t("Віртуальна панель"));
         }
         Loc::Dir(p) => {
-            let subs = list_subdirs(p, false);
-            if subs.is_empty() {
-                ui.weak(crate::i18n::t("Немає підтек"));
+            let subs = list_subdirs_bg(p, false);
+            if subs.as_ref().is_none_or(|s| s.is_empty()) {
+                ui.weak(crate::i18n::t(if subs.is_none() { crate::ftp::LOADING } else { "Немає підтек" }));
             }
+            let subs = subs.unwrap_or_default();
             for (n, sp) in subs {
                 if ui.button(n).clicked() {
                     cx.actions.push(Action::Navigate(pi, Loc::Dir(sp)));

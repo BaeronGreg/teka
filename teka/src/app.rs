@@ -197,6 +197,10 @@ pub struct App {
     /// Шлях для наступного сценарію Rhai замість виділення (кнопка з меню дерева/диска, 0.35).
     rhai_target: Option<PathBuf>,
     /// Перелік FTP-тек, що завантажуються у фоні: (панель, тека, результат).
+    /// Мережеві теки, що читаються у фоні: (місце, перечитати ще раз після завершення, результат).
+    net_lists: Vec<(Loc, bool, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>)>,
+    /// Стеження за мережевими теками — в окремому потоці (`net_watch`).
+    net_watch: std::sync::mpsc::Sender<HashSet<PathBuf>>,
     ftp_lists: Vec<(usize, Loc, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>)>,
     hotkey: Option<crate::system::Hotkey>,
     /// Фоновий режим (0.26): значок у треї, хук подвійного кліку по робочому столу, вікно першого запуску.
@@ -321,6 +325,17 @@ impl eframe::App for App {
         let ctx = &root.ctx().clone();
         if win::take_drives_changed() {
             self.drives = win::drives();
+            // комп'ютер знову в мережі — відкрити теки, які не вдалося прочитати
+            for t in crate::app::wins::all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
+                let dead = t.error.as_deref().is_some_and(|e| e != crate::ftp::LOADING);
+                if dead && matches!(&t.loc, Loc::Dir(d) if win::is_net_path(d) && !win::net_drive_offline(d)) {
+                    t.loaded = false;
+                }
+            }
+        }
+        if self.drives.iter().any(|d| d.kind == win::DriveKind::Network) {
+            win::poll_net_drives(&self.drives);
+            ctx.request_repaint_after(Duration::from_secs(31));
         }
         if crate::system::take_admin_cancelled() {
             self.status(crate::i18n::t("Перезапуск скасовано"));
@@ -356,6 +371,7 @@ impl eframe::App for App {
         self.poll_searches(ctx);
         self.poll_columns();
         self.poll_ftp(ctx);
+        self.poll_net();
         self.poll_changes(ctx);
         self.request_sizes();
         self.apply_sizes();
@@ -366,6 +382,7 @@ impl eframe::App for App {
         }
 
         self.window_body(root, ctx, true);
+        crate::crashlog::doing(String::new());
         crate::textmenu::frame(ctx);
         let mut vi = 0;
         while vi < self.imgviews.len() {
@@ -437,7 +454,8 @@ impl eframe::App for App {
         let folders = {
             let (panes, active, dual, ..) = self.main_state();
             std::array::from_fn(|i| match &panes[i].tab().loc {
-                Loc::Dir(d) if dual || i == active => Some(d.clone()),
+                // мережеву — ні: Windows шукала б її в мережі в цьому потоці
+                Loc::Dir(d) if (dual || i == active) && !win::is_net_path(d) => Some(d.clone()),
                 _ => None,
             })
         };

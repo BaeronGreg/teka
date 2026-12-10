@@ -61,7 +61,7 @@ impl Viewer {
             let is_text = !e.is_dir && (TEXT_EXT.contains(&e.ext.as_str()) || (e.ext.is_empty() && e.size < MAX_TEXT));
 
             // документ з обробником Windows (PDF, Office…) — справжній перегляд
-            let doc = (!is_text || matches!(e.ext.as_str(), "md" | "markdown" | "html" | "htm")) && !e.is_dir && e.path.exists() && {
+            let doc = (!is_text || matches!(e.ext.as_str(), "md" | "markdown" | "html" | "htm")) && !e.is_dir && (crate::win::is_net_path(&e.path) || e.path.exists()) && {
                 if self.wanted.as_ref().is_none_or(|(p, _)| p != &e.path) {
                     self.wanted = Some((e.path.clone(), crate::preview::wanted(&e.path)));
                 }
@@ -139,7 +139,7 @@ impl Viewer {
             }
 
             // метадані Windows: розміри зображення, камера, тривалість, виконавець, автор…
-            if e.path.exists() {
+            if crate::win::is_net_path(&e.path) || e.path.exists() {
                 let fresh = matches!(&self.props, Some((p, m, _)) if p == &e.path && *m == e.modified);
                 if !fresh {
                     self.props = Some((e.path.clone(), e.modified, crate::win::file_properties(&e.path)));

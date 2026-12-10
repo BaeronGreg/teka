@@ -104,6 +104,12 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.44.14
+- **A sleeping computer no longer freezes Teka.** Folders of another computer connected as a drive (a MacBook, a NAS) are now read in the background: while it sleeps or is turned off, Teka keeps working and shows “Connecting to the server…”, then a message with a “Try again” button. When the computer is back, the folder opens by itself.
+- **Such computers are under “Servers”.** In the folder tree, network drives moved from “This PC” to “Servers”; if the computer does not respond, it is marked “offline”.
+- **Faster over Wi-Fi.** In network folders Teka no longer asks the server separately for the label and icon of every file. Labels set in Teka are still shown.
+- **Freezes are written to the crash log.** If the window stops responding for more than 10 s, Teka records it, even when Windows or you close the frozen program. Before, the log only had crashes.
+
 ### What's new in 0.44.13
 - **An unreachable network drive no longer freezes Teka.** If a computer whose folder is mapped as a drive is turned off, Windows waits about 20 s for every request to that drive, and Teka's window froze with it — at startup, in “This PC” and when closing. Network drives and frequent folders are now checked in the background. Opening a folder on such a drive yourself still has to wait for the network.
 - **No second Teka.** While the window was busy, another launch got no answer and opened a second copy. Now the running Teka always answers.

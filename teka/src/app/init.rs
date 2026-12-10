@@ -2,8 +2,60 @@
 
 use super::*;
 
+/// Стеження за теками: змінені теки — у `changed`.
+fn dir_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context) -> Option<notify::RecommendedWatcher> {
+    notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        if let Ok(ev) = res {
+            if matches!(ev.kind, notify::EventKind::Access(_)) {
+                return;
+            }
+            if let Ok(mut s) = changed.lock() {
+                for p in ev.paths {
+                    if let Some(par) = p.parent() {
+                        s.insert(par.to_path_buf());
+                    }
+                }
+            }
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
+    })
+    .ok()
+}
+
+/// Стеження за мережевими теками в окремому потоці: `watch` і `unwatch` чекають на відповідь мережі.
+/// У канал надсилається весь набір потрібних тек.
+fn net_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context) -> std::sync::mpsc::Sender<HashSet<PathBuf>> {
+    use notify::Watcher;
+    let (tx, rx) = std::sync::mpsc::channel::<HashSet<PathBuf>>();
+    let _ = std::thread::Builder::new().name("net-watch".into()).spawn(move || {
+        let mut watcher = None;
+        let mut cur: HashSet<PathBuf> = HashSet::new();
+        while let Ok(mut want) = rx.recv() {
+            while let Ok(newer) = rx.try_recv() {
+                want = newer;
+            }
+            if watcher.is_none() && !want.is_empty() {
+                watcher = dir_watcher(changed.clone(), ctx.clone());
+            }
+            let Some(w) = &mut watcher else { continue };
+            for d in cur.difference(&want) {
+                let _ = w.unwatch(d);
+            }
+            cur.retain(|d| want.contains(d));
+            for d in want {
+                if !cur.contains(&d) && w.watch(&d, notify::RecursiveMode::NonRecursive).is_ok() {
+                    cur.insert(d);
+                }
+            }
+        }
+    });
+    tx
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, cfg: Config, startup: Vec<String>) -> Self {
+        // запис минулого запуску — до того, як цей запуск зможе зробити власний
+        let crash_report = crate::crashlog::take_new().map(|s| (s, true));
         // канал — найперше: поки триває запуск, повторний запуск має знайти цю «Теку», а не відкрити другу
         let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(startup));
         crate::system::start_server(cc.egui_ctx.clone(), inbox.clone());
@@ -36,6 +88,7 @@ impl App {
         crate::system::refresh_explorer_commands();
         let hotkey = if cfg.hotkey { crate::system::Hotkey::start(cc.egui_ctx.clone()).ok() } else { None };
         crate::system::remember_main();
+        crate::crashlog::watch_hangs();
         crate::shellmenu::warm_up(cc.egui_ctx.clone());
         let started_bg = std::env::args().any(|a| a == "--background");
         if cfg.nav.autostart {
@@ -68,23 +121,8 @@ impl App {
         }
 
         let changed: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
-        let (c2, ctx2) = (changed.clone(), cc.egui_ctx.clone());
-        let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-            if let Ok(ev) = res {
-                if matches!(ev.kind, notify::EventKind::Access(_)) {
-                    return;
-                }
-                if let Ok(mut s) = c2.lock() {
-                    for p in ev.paths {
-                        if let Some(par) = p.parent() {
-                            s.insert(par.to_path_buf());
-                        }
-                    }
-                }
-                ctx2.request_repaint_after(Duration::from_millis(50));
-            }
-        })
-        .ok();
+        let watcher = dir_watcher(changed.clone(), cc.egui_ctx.clone());
+        let net_watch = net_watcher(changed.clone(), cc.egui_ctx.clone());
 
         App {
             panes,
@@ -115,7 +153,7 @@ impl App {
             hover_pane: None,
             focus_quick: false,
             update_win: false,
-            crash_report: crate::crashlog::take_new().map(|s| (s, true)),
+            crash_report,
             text_focus: false,
             paste_was_down: false,
             window: cfg.window,
@@ -194,6 +232,8 @@ impl App {
             script_if: Vec::new(),
             script_item: None,
             rhai_target: None,
+            net_lists: Vec::new(),
+            net_watch,
             ftp_lists: Vec::new(),
             hotkey,
             tray,

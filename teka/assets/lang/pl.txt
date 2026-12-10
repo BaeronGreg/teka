@@ -3997,3 +3997,7 @@ uk: рукостискання
 pl: uzgadnianie połączenia
 uk: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
 pl: serwer nie odpowiada — połączenie zostało zerwane (komputer przeszedł w uśpienie lub zniknął z sieci?)
+uk: Відкриття «{name}»
+pl: Otwieranie „{name}”
+uk: не в мережі
+pl: offline

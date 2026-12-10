@@ -96,7 +96,8 @@ impl Loc {
         if let Some((site, path, _)) = crate::ftp::parse(s) {
             return Loc::Ftp(site.base, path);
         }
-        if s.is_empty() || !Path::new(s).is_dir() {
+        // мережеву теку не перевіряти: комп'ютер може спати, а список однаково читається у фоні
+        if s.is_empty() || !(crate::win::is_net_path(Path::new(s)) || Path::new(s).is_dir()) {
             Loc::ThisPc
         } else {
             Loc::Dir(PathBuf::from(s))
@@ -174,6 +175,10 @@ pub struct Tab {
     pub expanded: HashSet<PathBuf>,
     /// Ручний порядок назв у теці (для `SortKey::Manual`).
     pub manual: Vec<String>,
+    /// Мережева тека: список, прочитаний у фоні (`App::poll_net`), який забере наступний `load`.
+    pub net_ready: Option<Result<Vec<Entry>, String>>,
+    /// Чи показано вже список цієї мережевої теки (тоді під час перечитування він лишається на екрані).
+    pub net_shown: bool,
 }
 
 impl Tab {
@@ -211,6 +216,8 @@ impl Tab {
             search: None,
             expanded: HashSet::new(),
             manual: Vec::new(),
+            net_ready: None,
+            net_shown: false,
         }
     }
 
@@ -235,6 +242,8 @@ impl Tab {
         self.collapsed.clear();
         self.expanded.clear();
         self.fmt_pending = true;
+        self.net_ready = None;
+        self.net_shown = false;
     }
 
     /// Оновити «слід»: нова тека поза ним — новий слід; тека на шляху сліду (або «Цей ПК») — слід лишається.
@@ -309,17 +318,26 @@ impl Tab {
             // результати пошуку наповнює App::poll_searches
             // вміст наповнює App (пошук, колекція, архів)
             Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) => self.error = None,
-            Loc::Dir(p) => match list_dir(p, show_hidden, types) {
-                Ok(v) => {
-                    self.entries = v;
-                    self.error = None;
-                    self.load_expanded(show_hidden, types);
+            Loc::Dir(p) => {
+                let net = self.net_ready.take();
+                self.net_shown = matches!(net, Some(Ok(_)));
+                let res = net.unwrap_or_else(|| {
+                    list_dir(p, show_hidden, types).map_err(|e| crate::model::io_err(&e)).map(|mut v| {
+                        crate::model::list_expanded(&mut v, &self.expanded, show_hidden, types);
+                        v
+                    })
+                });
+                match res {
+                    Ok(v) => {
+                        self.entries = v;
+                        self.error = None;
+                    }
+                    Err(e) => {
+                        self.entries.clear();
+                        self.error = Some(e);
+                    }
                 }
-                Err(e) => {
-                    self.entries.clear();
-                    self.error = Some(crate::model::io_err(&e));
-                }
-            },
+            }
         }
         if let Loc::Dir(_) = self.loc {
             let names: HashSet<&PathBuf> = self.entries.iter().map(|e| &e.path).collect();
@@ -329,26 +347,6 @@ impl Tab {
             }
         }
         self.resort();
-    }
-
-    /// Дочитати вміст розгорнутих тек (рекурсивно для розгорнутих усередині).
-    fn load_expanded(&mut self, show_hidden: bool, types: &mut TypeNames) {
-        if self.expanded.is_empty() {
-            return;
-        }
-        let mut stack: Vec<(PathBuf, u8)> =
-            self.entries.iter().filter(|e| e.is_dir && self.expanded.contains(&e.path)).map(|e| (e.path.clone(), 1)).collect();
-        while let Some((d, depth)) = stack.pop() {
-            if let Ok(v) = list_dir(&d, show_hidden, types) {
-                for mut e in v {
-                    e.depth = depth;
-                    if e.is_dir && self.expanded.contains(&e.path) && depth < 32 {
-                        stack.push((e.path.clone(), depth + 1));
-                    }
-                    self.entries.push(e);
-                }
-            }
-        }
     }
 
     pub fn toggle_expand(&mut self, p: &Path) {

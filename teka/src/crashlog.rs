@@ -1,6 +1,8 @@
 //! Локальний журнал збоїв (0.44.4): паніки й аварійні винятки Windows пишуться в `teka-crash.log`
 //! у теці даних (`config::data_dir()`); нікуди не надсилаються. Після збою поруч лишається
 //! `teka-crash.new` з останнім записом — наступний запуск показує його у вікні (`take_new`).
+//! Зависання (0.44.14): завислу програму закриває Windows або користувач, без паніки й винятку, тому
+//! окремий потік (`watch_hangs`) стежить, чи відповідає вікно, і пише запис, поки воно ще висить.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -71,6 +73,111 @@ unsafe extern "system" fn on_exception(info: *const windows_sys::Win32::System::
     0 // EXCEPTION_CONTINUE_SEARCH — далі Windows завершує процес як звичайно
 }
 
+/// Що зараз робить потік вікна — для запису про зависання.
+static DOING: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub fn doing(what: String) {
+    if let Ok(mut g) = DOING.lock() {
+        *g = what;
+    }
+}
+
+/// Чи відповідає вікно (порожнє повідомлення, без дії). Помилка, крім тайм-ауту, — вікна вже немає.
+fn responds(h: usize, ms: u32) -> bool {
+    use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
+    use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageTimeoutW;
+    unsafe {
+        SetLastError(0);
+        let mut r = 0usize;
+        SendMessageTimeoutW(h as _, 0, 0, 0, 0, ms, &mut r) != 0 || GetLastError() != 1460 // ERROR_TIMEOUT
+    }
+}
+
+/// Стежити за головним вікном: не відповідає понад ≈ 10 с — запис у журнал.
+pub fn watch_hangs() {
+    use std::time::{Duration, Instant};
+    let _ = std::thread::Builder::new().name("watchdog".into()).spawn(|| loop {
+        std::thread::sleep(Duration::from_secs(5));
+        let h = crate::system::main_window() as usize;
+        let t = Instant::now();
+        // двічі: після пробудження комп'ютера перша перевірка може не встигнути
+        if h == 0 || responds(h, 5000) || responds(h, 5000) {
+            continue;
+        }
+        // окремо від запису: потік вікна не тримає цей замок довше, ніж пише рядок
+        let what = DOING.try_lock().map(|g| g.clone()).unwrap_or_default();
+        record(&format!("Зависання: вікно не відповідає понад 10 с\nОстання дія: {}\nСтек потоку вікна (модуль + зсув):\n{}", if what.is_empty() { "—" } else { &what }, window_stack(h)));
+        while !responds(h, 2000) {
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        // «Тека» жива — наступному запуску показувати нічого
+        let _ = std::fs::remove_file(new_path());
+        append(&format!("Вікно знову відповідає, зависання тривало {} с\n\n", t.elapsed().as_secs()));
+    });
+}
+
+/// Адреси повернення зі стека потоку вікна. Поки потік зупинено, нічого не виділяти й не блокувати:
+/// він може тримати замок купи.
+#[cfg(target_arch = "x86_64")]
+fn window_stack(h: usize) -> String {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Diagnostics::Debug::{GetThreadContext, CONTEXT};
+    use windows_sys::Win32::System::Memory::{VirtualQuery, MEMORY_BASIC_INFORMATION};
+    use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, SuspendThread};
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+    #[repr(align(16))]
+    struct Ctx(CONTEXT);
+    let mut words = vec![0usize; 2048];
+    let (mut rip, mut n) = (0usize, 0usize);
+    unsafe {
+        let tid = GetWindowThreadProcessId(h as _, std::ptr::null_mut());
+        let th = OpenThread(0x0002 | 0x0008 | 0x0040, 0, tid); // SUSPEND_RESUME | GET_CONTEXT | QUERY_INFORMATION
+        if th.is_null() {
+            return String::new();
+        }
+        let mut c: Ctx = std::mem::zeroed();
+        c.0.ContextFlags = 0x0010_0001; // CONTEXT_CONTROL (AMD64)
+        let mut mbi: MEMORY_BASIC_INFORMATION = std::mem::zeroed();
+        if SuspendThread(th) != u32::MAX {
+            if GetThreadContext(th, &mut c.0) != 0 {
+                rip = c.0.Rip as usize;
+                let sp = c.0.Rsp as usize & !7;
+                if VirtualQuery(sp as _, &mut mbi, std::mem::size_of::<MEMORY_BASIC_INFORMATION>()) != 0 {
+                    n = ((mbi.BaseAddress as usize + mbi.RegionSize - sp) / 8).min(words.len());
+                    std::ptr::copy_nonoverlapping(sp as *const usize, words.as_mut_ptr(), n);
+                }
+            }
+            ResumeThread(th);
+        }
+        CloseHandle(th);
+    }
+    std::iter::once(rip).chain(words[..n].iter().copied()).filter_map(module_at).take(40).map(|(m, off)| format!("  {m} + 0x{off:X}\n")).collect()
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+fn window_stack(_h: usize) -> String {
+    String::new()
+}
+
+/// Модуль, якому належить адреса, і зсув від його початку.
+fn module_at(addr: usize) -> Option<(String, usize)> {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleExW};
+    if addr < 0x10000 {
+        return None;
+    }
+    unsafe {
+        let mut m = std::ptr::null_mut();
+        // FROM_ADDRESS | UNCHANGED_REFCOUNT
+        if GetModuleHandleExW(0x4 | 0x2, addr as *const u16, &mut m) == 0 || addr == m as usize {
+            return None;
+        }
+        let mut buf = [0u16; 260];
+        let n = GetModuleFileNameW(m, buf.as_mut_ptr(), buf.len() as u32) as usize;
+        let name = String::from_utf16_lossy(&buf[..n]);
+        Some((name.rsplit('\\').next().unwrap_or("").to_string(), addr - m as usize))
+    }
+}
+
 fn header() -> String {
     let now = crate::win::local_time_string(std::time::SystemTime::now()).unwrap_or_default();
     format!("=== {now} · Тека {} · {} ===\n", crate::update::current(), std::env::consts::ARCH)
@@ -79,12 +186,16 @@ fn header() -> String {
 /// Дописати запис у журнал і позначку для наступного запуску.
 pub fn record(body: &str) {
     let entry = format!("{}{body}\n", header());
+    append(&entry);
+    let _ = std::fs::write(new_path(), entry.as_bytes());
+}
+
+fn append(text: &str) {
     let p = path();
     trim(&p);
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
-        let _ = f.write_all(entry.as_bytes());
+        let _ = f.write_all(text.as_bytes());
     }
-    let _ = std::fs::write(new_path(), entry.as_bytes());
 }
 
 fn trim(p: &std::path::Path) {

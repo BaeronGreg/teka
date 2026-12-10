@@ -406,7 +406,7 @@ impl App {
         let folder = self.icons.folder(&ctx);
         let star = "★";
         let known_ic: Vec<Option<TextureId>> = known.iter().map(|(_, k)| self.icons.real(&ctx, k)).collect();
-        let dragging = DragAndDrop::payload::<DragFiles>(&ctx).map(|d| d.paths.iter().filter(|p| p.is_dir()).cloned().collect::<Vec<_>>());
+        let dragging = DragAndDrop::payload::<DragFiles>(&ctx).map(|d| d.paths.iter().filter(|p| win::dir_available(p)).cloned().collect::<Vec<_>>());
         egui::Panel::top("favbar")
             .frame(Frame::default().fill(crate::theme::pal().side).inner_margin(Margin::symmetric(8, 2)))
             .show(root, |ui| {

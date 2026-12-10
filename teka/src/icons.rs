@@ -29,7 +29,7 @@ pub fn special_dir(path: &Path, attrs: u32) -> bool {
         return false;
     }
     let s = path.as_os_str().as_encoded_bytes();
-    s.len() > 3 && s[0].is_ascii_alphabetic() && s[1] == b':' && s[2] == b'\\'
+    s.len() > 3 && s[0].is_ascii_alphabetic() && s[1] == b':' && s[2] == b'\\' && !win::is_net_path(path)
 }
 
 /// Назва теки так, як її показує Windows: для особливих тек (desktop.ini з LocalizedResourceName —
@@ -82,7 +82,7 @@ impl Icons {
             }
             return self.load(ctx, format!("<dir>{sfx}"), "folder", 0x10, true, large);
         }
-        if PER_FILE.contains(&e.ext.as_str()) {
+        if PER_FILE.contains(&e.ext.as_str()) && !win::is_net_path(&e.path) {
             let k = e.path.to_string_lossy().into_owned();
             return self.load(ctx, format!("{k}{sfx}"), &k, 0, false, large);
         }
@@ -130,6 +130,10 @@ impl Icons {
         // справжній значок недоступного мережевого диска Windows шукає до тайм-ауту мережі — стоковий
         if win::is_net_root(path) {
             return self.stock_sized(ctx, 9, !large); // SIID_DRIVENET
+        }
+        if win::is_net_path(path) {
+            let sfx = if large { ":L" } else { "" };
+            return self.load(ctx, format!("<dir>{sfx}"), "folder", 0x10, true, large);
         }
         if let Some((w, h, rgba)) = win::cloud_icon_resource(path).and_then(|spec| win::icon_from_resource(&spec, large)) {
             let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
