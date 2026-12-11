@@ -174,7 +174,7 @@ jobs:
           notes += "Download one of the files below:\n- `TekaSetup.exe` installs Teka for your user (Start menu shortcut, uninstall via Settings → Apps);\n- `Teka.exe` is the portable version, no installation needed.\n\n"
           notes += (f"## Нове в {short}\n\n{body}\n\n" if body else "")
           notes += "Завантажте один з файлів нижче:\n- `TekaSetup.exe` — встановлює «Теку» для вашого користувача (ярлик у меню «Пуск», видалення через «Параметри → Програми»);\n- `Teka.exe` — портативна версія, встановлення не потрібне.\n"
-          notes += "\n[Code signing policy](https://github.com/BaeronGreg/teka#code-signing-policy) · [Privacy policy](https://github.com/BaeronGreg/teka/blob/main/PRIVACY.md)\n"
+          notes += "\n[Privacy policy](https://github.com/BaeronGreg/teka/blob/main/PRIVACY.md)\n"
           open("notes.md", "w", encoding="utf-8").write(notes)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
               f.write(f"TITLE=Тека {short}\n")
