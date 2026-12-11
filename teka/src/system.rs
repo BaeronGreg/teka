@@ -777,6 +777,7 @@ pub fn restart() -> ! {
 /// Викликати з потоку вікна (реєстрації `shellwin` — thread_local).
 pub fn quit_now() -> ! {
     crate::background::remove_tray();
+    crate::archive::clean_temp(true);
     crate::shellwin::revoke_all();
     unsafe {
         windows_sys::Win32::System::Threading::TerminateProcess(windows_sys::Win32::System::Threading::GetCurrentProcess(), 0);

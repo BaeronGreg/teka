@@ -81,6 +81,7 @@ impl App {
         crate::cloud::set_waker(cc.egui_ctx.clone());
         // оновлення: прибрати рештки попереднього, перевірити нову версію у фоні
         crate::update::cleanup();
+        std::thread::spawn(|| crate::archive::clean_temp(false));
         crate::update::set_waker(cc.egui_ctx.clone());
         if cfg.nav.update_check {
             crate::update::check();

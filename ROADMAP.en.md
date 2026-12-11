@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.46.1** (2026-12-11). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.46.2** (2026-12-11). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -49,6 +49,7 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 
 ## History of completed plans
 - 0.44.2: more compact path bar without “This PC” at the start, OneDrive icon, garbled names.
+- 0.46.2: exact rectangle selection, “Show in folder” scrolls to the file, large folders at once, cache of files from archives.
 - 0.46.1: large RAR files without unpacking, files from archives in the background, the folder size under the pointer does not go stale.
 - 0.46: RAR and 7z without 7-Zip, viewing documents inside archives, choice of archiver.
 - 0.45.1: faster Recycle Bin and Network, their menu in the tree, several open settings groups, windows close without a “shadow”.

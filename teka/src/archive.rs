@@ -89,8 +89,67 @@ pub fn virtual_parts(p: &Path) -> Option<(PathBuf, String)> {
     Some((arc, inner))
 }
 
+/// Тимчасова тека цього запуску (`%TEMP%\\<назва>\\<pid>`): копії файлів з архівів для програм і переглядача.
+/// Своя для кожного процесу — інша «Тека» (портативна поруч зі встановленою) не прибере файл, який ще відкрито.
+pub fn temp_dir(kind: &str) -> PathBuf {
+    std::env::temp_dir().join(kind).join(std::process::id().to_string())
+}
+
+/// Прибрати тимчасові копії (0.46.2): під час виходу — свої (`own`), під час запуску — залишені процесами,
+/// яких уже немає. Файл, відкритий у програмі, не видаляється — його прибере наступний запуск.
+pub fn clean_temp(own: bool) {
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    for kind in ["teka-arc", "teka-view"] {
+        let base = std::env::temp_dir().join(kind);
+        if own {
+            let _ = std::fs::remove_dir_all(temp_dir(kind));
+            continue;
+        }
+        for e in std::fs::read_dir(&base).into_iter().flatten().flatten() {
+            let alive = e.file_name().to_string_lossy().parse::<u32>().is_ok_and(|pid| unsafe {
+                let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+                let live = !h.is_null();
+                if live {
+                    windows_sys::Win32::Foundation::CloseHandle(h);
+                }
+                live
+            });
+            if !alive {
+                let p = e.path();
+                let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+            }
+        }
+    }
+}
+
+/// Нещодавно прочитані файли з архівів (RAR, 7z…), до 256 МБ разом: повторне відкриття фото чи
+/// документа — з пам'яті, а не з архіву знову (у суцільному це секунди).
+static RECENT: std::sync::Mutex<Vec<(PathBuf, u64, Option<SystemTime>, String, std::sync::Arc<Vec<u8>>)>> = std::sync::Mutex::new(Vec::new());
+
 /// Вміст одного файлу архіву в пам'ять (без розпакування на диск).
 pub fn read_bytes(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
+    if is_zip(arc) {
+        return read_fresh(arc, inner);
+    }
+    let md = std::fs::metadata(arc).map_err(|e| crate::model::io_err(&e))?;
+    let (len, time) = (md.len(), md.modified().ok());
+    let hit = RECENT.lock().unwrap().iter().find(|x| x.0 == arc && x.1 == len && x.2 == time && x.3 == inner).map(|x| x.4.clone());
+    if let Some(b) = hit {
+        return Ok(b.to_vec());
+    }
+    let b = read_fresh(arc, inner)?;
+    if b.len() <= 64 << 20 {
+        let mut r = RECENT.lock().unwrap();
+        r.retain(|x| !(x.0 == arc && x.3 == inner));
+        r.push((arc.to_path_buf(), len, time, inner.to_string(), std::sync::Arc::new(b.clone())));
+        while r.iter().map(|x| x.4.len()).sum::<usize>() > 256 << 20 {
+            r.remove(0);
+        }
+    }
+    Ok(b)
+}
+
+fn read_fresh(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
     if is_zip(arc) {
         let mut a = open(arc)?;
         let mut f = a.by_name(inner).map_err(|e| format!("«{inner}»: {e}"))?;
@@ -259,7 +318,7 @@ fn children(all: &[crate::rarlist::Row], arc: &Path, inner: &str) -> Vec<Entry> 
                 Path::new(&name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default()
             };
             Entry {
-                wname: win::wide(&name),
+                skey: win::sort_key(&name),
                 path: base.join(&name),
                 is_dir,
                 size,
@@ -349,7 +408,7 @@ fn zip_extract(zip: &Path, selected: &[String], dest: &Path) -> Result<Option<Un
 
 /// Розпакувати один файл у тимчасову теку й повернути шлях (для відкриття).
 pub fn extract_temp(zip: &Path, inner: &str) -> Result<PathBuf, String> {
-    let dir = std::env::temp_dir().join("teka-arc").join(format!(
+    let dir = temp_dir("teka-arc").join(format!(
         "{}",
         SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
     ));

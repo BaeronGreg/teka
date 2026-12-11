@@ -782,7 +782,7 @@ impl App {
                     }
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.46.1" } else { "Teka 0.46.1" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.46.2" } else { "Teka 0.46.2" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));

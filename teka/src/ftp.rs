@@ -405,7 +405,7 @@ pub fn list(site: &Site, dir: &str) -> Result<Vec<Entry>, String> {
         .map(|(name, is_dir, size, mtime)| {
             let ext = if is_dir { String::new() } else { Path::new(&name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() };
             Entry {
-                wname: wide(&name),
+                skey: crate::win::sort_key(&name),
                 path: PathBuf::from(join(&site.base, dir, &name)),
                 is_dir,
                 size: if is_dir { 0 } else { size },

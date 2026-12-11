@@ -716,7 +716,7 @@ pub fn sample(src: &str) -> Result<String, String> {
     let now = SystemTime::now();
     let e = Entry {
         name: "Фото_2024_0042.jpg".into(),
-        wname: Vec::new(),
+        skey: Vec::new(),
         path: std::path::PathBuf::from(r"C:\Фото\Фото_2024_0042.jpg"),
         is_dir: false,
         size: 3 * 1024 * 1024 + 512 * 1024,
@@ -756,7 +756,7 @@ mod tests {
     fn entry(name: &str, size: u64, dir: bool) -> Entry {
         Entry {
             name: name.into(),
-            wname: Vec::new(),
+            skey: Vec::new(),
             path: PathBuf::from(format!(r"C:\Фото\{name}")),
             is_dir: dir,
             size,

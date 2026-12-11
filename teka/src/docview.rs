@@ -50,7 +50,7 @@ fn fetch_now(path: &Path, hex: bool, arc: &Path, inner: &str) -> Result<Fetched,
     if hex {
         return Ok((path.to_path_buf(), Some(b)));
     }
-    let dir = std::env::temp_dir().join("teka-view");
+    let dir = crate::archive::temp_dir("teka-view");
     let _ = std::fs::create_dir_all(&dir);
     let f = dir.join(path.file_name().unwrap_or_default());
     let _ = std::fs::write(&f, &b);

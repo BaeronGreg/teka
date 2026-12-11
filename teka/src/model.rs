@@ -16,7 +16,8 @@ pub const ATTR_DIRECTORY: u32 = 0x10;
 #[derive(Clone)]
 pub struct Entry {
     pub name: String,
-    pub wname: Vec<u16>,
+    /// Ключ сортування за назвою (`win::sort_key`): порівнювати байти швидше, ніж назви (0.46.2).
+    pub skey: Vec<u8>,
     pub path: PathBuf,
     pub is_dir: bool,
     pub size: u64,
@@ -54,7 +55,7 @@ impl Entry {
     pub fn blank() -> Self {
         Entry {
             name: String::new(),
-            wname: Vec::new(),
+            skey: Vec::new(),
             path: std::path::PathBuf::new(),
             is_dir: false,
             size: 0,
@@ -118,8 +119,8 @@ pub fn list_dir(dir: &Path, show_hidden: bool, types: &mut TypeNames) -> std::io
 
 /// Назва для сортування — та, яку видно: особливі теки показуються мовою Windows («Downloads» —
 /// «Завантаження»), і за справжньою назвою вони стояли б не на своєму місці (0.45).
-fn sort_name(path: &Path, attrs: u32, name: &str, is_dir: bool) -> Vec<u16> {
-    if is_dir { win::wide(&*crate::icons::shown_name(path, Some(attrs), name)) } else { win::wide(name) }
+fn sort_name(path: &Path, attrs: u32, name: &str, is_dir: bool) -> Vec<u8> {
+    if is_dir { win::sort_key(&crate::icons::shown_name(path, Some(attrs), name)) } else { win::sort_key(name) }
 }
 
 /// Елемент з метаданих (без назви типу — її підставляє головний потік через `TypeNames`).
@@ -132,7 +133,7 @@ pub fn make_entry(path: PathBuf, name: String, md: &std::fs::Metadata) -> Entry 
         Path::new(&name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default()
     };
     Entry {
-        wname: sort_name(&path, attrs, &name, is_dir),
+        skey: sort_name(&path, attrs, &name, is_dir),
         path,
         size: if is_dir { 0 } else { md.len() },
         modified: md.modified().ok(),
@@ -234,7 +235,7 @@ pub fn list_subdirs_bg(dir: &Path, show_hidden: bool) -> Option<Vec<(String, Pat
 /// Лише підтеки (для дерева та меню «›» у рядку шляху).
 pub fn list_subdirs(dir: &Path, show_hidden: bool) -> Vec<(String, PathBuf)> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut v: Vec<(Vec<u16>, String, PathBuf)> = rd
+    let mut v: Vec<(Vec<u8>, String, PathBuf)> = rd
         .flatten()
         .filter_map(|e| {
             let md = e.metadata().ok()?;
@@ -247,7 +248,7 @@ pub fn list_subdirs(dir: &Path, show_hidden: bool) -> Vec<(String, PathBuf)> {
             Some((sort_name(&p, a, &n, true), n, p))
         })
         .collect();
-    v.sort_by(|a, b| win::cmp_logical(&a.0, &b.0));
+    v.sort_by(|a, b| a.0.cmp(&b.0));
     v.into_iter().map(|(_, n, p)| (n, p)).collect()
 }
 
@@ -378,6 +379,15 @@ impl SortKey {
     }
 }
 
+/// Порядок за назвою: за ключем, якщо він є (готуються у фоні разом зі списком), інакше — як у Провіднику.
+fn name_cmp(a: &Entry, b: &Entry) -> std::cmp::Ordering {
+    if !a.skey.is_empty() && !b.skey.is_empty() {
+        a.skey.cmp(&b.skey)
+    } else {
+        win::cmp_logical(&win::wide(&a.name), &win::wide(&b.name))
+    }
+}
+
 pub fn sort_entries(v: &mut [Entry], key: SortKey, asc: bool) {
     // власний стовпець: значення обчислюються один раз перед сортуванням
     if let SortKey::Custom(id) = key {
@@ -391,7 +401,7 @@ pub fn sort_entries(v: &mut [Entry], key: SortKey, asc: bool) {
     }
     v.sort_by(|a, b| {
         b.is_dir.cmp(&a.is_dir).then_with(|| {
-            let name = || win::cmp_logical(&a.wname, &b.wname);
+            let name = || name_cmp(a, b);
             let o = match key {
                 SortKey::Name => name(),
                 SortKey::Size => a.size_val().cmp(&b.size_val()).then_with(name),

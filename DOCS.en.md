@@ -106,6 +106,12 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.2
+- **Rectangle selection picks exactly the rows it covers.** There is a small gap between table rows, and the rectangle ignored it: the further down the list, the more it slid onto the rows below.
+- **“Show in folder” from browsers and other programs scrolls to the file.** In large folders the file was selected but stayed off-screen: the request to scroll ran before the list had been read.
+- **Large folders open at once.** 27,000 items take 0.12 s, without “Reading…”. Names are in the same order as in File Explorer, but sorting now takes milliseconds instead of a tenth of a second, twice.
+- **Files from archives come from memory when opened again.** Temporary copies for programs and the viewer are removed when Teka closes (and whatever could not be removed — at the next start).
+
 ### What's new in 0.46.1
 - **Large RAR files open instantly.** To list a solid archive, all of it had to be unpacked: over 4 s for 1 GB. Teka now reads only the headers, which takes milliseconds at any size. Old solid RAR files that Windows cannot read open too (files are taken out by UnRAR, which comes with WinRAR).
 - **Folders inside an archive open without reading it again.** The list is remembered until the archive changes.

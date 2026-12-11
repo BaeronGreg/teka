@@ -512,7 +512,7 @@ pub fn customize(items: Vec<MI>, kind: &str, hidden: &[String], order: &std::col
 fn sample_entry(dir: &Path, name: &str, is_dir: bool) -> crate::model::Entry {
     let mut e = crate::model::Entry::blank();
     e.name = name.into();
-    e.wname = crate::win::wide(name);
+    e.skey = crate::win::sort_key(name);
     e.path = dir.join(name);
     e.is_dir = is_dir;
     e

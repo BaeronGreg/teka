@@ -141,7 +141,7 @@ fn entries(items: Vec<Item>) -> Vec<Entry> {
         let is_dir = md.as_ref().is_some_and(|m| m.is_dir());
         let name = it.orig.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| it.orig.to_string_lossy().into_owned());
         let mut e = Entry::blank();
-        e.wname = crate::win::wide(&name);
+        e.skey = crate::win::sort_key(&name);
         e.ext = if is_dir { String::new() } else { Path::new(&name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() };
         e.name = name;
         e.path = it.r.clone();

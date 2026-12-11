@@ -93,7 +93,7 @@ mod tests {
         assert!(for_open(&types, Path::new("x.txt")).is_none());
         let e = Entry {
             name: "Фото.jpg".into(),
-            wname: Vec::new(),
+            skey: Vec::new(),
             path: PathBuf::from(r"C:\a\Фото.jpg"),
             is_dir: false,
             size: 2048,

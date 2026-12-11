@@ -90,7 +90,7 @@ fn refresh(age: Duration) {
 
 fn entry(name: &str, path: PathBuf) -> Entry {
     let mut e = Entry::blank();
-    e.wname = crate::win::wide(name);
+    e.skey = crate::win::sort_key(name);
     e.name = name.to_string();
     e.path = path;
     e.is_dir = true;

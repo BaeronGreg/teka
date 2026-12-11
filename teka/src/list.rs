@@ -128,6 +128,16 @@ fn row_view_index(rows: &[Row]) -> Vec<Option<usize>> {
         .collect()
 }
 
+/// Прокрутити до курсора, коли список уже є. Поки тека читається у фоні, прохання чекає: інакше
+/// «Показати в теці» з браузера виділяло файл у великій теці, але не прокручувало до нього (0.46.2).
+fn scroll_target<T>(tab: &mut Tab, row: Option<T>) -> Option<T> {
+    let waiting = tab.error.as_deref().is_some_and(|e| e == crate::pane::READING || e == crate::ftp::LOADING) || !tab.loaded;
+    if row.is_some() || !waiting {
+        tab.scroll_to_cursor = false;
+    }
+    row
+}
+
 fn cursor_row(tab: &Tab) -> Option<usize> {
     let c = tab.cursor.as_ref()?;
     tab.rows.iter().position(|r| matches!(r, Row::Item(i) if &tab.entries[*i].path == c))
@@ -154,7 +164,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
     let ctx = ui.ctx().clone();
     let dragging = DragAndDrop::has_payload_of_type::<DragFiles>(&ctx);
     let row_vi = row_view_index(&tab.rows);
-    let scroll = if std::mem::take(&mut tab.scroll_to_cursor) { cursor_row(tab) } else { None };
+    let scroll = if tab.scroll_to_cursor { scroll_target(tab, cursor_row(tab)) } else { None };
     let fmt = tab.fmt.clone();
     let cols = fmt.cols.clone();
     let mut rename = tab.rename.take();
@@ -186,11 +196,14 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
     let mut checks: Vec<PathBuf> = Vec::new();
     // рамка: верх кожного рядка у вмісті таблиці й зсув «екран − вміст» (з будь-якого видимого рядка)
     let heights: Vec<f32> = tab.rows.iter().map(|r| if matches!(r, Row::Group { .. }) { 26.0 } else { row_h }).collect();
+    // таблиця кладе між рядками проміжок `item_spacing.y`; без нього рамка «з'їжджала» на рядки нижче
+    // на кілька пікселів за кожен рядок (0.46.2)
+    let gap = ui.spacing().item_spacing.y;
     let mut row_top = Vec::with_capacity(heights.len());
     let mut acc = 0.0_f32;
     for h in &heights {
         row_top.push(acc);
-        acc += h;
+        acc += h + gap;
     }
     let mut y_off: Option<f32> = None;
     let mut body_clip = Rect::NOTHING;
@@ -935,8 +948,9 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
         y += h;
     }
     let total = y + 8.0;
-    let scroll_line = if std::mem::take(&mut tab.scroll_to_cursor) {
-        cursor_row(tab).and_then(|cr| lines.iter().position(|l| matches!(l, Line::Tiles(v) if v.contains(&cr))))
+    let scroll_line = if tab.scroll_to_cursor {
+        let row = cursor_row(tab);
+        scroll_target(tab, row).and_then(|cr| lines.iter().position(|l| matches!(l, Line::Tiles(v) if v.contains(&cr))))
     } else {
         None
     };

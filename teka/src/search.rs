@@ -562,7 +562,7 @@ fn search_archive(spec: &SearchSpec, m: &Matcher, arc: &Path, buf: &mut Vec<Entr
         }
         let ext = if is_dir { String::new() } else { Path::new(&name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() };
         let e = Entry {
-            wname: crate::win::wide(&name),
+            skey: crate::win::sort_key(&name),
             path: arc.join(inner.replace('/', "\\")),
             is_dir,
             size,

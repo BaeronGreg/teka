@@ -795,7 +795,7 @@ mod cmp_tests {
 
     fn ent(name: &str, dir: bool, size: u64, secs: u64) -> Entry {
         Entry {
-            wname: crate::win::wide(name),
+            skey: crate::win::sort_key(name),
             path: PathBuf::from(format!("X:\\{name}")),
             name: name.into(),
             is_dir: dir,
