@@ -331,7 +331,7 @@ const EOF: c_int = 1;
 const RETRY: c_int = -10;
 const WARN: c_int = -20;
 
-fn locked() -> String {
+pub fn locked() -> String {
     crate::i18n::t("Архів захищено паролем — відкрийте його в архіваторі").into()
 }
 

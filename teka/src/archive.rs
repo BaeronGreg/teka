@@ -99,8 +99,10 @@ pub fn read_bytes(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
         Ok(v)
     } else if seven::exe().is_some() {
         seven::read(arc, inner)
+    } else if let Some(b) = Some(arc).filter(|a| is_rar(a) && slow_files(a)).and_then(|a| unrar::read(a, inner)) {
+        Ok(b) // великий суцільний RAR: UnRAR розпаковує в кілька потоків
     } else {
-        crate::libarc::read(arc, inner)
+        crate::libarc::read(arc, inner).or_else(|e| if is_rar(arc) && e != crate::libarc::locked() { unrar::read(arc, inner).ok_or(e) } else { Err(e) })
     }
 }
 
@@ -111,17 +113,103 @@ pub fn inner_of(zip: &Path, p: &Path) -> String {
 
 /// Елементи теки `inner` усередині архіву (безпосередні нащадки; неявні теки теж показуються).
 pub fn list(arc: &Path, inner: &str) -> Result<Vec<Entry>, String> {
-    Ok(children(items(arc)?, arc, inner))
+    Ok(children(&cached(arc)?, arc, inner))
 }
 
 /// Усі елементи архіву (будь-якого формату): (шлях через «/», тека?, розмір, час).
 pub fn items(arc: &Path) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>, String> {
+    cached(arc).map(|v| v.to_vec())
+}
+
+type Rows = std::sync::Arc<Vec<crate::rarlist::Row>>;
+
+/// Переліки останніх архівів: перехід у теку всередині архіву не читає його знову (0.46.1).
+/// Розмір і час зміни файлу — щоб не показати старого вмісту.
+fn cached(arc: &Path) -> Result<Rows, String> {
+    static SEEN: std::sync::Mutex<Vec<(PathBuf, u64, Option<SystemTime>, Rows)>> = std::sync::Mutex::new(Vec::new());
+    let md = std::fs::metadata(arc).map_err(|e| crate::model::io_err(&e))?;
+    let (len, time) = (md.len(), md.modified().ok());
+    if let Some(x) = SEEN.lock().unwrap().iter().find(|x| x.0 == arc && x.1 == len && x.2 == time) {
+        return Ok(x.3.clone());
+    }
+    let rows = std::sync::Arc::new(read_items(arc)?);
+    let mut s = SEEN.lock().unwrap();
+    s.retain(|x| x.0 != arc);
+    s.push((arc.to_path_buf(), len, time, rows.clone()));
+    if s.len() > 4 {
+        s.remove(0);
+    }
+    Ok(rows)
+}
+
+fn read_items(arc: &Path) -> Result<Vec<crate::rarlist::Row>, String> {
     if is_zip(arc) {
-        zip_items(arc)
-    } else if seven::exe().is_some() {
-        seven::items(arc)
-    } else {
-        crate::libarc::items(arc)
+        return zip_items(arc);
+    }
+    if is_rar(arc) {
+        match crate::rarlist::list(arc) {
+            Ok(l) => return Ok(l.rows),
+            Err(crate::rarlist::Fail::Locked) => return Err(crate::libarc::locked()),
+            Err(crate::rarlist::Fail::Unknown) => {}
+        }
+    }
+    if seven::exe().is_some() { seven::items(arc) } else { crate::libarc::items(arc) }
+}
+
+fn is_rar(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("rar"))
+}
+
+/// Чи довго діставати з архіву один файл: у суцільному доводиться розпаковувати все перед ним.
+/// Для таких великих архівів мініатюри фото не робляться — кожна коштувала б секунд.
+pub fn slow_files(arc: &Path) -> bool {
+    let tar = arc.extension().is_some_and(|e| e.eq_ignore_ascii_case("tar"));
+    if is_zip(arc) || tar || std::fs::metadata(arc).map_or(0, |m| m.len()) < 64 << 20 {
+        return false;
+    }
+    !is_rar(arc) || crate::rarlist::list(arc).map_or(true, |l| l.solid)
+}
+
+/// Розмір файлу всередині архіву — з переліку.
+pub fn size_of(arc: &Path, inner: &str) -> Option<u64> {
+    cached(arc).ok()?.iter().find(|r| r.0 == inner).map(|r| r.2)
+}
+
+/// Програма UnRAR, яку ставить WinRAR: читає те, чого не вміє бібліотека Windows (старі суцільні RAR).
+mod unrar {
+    use std::os::windows::process::CommandExt;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+
+    fn run(args: &[&str], arc: &Path, names: &[String], dest: Option<&Path>) -> Option<Vec<u8>> {
+        let exe: PathBuf = super::archivers().into_iter().find(|a| a.0 == "WinRAR")?.1.with_file_name("UnRAR.exe");
+        if !exe.is_file() {
+            return None;
+        }
+        let mut c = Command::new(exe);
+        c.args(args).args(["-inul", "-p-", "--"]).arg(arc).args(names.iter().map(|n| n.replace('/', "\\")));
+        if let Some(d) = dest {
+            let mut s = d.as_os_str().to_os_string();
+            s.push("\\");
+            c.arg(s);
+        }
+        let out = c.stdin(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000).output().ok()?;
+        out.status.success().then_some(out.stdout)
+    }
+
+    pub fn read(arc: &Path, inner: &str) -> Option<Vec<u8>> {
+        if inner.starts_with('@') {
+            return None; // «@назва» для UnRAR — файл зі списком назв
+        }
+        run(&["p"], arc, &[inner.to_string()], None)
+    }
+
+    /// Усе або вибране — з повними шляхами в `dest`.
+    pub fn extract(arc: &Path, names: &[String], dest: &Path) -> bool {
+        if names.iter().any(|n| n.starts_with('@')) {
+            return false;
+        }
+        run(&["x", "-y"], arc, names, Some(dest)).is_some()
     }
 }
 
@@ -138,11 +226,11 @@ fn zip_items(zip: &Path) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>,
     Ok(v)
 }
 
-fn children(all: Vec<(String, bool, u64, Option<SystemTime>)>, arc: &Path, inner: &str) -> Vec<Entry> {
+fn children(all: &[crate::rarlist::Row], arc: &Path, inner: &str) -> Vec<Entry> {
     let prefix = if inner.is_empty() { String::new() } else { format!("{}/", inner.trim_end_matches('/')) };
     // назва → (тека?, розмір, час)
     let mut items: BTreeMap<String, (bool, u64, Option<SystemTime>)> = BTreeMap::new();
-    for (name, is_dir, size, mtime) in all {
+    for (name, is_dir, size, mtime) in all.iter().map(|r| (&r.0, r.1, r.2, r.3)) {
         let Some(rest) = name.strip_prefix(&prefix) else { continue };
         if rest.is_empty() {
             continue;
@@ -201,9 +289,21 @@ pub fn extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Option<Un
         seven::extract(arc, selected, dest)
     } else {
         std::fs::create_dir_all(dest).map_err(|e| crate::model::io_err(&e))?;
-        let tops = crate::libarc::extract(arc, selected, dest)?;
+        let tops = match crate::libarc::extract(arc, selected, dest) {
+            Err(e) if is_rar(arc) && e != crate::libarc::locked() => unrar_extract(arc, selected, dest)?.ok_or(e)?,
+            r => r?,
+        };
         Ok((!tops.is_empty()).then_some(Undo::Recycle(tops)))
     }
+}
+
+/// Розпакувати через UnRAR: у тимчасову теку всередині `dest`, потім перенести. `None` — UnRAR немає.
+fn unrar_extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Option<Vec<PathBuf>>, String> {
+    let stage = dest.join(format!(".teka-rar-{}", std::process::id()));
+    std::fs::create_dir_all(&stage).map_err(|e| crate::model::io_err(&e))?;
+    let res = if unrar::extract(arc, selected, &stage) { seven::place(&stage, selected, dest).map(Some) } else { Ok(None) };
+    let _ = std::fs::remove_dir_all(&stage);
+    res
 }
 
 /// Куди розпакувати елемент `name`: шлях відносно теки, з якої вибрано; `None` — не вибраний.
@@ -484,26 +584,29 @@ mod seven {
         for s in selected {
             args.push(os(s.replace('/', "\\")));
         }
-        let res = run(&args, None).and_then(|_| {
-            let tops: Vec<PathBuf> = if selected.is_empty() {
-                std::fs::read_dir(&stage).map_err(|e| crate::model::io_err(&e))?.flatten().map(|e| e.path()).collect()
-            } else {
-                selected.iter().map(|s| stage.join(s.replace('/', "\\"))).filter(|p| p.exists()).collect()
-            };
-            let mut created = Vec::new();
-            for t in tops {
-                let Some(name) = t.file_name() else { continue };
-                let to = dest.join(name);
-                if !to.exists() {
-                    created.push(to.clone());
-                }
-                move_merge(&t, &to)?;
-            }
-            Ok(created)
-        });
+        let res = run(&args, None).and_then(|_| place(&stage, selected, dest));
         let _ = std::fs::remove_dir_all(&stage);
         let created = res?;
         Ok((!created.is_empty()).then_some(Undo::Recycle(created)))
+    }
+
+    /// Перенести розпаковане з тимчасової теки `stage` у `dest`; повертає створене.
+    pub(super) fn place(stage: &Path, selected: &[String], dest: &Path) -> Result<Vec<PathBuf>, String> {
+        let tops: Vec<PathBuf> = if selected.is_empty() {
+            std::fs::read_dir(stage).map_err(|e| crate::model::io_err(&e))?.flatten().map(|e| e.path()).collect()
+        } else {
+            selected.iter().map(|s| stage.join(s.replace('/', "\\"))).filter(|p| p.exists()).collect()
+        };
+        let mut created = Vec::new();
+        for t in tops {
+            let Some(name) = t.file_name() else { continue };
+            let to = dest.join(name);
+            if !to.exists() {
+                created.push(to.clone());
+            }
+            move_merge(&t, &to)?;
+        }
+        Ok(created)
     }
 
     /// Створити архів (формат — за розширенням `out`, напр. .7z) з файлів однієї теки.

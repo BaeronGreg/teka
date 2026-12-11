@@ -2,6 +2,12 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.1
+- **Large RAR files open instantly.** To list a solid archive, all of it had to be unpacked: over 4 s for 1 GB. Teka now reads only the headers, which takes milliseconds at any size. Old solid RAR files that Windows cannot read open too (files are taken out by UnRAR, which comes with WinRAR).
+- **Folders inside an archive open without reading it again.** The list is remembered until the archive changes.
+- **A file from an archive does not hold the window.** While it is being taken out, you see “Reading…” or a line in the operation queue. Large files that cannot be previewed are no longer taken out for nothing.
+- **The folder size under the pointer does not go stale.** When you switch to another window, pane, tab or folder, the calculated size disappears, and pointing at the folder again calculates it anew. Space and “Calculate size” always recalculate too.
+
 ### What's new in 0.46
 - **RAR and 7z open in Teka without 7-Zip.** Before, they needed 7-Zip or NanaZip, and without it the archive opened in another program. Now Teka reads RAR, 7z, TAR, GZ and CAB with Windows' own means (older Windows 10 versions do not support all of them).
 - **View files in an archive without extracting anything.** Double-clicking a text, a PDF or a document in an archive opens the built-in viewer, as it already did for photos.

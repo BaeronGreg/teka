@@ -6,6 +6,7 @@ use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
@@ -13,7 +14,7 @@ use eframe::egui;
 struct State {
     queue: VecDeque<PathBuf>,
     wanted: HashSet<PathBuf>,
-    cache: HashMap<PathBuf, u64>,
+    cache: HashMap<PathBuf, (u64, Instant)>,
 }
 
 pub struct DirSizes {
@@ -36,7 +37,21 @@ impl DirSizes {
     }
 
     pub fn get(&self, p: &Path) -> Option<u64> {
-        self.st.0.lock().ok()?.cache.get(p).copied()
+        self.st.0.lock().ok()?.cache.get(p).map(|x| x.0)
+    }
+
+    /// Чи пораховано давніше ніж `age` тому (або не пораховано).
+    pub fn older(&self, p: &Path, age: Duration) -> bool {
+        self.st.0.lock().map_or(true, |s| s.cache.get(p).is_none_or(|x| x.1.elapsed() > age))
+    }
+
+    /// Забути розміри — наступний запит порахує заново.
+    pub fn forget<'a>(&self, dirs: impl IntoIterator<Item = &'a PathBuf>) {
+        if let Ok(mut s) = self.st.0.lock() {
+            for d in dirs {
+                s.cache.remove(d);
+            }
+        }
     }
 
     /// Чи є нові результати з минулого виклику.
@@ -95,7 +110,7 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, version: Arc<AtomicU64>, ctx: egui::
         if let Some(total) = dir_size(&job, &still_wanted) {
             let mut s = m.lock().unwrap();
             s.wanted.remove(&job);
-            s.cache.insert(job, total);
+            s.cache.insert(job, (total, Instant::now()));
             drop(s);
             version.fetch_add(1, Ordering::Relaxed);
             ctx.request_repaint();

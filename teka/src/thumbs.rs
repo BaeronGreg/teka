@@ -117,7 +117,7 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context) {
         };
         let img = match crate::archive::virtual_parts(&k.0) {
             // фото всередині архіву: читаємо в пам'ять і декодуємо зменшеним
-            Some((arc, inner)) if crate::imaging::is_image(&k.0) => crate::archive::read_bytes(&arc, &inner)
+            Some((arc, inner)) if crate::imaging::is_image(&k.0) && !crate::archive::slow_files(&arc) => crate::archive::read_bytes(&arc, &inner)
                 .ok()
                 .and_then(|b| crate::imaging::decode_for(&k.0, &b, Some(k.1)).ok())
                 .map(|i| (i.width as usize, i.height as usize, i.rgba, false)),

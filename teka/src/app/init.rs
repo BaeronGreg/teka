@@ -164,6 +164,8 @@ impl App {
             folder_sizes: cfg.folder_sizes,
             manual_sizes: HashSet::new(),
             hover_size: None,
+            hover_done: HashSet::new(),
+            place: None,
             sizes_dirty: true,
             viewer: Viewer::default(),
             show_viewer: cfg.viewer,

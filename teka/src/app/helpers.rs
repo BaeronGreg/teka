@@ -41,8 +41,8 @@ impl App {
         }
         for tab in all_panes!(self).map(|pn| pn.tab_mut()) {
             let mut any = false;
-            for e in tab.entries.iter_mut().filter(|e| e.is_dir && e.dir_size.is_none()) {
-                if let Some(s) = self.sizes.get(&e.path) {
+            for e in tab.entries.iter_mut().filter(|e| e.is_dir) {
+                if let Some(s) = self.sizes.get(&e.path).filter(|s| e.dir_size != Some(*s)) {
                     e.dir_size = Some(s);
                     any = true;
                 }
@@ -53,7 +53,33 @@ impl App {
         }
         let sizes = &self.sizes;
         self.manual_sizes.retain(|p| sizes.get(p).is_none());
-        self.hover_size = self.hover_size.take().filter(|p| sizes.get(p).is_none());
+        if let Some(p) = self.hover_size.take_if(|p| sizes.get(p).is_some()) {
+            self.hover_done.insert(p);
+        }
+    }
+
+    /// Перейшли в інше вікно, панель, вкладку чи теку — розміри, пораховані під курсором, прибрати:
+    /// доки користувач був деінде, у теці могло побільшати файлів, а число лишалося б старим.
+    pub(super) fn drop_hover_sizes(&mut self, ctx: &egui::Context) {
+        let here = (ctx.input(|i| i.focused), self.cur_win(), self.active, self.tab(self.active).loc.clone());
+        if self.place.as_ref() == Some(&here) {
+            return;
+        }
+        self.place = Some(here);
+        self.hover_size = None;
+        crate::list::restart_hover(ctx);
+        if self.hover_done.is_empty() {
+            return;
+        }
+        let gone = std::mem::take(&mut self.hover_done);
+        self.sizes.forget(&gone);
+        for tab in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()) {
+            for e in tab.entries.iter_mut().filter(|e| gone.contains(&e.path)) {
+                e.dir_size = None;
+            }
+        }
+        // «Розміри тек завжди» порахує їх знову саме
+        self.sizes_dirty = true;
     }
 
     /// Змінити формат вкладки; якщо формат збережений для теки — оновити й збережений.

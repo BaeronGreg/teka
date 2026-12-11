@@ -138,7 +138,12 @@ impl App {
                     // текст, PDF, Office — переглянути, нічого не розпаковуючи (0.46)
                     self.apply(Action::ViewImage(i, path), ctx);
                 } else {
-                    win::open_bg(move || crate::archive::extract_temp(&z, &inner));
+                    // у черзі, а не мовчки: діставати великий файл довго, і видно, що робота триває
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    self.jobs.submit_net(crate::tr!("Відкриття «{name}»", name), move || {
+                        win::com_init();
+                        win::open(&crate::archive::extract_temp(&z, &inner)?).map(|_| None)
+                    });
                 }
             }
             Action::Open(i, path, is_dir) if matches!(self.tab(i).loc, Loc::Ftp(..)) => {

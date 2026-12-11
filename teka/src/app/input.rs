@@ -277,6 +277,7 @@ impl App {
         }
         tab.anchor = Some(c.clone());
         if !next && c.is_dir() {
+            self.sizes.forget([&c]);
             self.manual_sizes.insert(c);
             self.sizes_dirty = true;
         }

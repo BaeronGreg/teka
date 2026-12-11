@@ -22,6 +22,39 @@ pub enum DocView {
     /// Шістнадцятковий перегляд: читаються лише видимі рядки (шматками по 64 КБ).
     Hex { src: HexSrc, size: u64, cache_off: u64, cache: Vec<u8> },
     Error(String),
+    /// Файл дістається з архіву у фоні: у великому суцільному архіві це секунди (0.46.1).
+    Loading { path: PathBuf, hex: bool, rx: std::sync::mpsc::Receiver<Result<Fetched, String>> },
+}
+
+/// Файл для показу: де лежить (для архіву — тимчасова копія) і вміст, якщо вже прочитано.
+type Fetched = (PathBuf, Option<Vec<u8>>);
+
+/// Дістати файл з архіву у фоні.
+fn fetch(path: &Path, hex: bool, arc: PathBuf, inner: String) -> DocView {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let p = path.to_path_buf();
+    std::thread::spawn(move || {
+        let _ = tx.send(fetch_now(&p, hex, &arc, &inner));
+        crate::win::wake();
+    });
+    DocView::Loading { path: path.to_path_buf(), hex, rx }
+}
+
+fn fetch_now(path: &Path, hex: bool, arc: &Path, inner: &str) -> Result<Fetched, String> {
+    // великий файл, для якого немає перегляду, не діставати взагалі
+    let shown = hex || TEXT_EXT.contains(&ext_of(path).as_str()) || crate::preview::handler_clsid(path).is_some();
+    if !shown && crate::archive::size_of(arc, inner).is_some_and(|n| n as usize > MAX_TEXT * 4) {
+        return Err(crate::i18n::t("Немає перегляду для цього типу файлів").into());
+    }
+    let b = crate::archive::read_bytes(arc, inner)?;
+    if hex {
+        return Ok((path.to_path_buf(), Some(b)));
+    }
+    let dir = std::env::temp_dir().join("teka-view");
+    let _ = std::fs::create_dir_all(&dir);
+    let f = dir.join(path.file_name().unwrap_or_default());
+    let _ = std::fs::write(&f, &b);
+    Ok((f, Some(b)))
 }
 
 /// Джерело для hex: файл на диску або байти з архіву.
@@ -35,10 +68,7 @@ const HEX_CHUNK: u64 = 64 << 10;
 /// Шістнадцятковий перегляд будь-якого файлу (і файлу в архіві).
 pub fn hex(path: &Path) -> DocView {
     match crate::archive::virtual_parts(path) {
-        Some((arc, inner)) => match crate::archive::read_bytes(&arc, &inner) {
-            Ok(b) => DocView::Hex { size: b.len() as u64, src: HexSrc::Mem(b), cache_off: 0, cache: Vec::new() },
-            Err(e) => DocView::Error(e),
-        },
+        Some((arc, inner)) => fetch(path, true, arc, inner),
         None => match std::fs::metadata(path) {
             Ok(m) => DocView::Hex { src: HexSrc::File(path.to_path_buf()), size: m.len(), cache_off: u64::MAX, cache: Vec::new() },
             Err(e) => DocView::Error(crate::model::io_err(&e)),
@@ -199,21 +229,15 @@ pub fn decode_text_cp(b: &[u8], cp: u32) -> Option<String> {
 
 /// Підготувати перегляд неграфічного файлу.
 pub fn open(path: &Path) -> DocView {
-    let ext = ext_of(path);
     // файл з архіву: текст — з пам'яті, решта — у тимчасову теку для обробника
-    let (real, bytes) = match crate::archive::virtual_parts(path) {
-        Some((arc, inner)) => match crate::archive::read_bytes(&arc, &inner) {
-            Ok(b) => {
-                let dir = std::env::temp_dir().join("teka-view");
-                let _ = std::fs::create_dir_all(&dir);
-                let f = dir.join(path.file_name().unwrap_or_default());
-                let _ = std::fs::write(&f, &b);
-                (f, Some(b))
-            }
-            Err(e) => return DocView::Error(e),
-        },
-        None => (path.to_path_buf(), None),
-    };
+    match crate::archive::virtual_parts(path) {
+        Some((arc, inner)) => fetch(path, false, arc, inner),
+        None => build(path, path.to_path_buf(), None),
+    }
+}
+
+fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
+    let ext = ext_of(path);
     let text_ext = TEXT_EXT.contains(&ext.as_str());
     let has_handler = crate::preview::handler_clsid(&real).is_some();
     // Markdown і HTML — обробником, якщо він є (PowerToys, браузер); інший текст — сами
@@ -248,7 +272,25 @@ impl DocView {
     /// Показати в `rect`; `hwnd` — вікно переглядача (для обробника), `hide` — сховати вікно обробника.
     pub fn ui(&mut self, ui: &mut Ui, hwnd: *mut core::ffi::c_void, hide: bool) {
         let rect = ui.max_rect();
+        if let DocView::Loading { path, hex, rx } = self {
+            use std::sync::mpsc::TryRecvError;
+            let res = match rx.try_recv() {
+                Ok(r) => r,
+                Err(TryRecvError::Empty) => {
+                    ui.put(egui::Rect::from_center_size(rect.center() - egui::vec2(0.0, 26.0), egui::Vec2::splat(28.0)), egui::Spinner::new());
+                    ui.painter().text(rect.center() + egui::vec2(0.0, 8.0), egui::Align2::CENTER_CENTER, crate::i18n::t(crate::pane::READING), FontId::proportional(15.0), Color32::GRAY);
+                    return;
+                }
+                Err(TryRecvError::Disconnected) => Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into()),
+            };
+            *self = match res {
+                Err(e) => DocView::Error(e),
+                Ok((_, Some(b))) if *hex => DocView::Hex { size: b.len() as u64, src: HexSrc::Mem(b), cache_off: 0, cache: Vec::new() },
+                Ok((real, bytes)) => build(path, real, bytes),
+            };
+        }
         match self {
+            DocView::Loading { .. } => {}
             DocView::Error(e) => {
                 ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, format!("⚠ {e}"), FontId::proportional(15.0), crate::theme::pal().error);
             }
@@ -326,13 +368,13 @@ impl DocView {
             DocView::Text { lines, markdown: true, .. } => crate::tr!("Markdown · {lines} рядків", lines),
             DocView::Text { lines, .. } => crate::tr!("текст · {lines} рядків", lines),
             DocView::Hex { size, .. } => format!("hex · {}", crate::model::fmt_size(*size)),
-            DocView::Error(_) => String::new(),
+            DocView::Error(_) | DocView::Loading { .. } => String::new(),
         }
     }
 
     #[cfg(test)]
     pub fn is_hex(&self) -> bool {
-        matches!(self, DocView::Hex { .. })
+        matches!(self, DocView::Hex { .. } | DocView::Loading { hex: true, .. })
     }
 }
 

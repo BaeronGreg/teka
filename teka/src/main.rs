@@ -18,6 +18,7 @@ mod evalcol;
 mod format;
 mod ftp;
 mod network;
+mod rarlist;
 mod recycle;
 mod webdav;
 mod cloud;

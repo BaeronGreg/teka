@@ -116,6 +116,10 @@ pub struct App {
     manual_sizes: HashSet<PathBuf>,
     /// Тека, на якій затримали курсор (`Action::HoverSize`).
     hover_size: Option<PathBuf>,
+    /// Розміри, пораховані під курсором: зникають, коли перейшли в інше місце (0.46.1).
+    hover_done: HashSet<PathBuf>,
+    /// Де користувач зараз: чи активне вікно, яке саме, панель і місце в ній.
+    place: Option<(bool, u32, usize, Loc)>,
     sizes_dirty: bool,
     thumbs: Thumbs,
     viewer: Viewer,
@@ -377,6 +381,7 @@ impl eframe::App for App {
         self.poll_columns();
         self.poll_ftp(ctx);
         self.poll_net();
+        self.drop_hover_sizes(ctx);
         self.poll_changes(ctx);
         self.request_sizes();
         self.apply_sizes();

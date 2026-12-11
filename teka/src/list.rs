@@ -1093,22 +1093,40 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
 /// Скільки тримати курсор на теці, щоб почався підрахунок її розміру.
 const HOVER_SIZE_DELAY: f64 = 0.7;
 
-/// Курсор затримався на теці без розміру — порахувати його у фоні (0.45).
+/// Тека під курсором, відколи вона там і в якому проході її бачили востаннє.
+type HoverAt = (std::path::PathBuf, f64, u64);
+
+fn hover_id() -> egui::Id {
+    egui::Id::unique("hover-size")
+}
+
+/// Почати відлік наведення знову (перейшли в інше місце, а курсор лишився на тій самій теці).
+pub fn restart_hover(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<HoverAt>(hover_id()));
+}
+
+/// Курсор затримався на теці — порахувати її розмір у фоні (0.45). Уже пораховане оновлюється, коли на
+/// теку повернулися: старе число видно, доки не готове нове (0.46.1).
 fn hover_size(r: &Response, e: &crate::model::Entry, cx: &mut Cx) {
-    if !cx.hover_size || !e.is_dir || e.dir_size.is_some() || !r.hovered() {
+    if !cx.hover_size || !e.is_dir || !r.hovered() {
         return;
     }
-    let id = egui::Id::unique("hover-size");
+    let id = hover_id();
     let now = r.ctx.input(|i| i.time);
-    let (path, since): (std::path::PathBuf, f64) = r.ctx.data(|d| d.get_temp(id)).unwrap_or_default();
-    if path != e.path {
-        r.ctx.data_mut(|d| d.insert_temp(id, (e.path.clone(), now)));
+    // теку видно під курсором кадр у кадр; пропуск — курсор відводили, відлік починається знову
+    let pass = r.ctx.cumulative_pass_nr();
+    let (path, since, seen): HoverAt = r.ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+    let same = path == e.path && pass.saturating_sub(seen) <= 1;
+    r.ctx.data_mut(|d| d.insert_temp(id, (e.path.clone(), if same { since } else { now }, pass)));
+    if !same {
         r.ctx.request_repaint_after(std::time::Duration::from_secs_f64(HOVER_SIZE_DELAY));
     } else if now - since >= HOVER_SIZE_DELAY {
-        if !cx.sizes.is_wanted(&e.path) {
+        // раз на одне наведення: безкінечність — «уже зроблено»
+        r.ctx.data_mut(|d| d.insert_temp(id, (e.path.clone(), f64::INFINITY, pass)));
+        if !cx.sizes.is_wanted(&e.path) && cx.sizes.older(&e.path, std::time::Duration::from_secs(3)) {
             cx.actions.push(Action::HoverSize(e.path.clone()));
         }
-    } else {
+    } else if since.is_finite() {
         r.ctx.request_repaint_after(std::time::Duration::from_secs_f64(HOVER_SIZE_DELAY - (now - since)));
     }
 }
