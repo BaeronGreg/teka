@@ -116,6 +116,12 @@ pub fn list_dir(dir: &Path, show_hidden: bool, types: &mut TypeNames) -> std::io
     Ok(out)
 }
 
+/// Назва для сортування — та, яку видно: особливі теки показуються мовою Windows («Downloads» —
+/// «Завантаження»), і за справжньою назвою вони стояли б не на своєму місці (0.45).
+fn sort_name(path: &Path, attrs: u32, name: &str, is_dir: bool) -> Vec<u16> {
+    if is_dir { win::wide(&*crate::icons::shown_name(path, Some(attrs), name)) } else { win::wide(name) }
+}
+
 /// Елемент з метаданих (без назви типу — її підставляє головний потік через `TypeNames`).
 pub fn make_entry(path: PathBuf, name: String, md: &std::fs::Metadata) -> Entry {
     let attrs = md.file_attributes();
@@ -126,7 +132,7 @@ pub fn make_entry(path: PathBuf, name: String, md: &std::fs::Metadata) -> Entry 
         Path::new(&name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default()
     };
     Entry {
-        wname: win::wide(&name),
+        wname: sort_name(&path, attrs, &name, is_dir),
         path,
         size: if is_dir { 0 } else { md.len() },
         modified: md.modified().ok(),
@@ -216,6 +222,7 @@ pub fn list_subdirs_bg(dir: &Path, show_hidden: bool) -> Option<Vec<(String, Pat
     if read {
         m.insert(key.clone(), (subs.clone(), None));
         std::thread::spawn(move || {
+            win::com_init();
             let v = list_subdirs(&key.0, key.1);
             SUBS.lock().unwrap().insert(key, (Some(v), Some(Instant::now())));
             win::wake();
@@ -236,7 +243,8 @@ pub fn list_subdirs(dir: &Path, show_hidden: bool) -> Vec<(String, PathBuf)> {
                 return None;
             }
             let n = e.file_name().to_string_lossy().into_owned();
-            Some((win::wide(&n), n, e.path()))
+            let p = e.path();
+            Some((sort_name(&p, a, &n, true), n, p))
         })
         .collect();
     v.sort_by(|a, b| win::cmp_logical(&a.0, &b.0));

@@ -10,7 +10,8 @@ impl App {
             return;
         }
         self.sizes_dirty = false;
-        let mut want: Vec<PathBuf> = self.manual_sizes.iter().cloned().collect();
+        // тека під курсором — перша: на неї дивляться зараз
+        let mut want: Vec<PathBuf> = self.hover_size.iter().chain(self.manual_sizes.iter()).cloned().collect();
         if self.folder_sizes {
             let local = self.nav.sizes_local;
             let mut fixed: std::collections::HashMap<String, bool> = Default::default();
@@ -52,6 +53,7 @@ impl App {
         }
         let sizes = &self.sizes;
         self.manual_sizes.retain(|p| sizes.get(p).is_none());
+        self.hover_size = self.hover_size.take().filter(|p| sizes.get(p).is_none());
     }
 
     /// Змінити формат вкладки; якщо формат збережений для теки — оновити й збережений.
@@ -72,7 +74,7 @@ impl App {
             None => tab.sticky = fmt,
         }
         tab.resort();
-        if self.folder_sizes || !self.manual_sizes.is_empty() {
+        if self.folder_sizes || !self.manual_sizes.is_empty() || self.hover_size.is_some() {
             self.sizes_dirty = true;
         }
     }

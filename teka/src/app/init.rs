@@ -163,6 +163,7 @@ impl App {
             formats: cfg.formats,
             folder_sizes: cfg.folder_sizes,
             manual_sizes: HashSet::new(),
+            hover_size: None,
             sizes_dirty: true,
             viewer: Viewer::default(),
             show_viewer: cfg.viewer,

@@ -2767,10 +2767,10 @@ uk: Теми й акцент
 pl: Motywy i akcent
 uk: тема темна світла акцент колір кольори
 pl: motyw ciemny jasny akcent kolor kolory theme dark light
-uk: Масштаб інтерфейсу
-pl: Skala interfejsu
-uk: масштаб розмір шрифт збільшити зменшити
-pl: skala rozmiar czcionka powiększenie większe mniejsze
+uk: Мова й масштаб
+pl: Język i skala
+uk: мова language масштаб розмір шрифт збільшити зменшити
+pl: język language skala rozmiar czcionka powiększenie większe mniejsze
 uk: Шрифт списку
 pl: Czcionka listy
 uk: шрифт розмір моноширинний список текст
@@ -3093,8 +3093,8 @@ uk: Шрифт списку файлів
 pl: Czcionka listy plików
 uk: Моноширинний шрифт (зручно порівнювати назви й розміри)
 pl: Czcionka o stałej szerokości (wygodna do porównywania nazw i rozmiarów)
-uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Масштаб інтерфейсу».
-pl: Działa w trybie Szczegóły razem z Ctrl+kółko (to działa dla każdego folderu osobno). Skala całego okna — „Skala interfejsu”.
+uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Мова й масштаб».
+pl: Działa w trybie Szczegóły razem z Ctrl+kółko (to działa dla każdego folderu osobno). Skala całego okna — „Język i skala”.
 uk: Зразок: Звіт за грудень.xlsx   12 345 КБ   01.12.2026 18:30
 pl: Przykład: Raport grudniowy.xlsx   12 345 KB   01.12.2026 18:30
 uk: Назви й кольори міток
@@ -4047,3 +4047,18 @@ uk: Змінюються лише налаштування поточного к
 pl: Zmieniane są tylko ustawienia bieżącego użytkownika (HKCU); wyłączenie przywraca wszystko. Panel sterowania i inne specjalne foldery Windows otwierają się w Eksploratorze plików.
 uk: Архів
 pl: Archiwum
+
+uk: Windows і фоновий режим
+pl: Windows i praca w tle
+
+uk: Нічого не знайдено
+pl: Nic nie znaleziono
+
+uk: Змінні: {}.\nФункції: {}.\nОператори: + − * / %, == != < <= > >=, і / або / не (&& || !). Рядки — у лапках \"…\"; «+» з рядком склеює.\nДати: дата − дата = дні, дата + 7 = через тиждень. Англійські назви теж працюють (name, size, upper, regex…).
+pl: Zmienne: {}.\nFunkcje: {}.\nOperatory: + − * / %, == != < <= > >=, && || !. Tekst w cudzysłowie \"…\"; „+” z tekstem łączy.\nDaty: data − data = dni, data + 7 = za tydzień.
+
+uk: Де що шукати (довідник)
+pl: Gdzie co znaleźć (przewodnik)
+
+uk: Обчислювати розмір теки, якщо затримати на ній курсор
+pl: Obliczaj rozmiar folderu po przytrzymaniu na nim wskaźnika

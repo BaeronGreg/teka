@@ -696,7 +696,24 @@ unsafe fn hicon_to_rgba(h: *mut c_void) -> Option<(usize, usize, Vec<u8>)> {
 
 // ---------------------------------------------------------------- різне
 
+/// Письмо, з якого починається назва: 0 — цифри й знаки, 1 — латиниця, 2 — кирилиця, 3 — решта.
+fn script_of(c: u16) -> u8 {
+    match c {
+        0x41..=0x5A | 0x61..=0x7A | 0xC0..=0xD6 | 0xD8..=0xF6 | 0xF8..=0x24F | 0x1E00..=0x1EFF => 1,
+        0x400..=0x52F => 2,
+        0..=0x2FF | 0x2000..=0x2BFF | 0x3000..=0x303F => 0,
+        _ => 3,
+    }
+}
+
+/// Порядок назв: цифри й знаки, потім латиниця, потім кирилиця — за будь-якої мови Windows (0.45);
+/// усередині — як у Провіднику («file2» раніше за «file10», без огляду на регістр).
 pub fn cmp_logical(a: &[u16], b: &[u16]) -> Ordering {
+    let s = |w: &[u16]| script_of(w.first().copied().unwrap_or(0));
+    let o = s(a).cmp(&s(b));
+    if o != Ordering::Equal {
+        return o;
+    }
     unsafe { StrCmpLogicalW(a.as_ptr(), b.as_ptr()) }.cmp(&0)
 }
 
@@ -1631,6 +1648,9 @@ mod tests {
             jpeg_meta(jpg);
         }
         assert_eq!(cmp_logical(&wide("file2"), &wide("file10")), Ordering::Less);
+        let mut v = ["Фото", "apple", "Їжак", "10 фото", "Zebra", "архів", "_temp", "2 фото", "Éclair", "Єва", "Banana"];
+        v.sort_by(|a, b| cmp_logical(&wide(a), &wide(b)));
+        assert_eq!(v, ["_temp", "2 фото", "10 фото", "apple", "Banana", "Éclair", "Zebra", "архів", "Єва", "Їжак", "Фото"]);
         assert_eq!(crate::model::fmt_size(1_960_000_000_000), "1,78 ТБ");
         assert_eq!(crate::model::plural(22, "тека", "теки", "тек"), "22 теки");
         assert_eq!(crate::model::plural(11, "тека", "теки", "тек"), "11 тек");

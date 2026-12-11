@@ -131,6 +131,7 @@ impl App {
             rects: &mut self.rects,
             anim,
             info_tips: self.nav.info_tips,
+            hover_size: self.nav.hover_size,
             checkboxes: self.nav.checkboxes,
             col_req: &mut self.col_req,
             label_style: self.nav.label_style,

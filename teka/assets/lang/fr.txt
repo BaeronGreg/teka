@@ -2767,10 +2767,10 @@ uk: Теми й акцент
 fr: Thèmes et accent
 uk: тема темна світла акцент колір кольори
 fr: thème sombre clair accent couleur couleurs theme dark light
-uk: Масштаб інтерфейсу
-fr: Échelle de l’interface
-uk: масштаб розмір шрифт збільшити зменшити
-fr: échelle taille police zoom plus grand plus petit
+uk: Мова й масштаб
+fr: Langue et échelle
+uk: мова language масштаб розмір шрифт збільшити зменшити
+fr: langue language échelle taille police zoom plus grand plus petit
 uk: Шрифт списку
 fr: Police de la liste
 uk: шрифт розмір моноширинний список текст
@@ -3093,8 +3093,8 @@ uk: Шрифт списку файлів
 fr: Police de la liste des fichiers
 uk: Моноширинний шрифт (зручно порівнювати назви й розміри)
 fr: Police à chasse fixe (pratique pour comparer noms et tailles)
-uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Масштаб інтерфейсу».
-fr: Fonctionne en mode Détails avec Ctrl+molette (qui s’applique par dossier). Échelle de toute la fenêtre — « Échelle de l’interface ».
+uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Мова й масштаб».
+fr: Fonctionne en mode Détails avec Ctrl+molette (qui s’applique par dossier). Échelle de toute la fenêtre — « Langue et échelle ».
 uk: Зразок: Звіт за грудень.xlsx   12 345 КБ   01.12.2026 18:30
 fr: Exemple : Rapport de décembre.xlsx   12 345 Ko   01.12.2026 18:30
 uk: Назви й кольори міток
@@ -4047,3 +4047,18 @@ uk: Змінюються лише налаштування поточного к
 fr: Seuls les paramètres de l’utilisateur actuel (HKCU) sont modifiés ; la désactivation rétablit tout. Le Panneau de configuration et les autres dossiers spéciaux de Windows s’ouvrent dans l’Explorateur de fichiers.
 uk: Архів
 fr: Archive
+
+uk: Windows і фоновий режим
+fr: Windows et mode arrière-plan
+
+uk: Нічого не знайдено
+fr: Aucun résultat
+
+uk: Змінні: {}.\nФункції: {}.\nОператори: + − * / %, == != < <= > >=, і / або / не (&& || !). Рядки — у лапках \"…\"; «+» з рядком склеює.\nДати: дата − дата = дні, дата + 7 = через тиждень. Англійські назви теж працюють (name, size, upper, regex…).
+fr: Variables : {}.\nFonctions : {}.\nOpérateurs : + − * / %, == != < <= > >=, && || !. Le texte va entre guillemets \"…\" ; « + » avec du texte concatène.\nDates : date − date = jours, date + 7 = une semaine plus tard.
+
+uk: Де що шукати (довідник)
+fr: Où trouver quoi (guide)
+
+uk: Обчислювати розмір теки, якщо затримати на ній курсор
+fr: Calculer la taille d’un dossier quand le pointeur reste dessus

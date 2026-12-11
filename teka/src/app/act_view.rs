@@ -94,6 +94,15 @@ impl App {
                 self.manual_sizes.extend(dirs);
                 self.sizes_dirty = true;
             }
+            Action::HoverSize(p) => {
+                // наступна тека під курсором скасовує попередню, якщо та ще рахується: велика не тримає черги
+                // у вмісті архіву й на серверах рахувати нічого: таких тек на диску немає
+                let in_arc = self.visible_panes().into_iter().any(|i| matches!(&self.tab(i).loc, Loc::Archive(z, _) if p.starts_with(z)));
+                if !win::is_net_path(&p) && p.is_absolute() && !in_arc && self.hover_size.as_ref() != Some(&p) {
+                    self.hover_size = Some(p);
+                    self.sizes_dirty = true;
+                }
+            }
             Action::ToggleFolderSizes => {
                 self.folder_sizes = !self.folder_sizes;
                 self.sizes_dirty = true;

@@ -2767,10 +2767,10 @@ uk: Теми й акцент
 de: Designs und Akzent
 uk: тема темна світла акцент колір кольори
 de: Design dunkel hell Akzent Farbe Farben theme dark light
-uk: Масштаб інтерфейсу
-de: Skalierung der Oberfläche
-uk: масштаб розмір шрифт збільшити зменшити
-de: Skalierung Größe Schrift Zoom größer kleiner
+uk: Мова й масштаб
+de: Sprache und Skalierung
+uk: мова language масштаб розмір шрифт збільшити зменшити
+de: Sprache language Skalierung Größe Schrift Zoom größer kleiner
 uk: Шрифт списку
 de: Listenschrift
 uk: шрифт розмір моноширинний список текст
@@ -3093,8 +3093,8 @@ uk: Шрифт списку файлів
 de: Schrift der Dateiliste
 uk: Моноширинний шрифт (зручно порівнювати назви й розміри)
 de: Monospace-Schrift (praktisch zum Vergleichen von Namen und Größen)
-uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Масштаб інтерфейсу».
-de: Funktioniert im Modus Details zusammen mit Ctrl+Mausrad (das gilt pro Ordner). Skalierung des ganzen Fensters — „Skalierung der Oberfläche“.
+uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Мова й масштаб».
+de: Funktioniert im Modus Details zusammen mit Ctrl+Mausrad (das gilt pro Ordner). Skalierung des ganzen Fensters — „Sprache und Skalierung“.
 uk: Зразок: Звіт за грудень.xlsx   12 345 КБ   01.12.2026 18:30
 de: Beispiel: Dezemberbericht.xlsx   12 345 KB   01.12.2026 18:30
 uk: Назви й кольори міток
@@ -4047,3 +4047,18 @@ uk: Змінюються лише налаштування поточного к
 de: Es werden nur die Einstellungen des aktuellen Benutzers (HKCU) geändert; Ausschalten stellt alles wieder her. Die Systemsteuerung und andere spezielle Windows-Ordner öffnen sich im Datei-Explorer.
 uk: Архів
 de: Archiv
+
+uk: Windows і фоновий режим
+de: Windows und Hintergrundmodus
+
+uk: Нічого не знайдено
+de: Nichts gefunden
+
+uk: Змінні: {}.\nФункції: {}.\nОператори: + − * / %, == != < <= > >=, і / або / не (&& || !). Рядки — у лапках \"…\"; «+» з рядком склеює.\nДати: дата − дата = дні, дата + 7 = через тиждень. Англійські назви теж працюють (name, size, upper, regex…).
+de: Variablen: {}.\nFunktionen: {}.\nOperatoren: + − * / %, == != < <= > >=, && || !. Text in Anführungszeichen \"…\"; „+“ mit Text verkettet.\nDaten: Datum − Datum = Tage, Datum + 7 = eine Woche später.
+
+uk: Де що шукати (довідник)
+de: Wo finde ich was (Anleitung)
+
+uk: Обчислювати розмір теки, якщо затримати на ній курсор
+de: Größe eines Ordners berechnen, wenn der Mauszeiger darauf verweilt

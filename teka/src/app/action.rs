@@ -99,6 +99,8 @@ pub enum Action {
     ToggleDriveButtons,
     ToggleLink,
     ComputeSizes,
+    /// Курсор затримався на теці — обчислити її розмір.
+    HoverSize(PathBuf),
     ToggleFolderSizes,
     ToggleViewer,
     FormatSave(bool),

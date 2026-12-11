@@ -2767,10 +2767,10 @@ uk: Теми й акцент
 en: Themes and accent
 uk: тема темна світла акцент колір кольори
 en: theme dark light accent color colors
-uk: Масштаб інтерфейсу
-en: Interface scale
-uk: масштаб розмір шрифт збільшити зменшити
-en: scale size font zoom larger smaller
+uk: Мова й масштаб
+en: Language and scale
+uk: мова language масштаб розмір шрифт збільшити зменшити
+en: language scale size font zoom larger smaller
 uk: Шрифт списку
 en: List font
 uk: шрифт розмір моноширинний список текст
@@ -3093,8 +3093,8 @@ uk: Шрифт списку файлів
 en: File list font
 uk: Моноширинний шрифт (зручно порівнювати назви й розміри)
 en: Monospace font (handy for comparing names and sizes)
-uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Масштаб інтерфейсу».
-en: Works in Details mode together with Ctrl+wheel (that one is per folder). Scale of the whole window — “Interface scale”.
+uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Мова й масштаб».
+en: Works in Details mode together with Ctrl+wheel (that one is per folder). Scale of the whole window — “Language and scale”.
 uk: Зразок: Звіт за грудень.xlsx   12 345 КБ   01.12.2026 18:30
 en: Sample: December report.xlsx   12 345 KB   01.12.2026 18:30
 uk: Назви й кольори міток
@@ -4047,3 +4047,18 @@ uk: Змінюються лише налаштування поточного к
 en: Only the current user's settings (HKCU) are changed; turning it off restores everything. Control Panel and other special Windows folders open in File Explorer.
 uk: Архів
 en: Archive
+
+uk: Windows і фоновий режим
+en: Windows and background mode
+
+uk: Нічого не знайдено
+en: Nothing found
+
+uk: Змінні: {}.\nФункції: {}.\nОператори: + − * / %, == != < <= > >=, і / або / не (&& || !). Рядки — у лапках \"…\"; «+» з рядком склеює.\nДати: дата − дата = дні, дата + 7 = через тиждень. Англійські назви теж працюють (name, size, upper, regex…).
+en: Variables: {}.\nFunctions: {}.\nOperators: + − * / %, == != < <= > >=, && || !. Strings go in quotes \"…\"; “+” with a string joins.\nDates: date − date = days, date + 7 = a week later.
+
+uk: Де що шукати (довідник)
+en: Where to find things (guide)
+
+uk: Обчислювати розмір теки, якщо затримати на ній курсор
+en: Calculate the size of a folder when the pointer stays on it

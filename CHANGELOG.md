@@ -2,6 +2,15 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.45
+- **Settings are easier to read.** Pages are in seven groups with icons, one group open at a time, so everything fits without scrolling. Options are in cards, checkboxes have a visible frame and the accent color when on, the text is a little larger.
+- **Settings search finds individual options.** The field moved to the top left: it shows the pages and the matching options under them and highlights them on the page.
+- **Pages moved to clearer places.** The language is on “Interface → Language and scale”; background mode, replacing File Explorer and administrator rights are in the new “System” group together with backups; “Folder tree” is in “Startup and navigation”.
+- **Folder size under the pointer.** Keep the pointer on a folder and its size appears in the Size column in a moment. Works for folders on the computer's drives and USB sticks, not for network ones; can be turned off in “File list → Folder sizes”.
+- **Clear sorting by name.** Digits and symbols first, then Latin, then Cyrillic. Special Windows folders (Downloads, Documents…) are placed by the name you see, not by the hidden English one.
+- **A guide “Where to find things”.** [GUIDE.en.md](https://github.com/BaeronGreg/teka/blob/main/GUIDE.en.md): what you want to do → where to click, plus a map of all settings pages. It opens from the Help menu.
+- **Untranslated labels fixed.** Toolbar buttons, context menu items, keyboard commands and the help on column formulas in the settings were always in Ukrainian.
+
 ### What's new in 0.44.19
 - **A sleeping drive no longer freezes Teka.** A hard drive that Windows has turned off can take several seconds to spin up. Teka now waits for a drive at most 0.15 s: if it has not answered, the panel shows “Reading…” and you can keep working; the folder appears by itself. This covers folders, the tree, “This PC”, archives, icons and the preview pane.
 - **Opening a file does not hold the window** while Windows starts the program.

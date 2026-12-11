@@ -2767,10 +2767,10 @@ uk: Теми й акцент
 es: Temas y acento
 uk: тема темна світла акцент колір кольори
 es: tema oscuro claro acento color colores theme dark light
-uk: Масштаб інтерфейсу
-es: Escala de la interfaz
-uk: масштаб розмір шрифт збільшити зменшити
-es: escala tamaño fuente zoom mayor menor
+uk: Мова й масштаб
+es: Idioma y escala
+uk: мова language масштаб розмір шрифт збільшити зменшити
+es: idioma language escala tamaño fuente zoom mayor menor
 uk: Шрифт списку
 es: Fuente de la lista
 uk: шрифт розмір моноширинний список текст
@@ -3093,8 +3093,8 @@ uk: Шрифт списку файлів
 es: Fuente de la lista de archivos
 uk: Моноширинний шрифт (зручно порівнювати назви й розміри)
 es: Fuente monoespaciada (útil para comparar nombres y tamaños)
-uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Масштаб інтерфейсу».
-es: Funciona en el modo Detalles junto con Ctrl+rueda (que es por carpeta). Escala de toda la ventana: «Escala de la interfaz».
+uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Мова й масштаб».
+es: Funciona en el modo Detalles junto con Ctrl+rueda (que es por carpeta). Escala de toda la ventana: «Idioma y escala».
 uk: Зразок: Звіт за грудень.xlsx   12 345 КБ   01.12.2026 18:30
 es: Ejemplo: Informe de diciembre.xlsx   12 345 KB   01.12.2026 18:30
 uk: Назви й кольори міток
@@ -4047,3 +4047,18 @@ uk: Змінюються лише налаштування поточного к
 es: Solo se cambia la configuración del usuario actual (HKCU); al desactivarlo se restaura todo. El Panel de control y otras carpetas especiales de Windows se abren en el Explorador de archivos.
 uk: Архів
 es: Archivo comprimido
+
+uk: Windows і фоновий режим
+es: Windows y modo en segundo plano
+
+uk: Нічого не знайдено
+es: No se encontró nada
+
+uk: Змінні: {}.\nФункції: {}.\nОператори: + − * / %, == != < <= > >=, і / або / не (&& || !). Рядки — у лапках \"…\"; «+» з рядком склеює.\nДати: дата − дата = дні, дата + 7 = через тиждень. Англійські назви теж працюють (name, size, upper, regex…).
+es: Variables: {}.\nFunciones: {}.\nOperadores: + − * / %, == != < <= > >=, && || !. El texto va entre comillas \"…\"; «+» con texto concatena.\nFechas: fecha − fecha = días, fecha + 7 = una semana después.
+
+uk: Де що шукати (довідник)
+es: Dónde encontrar cada cosa (guía)
+
+uk: Обчислювати розмір теки, якщо затримати на ній курсор
+es: Calcular el tamaño de una carpeta al mantener el puntero sobre ella

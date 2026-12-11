@@ -114,6 +114,8 @@ pub struct App {
     sizes: DirSizes,
     folder_sizes: bool,
     manual_sizes: HashSet<PathBuf>,
+    /// Тека, на якій затримали курсор (`Action::HoverSize`).
+    hover_size: Option<PathBuf>,
     sizes_dirty: bool,
     thumbs: Thumbs,
     viewer: Viewer,

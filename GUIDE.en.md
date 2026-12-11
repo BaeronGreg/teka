@@ -1,0 +1,203 @@
+# Where to find things in Teka
+
+**English** · [Українська](GUIDE.md)
+
+A short guide: what you want to do → where to click. Detailed descriptions are in [DOCS.en.md](DOCS.en.md), changes by version in [CHANGELOG.md](CHANGELOG.md).
+
+**Contents:** [The window](#the-window-in-a-minute) · [Folders and tabs](#folders-tabs-panes) · [List view](#list-view) · [Search and selection](#search-and-selection) · [Files](#working-with-files) · [Archives](#archives) · [Photos and documents](#photos-and-documents) · [Servers and clouds](#servers-clouds-other-computers) · [Labels](#labels-and-collections) · [Settings](#settings-what-is-on-which-page) · [Customizing](#buttons-menus-scripts) · [Shortcuts](#most-useful-shortcuts) · [Troubleshooting](#if-something-is-wrong)
+
+## The window in a minute
+
+| Where | What is there |
+|---|---|
+| Menu bar, left | **File · Edit · Servers · Tools · Settings** |
+| Menu bar, right | **View ▾ · Folder ▾ · Panes ▾**, buttons for the tree, thumbnails, preview pane and hidden files, and the **“Search in …”** field |
+| Toolbar | Copy, Move, Delete, Archive… Buttons that do not fit are under “»”. **Help** is on the right |
+| Left | Folder tree: favorites, drives, Network, Recycle Bin, clouds, collections, servers |
+| Middle | One or two panes with tabs. The active one has a colored line |
+| Bottom | Search panel (Ctrl+F) and operations log (Ctrl+Shift+J) |
+
+Not sure where something is? **Right-click** a file, a folder, a tab or a column header: most actions are there.
+
+## Folders, tabs, panes
+
+| I want to | How |
+|---|---|
+| Type a path | **Ctrl+L** or click an empty spot in the path bar |
+| See subfolders without opening the folder | “›” after a part of the path |
+| Go back, forward, up | **Alt+←**, **Alt+→**, **Backspace** |
+| Open, close, reopen a tab | **Ctrl+T**, **Ctrl+W**, **Ctrl+Shift+T** |
+| Pin a tab, give it a name or a color | Right-click the tab |
+| One pane or two | **F6** |
+| Panes one above the other | **Ctrl+F6** |
+| Browse both panes together | **Ctrl+Alt+L** or Panes ▾ → Link panes |
+| Open a second window | **Ctrl+N** |
+| Add a folder to favorites | Right-click → “Add to favorites”, or drag it to the favorites bar |
+| Save a set of tabs and return to it | Panes ▾ → Save layout…; open it from Settings → Layouts |
+| Choose what opens at startup | Settings… → Startup and navigation → Home, startup, tabs |
+
+## List view
+
+| I want to | How |
+|---|---|
+| Table, thumbnails, list, tiles | **Ctrl+1**, **Ctrl+2**, **Ctrl+3**, **Ctrl+4** |
+| Larger or smaller thumbnails and text | **Ctrl+wheel** |
+| Add or remove a column | Right-click the table header |
+| Group by type, date, size | Right-click the header → Group by |
+| Remember the view of a folder | Folder ▾ → Remember the format for this folder |
+| Use this view for all folders | Folder ▾ → Make default for all folders |
+| Show hidden files | **Ctrl+H** |
+| See the size of a folder | Keep the pointer on it or press **Space**; for all — the ruler button or Folder ▾ → Folder sizes |
+| See all files of the subfolders in one list | **Ctrl+Shift+E** |
+| Expand a folder inside the list | **→**, collapse — **←** |
+
+## Search and selection
+
+| I want to | How |
+|---|---|
+| Quickly find a file in this folder | Start typing its name — the cursor jumps to it |
+| Keep only what I need in the list | **Ctrl+Shift+L** and some text or `*.pdf`; **Enter** also searches subfolders |
+| Search by text, date, size, in several folders or in archives | **Ctrl+F** |
+| Search by name instantly | Turn on the index: Settings… → Startup and navigation → File index for search |
+| Save search conditions | Search panel → Presets ▾ |
+| Select or deselect by pattern | **+**, **−** |
+| Select by size, date, attributes | **Ctrl+Shift+A** |
+| Select what differs from the other pane | **Ctrl+Alt+D** |
+
+## Working with files
+
+| I want to | How |
+|---|---|
+| Copy, cut, paste | **Ctrl+C**, **Ctrl+X**, **Ctrl+V** — works together with File Explorer |
+| Copy to the other pane | The Copy button, or drag; with **Shift** — move |
+| Rename | **F2** |
+| Rename many files | Select them and press **Shift+F2** |
+| Delete to the Recycle Bin, permanently | **Del**, **Shift+Del** |
+| Get a deleted file back | Recycle Bin in the folder tree → right-click → Restore |
+| Undo the last action | **Ctrl+Z** |
+| See what is running and what was done | **Ctrl+Shift+J** |
+| Choose what happens when a file already exists | Settings… → File operations → Copying |
+| Make two folders the same | **Ctrl+Shift+S** |
+| Find duplicate files | **Ctrl+Shift+D** |
+| Change dates and attributes, create a link, split a file | Right-click → Tools |
+| Copy the full path | **Ctrl+Shift+C** |
+| Open a terminal in this folder | Tools → Terminal here |
+| Get a list of files in Excel | Edit → Copy other → List for Excel |
+
+## Archives
+
+| I want to | How |
+|---|---|
+| Look inside an archive | Double-click — it opens like a folder |
+| Extract | Right-click → “Extract here”, or copy files to the other pane |
+| Compress | Select → right-click → “Compress to archive…” (`.zip` or `.7z`) |
+| Open archives from the desktop in Teka | Settings… → System → Windows and background mode → “Open archives in Teka…” |
+
+Teka reads ZIP itself. 7z, RAR, ISO and others need the free 7-Zip or NanaZip.
+
+## Photos and documents
+
+| I want to | How |
+|---|---|
+| View a photo, a PDF, a text | Double-click |
+| View any file in Teka | **Shift+Enter** |
+| Preview next to the list | **F3** |
+| Slideshow | Tools → Slideshow |
+| Change the format or size of photos | Tools → Convert images… |
+| Open Word, PDF or photos in another program | Settings… → Viewer → Photos and documents |
+| Change the author, tags, rating | **F3** → Change properties |
+
+## Servers, clouds, other computers
+
+| I want to | How |
+|---|---|
+| Connect to FTP, SFTP, WebDAV, Nextcloud | **Ctrl+Q** |
+| Google Drive, OneDrive, Dropbox | First the client ID: Settings… → Startup and navigation → Cloud storage. Then **Ctrl+Q** |
+| Saved servers | **Ctrl+Shift+Q** or Servers in the tree |
+| Computers of the home network | Network in the tree, or `\\computer` in the path bar |
+| Network drives | Servers in the tree |
+
+If a drive is marked “offline”, that computer is turned off or asleep. When it is back, the folder opens by itself.
+
+## Labels and collections
+
+| I want to | How |
+|---|---|
+| Mark a file with a color | Right-click → Label |
+| Label files automatically | Tools → Filter library… |
+| Gather files from different folders without copying | Right-click → Collection |
+| Use my own label names and colors | Settings… → File list → Label definitions |
+
+## Settings: what is on which page
+
+Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at the top left: it searches both pages and individual options and highlights what it finds. Changes take effect after “Apply” or “OK”. “Page defaults” restores the factory values of the open page only.
+
+![The settings window: groups on the left, options in cards on the right](docs/settings-en.png)
+
+| Group | Page | What is there |
+|---|---|---|
+| **Interface** | Themes and accent | Dark or light theme, color |
+| | Language and scale | Language, size of the whole interface |
+| | List font | Text size, monospaced font |
+| | Animations and layout | Animations, panes one above the other, tabs at the top |
+| **File list** | Display | Checkboxes, tooltips, drive buttons, compact menu, hiding files by pattern |
+| | Folder sizes | Calculate sizes automatically or under the pointer |
+| | File types | Your own program and tooltip for extensions |
+| | Context menu | Which items to show and in what order |
+| | Custom columns | Columns calculated by a formula |
+| | Labels, Label definitions | How labels look; their names and colors |
+| **Startup and navigation** | Home, startup, tabs | What opens at startup and in a new tab, update check |
+| | Folder tree | Whether the tree follows the active pane |
+| | Folder aliases | Short names: `/work` instead of a long path |
+| | File index for search | Instant search by name |
+| | Cloud storage | Client IDs of Google Drive, OneDrive, Dropbox |
+| **File operations** | Copying | What to do when a file already exists |
+| | Deleting and archives | Ask before deleting, open archives as folders |
+| **Viewer** | Photos and documents | What opens in Teka and what in a Windows program |
+| | External decoders | Thumbnails for rare formats |
+| **Toolbars** | Toolbar buttons | Size, order, which buttons to show |
+| | Custom buttons and scripts | Your own buttons for programs and commands |
+| | Custom toolbars and menus | Your own toolbars at the top, bottom, left |
+| | Keys | All keyboard shortcuts |
+| | Events (Rhai scripts) | Actions that run by themselves |
+| **System** | Windows and background mode | Replacing File Explorer, Win+E, starting with Windows, tray icon, administrator rights |
+| | Reset and backup | Save, move, restore or reset the settings |
+
+## Buttons, menus, scripts
+
+| I want to | How |
+|---|---|
+| My own button for a program | Settings… → Toolbars → Custom buttons and scripts |
+| Hide or reorder items of File, Edit and other menus | Settings → Customize menu items… |
+| Hide items of the right-click menu | Settings… → File list → Context menu |
+| Change a shortcut | Settings… → Toolbars → Keys |
+
+## Most useful shortcuts
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| **Tab** | Other pane | **Ctrl+F** | Search panel |
+| **Enter** | Open | **Ctrl+Shift+L** | Filter in the folder |
+| **Backspace** | Folder up | **Ctrl+L** | Type a path |
+| **F2** | Rename | **Ctrl+Z** | Undo |
+| **F3** | Preview pane | **Ctrl+H** | Hidden files |
+| **F5** | Refresh | **Ctrl+T** | New tab |
+| **F7** | New folder | **Ctrl+,** | Settings |
+| **Alt+Enter** | Properties | **Shift+F10** | Context menu |
+
+The full list with your changes: **Help → Keyboard shortcuts**.
+
+## If something is wrong
+
+| What happened | What to do |
+|---|---|
+| A pane shows “Reading…” for a long time | The drive is spinning up or answers slowly. You can keep using Teka |
+| The window froze or the program closed | **Help → Crash log** shows what happened. The log is not sent anywhere |
+| The window closed but Teka is running | Background mode is on: the icon near the clock, right-click → “Exit Teka” |
+| No access to a folder | The **Admin** button on the toolbar |
+| Folders open in File Explorer | Settings… → System → Windows and background mode → Replace File Explorer |
+| A button, a menu item or files disappeared | “Page defaults” in the settings; for files — **Ctrl+H** and “Global filters” on the Display page |
+| I want everything back as it was | Settings → Settings backups… |
+| New version | **Help → Check for updates** |
+
+Settings are stored in `teka.json`: next to `Teka.exe` in the portable version, or in `%APPDATA%\Teka` if Teka is installed in Program Files.

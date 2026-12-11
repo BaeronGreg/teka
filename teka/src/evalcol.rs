@@ -737,9 +737,11 @@ pub fn sample(src: &str) -> Result<String, String> {
 
 /// Довідка для сторінки налаштувань.
 pub fn help() -> String {
-    let vars: Vec<String> = VARS.iter().map(|v| v.0.to_string()).collect();
-    let funcs: Vec<String> = FUNCS.iter().map(|f| f.0.to_string()).collect();
-    format!(
+    // не українською — англійські назви: у виразах працюють і ті, й інші
+    let uk = crate::i18n::is_uk();
+    let vars: Vec<&str> = VARS.iter().map(|v| if uk { v.0 } else { v.1 }).collect();
+    let funcs: Vec<&str> = FUNCS.iter().map(|f| if uk { f.0 } else { f.1 }).collect();
+    crate::tr!(
         "Змінні: {}.\nФункції: {}.\nОператори: + − * / %, == != < <= > >=, і / або / не (&& || !). Рядки — у лапках \"…\"; «+» з рядком склеює.\nДати: дата − дата = дні, дата + 7 = через тиждень. Англійські назви теж працюють (name, size, upper, regex…).",
         vars.join(", "),
         funcs.join(", ")

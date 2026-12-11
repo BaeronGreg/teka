@@ -393,6 +393,9 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                             ev.drag_start = None;
                             ev.lasso_press = ctx.input(|i| i.pointer.press_origin());
                         }
+                        if !dragging {
+                            hover_size(&r, e, cx);
+                        }
                         if cx.info_tips && !dragging {
                             info_tip(&r, e, cx);
                         }
@@ -1048,6 +1051,9 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                             painter.circle_filled(rect.left_top() + egui::vec2(10.0, 10.0), 5.0, c);
                         }
                         item_events(&r, vi, e, ev, dragging, &ctx);
+                        if !dragging {
+                            hover_size(&r, e, cx);
+                        }
                         if cx.info_tips && !dragging {
                             info_tip(&r, e, cx);
                         }
@@ -1083,6 +1089,29 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
 }
 
 // ---------------------------------------------------------------- спільне
+
+/// Скільки тримати курсор на теці, щоб почався підрахунок її розміру.
+const HOVER_SIZE_DELAY: f64 = 0.7;
+
+/// Курсор затримався на теці без розміру — порахувати його у фоні (0.45).
+fn hover_size(r: &Response, e: &crate::model::Entry, cx: &mut Cx) {
+    if !cx.hover_size || !e.is_dir || e.dir_size.is_some() || !r.hovered() {
+        return;
+    }
+    let id = egui::Id::unique("hover-size");
+    let now = r.ctx.input(|i| i.time);
+    let (path, since): (std::path::PathBuf, f64) = r.ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+    if path != e.path {
+        r.ctx.data_mut(|d| d.insert_temp(id, (e.path.clone(), now)));
+        r.ctx.request_repaint_after(std::time::Duration::from_secs_f64(HOVER_SIZE_DELAY));
+    } else if now - since >= HOVER_SIZE_DELAY {
+        if !cx.sizes.is_wanted(&e.path) {
+            cx.actions.push(Action::HoverSize(e.path.clone()));
+        }
+    } else {
+        r.ctx.request_repaint_after(std::time::Duration::from_secs_f64(HOVER_SIZE_DELAY - (now - since)));
+    }
+}
 
 /// Підказка при наведенні: назва, тип, розмір, дати, атрибути, мініатюра фото.
 fn info_tip(r: &Response, e: &crate::model::Entry, cx: &mut Cx) {

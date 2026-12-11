@@ -113,6 +113,7 @@ impl Tree {
         if first || (self.stale.remove(p) && self.cache.contains_key(p)) {
             let (dir, fresh) = (p.to_path_buf(), self.fresh.clone());
             std::thread::spawn(move || {
+                crate::win::com_init();
                 let v = list_subdirs(&dir, hidden);
                 fresh.lock().unwrap().push((dir, v));
                 crate::win::wake();

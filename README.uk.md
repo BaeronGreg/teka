@@ -2,7 +2,7 @@
 
 [English](README.md) · **Українська**
 
-Двопанельний файловий менеджер для Windows. Інтерфейс — **українською, англійською, польською, німецькою, іспанською й французькою**. Типово мова — як у Windows (для інших мов Windows — англійська); змінити: Налаштування → Кольори й шрифти → Масштаб інтерфейсу → Мова інтерфейсу.
+Двопанельний файловий менеджер для Windows. Інтерфейс — **українською, англійською, польською, німецькою, іспанською й французькою**. Типово мова — як у Windows (для інших мов Windows — англійська); змінити: Налаштування → Інтерфейс → Мова й масштаб.
 Написаний на Rust ([egui](https://github.com/emilk/egui)). Один файл: портативний `Teka.exe` (налаштування — `teka.json` поруч із ним) або установник `TekaSetup.exe`.
 
 ![«Тека»: мініатюри в лівій панелі, таблиця в правій](docs/teka-uk.png)
@@ -25,7 +25,7 @@
 
 Значки меню — з набору [Lucide](https://lucide.dev) (ліцензія ISC, текст — `teka/assets/menuicons/LICENSE`).
 
-Повний опис — [DOCS.md](DOCS.md); плани — [ROADMAP.md](ROADMAP.md); карта коду — [STRUCTURE.md](STRUCTURE.md). Англійською: [DOCS.en.md](DOCS.en.md), [ROADMAP.en.md](ROADMAP.en.md), [STRUCTURE.en.md](STRUCTURE.en.md).
+**Де що шукати — [GUIDE.md](GUIDE.md).** Повний опис — [DOCS.md](DOCS.md); плани — [ROADMAP.md](ROADMAP.md); карта коду — [STRUCTURE.md](STRUCTURE.md). Англійською: [DOCS.en.md](DOCS.en.md), [ROADMAP.en.md](ROADMAP.en.md), [STRUCTURE.en.md](STRUCTURE.en.md).
 
 ## У дії
 

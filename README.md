@@ -3,7 +3,7 @@
 **English** · [Українська](README.uk.md)
 
 A two-pane file manager for Windows, written in Rust ([egui](https://github.com/emilk/egui)).
-The interface is available in **English, Ukrainian, Polish, German, Spanish and French**. By default it follows the Windows display language (any other language falls back to English); it can be changed in Settings → Colors and fonts → Interface scale → Interface language.
+The interface is available in **English, Ukrainian, Polish, German, Spanish and French**. By default it follows the Windows display language (any other language falls back to English); it can be changed in Settings → Interface → Language and scale.
 It is a single file: the portable `Teka.exe` (settings are kept in `teka.json` next to it) or the installer `TekaSetup.exe`.
 
 ![Teka: thumbnails in the left pane, details in the right one](docs/teka-en.png)
@@ -24,7 +24,7 @@ It is a single file: the portable `Teka.exe` (settings are kept in `teka.json` n
 
 Menu icons come from [Lucide](https://lucide.dev) (ISC license, see `teka/assets/menuicons/LICENSE`).
 
-Full user guide: [DOCS.en.md](DOCS.en.md); plans: [ROADMAP.en.md](ROADMAP.en.md); code map: [STRUCTURE.en.md](STRUCTURE.en.md). Ukrainian originals: [DOCS.md](DOCS.md), [ROADMAP.md](ROADMAP.md), [STRUCTURE.md](STRUCTURE.md).
+**Where to find things: [GUIDE.en.md](GUIDE.en.md).** Full user guide: [DOCS.en.md](DOCS.en.md); plans: [ROADMAP.en.md](ROADMAP.en.md); code map: [STRUCTURE.en.md](STRUCTURE.en.md). Ukrainian originals: [DOCS.md](DOCS.md), [ROADMAP.md](ROADMAP.md), [STRUCTURE.md](STRUCTURE.md).
 
 ## In action
 

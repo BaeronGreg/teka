@@ -83,6 +83,9 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, version: Arc<AtomicU64>, ctx: egui::
             let mut s = m.lock().unwrap();
             loop {
                 if let Some(j) = s.queue.pop_front() {
+                    if s.cache.contains_key(&j) {
+                        continue; // уже пораховано, поки набір задавали знову
+                    }
                     break j;
                 }
                 s = cv.wait(s).unwrap();

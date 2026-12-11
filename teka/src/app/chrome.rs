@@ -298,6 +298,13 @@ impl App {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let x_right = ui.cursor().max.x;
                         let hr = tmenu(ui, timg(i_help), crate::i18n::t("Довідка"), |ui| {
+                            let ic = crate::menuicons::icon(ui.ctx(), "book-open", crate::menuicons::Tone::Blue);
+                            if crate::menuicons::item(ui, true, ic, crate::i18n::t("Де що шукати (довідник)"), "").clicked() {
+                                // довідник — на GitHub: українською або, для інших мов, англійською
+                                let file = if crate::i18n::is_uk() { "GUIDE.md" } else { "GUIDE.en.md" };
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("https://github.com/{}/blob/main/{file}", crate::update::REPO)));
+                                ui.close();
+                            }
                             mi(ui, a, crate::i18n::t("Гарячі клавіші"), "", Action::ShowDialog(Dialog::Hotkeys));
                             mi(ui, a, crate::i18n::t("Перевірити оновлення"), "", Action::CheckUpdate);
                             mi(ui, a, crate::i18n::t("Журнал збоїв"), "", Action::ShowCrashLog);
