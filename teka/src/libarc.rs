@@ -429,28 +429,22 @@ mod tests {
         }
     }
 
-    /// Архіви, створені вбудованим tar.exe: перелік, читання без розпакування, розпакування вибраного.
+    /// Готові архіви з українськими назвами: перелік, читання без розпакування, розпакування вибраного.
     #[test]
     fn list_read_extract() {
         let base = std::env::temp_dir().join(format!("teka-libarc-{}", std::process::id()));
-        let src = base.join("src");
-        std::fs::create_dir_all(src.join("Тека").join("глибше")).unwrap();
-        std::fs::write(src.join("а.txt"), "перший").unwrap();
-        std::fs::write(src.join("Тека").join("глибше").join("б.txt"), "другий").unwrap();
-        let tar = Path::new(&std::env::var("WINDIR").unwrap()).join(r"System32\tar.exe");
+        std::fs::create_dir_all(&base).unwrap();
         let mut checked = 0;
-        for name in ["x.7z", "x.tar", "x.tgz"] {
-            let arc = base.join(name);
-            if !supports(&arc) || !tar.exists() {
+        for name in ["names.tgz", "names.7z", "names5.rar", "names4.rar"] {
+            let arc = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("test").join(name);
+            if !supports(&arc) {
                 continue; // стара Windows
             }
-            let ok = std::process::Command::new(&tar).arg("-a").arg("-cf").arg(&arc).arg("-C").arg(&src).args(["а.txt", "Тека"]).status().unwrap().success();
-            assert!(ok, "{name}");
-            let v = items(&arc).unwrap();
+            let v = items(&arc).unwrap_or_else(|e| panic!("{name}: {e}"));
             let find = |n: &str| v.iter().find(|x| x.0 == n).map(|x| (x.1, x.2));
             assert_eq!(find("а.txt"), Some((false, 12)), "{name}: {v:?}");
-            assert_eq!(find("Тека/глибше/б.txt"), Some((false, 12)), "{name}");
-            assert_eq!(read(&arc, "Тека/глибше/б.txt").unwrap(), "другий".as_bytes());
+            assert_eq!(find("Тека/глибше/б.txt"), Some((false, 12)), "{name}: {v:?}");
+            assert_eq!(read(&arc, "Тека/глибше/б.txt").unwrap(), "другий".as_bytes(), "{name}");
             assert!(read(&arc, "немає.txt").is_err());
             let out = base.join(format!("{name}-out"));
             let tops = extract(&arc, &["Тека/глибше".into()], &out).unwrap();
