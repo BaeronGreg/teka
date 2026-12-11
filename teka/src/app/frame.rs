@@ -774,34 +774,36 @@ pub(super) fn press_curve(t: f32) -> (f32, f32) {
 /// (будь-де — панелі, меню, діалоги). Загальне для всіх кнопок: натиснутий віджет береться зі
 /// знімка взаємодії egui, а не з кожної кнопки.
 fn press_fx(ctx: &egui::Context) {
-    // (рамка кнопки, час відпускання; від'ємний — ще тримають)
+    // (віджет, рамка кнопки, час відпускання; від'ємний — ще тримають)
     let key = Id::unique(("press-fx", ctx.viewport_id()));
     let now = ctx.input(|i| i.time);
     // лише кнопки: не рядки списку (вони ще й перетягуються) і не великі ділянки (тло панелі)
     let button = |r: &egui::Response| !r.sense.senses_drag() && r.sense.senses_click() && r.rect.height() <= 44.0 && r.rect.width() <= 340.0;
     let (down, clicked, hovered) = (ctx.input(|i| i.pointer.primary_down()), ctx.interaction_snapshot(|s| s.clicked), ctx.interaction_snapshot(|s| s.hovered.clone()));
-    let mut st = ctx.data(|d| d.get_temp::<(Rect, f64)>(key));
+    let mut st = ctx.data(|d| d.get_temp::<(Id, Rect, f64)>(key));
     // поки кнопка миші натиснута, egui лишає «під курсором» тільки той віджет, який натискають
     let held = if down { hovered.iter().filter_map(|id| ctx.read_response(*id)).find(|r| r.is_pointer_button_down_on() && button(r)) } else { None };
     if let Some(r) = held {
-        st = Some((r.rect, -1.0));
+        st = Some((r.id, r.rect, -1.0));
     } else if let Some(r) = clicked.and_then(|id| ctx.read_response(id)).filter(|r| button(r)) {
-        st = Some((r.rect, now));
-    } else if let Some((rect, t)) = st {
+        st = Some((r.id, r.rect, now));
+    } else if let Some((id, rect, t)) = st {
         if t < 0.0 {
             // відпустили (або відвели курсор) — почати згасання
-            st = Some((rect, now));
+            st = Some((id, rect, now));
         }
     }
-    let Some((rect, t0)) = st else { return };
+    let Some((id, rect, t0)) = st else { return };
+    // кнопки в цьому кадрі вже немає (закрилося вікно чи меню) — без неї підсвітка висіла б «тінню» (0.45.1)
+    let shown = ctx.viewport(|v| v.this_pass.widgets.get(id).is_some());
     // у debug-збірці тривалість можна розтягнути (TEKA_PRESS_FX_MS), щоб зловити згасання на знімку
     let dur = if cfg!(debug_assertions) { std::env::var("TEKA_PRESS_FX_MS").ok().and_then(|v| v.parse::<f64>().ok()).map_or(PRESS_FX, |ms| ms / 1000.0) } else { PRESS_FX };
     let t = if t0 < 0.0 { 0.0 } else { ((now - t0) / dur) as f32 };
-    if t >= 1.0 {
-        ctx.data_mut(|d| d.remove::<(Rect, f64)>(key));
+    if t >= 1.0 || !shown {
+        ctx.data_mut(|d| d.remove::<(Id, Rect, f64)>(key));
         return;
     }
-    ctx.data_mut(|d| d.insert_temp(key, (rect, t0)));
+    ctx.data_mut(|d| d.insert_temp(key, (id, rect, t0)));
     let (grow, alpha) = press_curve(t);
     let c = crate::theme::pal().accent;
     let fill = Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (alpha * 255.0) as u8);
@@ -823,6 +825,34 @@ pub(super) fn split_len(frac: f32, total: f32, min: f32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::split_len;
+
+    /// Підсвітка зникає разом з кнопкою, а не гасне на порожньому місці.
+    #[test]
+    fn press_flash_goes_with_button() {
+        use eframe::egui;
+        let ctx = egui::Context::default();
+        let mut t = 0.0;
+        let mut rect = egui::Rect::NOTHING;
+        let mut frame = |button: bool, events: Vec<egui::Event>| {
+            t += 0.016;
+            let mut o = ctx.run_ui(egui::RawInput { time: Some(t), events, ..Default::default() }, |ui| {
+                if button {
+                    rect = ui.button("OK").rect;
+                }
+                super::press_fx(ui.ctx());
+            });
+            o.textures_delta.clear();
+            let fx = o.shapes.iter().filter(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill.a() > 0 && r.fill.a() < 255)).count();
+            (rect.center(), fx)
+        };
+        let (pos, _) = frame(true, Vec::new());
+        let b = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        frame(true, vec![egui::Event::PointerMoved(pos)]);
+        frame(true, vec![b(true)]);
+        assert_eq!(frame(true, vec![b(false)]).1, 1, "кнопка на місці — підсвітка гасне");
+        assert_eq!(frame(true, Vec::new()).1, 1);
+        assert_eq!(frame(false, Vec::new()).1, 0, "кнопки вже немає");
+    }
 
     #[test]
     fn press_flash_fades() {

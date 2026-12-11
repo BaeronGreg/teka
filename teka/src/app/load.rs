@@ -383,6 +383,7 @@ impl App {
                     std::thread::spawn(move || {
                         let r = crate::ftp::parse(&url).ok_or_else(|| crate::i18n::t("Невірна адреса FTP").to_string()).and_then(|(site, dir, _)| crate::ftp::list(&site, &dir));
                         let _ = tx.send(r);
+                        win::wake();
                     });
                     self.ftp_lists.retain(|x| x.0 != p);
                     self.ftp_lists.push((p, loc, rx));
@@ -398,8 +399,6 @@ impl App {
                         tab.fmt_pending = false;
                     }
                     let loc = tab.loc.clone();
-                    tab.entries.clear();
-                    tab.resort();
                     tab.error = Some(crate::pane::READING.into());
                     let (tx, rx) = std::sync::mpsc::channel();
                     let l2 = loc.clone();
@@ -409,9 +408,19 @@ impl App {
                             _ => crate::recycle::list(),
                         };
                         let _ = tx.send(r);
+                        win::wake();
                     });
                     self.ftp_lists.retain(|x| x.0 != p);
-                    self.ftp_lists.push((p, loc, rx));
+                    // зазвичай готово за мілісекунди — показати в цьому ж кадрі, без «Читання…» (0.45.1)
+                    match rx.recv_timeout(win::DISK_WAIT) {
+                        Ok(r) => self.remote_ready(loc, r),
+                        Err(_) => {
+                            let tab = self.panes[p].tab_mut();
+                            tab.entries.clear();
+                            tab.resort();
+                            self.ftp_lists.push((p, loc, rx));
+                        }
+                    }
                 }
                 let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
                 if let Loc::Archive(z, inner) = &tab.loc {
@@ -491,6 +500,14 @@ impl App {
             }
             ctx.request_repaint();
         }
+        // Кошик: прокинувся ще один диск; «Мережа»: знайшлися нові пристрої — показати
+        let (bin, net) = (crate::recycle::take_late(), crate::network::take_changed());
+        if bin || net {
+            for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| (bin && t.loc == Loc::Recycle) || (net && t.loc == Loc::Network(None))) {
+                t.loaded = false;
+            }
+            ctx.request_repaint();
+        }
         if self.ftp_lists.is_empty() {
             return;
         }
@@ -506,49 +523,54 @@ impl App {
                 Err(_) => Err(crate::i18n::t("З'єднання перервано").into()),
             };
             let (_, loc, _) = self.ftp_lists.remove(i);
-            // вкладка з цією текою — у будь-якому вікні; спершу та, що ще чекає (дві панелі можуть
-            // показувати одне місце, і кожна читає його сама)
-            let waiting = |t: &Tab| matches!(t.error.as_deref(), Some(e) if e == crate::ftp::LOADING || e == crate::pane::READING);
-            let has_waiting = all_panes!(self).map(|pn| pn.tab()).any(|t| t.loc == loc && waiting(t));
-            let Some(tab) = all_panes!(self).map(|pn| pn.tab_mut()).find(|t| t.loc == loc && (!has_waiting || waiting(t))) else { continue };
-            match res {
-                Ok(mut v) => {
-                    for e in &mut v {
-                        // пристрої «Мережі» приходять зі своїм типом
-                        if e.type_name.is_empty() {
-                            e.type_name = self.types.get(&e.ext, e.is_dir);
-                        }
+            self.remote_ready(loc, res);
+        }
+    }
+
+    /// Список сервера, хмари, Кошика чи «Мережі» готовий — показати у вкладці.
+    fn remote_ready(&mut self, loc: Loc, res: Result<Vec<crate::model::Entry>, String>) {
+        // вкладка з цією текою — у будь-якому вікні; спершу та, що ще чекає (дві панелі можуть
+        // показувати одне місце, і кожна читає його сама)
+        let waiting = |t: &Tab| matches!(t.error.as_deref(), Some(e) if e == crate::ftp::LOADING || e == crate::pane::READING);
+        let has_waiting = all_panes!(self).map(|pn| pn.tab()).any(|t| t.loc == loc && waiting(t));
+        let Some(tab) = all_panes!(self).map(|pn| pn.tab_mut()).find(|t| t.loc == loc && (!has_waiting || waiting(t))) else { return };
+        match res {
+            Ok(mut v) => {
+                for e in &mut v {
+                    // пристрої «Мережі» приходять зі своїм типом
+                    if e.type_name.is_empty() {
+                        e.type_name = self.types.get(&e.ext, e.is_dir);
                     }
-                    tab.entries = v;
-                    tab.error = None;
-                    tab.resort();
                 }
-                Err(e) => {
-                    tab.entries.clear();
-                    tab.resort();
-                    if e == crate::ftp::NEED_PASSWORD {
-                        if let Loc::Ftp(b, _) = &loc {
-                            if let Some((site, _, _)) = crate::ftp::parse(b).filter(|x| x.0.cloud > 0) {
-                                tab.error = Some(crate::tr!("Потрібен вхід у {} («{}»)", crate::ftp::kind_label(b), site.host));
-                                if self.dialog.is_none() {
-                                    self.dialog = Some(Dialog::CloudLogin { base: b.clone() });
-                                }
-                                continue;
-                            }
-                            tab.error = Some(crate::tr!("{e} для {b}", e, b));
+                tab.entries = v;
+                tab.error = None;
+                tab.resort();
+            }
+            Err(e) => {
+                tab.entries.clear();
+                tab.resort();
+                if e == crate::ftp::NEED_PASSWORD {
+                    if let Loc::Ftp(b, _) = &loc {
+                        if let Some((site, _, _)) = crate::ftp::parse(b).filter(|x| x.0.cloud > 0) {
+                            tab.error = Some(crate::tr!("Потрібен вхід у {} («{}»)", crate::ftp::kind_label(b), site.host));
                             if self.dialog.is_none() {
-                                self.dialog = Some(Dialog::FtpPassword { base: b.clone(), text: String::new(), save: false, first: true });
+                                self.dialog = Some(Dialog::CloudLogin { base: b.clone() });
                             }
+                            return;
                         }
-                    } else if let Some(rest) = e.strip_prefix(crate::sftp::HOSTKEY) {
-                        let (base, fp) = rest.split_once('|').unwrap_or((rest, ""));
-                        tab.error = Some(crate::tr!("Невідомий сервер {base} — потрібне підтвердження ключа", base));
+                        tab.error = Some(crate::tr!("{e} для {b}", e, b));
                         if self.dialog.is_none() {
-                            self.dialog = Some(Dialog::HostKey { base: base.to_string(), fp: fp.to_string() });
+                            self.dialog = Some(Dialog::FtpPassword { base: b.clone(), text: String::new(), save: false, first: true });
                         }
-                    } else {
-                        tab.error = Some(e);
                     }
+                } else if let Some(rest) = e.strip_prefix(crate::sftp::HOSTKEY) {
+                    let (base, fp) = rest.split_once('|').unwrap_or((rest, ""));
+                    tab.error = Some(crate::tr!("Невідомий сервер {base} — потрібне підтвердження ключа", base));
+                    if self.dialog.is_none() {
+                        self.dialog = Some(Dialog::HostKey { base: base.to_string(), fp: fp.to_string() });
+                    }
+                } else {
+                    tab.error = Some(e);
                 }
             }
         }

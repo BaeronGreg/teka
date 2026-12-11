@@ -283,9 +283,7 @@ impl Tree {
                 if scroll_pc {
                     r.scroll_to_me(Some(egui::Align::Min));
                 }
-                if r.clicked() {
-                    cx.actions.push(Action::Navigate(cx.pane, Loc::ThisPc));
-                }
+                place(&r, cx, Loc::ThisPc);
             })
             .body(|ui| {
                 self.in_drives = true;
@@ -297,13 +295,14 @@ impl Tree {
                 self.in_drives = false;
             });
         let ic = cx.icons.stock(&ctx, SI_NETWORK);
-        if leaf(ui, ic, crate::i18n::t("Мережа")).clicked() {
-            cx.actions.push(Action::Navigate(cx.pane, Loc::Network(None)));
+        let r = leaf(ui, ic, crate::i18n::t("Мережа"), matches!(cx.current, Some(Loc::Network(_))));
+        if r.hovered() {
+            crate::network::prefetch();
         }
+        place(&r, cx, Loc::Network(None));
         let ic = cx.icons.stock(&ctx, SI_RECYCLER);
-        if leaf(ui, ic, crate::i18n::t("Кошик")).clicked() {
-            cx.actions.push(Action::Navigate(cx.pane, Loc::Recycle));
-        }
+        let r = leaf(ui, ic, crate::i18n::t("Кошик"), cx.current == Some(&Loc::Recycle));
+        place(&r, cx, Loc::Recycle);
 
         if !cx.clouds.is_empty() {
             gap(ui);
@@ -497,11 +496,20 @@ fn group(ui: &mut Ui, closing: bool, ic: Option<TextureId>, title: &str, key: &s
     }
 }
 
+/// Клік по «Цьому ПК», «Мережі» чи Кошику — відкрити, правий клік — меню (0.45.1).
+fn place(r: &egui::Response, cx: &mut TreeCx, loc: Loc) {
+    if r.clicked() {
+        cx.actions.push(Action::Navigate(cx.pane, loc));
+    } else if r.secondary_clicked() {
+        cx.actions.push(Action::ContextMenu(cx.pane, crate::ctxmenu::MenuTarget::Place(loc)));
+    }
+}
+
 /// Рядок без розгортання (Мережа, Кошик) — з відступом, як у вузлів із трикутником.
-fn leaf(ui: &mut Ui, ic: Option<TextureId>, label: &str) -> egui::Response {
+fn leaf(ui: &mut Ui, ic: Option<TextureId>, label: &str, current: bool) -> egui::Response {
     ui.horizontal(|ui| {
         ui.add_space(ui.spacing().indent);
-        item(ui, ic, label, false)
+        item(ui, ic, label, current)
     })
     .inner
 }

@@ -121,7 +121,9 @@ impl Icons {
         let sfx = if large { ":L" } else { "" };
         // «Мережа»: комп'ютер — стоковий значок сервера, інший пристрій — його значок з оболонки
         if crate::network::is_device(&e.path) {
-            return self.real_sized(ctx, &e.path, large);
+            // у фоні: значок пристрою Windows шукає в мережі
+            let key = format!("@{}{sfx}", e.path.to_string_lossy());
+            return self.from_file(ctx, key, &e.path, large).or_else(|| self.stock_sized(ctx, 15, !large));
         }
         if e.is_dir && crate::network::is_server_root(&e.path) {
             return self.stock_sized(ctx, 15, !large); // SIID_SERVER

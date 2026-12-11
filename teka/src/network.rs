@@ -3,6 +3,9 @@
 //! Усе читається у фоновому потоці: мережа може відповідати секундами.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::model::Entry;
 
@@ -22,6 +25,69 @@ pub fn share_server(p: &Path) -> Option<String> {
     (!srv.is_empty() && !share.is_empty() && !share.contains('\\')).then(|| format!(r"\\{srv}"))
 }
 
+/// Останній відомий перелік «Мережі»: показується одразу, свіжий дочитується у фоні (0.45.1).
+#[derive(Default)]
+struct Seen {
+    list: Option<Result<Vec<Entry>, String>>,
+    busy: bool,
+    at: Option<Instant>,
+}
+
+static SEEN: Mutex<Seen> = Mutex::new(Seen { list: None, busy: false, at: None });
+static READY: Condvar = Condvar::new();
+static CHANGED: AtomicBool = AtomicBool::new(false);
+
+/// Чи змінився перелік після показу (тоді перечитати вкладки «Мережі»).
+pub fn take_changed() -> bool {
+    CHANGED.swap(false, Ordering::Relaxed)
+}
+
+/// Курсор на «Мережі» в дереві: почати читання ще до кліку.
+pub fn prefetch() {
+    refresh(Duration::from_secs(60));
+}
+
+/// Перечитати перелік, якщо він старший за `age`. Пристрої відповідають Windows не одразу, тож
+/// перелік береться тричі — як у Провіднику, де вони з'являються поступово.
+fn refresh(age: Duration) {
+    let mut s = SEEN.lock().unwrap();
+    if s.busy || s.at.is_some_and(|t| t.elapsed() < age) {
+        return;
+    }
+    s.busy = std::thread::Builder::new()
+        .name("network".into())
+        .spawn(|| {
+            let same = |a: &Result<Vec<Entry>, String>, b: &Result<Vec<Entry>, String>| match (a, b) {
+                (Ok(a), Ok(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.path == y.path && x.name == y.name),
+                (Err(a), Err(b)) => a == b,
+                _ => false,
+            };
+            for (i, wait) in [0, 2000, 4000].into_iter().enumerate() {
+                std::thread::sleep(Duration::from_millis(wait));
+                let new = computers();
+                let last = i == 2;
+                let mut s = SEEN.lock().unwrap();
+                // коротка невдача не прибирає вже показаних пристроїв
+                let keep = new.is_err() && !last && matches!(&s.list, Some(Ok(_)));
+                let changed = !keep && !s.list.as_ref().is_some_and(|old| same(old, &new));
+                if changed {
+                    CHANGED.store(s.list.is_some(), Ordering::Relaxed);
+                    s.list = Some(new);
+                }
+                if last {
+                    s.busy = false;
+                    s.at = Some(Instant::now());
+                }
+                drop(s);
+                READY.notify_all();
+                if changed {
+                    crate::win::wake();
+                }
+            }
+        })
+        .is_ok();
+}
+
 fn entry(name: &str, path: PathBuf) -> Entry {
     let mut e = Entry::blank();
     e.wname = crate::win::wide(name);
@@ -35,7 +101,12 @@ fn entry(name: &str, path: PathBuf) -> Entry {
 /// Вміст: `None` — комп'ютери мережі, `Some("\\сервер")` — його спільні теки.
 pub fn list(server: Option<&str>) -> Result<Vec<Entry>, String> {
     match server {
-        None => computers(),
+        None => {
+            refresh(Duration::from_secs(3));
+            let g = SEEN.lock().unwrap();
+            let (g, _) = READY.wait_timeout_while(g, Duration::from_secs(60), |s| s.list.is_none()).unwrap();
+            g.list.clone().unwrap_or_else(|| Err(crate::i18n::t("«Мережа» недоступна").into()))
+        }
         Some(s) => shares(s),
     }
 }

@@ -8,7 +8,10 @@
 //! у версії 1 — рядок фіксованої довжини 260 символів.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::model::{ColVal, Entry, SortKey};
 
@@ -51,11 +54,10 @@ pub fn parse_info(b: &[u8]) -> Option<(u64, Option<SystemTime>, PathBuf)> {
 /// Теки Кошика поточного користувача на локальних дисках (лише ті, що існують).
 fn bins() -> Vec<PathBuf> {
     let Some(sid) = crate::system::user_sid() else { return Vec::new() };
-    crate::win::drives()
+    crate::win::drives_known()
         .into_iter()
         .filter(|d| !matches!(d.kind, crate::win::DriveKind::Network | crate::win::DriveKind::Optical))
         .map(|d| d.root.join("$Recycle.Bin").join(&sid))
-        .filter(|p| p.is_dir())
         .collect()
 }
 
@@ -78,10 +80,6 @@ pub fn list_bin(bin: &Path) -> Vec<Item> {
     v
 }
 
-pub fn items() -> Vec<Item> {
-    bins().iter().flat_map(|b| list_bin(b)).collect()
-}
-
 /// Чи шлях — вміст Кошика (`…\$Recycle.Bin\…\$R…`).
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn is_bin_path(p: &Path) -> bool {
@@ -91,8 +89,54 @@ pub fn is_bin_path(p: &Path) -> bool {
 /// Елементи списку для панелі «Кошик»: шлях — справжній `$R…` (відкриття, перегляд, мініатюри
 /// працюють як для звичайних файлів), назва — первісна.
 pub fn list() -> Result<Vec<Entry>, String> {
+    // кожен диск читає свій потік: сплячий не тримає решти, його файли додадуться, коли він прокинеться
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut left = 0;
     let mut v = Vec::new();
-    for it in items() {
+    for b in bins() {
+        if let Some(ready) = LATE.lock().unwrap().remove(&b).filter(|x| x.1.elapsed() < Duration::from_secs(5)) {
+            v.extend(ready.0);
+            continue;
+        }
+        left += 1;
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let part = entries(list_bin(&b));
+            if let Err(std::sync::mpsc::SendError(part)) = tx.send(part) {
+                LATE.lock().unwrap().insert(b, (part, Instant::now()));
+                LATE_READY.store(true, Ordering::Relaxed);
+                crate::win::wake();
+            }
+        });
+    }
+    drop(tx);
+    let until = Instant::now() + Duration::from_millis(120);
+    while left > 0 {
+        // поки показати нічого, чекати далі: порожній список означав би «Кошик порожній»
+        let wait = if v.is_empty() { Duration::from_secs(3600) } else { until.saturating_duration_since(Instant::now()) };
+        let Ok(part) = rx.recv_timeout(wait) else { break };
+        v.extend(part);
+        left -= 1;
+    }
+    // відповідь могла прийти між останнім очікуванням і закриттям каналу
+    while let Ok(part) = rx.try_recv() {
+        v.extend(part);
+    }
+    Ok(v)
+}
+
+/// Перелік диска, що не встиг до показу списку: забере наступне читання.
+static LATE: Mutex<BTreeMap<PathBuf, (Vec<Entry>, Instant)>> = Mutex::new(BTreeMap::new());
+static LATE_READY: AtomicBool = AtomicBool::new(false);
+
+/// Чи відповів диск, якого список не дочекався (тоді перечитати вкладки Кошика).
+pub fn take_late() -> bool {
+    LATE_READY.swap(false, Ordering::Relaxed)
+}
+
+fn entries(items: Vec<Item>) -> Vec<Entry> {
+    let mut v = Vec::new();
+    for it in items {
         let md = std::fs::symlink_metadata(&it.r).ok();
         let is_dir = md.as_ref().is_some_and(|m| m.is_dir());
         let name = it.orig.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| it.orig.to_string_lossy().into_owned());
@@ -118,7 +162,7 @@ pub fn list() -> Result<Vec<Entry>, String> {
         e.extra.push((SortKey::Deleted, ColVal { text: crate::model::fmt_time(it.deleted), num: secs }));
         v.push(e);
     }
-    Ok(v)
+    v
 }
 
 /// Елемент Кошика за шляхом `$R…`.

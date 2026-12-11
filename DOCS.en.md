@@ -106,6 +106,12 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.45.1
+- **Recycle Bin and Network open faster.** A ready list is shown at once, without an extra “Reading…”. Network remembers the devices it found and refreshes the list in the background; new ones appear by themselves. A sleeping drive no longer holds up the Recycle Bin: its files are added when it wakes up.
+- **Right-click on This PC, Network and Recycle Bin in the tree.** Open, in a new tab, in the other pane, in File Explorer; for the Recycle Bin also “Empty Recycle Bin”.
+- **Several groups can be open at once in the settings.**
+- **Windows and menus close without a “shadow”.** The highlight of the pressed button kept fading where the button no longer was.
+
 ### What's new in 0.45
 - **Settings are easier to read.** Pages are in seven groups with icons, one group open at a time, so everything fits without scrolling. Options are in cards, checkboxes have a visible frame and the accent color when on, the text is a little larger.
 - **Settings search finds individual options.** The field moved to the top left: it shows the pages and the matching options under them and highlights them on the page.

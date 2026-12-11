@@ -199,8 +199,8 @@ pub struct SettingsWin {
     /// Підписи параметрів кожної сторінки — для пошуку (збираються за першого пошуку, `index`).
     index: Vec<(u8, Vec<String>)>,
     index_lang: &'static str,
-    /// Розгорнута група ліворуч (згорнути можна й поточну).
-    open_group: Option<&'static str>,
+    /// Розгорнуті групи ліворуч — скільки завгодно (згорнути можна й поточну).
+    open_groups: std::collections::BTreeSet<&'static str>,
     last_page: u8,
     /// «OK» натиснуто: головне вікно закриє налаштування після застосування.
     pub close_after: bool,
@@ -264,7 +264,7 @@ impl SettingsWin {
             search: String::new(),
             index: Vec::new(),
             index_lang: "",
-            open_group: None,
+            open_groups: Default::default(),
             last_page: u8::MAX,
             close_after: false,
             index_new: String::new(),
@@ -496,17 +496,21 @@ impl SettingsWin {
     fn page_changed(&mut self) {
         if self.page != self.last_page {
             self.last_page = self.page;
-            self.open_group = CATS.iter().find(|c| c.3 == self.page).map(|c| c.0);
+            self.open_groups.extend(CATS.iter().find(|c| c.3 == self.page).map(|c| c.0));
         }
     }
 
-    /// Групи ліворуч: розгорнуто одну, тож усі сім видно без прокрутки.
+    /// Групи ліворуч; кожна розгортається й згортається окремо.
     fn groups(&mut self, ui: &mut egui::Ui) {
         for (group, icon) in GROUPS {
-            let open = self.open_group == Some(*group);
+            let open = self.open_groups.contains(group);
             let here = !open && CATS.iter().any(|c| c.0 == *group && c.3 == self.page);
             if look::nav_row(ui, Some(*icon), crate::i18n::t(group), here, true, 0.0, Some(open)).clicked() {
-                self.open_group = (!open).then_some(*group);
+                if open {
+                    self.open_groups.remove(group);
+                } else {
+                    self.open_groups.insert(group);
+                }
             }
             if open {
                 for c in CATS.iter().filter(|c| c.0 == *group) {
@@ -1140,6 +1144,7 @@ mod tests {
             o.textures_delta.clear();
         };
         frame(&mut w, Vec::new());
+        let mut most = 0;
         let (mut groups, mut pages) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
         for y in (90..700).step_by(6).chain((90..700).rev().step_by(6)) {
             let pos = egui::pos2(230.0, y as f32);
@@ -1147,10 +1152,12 @@ mod tests {
             frame(&mut w, vec![egui::Event::PointerMoved(pos)]);
             frame(&mut w, vec![b(true)]);
             frame(&mut w, vec![b(false)]);
-            groups.extend(w.open_group);
+            groups.extend(w.open_groups.iter().copied());
+            most = most.max(w.open_groups.len());
             pages.insert(w.page);
         }
         assert_eq!(groups.len(), GROUPS.len(), "{groups:?}");
+        assert!(most > 1, "одночасно розгортається кілька груп");
         assert!(pages.len() > 5, "{pages:?}");
     }
 

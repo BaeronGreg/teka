@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.45** (2026-12-11). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.45.1** (2026-12-11). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -49,6 +49,7 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 
 ## History of completed plans
 - 0.44.2: more compact path bar without “This PC” at the start, OneDrive icon, garbled names.
+- 0.45.1: faster Recycle Bin and Network, their menu in the tree, several open settings groups, windows close without a “shadow”.
 - 0.45: folder size under the pointer; sorting Latin first, then Cyrillic; new settings window (groups, cards, search for options), the “Where to find things” guide.
 - 0.44.19: a sleeping drive and starting programs do not block the window; freezes from 2 s are logged; Google documents export; language in the installer; the program name is not translated.
 - 0.44.18: an Explorer window opened by the user does not redirect to Teka; right-click menu in the path bar; Teka as the program for archives.

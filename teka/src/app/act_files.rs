@@ -384,11 +384,14 @@ impl App {
                     MenuTarget::Background(d) => (Vec::new(), Some(d.clone()), cm::background_items(i, tab, Some(d))),
                     MenuTarget::VirtualBg => (Vec::new(), None, cm::background_items(i, tab, None)),
                     MenuTarget::Drive(r) => (vec![r.clone()], None, cm::drive_items(i, r, self.nav.menu_full)),
+                    MenuTarget::Place(l) => (Vec::new(), None, cm::place_items(i, l)),
                     MenuTarget::Crumb(l) => (cm::crumb_file(l).into_iter().collect(), None, cm::crumb_items(i, l)),
                     MenuTarget::Tree(p, fav) => (vec![p.clone()], None, cm::tree_items(i, p, *fav, self.nav.menu_full)),
                 };
                 // власні кнопки з позначкою «Правий клік» (0.34); у меню дерева й дисків — зі шляхом вузла (0.35)
-                let customs: Vec<(usize, String)> = self.custom.iter().enumerate().filter(|(_, c)| c.in_ctx).map(|(i, c)| (i, c.label.clone())).collect();
+                // у «Мережі» й Кошика в дереві шляху немає — там їх не показувати
+                let place = matches!(target, MenuTarget::Place(_));
+                let customs: Vec<(usize, String)> = self.custom.iter().enumerate().filter(|(_, c)| c.in_ctx && !place).map(|(i, c)| (i, c.label.clone())).collect();
                 let on = match &target {
                     MenuTarget::Drive(r) | MenuTarget::Tree(r, _) => Some(r.as_path()),
                     _ => None,

@@ -42,6 +42,8 @@ pub enum MenuTarget {
     Tree(PathBuf, bool),
     /// Частина рядка шляху (0.44.18): тека, диск, архів або місце всередині архіву чи на сервері.
     Crumb(Loc),
+    /// «Цей ПК», «Мережа» або Кошик у дереві (0.45.1).
+    Place(Loc),
 }
 
 /// Меню «Вигляд»: режим, мініатюри, стовпці, сортування, групування.
@@ -376,6 +378,27 @@ pub fn crumb_items(pi: usize, loc: &Loc) -> Vec<MI> {
     v
 }
 
+/// Меню «Цього ПК», «Мережі» й Кошика в дереві.
+pub fn place_items(pi: usize, loc: &Loc) -> Vec<MI> {
+    let mut v = vec![
+        item("Відкрити", "", Action::Navigate(pi, loc.clone())),
+        item("Відкрити в новій вкладці", "", Action::NewTab(pi, loc.clone())),
+        item("Відкрити в іншій панелі", "", Action::Navigate(1 - pi, loc.clone())),
+        MI::Sep,
+    ];
+    let shell = |s: &str| Action::OpenShell(s.into());
+    match loc {
+        Loc::Recycle => {
+            v.push(item("Очистити Кошик", "", Action::EmptyRecycleBin));
+            v.push(MI::Sep);
+            v.push(item("Відкрити Кошик у Провіднику", "", shell("shell:RecycleBinFolder")));
+        }
+        Loc::Network(_) => v.push(item("Відкрити «Мережу» в Провіднику", "", shell("shell:NetworkPlacesFolder"))),
+        _ => v.push(item("Відкрити в Провіднику", "", shell("shell:MyComputerFolder"))),
+    }
+    v
+}
+
 /// Файл чи тека на диску, якій відповідає частина шляху.
 pub fn crumb_file(loc: &Loc) -> Option<PathBuf> {
     match loc {
@@ -405,7 +428,7 @@ impl MenuTarget {
             MenuTarget::Selection => "sel",
             MenuTarget::Background(_) | MenuTarget::VirtualBg => "bg",
             MenuTarget::Drive(_) => "drive",
-            MenuTarget::Tree(..) | MenuTarget::Crumb(_) => "tree",
+            MenuTarget::Tree(..) | MenuTarget::Crumb(_) | MenuTarget::Place(_) => "tree",
         }
     }
 }
