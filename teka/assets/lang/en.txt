@@ -4062,3 +4062,39 @@ en: Where to find things (guide)
 
 uk: Обчислювати розмір теки, якщо затримати на ній курсор
 en: Calculate the size of a folder when the pointer stays on it
+
+uk: Архів захищено паролем — відкрийте його в архіваторі
+en: The archive is password-protected — open it in an archiver
+
+uk: Не вдалося запустити «{}» — перевірте «Налаштування → Видалення й архіви»
+en: Could not start “{}” — check Settings → Deleting and archives
+
+uk: Відкривати в «Теці» як теку: файли видно й можна переглянути, нічого не розпаковуючи
+en: Open in Teka as a folder: see and view the files without extracting anything
+
+uk: Відкривати в {name}
+en: Open in {name}
+
+uk: Відкривати програмою, яку вибрано у Windows
+en: Open with the program chosen in Windows
+
+uk: Інша програма…
+en: Other program…
+
+uk: Програма для архівів
+en: Program for archives
+
+uk: Програми (*.exe)
+en: Programs (*.exe)
+
+uk: Це стосується архівів, які відкривають у «Теці». Для робочого столу й інших програм — «Система → Windows і фоновий режим → Відкривати архіви в «Теці»…».
+en: This is about archives opened from Teka. For the desktop and other programs: System → Windows and background mode → “Open archives in Teka…”.
+
+uk: ZIP, RAR, 7z, TAR, GZ, CAB «Тека» читає без сторонніх програм. Для ISO, WIM та рідкісних форматів потрібен 7-Zip або NanaZip. Будь-який архів можна відкрити як теку й через правий клік.
+en: Teka reads ZIP, RAR, 7z, TAR, GZ and CAB without other programs. ISO, WIM and rare formats need 7-Zip or NanaZip. Any archive can also be opened as a folder with a right-click.
+
+uk: Відкрити в архіваторі
+en: Open in an archiver
+
+uk: Архів пошкоджено — прочитати його не вдалося
+en: The archive is damaged and could not be read

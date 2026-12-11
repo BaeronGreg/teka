@@ -134,6 +134,9 @@ impl App {
                 }
                 if is_dir {
                     self.tab_mut(i).navigate(Loc::Archive(z, inner));
+                } else if crate::docview::open_in_teka(&self.nav, &path) {
+                    // текст, PDF, Office — переглянути, нічого не розпаковуючи (0.46)
+                    self.apply(Action::ViewImage(i, path), ctx);
                 } else {
                     win::open_bg(move || crate::archive::extract_temp(&z, &inner));
                 }
@@ -171,6 +174,9 @@ impl App {
             Action::Open(i, path, false) if self.nav.archives_as_folders && crate::archive::is_archive(&path) && crate::docview::forced(&self.nav, &path).is_none() => {
                 self.active = i;
                 self.tab_mut(i).navigate(Loc::Archive(path, String::new()));
+            }
+            Action::Open(_, path, false) if !self.nav.archives_as_folders && !self.nav.archive_app.is_empty() && crate::archive::is_common(&path) && crate::docview::forced(&self.nav, &path).is_none() => {
+                win::open_with_bg(PathBuf::from(&self.nav.archive_app), path);
             }
             Action::Open(_, path, false) if crate::network::is_device(&path) => crate::network::open_device(&path),
             Action::Open(i, path, is_dir) => {

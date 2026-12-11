@@ -571,6 +571,19 @@ const ARCHIVE_PROGID: &str = r"Software\Classes\Teka.Archive";
 const CAPABILITIES: &str = r"Software\Teka\Capabilities";
 const ARCHIVE_EXT: [&str; 10] = ["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab"];
 
+/// Програма з розділу «App Paths» реєстру (туди пишуть себе установники).
+pub fn app_path(exe: &str) -> Option<PathBuf> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    let key = wide(&format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}"));
+    [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().find_map(|h| {
+        let mut buf = [0u16; 1024];
+        let mut n = std::mem::size_of_val(&buf) as u32;
+        let r = unsafe { RegGetValueW(h, key.as_ptr(), std::ptr::null(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as _, &mut n) };
+        let s = String::from_utf16_lossy(&buf[..(n as usize / 2).saturating_sub(1).min(buf.len())]);
+        (r == 0).then(|| PathBuf::from(s.trim_end_matches('\0').trim_matches('"')))
+    })
+}
+
 /// Зробити «Теку» доступною для архівів: «Відкрити за допомогою» й «Програми за замовчуванням» (0.44.18).
 /// Типову програму Windows дозволяє вибрати лише користувачеві — тут її не змінено.
 pub fn register_archives(enable: bool) -> Result<(), String> {

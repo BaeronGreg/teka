@@ -141,6 +141,10 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                             ui.weak(crate::i18n::t(e));
                         } else {
                             ui.colored_label(crate::theme::pal().error, format!("⚠ {e}"));
+                            ui.add_space(6.0);
+                            if ui.button(crate::i18n::t("Відкрити в архіваторі")).clicked() {
+                                cx.actions.push(Action::OpenArchiver(z.clone()));
+                            }
                         }
                     });
                 } else {

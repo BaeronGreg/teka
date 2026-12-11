@@ -4062,3 +4062,39 @@ de: Wo finde ich was (Anleitung)
 
 uk: Обчислювати розмір теки, якщо затримати на ній курсор
 de: Größe eines Ordners berechnen, wenn der Mauszeiger darauf verweilt
+
+uk: Архів захищено паролем — відкрийте його в архіваторі
+de: Das Archiv ist passwortgeschützt — öffnen Sie es in einem Packprogramm
+
+uk: Не вдалося запустити «{}» — перевірте «Налаштування → Видалення й архіви»
+de: „{}“ konnte nicht gestartet werden — prüfen Sie Einstellungen → Löschen und Archive
+
+uk: Відкривати в «Теці» як теку: файли видно й можна переглянути, нічого не розпаковуючи
+de: In Teka als Ordner öffnen: Dateien ansehen, ohne etwas zu entpacken
+
+uk: Відкривати в {name}
+de: In {name} öffnen
+
+uk: Відкривати програмою, яку вибрано у Windows
+de: Mit dem in Windows gewählten Programm öffnen
+
+uk: Інша програма…
+de: Anderes Programm…
+
+uk: Програма для архівів
+de: Programm für Archive
+
+uk: Програми (*.exe)
+de: Programme (*.exe)
+
+uk: Це стосується архівів, які відкривають у «Теці». Для робочого столу й інших програм — «Система → Windows і фоновий режим → Відкривати архіви в «Теці»…».
+de: Das betrifft Archive, die in Teka geöffnet werden. Für den Desktop und andere Programme: System → Windows und Hintergrundmodus → „Archive in Teka öffnen…“.
+
+uk: ZIP, RAR, 7z, TAR, GZ, CAB «Тека» читає без сторонніх програм. Для ISO, WIM та рідкісних форматів потрібен 7-Zip або NanaZip. Будь-який архів можна відкрити як теку й через правий клік.
+de: Teka liest ZIP, RAR, 7z, TAR, GZ und CAB ohne andere Programme. Für ISO, WIM und seltene Formate ist 7-Zip oder NanaZip nötig. Jedes Archiv lässt sich auch per Rechtsklick als Ordner öffnen.
+
+uk: Відкрити в архіваторі
+de: In einem Packprogramm öffnen
+
+uk: Архів пошкоджено — прочитати його не вдалося
+de: Das Archiv ist beschädigt und konnte nicht gelesen werden

@@ -4062,3 +4062,39 @@ pl: Gdzie co znaleźć (przewodnik)
 
 uk: Обчислювати розмір теки, якщо затримати на ній курсор
 pl: Obliczaj rozmiar folderu po przytrzymaniu na nim wskaźnika
+
+uk: Архів захищено паролем — відкрийте його в архіваторі
+pl: Archiwum jest chronione hasłem — otwórz je w programie do archiwów
+
+uk: Не вдалося запустити «{}» — перевірте «Налаштування → Видалення й архіви»
+pl: Nie udało się uruchomić „{}” — sprawdź Ustawienia → Usuwanie i archiwa
+
+uk: Відкривати в «Теці» як теку: файли видно й можна переглянути, нічого не розпаковуючи
+pl: Otwieraj w Tece jak folder: pliki widać i można je przeglądać bez rozpakowywania
+
+uk: Відкривати в {name}
+pl: Otwieraj w {name}
+
+uk: Відкривати програмою, яку вибрано у Windows
+pl: Otwieraj programem wybranym w Windows
+
+uk: Інша програма…
+pl: Inny program…
+
+uk: Програма для архівів
+pl: Program do archiwów
+
+uk: Програми (*.exe)
+pl: Programy (*.exe)
+
+uk: Це стосується архівів, які відкривають у «Теці». Для робочого столу й інших програм — «Система → Windows і фоновий режим → Відкривати архіви в «Теці»…».
+pl: Dotyczy archiwów otwieranych w Tece. Dla pulpitu i innych programów: System → Windows i praca w tle → „Otwieraj archiwa w Tece…”.
+
+uk: ZIP, RAR, 7z, TAR, GZ, CAB «Тека» читає без сторонніх програм. Для ISO, WIM та рідкісних форматів потрібен 7-Zip або NanaZip. Будь-який архів можна відкрити як теку й через правий клік.
+pl: Teka czyta ZIP, RAR, 7z, TAR, GZ i CAB bez innych programów. ISO, WIM i rzadkie formaty wymagają 7-Zip lub NanaZip. Każde archiwum można też otworzyć jak folder prawym przyciskiem.
+
+uk: Відкрити в архіваторі
+pl: Otwórz w programie do archiwów
+
+uk: Архів пошкоджено — прочитати його не вдалося
+pl: Archiwum jest uszkodzone — nie udało się go odczytać

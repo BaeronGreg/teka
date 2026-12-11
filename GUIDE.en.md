@@ -92,8 +92,10 @@ Not sure where something is? **Right-click** a file, a folder, a tab or a column
 | Extract | Right-click → “Extract here”, or copy files to the other pane |
 | Compress | Select → right-click → “Compress to archive…” (`.zip` or `.7z`) |
 | Open archives from the desktop in Teka | Settings… → System → Windows and background mode → “Open archives in Teka…” |
+| View a file from an archive | Double-click it: photos, texts and PDFs open without extracting |
+| Open archives in 7-Zip, WinRAR or another program | Settings… → File operations → Deleting and archives |
 
-Teka reads ZIP itself. 7z, RAR, ISO and others need the free 7-Zip or NanaZip.
+Teka reads ZIP, RAR, 7z and TAR itself. ISO and rare formats need the free 7-Zip or NanaZip.
 
 ## Photos and documents
 
@@ -152,7 +154,7 @@ Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at 
 | | File index for search | Instant search by name |
 | | Cloud storage | Client IDs of Google Drive, OneDrive, Dropbox |
 | **File operations** | Copying | What to do when a file already exists |
-| | Deleting and archives | Ask before deleting, open archives as folders |
+| | Deleting and archives | Ask before deleting; what opens archives |
 | **Viewer** | Photos and documents | What opens in Teka and what in a Windows program |
 | | External decoders | Thumbnails for rare formats |
 | **Toolbars** | Toolbar buttons | Size, order, which buttons to show |

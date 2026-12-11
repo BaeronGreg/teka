@@ -202,6 +202,8 @@ pub struct SettingsWin {
     /// Розгорнуті групи ліворуч — скільки завгодно (згорнути можна й поточну).
     open_groups: std::collections::BTreeSet<&'static str>,
     last_page: u8,
+    /// Встановлені архіватори (назва, програма).
+    archivers: Vec<(&'static str, std::path::PathBuf)>,
     /// «OK» натиснуто: головне вікно закриє налаштування після застосування.
     pub close_after: bool,
     /// Нова тека для індексу файлів (поле введення).
@@ -266,6 +268,7 @@ impl SettingsWin {
             index_lang: "",
             open_groups: Default::default(),
             last_page: u8::MAX,
+            archivers: crate::archive::archivers(),
             close_after: false,
             index_new: String::new(),
         }
@@ -323,6 +326,7 @@ impl SettingsWin {
             10 => {
                 n.confirm_recycle = dn.confirm_recycle;
                 n.archives_as_folders = dn.archives_as_folders;
+                n.archive_app = dn.archive_app.clone();
             }
             11 => {
                 s.image_viewer = d.image_viewer;
@@ -928,8 +932,33 @@ impl SettingsWin {
                 check(ui, &mut n.confirm_recycle, crate::i18n::t("Питати перед видаленням у Кошик"));
                 note(ui, crate::i18n::t("Видалення назавжди (Shift+Del) питає завжди."));
                 head(ui, crate::i18n::t("Архіви"));
-                check(ui, &mut n.archives_as_folders, crate::i18n::t("Відкривати архіви (ZIP, 7z, RAR…) як теки"));
-                note(ui, crate::i18n::t("ZIP читається вбудовано; 7z, RAR, ISO та інші — через 7-Zip або NanaZip, якщо встановлено."));
+                // «Тека», встановлені архіватори, інша програма, програма Windows
+                let mut cur = (n.archives_as_folders, if n.archives_as_folders { String::new() } else { n.archive_app.clone() });
+                let was = cur.clone();
+                radio(ui, &mut cur, (true, String::new()), crate::i18n::t("Відкривати в «Теці» як теку: файли видно й можна переглянути, нічого не розпаковуючи"));
+                let mut apps: Vec<(String, String)> = self.archivers.iter().map(|(name, p)| (name.to_string(), p.to_string_lossy().into_owned())).collect();
+                if !n.archive_app.is_empty() && !apps.iter().any(|a| a.1.eq_ignore_ascii_case(&n.archive_app)) {
+                    let name = std::path::Path::new(&n.archive_app).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                    apps.push((name, n.archive_app.clone()));
+                }
+                for (name, path) in &apps {
+                    radio(ui, &mut cur, (false, path.clone()), crate::tr!("Відкривати в {name}", name)).on_hover_text(path);
+                }
+                radio(ui, &mut cur, (false, String::new()), crate::i18n::t("Відкривати програмою, яку вибрано у Windows"));
+                if ui.button(crate::i18n::t("Інша програма…")).clicked() {
+                    if let Some(p) = crate::win::open_file_dialog(crate::i18n::t("Програма для архівів"), None, &[(crate::i18n::t("Програми (*.exe)"), "*.exe")]) {
+                        cur = (false, p.to_string_lossy().into_owned());
+                    }
+                }
+                if cur != was {
+                    n.archives_as_folders = cur.0;
+                    // вибрана раніше «інша програма» лишається в списку
+                    if !cur.0 {
+                        n.archive_app = cur.1;
+                    }
+                }
+                note(ui, crate::i18n::t("Це стосується архівів, які відкривають у «Теці». Для робочого столу й інших програм — «Система → Windows і фоновий режим → Відкривати архіви в «Теці»…»."));
+                note(ui, crate::i18n::t("ZIP, RAR, 7z, TAR, GZ, CAB «Тека» читає без сторонніх програм. Для ISO, WIM та рідкісних форматів потрібен 7-Zip або NanaZip. Будь-який архів можна відкрити як теку й через правий клік."));
             }
             11 => {
                 head(ui, crate::i18n::t("Фото"));

@@ -28,6 +28,7 @@ mod i18n;
 mod install;
 mod jobs;
 mod keys;
+mod libarc;
 mod list;
 mod menuicons;
 mod model;
@@ -66,6 +67,10 @@ use eframe::egui;
 fn main() -> eframe::Result<()> {
     // Службовий режим для build.ps1: Teka.exe --write-ico шлях.ico
     let args: Vec<String> = std::env::args().collect();
+    // окремий процес для читання архівів (libarc.rs)
+    if args.len() > 2 && args[1] == "--arc" {
+        std::process::exit(libarc::serve(&args[2..]));
+    }
     if args.len() == 3 && args[1] == "--write-ico" {
         let _ = icons::write_ico(std::path::Path::new(&args[2]));
         return Ok(());

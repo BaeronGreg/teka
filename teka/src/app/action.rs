@@ -99,6 +99,8 @@ pub enum Action {
     ToggleDriveButtons,
     ToggleLink,
     ComputeSizes,
+    /// Відкрити архів окремою програмою (захищений паролем чи в незнайомому форматі).
+    OpenArchiver(PathBuf),
     /// Курсор затримався на теці — обчислити її розмір.
     HoverSize(PathBuf),
     ToggleFolderSizes,

@@ -806,6 +806,21 @@ pub fn take_open_errors() -> Vec<String> {
     std::mem::take(&mut *OPEN_ERRORS.lock().unwrap())
 }
 
+/// Відкрити файл вибраною програмою у фоні; якщо її вже немає — програмою за замовчуванням.
+pub fn open_with_bg(program: PathBuf, file: PathBuf) {
+    std::thread::spawn(move || {
+        com_init();
+        if run_verb("open", &program.to_string_lossy(), &format!("\"{}\"", file.display()), file.parent()) {
+            return;
+        }
+        let mut e = OPEN_ERRORS.lock().unwrap();
+        e.push(crate::tr!("Не вдалося запустити «{}» — перевірте «Налаштування → Видалення й архіви»", program.display()));
+        drop(e);
+        let _ = open(&file);
+        wake();
+    });
+}
+
 /// `open` у фоні (0.44.19): поки Windows запускає програму, антивірус її перевіряє, а диск прокидається,
 /// вікно не чекає. `path` обчислюється теж у фоні (напр. файл спершу дістається з архіву).
 pub fn open_bg(path: impl FnOnce() -> Result<PathBuf, String> + Send + 'static) {

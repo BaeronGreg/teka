@@ -21,9 +21,39 @@ const SEVEN_EXT: &[&str] = &[
     "lha", "z", "cpio", "rpm", "deb", "jar", "apk", "vhd", "vhdx", "msi", "001",
 ];
 
-/// Чи можна відкрити файл як архів (ZIP — завжди, інші — якщо знайдено 7z.exe).
+/// Чи можна відкрити файл як архів: ZIP — завжди, інші — засобами Windows (`libarc`) або через 7z.exe.
 pub fn is_archive(p: &Path) -> bool {
-    is_zip(p) || (is_seven(p) && seven::exe().is_some())
+    is_zip(p) || (is_seven(p) && (seven::exe().is_some() || crate::libarc::supports(p)))
+}
+
+/// Звичайні архіви — їх відкриває вибраний у налаштуваннях архіватор (не .iso, .jar, .msi: у них своє призначення).
+pub fn is_common(p: &Path) -> bool {
+    const EXT: &[&str] = &["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz", "zst", "lzma", "cab", "arj", "lzh", "lha", "z"];
+    p.extension().is_some_and(|e| EXT.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+/// Встановлені архіватори: (назва, програма).
+pub fn archivers() -> Vec<(&'static str, PathBuf)> {
+    const KNOWN: &[(&str, &str, &str)] = &[
+        ("7-Zip", "7-Zip", "7zFM.exe"),
+        ("NanaZip", "NanaZip", "NanaZip.exe"),
+        ("WinRAR", "WinRAR", "WinRAR.exe"),
+        ("PeaZip", "PeaZip", "peazip.exe"),
+        ("Bandizip", "Bandizip", "Bandizip.exe"),
+    ];
+    let mut dirs: Vec<PathBuf> = ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
+    if let Some(l) = std::env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(l).join("Programs"));
+    }
+    // псевдоніми програм з Microsoft Store (NanaZip)
+    let alias = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join(r"Microsoft\WindowsApps"));
+    KNOWN
+        .iter()
+        .filter_map(|(name, dir, exe)| {
+            let c = crate::system::app_path(exe).into_iter().chain(dirs.iter().map(|d| d.join(dir).join(exe))).chain(alias.iter().map(|a| a.join(exe)));
+            c.into_iter().find(|p| std::fs::symlink_metadata(p).is_ok()).map(|p| (*name, p))
+        })
+        .collect()
 }
 
 fn is_seven(p: &Path) -> bool {
@@ -67,8 +97,10 @@ pub fn read_bytes(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
         let mut v = Vec::with_capacity(f.size() as usize);
         f.read_to_end(&mut v).map_err(io)?;
         Ok(v)
-    } else {
+    } else if seven::exe().is_some() {
         seven::read(arc, inner)
+    } else {
+        crate::libarc::read(arc, inner)
     }
 }
 
@@ -79,13 +111,18 @@ pub fn inner_of(zip: &Path, p: &Path) -> String {
 
 /// Елементи теки `inner` усередині архіву (безпосередні нащадки; неявні теки теж показуються).
 pub fn list(arc: &Path, inner: &str) -> Result<Vec<Entry>, String> {
-    let all = if is_zip(arc) { zip_items(arc)? } else { seven::items(arc)? };
-    Ok(children(all, arc, inner))
+    Ok(children(items(arc)?, arc, inner))
 }
 
 /// Усі елементи архіву (будь-якого формату): (шлях через «/», тека?, розмір, час).
 pub fn items(arc: &Path) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>, String> {
-    if is_zip(arc) { zip_items(arc) } else { seven::items(arc) }
+    if is_zip(arc) {
+        zip_items(arc)
+    } else if seven::exe().is_some() {
+        seven::items(arc)
+    } else {
+        crate::libarc::items(arc)
+    }
 }
 
 /// Усі елементи ZIP: (шлях через «/», тека?, розмір, час).
@@ -160,9 +197,25 @@ fn children(all: Vec<(String, bool, u64, Option<SystemTime>)>, arc: &Path, inner
 pub fn extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Option<Undo>, String> {
     if is_zip(arc) {
         zip_extract(arc, selected, dest)
-    } else {
+    } else if seven::exe().is_some() {
         seven::extract(arc, selected, dest)
+    } else {
+        std::fs::create_dir_all(dest).map_err(|e| crate::model::io_err(&e))?;
+        let tops = crate::libarc::extract(arc, selected, dest)?;
+        Ok((!tops.is_empty()).then_some(Undo::Recycle(tops)))
     }
+}
+
+/// Куди розпакувати елемент `name`: шлях відносно теки, з якої вибрано; `None` — не вибраний.
+pub fn rel_for(name: &str, selected: &[String]) -> Option<String> {
+    let base = if selected.is_empty() {
+        String::new()
+    } else {
+        let s = selected.iter().find(|s| name == **s || name.starts_with(&format!("{}/", s.trim_end_matches('/'))))?;
+        s.rsplit_once('/').map(|(p, _)| format!("{p}/")).unwrap_or_default()
+    };
+    let rel = name.strip_prefix(&base).unwrap_or(name).trim_end_matches('/');
+    (!rel.is_empty()).then(|| rel.to_string())
 }
 
 fn zip_extract(zip: &Path, selected: &[String], dest: &Path) -> Result<Option<Undo>, String> {
@@ -172,21 +225,9 @@ fn zip_extract(zip: &Path, selected: &[String], dest: &Path) -> Result<Option<Un
         let mut f = a.by_index(i).map_err(io)?;
         let Some(safe) = f.enclosed_name() else { continue }; // захист від «../» у назвах
         let name = safe.to_string_lossy().replace('\\', "/");
-        let base = if selected.is_empty() {
-            Some(String::new())
-        } else {
-            selected
-                .iter()
-                .find(|s| name == **s || name.starts_with(&format!("{}/", s.trim_end_matches('/'))))
-                .map(|s| s.rsplit_once('/').map(|(p, _)| format!("{p}/")).unwrap_or_default())
-        };
-        let Some(base) = base else { continue };
-        let rel = name.strip_prefix(&base).unwrap_or(&name).trim_end_matches('/');
-        if rel.is_empty() {
-            continue;
-        }
+        let Some(rel) = rel_for(&name, selected) else { continue };
         let out = dest.join(rel.replace('/', "\\"));
-        let top = dest.join(rel.split('/').next().unwrap_or(rel));
+        let top = dest.join(rel.split('/').next().unwrap_or(&rel));
         if !top.exists() && !created_top.contains(&top) {
             created_top.push(top);
         }

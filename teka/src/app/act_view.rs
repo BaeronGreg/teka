@@ -94,6 +94,13 @@ impl App {
                 self.manual_sizes.extend(dirs);
                 self.sizes_dirty = true;
             }
+            Action::OpenArchiver(z) => {
+                let own = Some(PathBuf::from(&self.nav.archive_app)).filter(|p| p.is_file());
+                match own.or_else(|| crate::archive::archivers().into_iter().next().map(|a| a.1)) {
+                    Some(app) => win::open_with_bg(app, z),
+                    None => win::open_bg(move || Ok(z)),
+                }
+            }
             Action::HoverSize(p) => {
                 // наступна тека під курсором скасовує попередню, якщо та ще рахується: велика не тримає черги
                 // у вмісті архіву й на серверах рахувати нічого: таких тек на диску немає

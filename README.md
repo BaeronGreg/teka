@@ -14,7 +14,7 @@ It is a single file: the portable `Teka.exe` (settings are kept in `teka.json` n
 - Search in the bottom panel (AND/OR conditions, a filter library, an optional built-in file index for instant name search), folder synchronization, duplicate finder (MD5, including inside archives).
 - Color labels, status icons, collections, batch rename, attributes and dates, links, splitting and joining files.
 - An operation queue with its own copy engine (pause, replace dialog with thumbnails), a log with Ctrl+Z undo and CSV export.
-- Archives as folders (ZIP built in; 7z/RAR via 7-Zip or NanaZip), FTP, SFTP and WebDAV (Nextcloud, NAS; Basic/Digest/NTLM sign-in, files over 4 GB), Google Drive, OneDrive and Dropbox (sign-in in the browser; needs your own client ID).
+- Archives as folders (ZIP, RAR, 7z, TAR — no other programs needed), FTP, SFTP and WebDAV (Nextcloud, NAS; Basic/Digest/NTLM sign-in, files over 4 GB), Google Drive, OneDrive and Dropbox (sign-in in the browser; needs your own client ID).
 - A viewer for photos (zoom, rotate, crop, slideshow, several windows), documents (Windows preview handlers), text, Markdown and hex; PSD and TGA thumbnails, external decoders (ImageMagick, ffmpeg…).
 - Its own Properties window, the full Windows context menu plus Teka items, dark and light themes, remappable keys.
 - Scripts: simple `@commands` and the Rhai language, event scripts (startup, entering a folder, selection, tab, new files, finished operation).

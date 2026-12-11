@@ -4062,3 +4062,39 @@ es: Dónde encontrar cada cosa (guía)
 
 uk: Обчислювати розмір теки, якщо затримати на ній курсор
 es: Calcular el tamaño de una carpeta al mantener el puntero sobre ella
+
+uk: Архів захищено паролем — відкрийте його в архіваторі
+es: El archivo está protegido con contraseña: ábralo en un compresor
+
+uk: Не вдалося запустити «{}» — перевірте «Налаштування → Видалення й архіви»
+es: No se pudo iniciar «{}»: compruebe Configuración → Eliminación y archivos comprimidos
+
+uk: Відкривати в «Теці» як теку: файли видно й можна переглянути, нічого не розпаковуючи
+es: Abrir en Teka como carpeta: ver los archivos sin extraer nada
+
+uk: Відкривати в {name}
+es: Abrir en {name}
+
+uk: Відкривати програмою, яку вибрано у Windows
+es: Abrir con el programa elegido en Windows
+
+uk: Інша програма…
+es: Otro programa…
+
+uk: Програма для архівів
+es: Programa para archivos comprimidos
+
+uk: Програми (*.exe)
+es: Programas (*.exe)
+
+uk: Це стосується архівів, які відкривають у «Теці». Для робочого столу й інших програм — «Система → Windows і фоновий режим → Відкривати архіви в «Теці»…».
+es: Se refiere a los archivos comprimidos que se abren desde Teka. Para el escritorio y otros programas: Sistema → Windows y modo en segundo plano → «Abrir archivos comprimidos en Teka…».
+
+uk: ZIP, RAR, 7z, TAR, GZ, CAB «Тека» читає без сторонніх програм. Для ISO, WIM та рідкісних форматів потрібен 7-Zip або NanaZip. Будь-який архів можна відкрити як теку й через правий клік.
+es: Teka lee ZIP, RAR, 7z, TAR, GZ y CAB sin otros programas. ISO, WIM y los formatos poco comunes requieren 7-Zip o NanaZip. Cualquier archivo comprimido también se puede abrir como carpeta con el botón derecho.
+
+uk: Відкрити в архіваторі
+es: Abrir en un compresor
+
+uk: Архів пошкоджено — прочитати його не вдалося
+es: El archivo comprimido está dañado y no se pudo leer

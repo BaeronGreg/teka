@@ -106,6 +106,12 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46
+- **RAR and 7z open in Teka without 7-Zip.** Before, they needed 7-Zip or NanaZip, and without it the archive opened in another program. Now Teka reads RAR, 7z, TAR, GZ and CAB with Windows' own means (older Windows 10 versions do not support all of them).
+- **View files in an archive without extracting anything.** Double-clicking a text, a PDF or a document in an archive opens the built-in viewer, as it already did for photos.
+- **Choice of archiver.** Settings → File operations → Deleting and archives: open in Teka (the default), in one of the installed archivers (7-Zip, NanaZip, WinRAR, PeaZip, Bandizip), in another program or in the one chosen in Windows.
+- **Password-protected archives** show an “Open in an archiver” button next to the explanation. Multi-volume RAR files (`.part1.rar`) open in the archiver right away.
+
 ### What's new in 0.45.1
 - **Recycle Bin and Network open faster.** A ready list is shown at once, without an extra “Reading…”. Network remembers the devices it found and refreshes the list in the background; new ones appear by themselves. A sleeping drive no longer holds up the Recycle Bin: its files are added when it wakes up.
 - **Right-click on This PC, Network and Recycle Bin in the tree.** Open, in a new tab, in the other pane, in File Explorer; for the Recycle Bin also “Empty Recycle Bin”.
