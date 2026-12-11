@@ -19,6 +19,7 @@ mod format;
 mod ftp;
 mod network;
 mod rarlist;
+mod ziplist;
 mod recycle;
 mod webdav;
 mod cloud;

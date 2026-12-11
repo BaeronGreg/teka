@@ -224,6 +224,10 @@ const NET_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 /// з'являється в тому ж кадрі; сплячий розкручується секундами — його відповідь прийде пізніше (0.44.19).
 pub const DISK_WAIT: std::time::Duration = std::time::Duration::from_millis(150);
 
+/// Скільки вікно чекає на список теки чи архіву, перш ніж показати місце порожнім і дочекатися його
+/// в наступних кадрах. Мала тека встигає (без миготіння), велика не зупиняє вікна (0.46.3).
+pub const LIST_WAIT: std::time::Duration = std::time::Duration::from_millis(20);
+
 static DRIVE_READY: std::sync::Condvar = std::sync::Condvar::new();
 
 /// Диски, що не відповіли за `DISK_WAIT`: поки запит триває, на них більше не чекати.

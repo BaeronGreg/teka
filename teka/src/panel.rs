@@ -137,8 +137,7 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                     ui.add_space(24.0);
                     ui.vertical_centered(|ui| {
                         if e == crate::pane::READING {
-                            ui.add(egui::Spinner::new());
-                            ui.weak(crate::i18n::t(e));
+                            busy(ui, tab.uid, e);
                         } else {
                             ui.colored_label(crate::theme::pal().error, format!("⚠ {e}"));
                             ui.add_space(6.0);
@@ -155,10 +154,7 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                 match tab.error.clone() {
                     Some(e) if e == crate::ftp::LOADING || e == crate::pane::READING => {
                         ui.add_space(24.0);
-                        ui.vertical_centered(|ui| {
-                            ui.add(egui::Spinner::new());
-                            ui.weak(crate::i18n::t(&e));
-                        });
+                        ui.vertical_centered(|ui| busy(ui, tab.uid, &e));
                     }
                     Some(e) => {
                         ui.add_space(24.0);
@@ -175,10 +171,7 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
             Loc::Dir(dir) => {
                 if let Some(e) = tab.error.as_deref().filter(|e| *e == crate::ftp::LOADING || *e == crate::pane::READING) {
                     ui.add_space(24.0);
-                    ui.vertical_centered(|ui| {
-                        ui.add(egui::Spinner::new());
-                        ui.weak(crate::i18n::t(e));
-                    });
+                    ui.vertical_centered(|ui| busy(ui, tab.uid, e));
                 } else if let Some(e) = &tab.error {
                     ui.add_space(24.0);
                     ui.vertical_centered(|ui| {
@@ -1174,3 +1167,27 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     }
 }
 
+/// «Читання…» з крутилкою — лише коли читання затяглося: велика тека чи архів з'являються за кілька
+/// кадрів, і напис лише блимнув би (0.46.3). Доти місце порожнє.
+fn busy(ui: &mut Ui, uid: u64, text: &str) {
+    let id = egui::Id::unique(("busy-since", uid, text));
+    let now = ui.input(|i| i.time);
+    // відлік — з першого кадру, у якому напис знадобився (не з давнішого читання цієї ж вкладки);
+    // номер кадру — до data_mut: виклик контексту всередині нього заблокував би вікно
+    let pass = ui.ctx().cumulative_pass_nr();
+    let since = ui.data_mut(|d| {
+        let last = egui::Id::unique(("busy-seen", uid));
+        let fresh = d.get_temp::<u64>(last) != Some(pass.saturating_sub(1)) && d.get_temp::<u64>(last) != Some(pass);
+        d.insert_temp(last, pass);
+        if fresh {
+            d.insert_temp(id, now);
+        }
+        *d.get_temp_mut_or_insert_with(id, || now)
+    });
+    if now - since < 0.3 {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        return;
+    }
+    ui.add(egui::Spinner::new());
+    ui.weak(crate::i18n::t(text));
+}

@@ -373,7 +373,7 @@ impl Tab {
             Loc::Dir(p) => {
                 let net = self.net_ready.take();
                 self.net_shown = matches!(net, Some(Ok(_)));
-                self.labels_ready = self.net_shown;
+                self.labels_ready = false; // мітки з потоків NTFS дочитуються у фоні (0.46.3)
                 let res = net.unwrap_or_else(|| {
                     list_dir(p, show_hidden, types).map_err(|e| crate::model::io_err(&e)).map(|mut v| {
                         crate::model::list_expanded(&mut v, &self.expanded, show_hidden, types);

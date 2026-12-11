@@ -119,67 +119,203 @@ fn multivolume(p: &Path) -> bool {
 
 type Row = (String, bool, u64, Option<SystemTime>);
 
-/// Відповідь окремого процесу: перший байт — 0 (далі дані) або 1 (далі текст помилки).
-fn ask(op: &str, arc: &Path, dest: &Path, names: &[String]) -> Result<Vec<u8>, String> {
-    use std::io::Write;
+/// Процес-читач, що чекає наступних запитів (0.46.3): запуск нового `Teka.exe` для кожного архіву
+/// коштував ~75 мс — більше, ніж сам перелік 7z. Захист той самий: бібліотека працює не в «Теці».
+struct Helper {
+    child: std::process::Child,
+    tx: std::process::ChildStdin,
+    rx: std::io::BufReader<std::process::ChildStdout>,
+}
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Вільні процеси-читачі (не більше двох; зайняті тим часом — окремі).
+static IDLE: std::sync::Mutex<Vec<Helper>> = std::sync::Mutex::new(Vec::new());
+/// Скільки процес-читач чекає без роботи, перш ніж завершитися.
+const IDLE_EXIT: Duration = Duration::from_secs(600);
+
+fn spawn() -> std::io::Result<Helper> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let err = |e: std::io::Error| crate::tr!("Не вдалося прочитати архів: {e}", crate::model::io_err(&e));
-    let exe = std::env::current_exe().map_err(err)?;
-    let mut c = std::process::Command::new(exe)
-        .args(["--arc", op, crate::i18n::code()])
-        .arg(arc)
-        .arg(dest)
+    let mut child = std::process::Command::new(std::env::current_exe()?)
+        .args(["--arc", "pool", crate::i18n::code()])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .map_err(err)?;
-    // вибрані назви — через stdin: у командний рядок тисячі не вміщаються
-    if let Some(mut i) = c.stdin.take() {
-        let _ = i.write_all(names.join("\n").as_bytes());
+        .spawn()?;
+    let tx = child.stdin.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
+    let rx = std::io::BufReader::new(child.stdout.take().ok_or(std::io::ErrorKind::BrokenPipe)?);
+    Ok(Helper { child, tx, rx })
+}
+
+/// Розширення архівів, які читає бібліотека (без перевірки її версії — для `warm`).
+pub fn maybe(ext: &str) -> bool {
+    matches!(ext, "7z" | "rar" | "tar" | "gz" | "tgz" | "cab" | "bz2" | "tbz" | "tbz2" | "xz" | "txz" | "lzma" | "zst")
+}
+
+/// Запустити процес-читач заздалегідь — у теці є архів, який, можливо, зараз відкриють.
+pub fn warm() {
+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if cfg!(test) || !IDLE.lock().unwrap().is_empty() || BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
     }
-    let out = c.wait_with_output().map_err(err)?;
-    match out.stdout.split_first() {
-        Some((0, data)) if out.status.success() => Ok(data.to_vec()),
-        Some((1, text)) => Err(String::from_utf8_lossy(text).into_owned()),
-        _ => Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into()),
+    std::thread::spawn(|| {
+        if let Ok(h) = spawn() {
+            let mut idle = IDLE.lock().unwrap();
+            if idle.is_empty() {
+                idle.push(h);
+            }
+        }
+        BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+}
+
+/// Запит і відповідь: довжина (u32) і рядки `op`, `мова`, `архів`, `тека`, назви через «\n» (розділені нулем);
+/// відповідь — байт успіху, довжина (u64) і дані.
+/// Байт 2 — проміжна частина (`part`), за нею йде ще відповідь.
+fn exchange(h: &mut Helper, req: &[u8], part: &mut dyn FnMut(&[u8])) -> std::io::Result<(u8, Vec<u8>)> {
+    use std::io::{Read, Write};
+    h.tx.write_all(&(req.len() as u32).to_le_bytes())?;
+    h.tx.write_all(req)?;
+    h.tx.flush()?;
+    loop {
+        let mut head = [0u8; 9];
+        h.rx.read_exact(&mut head)?;
+        let mut data = vec![0u8; u64::from_le_bytes(head[1..].try_into().unwrap()) as usize];
+        h.rx.read_exact(&mut data)?;
+        if head[0] != 2 {
+            return Ok((head[0], data));
+        }
+        part(&data);
     }
 }
 
-/// Окремий процес: `Teka.exe --arc list|read|extract <мова> <архів> <тека>`, назви — рядками в stdin.
+/// Відповідь процесу-читача: дані або текст помилки.
+fn ask(op: &str, arc: &Path, dest: &Path, names: &[String]) -> Result<Vec<u8>, String> {
+    ask_with(op, arc, dest, names, &mut |_| {})
+}
+
+fn ask_with(op: &str, arc: &Path, dest: &Path, names: &[String], part: &mut dyn FnMut(&[u8])) -> Result<Vec<u8>, String> {
+    let err = |e: std::io::Error| crate::tr!("Не вдалося прочитати архів: {e}", crate::model::io_err(&e));
+    let req = [op, crate::i18n::code(), &arc.to_string_lossy(), &dest.to_string_lossy(), &names.join("\n")].join("\0");
+    // вільний процес міг завершитися сам (довго без роботи) — тоді ще раз зі свіжим
+    let pooled = IDLE.lock().unwrap().pop();
+    let reused = pooled.is_some();
+    let mut h = match pooled {
+        Some(h) => h,
+        None => spawn().map_err(err)?,
+    };
+    let res = match exchange(&mut h, req.as_bytes(), part) {
+        Err(_) if reused => {
+            h = spawn().map_err(err)?;
+            exchange(&mut h, req.as_bytes(), part)
+        }
+        r => r,
+    };
+    match res {
+        Ok((ok, data)) => {
+            let mut idle = IDLE.lock().unwrap();
+            if idle.len() < 2 {
+                idle.push(h);
+            }
+            drop(idle);
+            if ok == 0 { Ok(data) } else { Err(String::from_utf8_lossy(&data).into_owned()) }
+        }
+        // процес упав на цьому архіві
+        Err(_) => Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into()),
+    }
+}
+
+/// Окремий процес: `Teka.exe --arc pool <мова>`, запити — у stdin (`exchange`), доки «Тека» не закриє канал
+/// або IDLE_EXIT без роботи.
 pub fn serve(args: &[String]) -> i32 {
     use std::io::{Read, Write};
-    let [op, lang, arc, dest, ..] = args else { return 2 };
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    let [op, lang, ..] = args else { return 2 };
+    if op != "pool" {
+        return 2;
+    }
     crate::i18n::set(lang);
     // збій — мовчки: без вікна Windows про помилку програми
     unsafe { windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(0x1 | 0x2) };
-    let mut s = String::new();
-    let _ = std::io::stdin().read_to_string(&mut s);
-    let names: Vec<String> = s.lines().map(str::to_string).collect();
-    let (arc, dest) = (Path::new(arc), Path::new(dest));
-    let res = match op.as_str() {
-        "list" => items_here(arc).and_then(|v| serde_json::to_vec(&v).map_err(|e| e.to_string())),
-        "read" => read_here(arc, names.first().map(String::as_str).unwrap_or("")),
-        "extract" => extract_here(arc, &names, dest).and_then(|v| serde_json::to_vec(&v).map_err(|e| e.to_string())),
-        _ => return 2,
-    };
-    let mut o = std::io::stdout().lock();
-    let (ok, data) = match res {
-        Ok(d) => (0u8, d),
-        Err(e) => (1u8, e.into_bytes()),
-    };
-    let done = o.write_all(&[ok]).and_then(|_| o.write_all(&data)).and_then(|_| o.flush());
-    if done.is_ok() { 0 } else { 2 }
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    static WORKING: AtomicBool = AtomicBool::new(false);
+    let t0 = std::time::Instant::now();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(5));
+        if !WORKING.load(Ordering::SeqCst) && t0.elapsed().as_secs() - LAST.load(Ordering::SeqCst) > IDLE_EXIT.as_secs() {
+            std::process::exit(0);
+        }
+    });
+    let (mut i, mut o) = (std::io::stdin().lock(), std::io::stdout().lock());
+    loop {
+        let mut n = [0u8; 4];
+        if i.read_exact(&mut n).is_err() {
+            return 0;
+        }
+        let mut req = vec![0u8; u32::from_le_bytes(n) as usize];
+        if i.read_exact(&mut req).is_err() {
+            return 0;
+        }
+        WORKING.store(true, Ordering::SeqCst);
+        let req = String::from_utf8_lossy(&req).into_owned();
+        let f: Vec<&str> = req.split('\0').collect();
+        let [op, lang, arc, dest, names] = f[..] else { return 2 };
+        crate::i18n::set(lang);
+        let names: Vec<String> = names.lines().map(str::to_string).collect();
+        let (arc, dest) = (Path::new(arc), Path::new(dest));
+        let res = match op {
+            "list" => {
+                let mut part = |r: &[Row]| {
+                    if let Ok(d) = serde_json::to_vec(r) {
+                        let _ = o.write_all(&[2]).and_then(|_| o.write_all(&(d.len() as u64).to_le_bytes())).and_then(|_| o.write_all(&d)).and_then(|_| o.flush());
+                    }
+                };
+                items_here_with(arc, &mut part).and_then(|v| serde_json::to_vec(&v).map_err(|e| e.to_string()))
+            }
+            "read" => read_here(arc, names.first().map(String::as_str).unwrap_or("")),
+            "extract" => extract_here(arc, &names, dest).and_then(|v| serde_json::to_vec(&v).map_err(|e| e.to_string())),
+            _ => return 2,
+        };
+        let (ok, data) = match res {
+            Ok(d) => (0u8, d),
+            Err(e) => (1u8, e.into_bytes()),
+        };
+        let done = o.write_all(&[ok]).and_then(|_| o.write_all(&(data.len() as u64).to_le_bytes())).and_then(|_| o.write_all(&data)).and_then(|_| o.flush());
+        if done.is_err() {
+            return 2;
+        }
+        LAST.store(t0.elapsed().as_secs(), Ordering::SeqCst);
+        WORKING.store(false, Ordering::SeqCst);
+    }
 }
 
 /// Усі елементи: (шлях через «/», тека?, розмір, час).
+#[cfg(test)]
 pub fn items(arc: &Path) -> Result<Vec<Row>, String> {
+    items_with(arc, &mut |_| {})
+}
+
+/// Як часто довгий перелік показує вже знайдене.
+const PART_EVERY: Duration = Duration::from_millis(250);
+
+/// Усі елементи; довгий перелік — ще й частинами в `part` (нові елементи).
+pub fn items_with(arc: &Path, part: &mut dyn FnMut(Vec<Row>)) -> Result<Vec<Row>, String> {
     if cfg!(test) {
-        return items_here(arc);
+        return items_here_with(arc, &mut |r| part(r.to_vec()));
     }
-    serde_json::from_slice(&ask("list", arc, Path::new("."), &[])?).map_err(|e| e.to_string())
+    let mut on = |b: &[u8]| {
+        if let Ok(r) = serde_json::from_slice(b) {
+            part(r)
+        }
+    };
+    serde_json::from_slice(&ask_with("list", arc, Path::new("."), &[], &mut on)?).map_err(|e| e.to_string())
 }
 
 /// Один файл архіву в пам'ять.
@@ -335,10 +471,18 @@ pub fn locked() -> String {
     crate::i18n::t("Архів захищено паролем — відкрийте його в архіваторі").into()
 }
 
-fn items_here(arc: &Path) -> Result<Vec<Row>, String> {
+/// Усі елементи; довгий перелік (TGZ: вміст іде одним потоком, без змісту) віддається
+/// частинами: `part` отримує нові елементи щонайрідше раз на PART_EVERY (0.46.3).
+fn items_here_with(arc: &Path, part: &mut dyn FnMut(&[Row])) -> Result<Vec<Row>, String> {
     let mut r = Reader::open(arc)?;
     let mut v = Vec::new();
+    let (mut sent, mut last) = (0, std::time::Instant::now());
     while let Some(it) = r.next()? {
+        if last.elapsed() >= PART_EVERY && v.len() > sent {
+            part(&v[sent..]);
+            sent = v.len();
+            last = std::time::Instant::now();
+        }
         let mut size = it.size;
         if size.is_none() && r.single {
             // розмір стисненого файлу ніде не записано — порахувати (великі — без розміру)

@@ -133,13 +133,14 @@ impl App {
         }
     }
 
-    /// Підставити мітки з бази в елементи вкладки.
-    pub(super) fn apply_labels(labels: &std::collections::HashMap<String, u8>, marks: &std::collections::HashMap<String, u8>, rules: &[(crate::filters::Compiled, u8)], ads: bool, tab: &mut Tab) {
+    /// Підставити мітки з бази в елементи вкладки. true — потрібні мітки з потоків NTFS, яких ще немає
+    /// (`labels_ready`): їх дочитує фон (`label_streams_bg`), список не чекає.
+    pub(super) fn apply_labels(labels: &std::collections::HashMap<String, u8>, marks: &std::collections::HashMap<String, u8>, rules: &[(crate::filters::Compiled, u8)], ads: bool, tab: &mut Tab) -> bool {
         // мітки з потоків NTFS — лише для звичайних тек розумного розміру (кожен файл — окреме читання)
         // (у мережевій теці це запит до сервера на кожен файл — там лише мітки з налаштувань)
         let ads = ads && tab.loc.dir().is_some_and(|d| matches!(tab.loc, Loc::Dir(_)) && !win::is_net_path(d)) && tab.entries.len() <= crate::model::MAX_LABEL_FILES;
         if labels.is_empty() && marks.is_empty() && rules.is_empty() && !ads {
-            return;
+            return false;
         }
         let virt = tab.loc.is_virtual() && !matches!(tab.loc, Loc::Search(..) | Loc::Collection(_));
         let ready = std::mem::take(&mut tab.labels_ready);
@@ -149,12 +150,44 @@ impl App {
             let stream = std::mem::take(&mut e.label);
             e.label = labels.get(&key).copied().unwrap_or(0);
             if e.label == 0 && ads {
-                e.label = if ready { stream } else { crate::tools::read_label_stream(&e.path).unwrap_or(0) };
+                e.label = if ready { stream } else { 0 };
             }
             // мітка вручну має перевагу; інакше — перший фільтр, що підходить
             if e.label == 0 {
                 if let Some((_, l)) = rules.iter().find(|(c, _)| c.matches(&crate::filters::Item::from_entry(e, virt))) {
                     e.label = *l;
+                }
+            }
+        }
+        ads && !ready
+    }
+
+    /// Мітки з потоків NTFS, дочитані у фоні, — у вкладки з тією ж текою.
+    pub(super) fn poll_label_reads(&mut self) {
+        let mut i = 0;
+        while i < self.label_reads.len() {
+            let m = match self.label_reads[i].1.try_recv() {
+                Ok(m) => m,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    i += 1;
+                    continue;
+                }
+                Err(_) => {
+                    self.label_reads.remove(i);
+                    continue;
+                }
+            };
+            let (loc, _) = self.label_reads.remove(i);
+            let rules = self.label_rules();
+            for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc && t.loaded) {
+                let before: Vec<u8> = t.entries.iter().map(|e| e.label).collect();
+                for e in &mut t.entries {
+                    e.label = m.get(&e.path).copied().unwrap_or(0);
+                }
+                t.labels_ready = true;
+                Self::apply_labels(&self.labels, &self.status_marks, &rules, self.nav.label_ads, t);
+                if t.entries.iter().map(|e| e.label).ne(before) {
+                    t.resort();
                 }
             }
         }
@@ -269,9 +302,9 @@ impl App {
             }
             None => {}
         }
-        let rx = crate::model::list_dir_bg(d.clone(), tab.expanded.clone(), hidden, (tab.fmt.sort, tab.fmt.asc), !net && self.nav.label_ads);
+        let rx = crate::model::list_dir_bg(d.clone(), tab.expanded.clone(), hidden, (tab.fmt.sort, tab.fmt.asc));
         if wait {
-            if let Ok(res) = rx.recv_timeout(win::DISK_WAIT) {
+            if let Ok(res) = rx.recv_timeout(win::LIST_WAIT) {
                 // на відкинуте читання могли чекати й інші вкладки з цією текою
                 if replaced {
                     for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc) {
@@ -366,6 +399,9 @@ impl App {
                     });
                     tab.resort();
                 }
+                if matches!(tab.loc, Loc::Dir(_)) && tab.entries.iter().any(|e| crate::libarc::maybe(&e.ext)) {
+                    crate::libarc::warm();
+                }
                 if matches!(tab.loc, Loc::Dir(_)) {
                     crate::shellmenu::warm_types(tab.entries.iter().map(|e| (e.path.as_path(), e.is_dir)));
                 }
@@ -386,7 +422,7 @@ impl App {
                         win::wake();
                     });
                     self.ftp_lists.retain(|x| x.0 != p);
-                    self.ftp_lists.push((p, loc, rx));
+                    self.ftp_lists.push((p, loc, rx, false));
                 }
                 // Кошик і Мережа — у фоні (мережа може відповідати секундами), результат — як для серверів
                 let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
@@ -418,7 +454,7 @@ impl App {
                             let tab = self.panes[p].tab_mut();
                             tab.entries.clear();
                             tab.resort();
-                            self.ftp_lists.push((p, loc, rx));
+                            self.ftp_lists.push((p, loc, rx, false));
                         }
                     }
                 }
@@ -431,15 +467,21 @@ impl App {
                     }
                     // великий архів або диск, що спить, — дочитується у фоні (0.44.19)
                     let (tx, rx) = std::sync::mpsc::channel();
+                    // довгий перелік (TGZ) — частинами, у міру читання (0.46.3)
                     std::thread::spawn(move || {
-                        let _ = tx.send(crate::archive::list(&z, &inner));
+                        let t2 = tx.clone();
+                        let mut part = |v| {
+                            let _ = t2.send(Ok(v));
+                            win::wake();
+                        };
+                        let _ = tx.send(crate::archive::list_progress(&z, &inner, &mut part));
                         win::wake();
                     });
-                    let res = rx.recv_timeout(win::DISK_WAIT);
+                    let res = rx.recv_timeout(win::LIST_WAIT);
                     let loc = self.tab(p).loc.clone();
                     self.ftp_lists.retain(|x| x.0 != p);
                     let res = res.unwrap_or_else(|_| {
-                        self.ftp_lists.push((p, loc, rx));
+                        self.ftp_lists.push((p, loc, rx, false));
                         Err(crate::pane::READING.into())
                     });
                     let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
@@ -472,7 +514,13 @@ impl App {
                 }
                 let rules = self.label_rules();
                 let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
-                Self::apply_labels(&self.labels, &self.status_marks, &rules, self.nav.label_ads, tab);
+                if Self::apply_labels(&self.labels, &self.status_marks, &rules, self.nav.label_ads, tab) {
+                    let loc = tab.loc.clone();
+                    let files = tab.entries.iter().map(|e| e.path.clone()).collect();
+                    self.label_reads.retain(|x| x.0 != loc);
+                    self.label_reads.push((loc, crate::model::label_streams_bg(files)));
+                }
+                let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
                 let mut any = false;
                 for e in tab.entries.iter_mut().filter(|e| e.is_dir) {
                     e.dir_size = self.sizes.get(&e.path);
@@ -514,16 +562,29 @@ impl App {
         ctx.request_repaint_after(Duration::from_millis(150));
         let mut i = 0;
         while i < self.ftp_lists.len() {
-            let res = match self.ftp_lists[i].2.try_recv() {
-                Ok(r) => r,
-                Err(std::sync::mpsc::TryRecvError::Empty) => {
-                    i += 1;
-                    continue;
+            // архів може слати перелік частинами: показати найсвіжішу, чекати далі, доки канал відкритий
+            let mut last = None;
+            let open = loop {
+                match self.ftp_lists[i].2.try_recv() {
+                    Ok(r) => last = Some(r),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break true,
+                    Err(_) => break false,
                 }
-                Err(_) => Err(crate::i18n::t("З'єднання перервано").into()),
             };
-            let (_, loc, _) = self.ftp_lists.remove(i);
-            self.remote_ready(loc, res);
+            let got = self.ftp_lists[i].3;
+            self.ftp_lists[i].3 |= last.is_some();
+            let loc = self.ftp_lists[i].1.clone();
+            if open {
+                i += 1;
+            } else {
+                self.ftp_lists.remove(i);
+                if last.is_none() && !got {
+                    last = Some(Err(crate::i18n::t("З'єднання перервано").into()));
+                }
+            }
+            if let Some(res) = last {
+                self.remote_ready(loc, res);
+            }
         }
     }
 

@@ -173,7 +173,9 @@ pub fn list_expanded(out: &mut Vec<Entry>, expanded: &std::collections::HashSet<
 
 /// Тека у фоновому потоці; готовий список забирає `App::poll_net` (або одразу `App::defer_net`).
 /// `sort` — поточне сортування вкладки: потік вікна отримує вже впорядковане. `labels` — прочитати й мітки з потоків NTFS.
-pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, show_hidden: bool, sort: (SortKey, bool), labels: bool) -> std::sync::mpsc::Receiver<Result<Vec<Entry>, String>> {
+/// Мітки з потоків NTFS тут не читаються: кожна — окреме відкриття файлу (у System32 це 66 мс), тому
+/// список показується одразу, а мітки дочитує `label_streams_bg` (0.46.3).
+pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, show_hidden: bool, sort: (SortKey, bool)) -> std::sync::mpsc::Receiver<Result<Vec<Entry>, String>> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         win::com_init();
@@ -186,11 +188,6 @@ pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, s
             if matches!(sort.0, SortKey::Name | SortKey::Size | SortKey::Type | SortKey::Modified | SortKey::Created | SortKey::Ext) {
                 sort_entries(&mut v, sort.0, sort.1);
             }
-            if labels && v.len() <= MAX_LABEL_FILES {
-                for e in &mut v {
-                    e.label = crate::tools::read_label_stream(&e.path).unwrap_or(0);
-                }
-            }
             v
         });
         let _ = tx.send(r);
@@ -202,6 +199,17 @@ pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, s
 
 /// Мітки з потоків NTFS — лише в теках розумного розміру (кожен файл — окреме читання).
 pub const MAX_LABEL_FILES: usize = 5000;
+
+/// Прочитати мітки з потоків NTFS у фоні: лише ненульові.
+pub fn label_streams_bg(paths: Vec<PathBuf>) -> std::sync::mpsc::Receiver<std::collections::HashMap<PathBuf, u8>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let m = paths.into_iter().filter_map(|p| crate::tools::read_label_stream(&p).map(|l| (p, l))).collect();
+        let _ = tx.send(m);
+        win::wake();
+    });
+    rx
+}
 
 /// Підтеки для меню «›» і мережевих тек дерева: з SSD — одразу; з мережі й дисків, що засинають, — останні відомі (`None` — ще читаються),
 /// а свіжі дочитує фоновий потік.

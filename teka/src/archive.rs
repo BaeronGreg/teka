@@ -151,6 +151,9 @@ pub fn read_bytes(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
 
 fn read_fresh(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
     if is_zip(arc) {
+        if let Some(b) = crate::ziplist::read(arc, inner)? {
+            return Ok(b);
+        }
         let mut a = open(arc)?;
         let mut f = a.by_name(inner).map_err(|e| format!("«{inner}»: {e}"))?;
         let mut v = Vec::with_capacity(f.size() as usize);
@@ -175,6 +178,17 @@ pub fn list(arc: &Path, inner: &str) -> Result<Vec<Entry>, String> {
     Ok(children(&cached(arc)?, arc, inner))
 }
 
+/// Як `list`, але довгий перелік (TGZ, де змісту немає) показується частинами: `part` отримує
+/// вміст теки `inner` з уже прочитаного (0.46.3).
+pub fn list_progress(arc: &Path, inner: &str, part: &mut dyn FnMut(Vec<Entry>)) -> Result<Vec<Entry>, String> {
+    let mut acc = Vec::new();
+    let mut on = |r: Vec<crate::rarlist::Row>| {
+        acc.extend(r);
+        part(children(&acc, arc, inner));
+    };
+    Ok(children(&cached_with(arc, &mut on)?, arc, inner))
+}
+
 /// Усі елементи архіву (будь-якого формату): (шлях через «/», тека?, розмір, час).
 pub fn items(arc: &Path) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>, String> {
     cached(arc).map(|v| v.to_vec())
@@ -185,13 +199,17 @@ type Rows = std::sync::Arc<Vec<crate::rarlist::Row>>;
 /// Переліки останніх архівів: перехід у теку всередині архіву не читає його знову (0.46.1).
 /// Розмір і час зміни файлу — щоб не показати старого вмісту.
 fn cached(arc: &Path) -> Result<Rows, String> {
+    cached_with(arc, &mut |_| {})
+}
+
+fn cached_with(arc: &Path, part: &mut dyn FnMut(Vec<crate::rarlist::Row>)) -> Result<Rows, String> {
     static SEEN: std::sync::Mutex<Vec<(PathBuf, u64, Option<SystemTime>, Rows)>> = std::sync::Mutex::new(Vec::new());
     let md = std::fs::metadata(arc).map_err(|e| crate::model::io_err(&e))?;
     let (len, time) = (md.len(), md.modified().ok());
     if let Some(x) = SEEN.lock().unwrap().iter().find(|x| x.0 == arc && x.1 == len && x.2 == time) {
         return Ok(x.3.clone());
     }
-    let rows = std::sync::Arc::new(read_items(arc)?);
+    let rows = std::sync::Arc::new(read_items(arc, part)?);
     let mut s = SEEN.lock().unwrap();
     s.retain(|x| x.0 != arc);
     s.push((arc.to_path_buf(), len, time, rows.clone()));
@@ -201,8 +219,11 @@ fn cached(arc: &Path) -> Result<Rows, String> {
     Ok(rows)
 }
 
-fn read_items(arc: &Path) -> Result<Vec<crate::rarlist::Row>, String> {
+fn read_items(arc: &Path, part: &mut dyn FnMut(Vec<crate::rarlist::Row>)) -> Result<Vec<crate::rarlist::Row>, String> {
     if is_zip(arc) {
+        if let Some(ix) = crate::ziplist::index(arc) {
+            return Ok(ix.items.iter().map(|x| (x.name.clone(), x.dir, x.size, x.time)).collect());
+        }
         return zip_items(arc);
     }
     if is_rar(arc) {
@@ -212,7 +233,7 @@ fn read_items(arc: &Path) -> Result<Vec<crate::rarlist::Row>, String> {
             Err(crate::rarlist::Fail::Unknown) => {}
         }
     }
-    if seven::exe().is_some() { seven::items(arc) } else { crate::libarc::items(arc) }
+    if seven::exe().is_some() { seven::items(arc) } else { crate::libarc::items_with(arc, part) }
 }
 
 fn is_rar(p: &Path) -> bool {

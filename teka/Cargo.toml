@@ -1,6 +1,6 @@
 [package]
 name = "teka"
-version = "0.46.2"
+version = "0.46.3"
 edition = "2021"
 description = "Тека — двопанельний файловий менеджер українською"
 
@@ -19,6 +19,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = { version = "1", default-features = false, features = ["std", "unicode"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# власний читач змісту ZIP (0.46.3): розпакування й контрольна сума — ті самі, що в zip
+flate2 = "1"
+crc32fast = "1"
 ssh2 = "0.9.7"
 windows-core = "0.101.0"
 windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_Storage_EnhancedStorage", "Win32_Graphics_Imaging", "Win32_System_Ole", "Win32_UI_Controls", "Win32_Web_InternetExplorer", "Win32_System_SystemServices"] }

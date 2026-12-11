@@ -238,6 +238,7 @@ impl App {
             script_item: None,
             rhai_target: None,
             net_lists: Vec::new(),
+            label_reads: Vec::new(),
             net_watch,
             ftp_lists: Vec::new(),
             hotkey,

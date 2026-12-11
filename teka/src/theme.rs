@@ -178,7 +178,16 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
     // однакові кольори для обох режимів egui (інакше зміна теми Windows перемикала б на нестилізований набір)
     ctx.all_styles_mut(|s| {
         s.visuals = v.clone();
-        // повзунок прокрутки — кольором тла віджетів, а не тексту (у темній темі був білим)
-        s.spacing.scroll.foreground_color = false;
+        // смуги прокрутки товсті й помітні завжди: 8 px у спокої (з власним місцем, щоб не
+        // накривати текст), 14 px під курсором; повзунок — кольором тексту, напівпрозорий
+        let sc = &mut s.spacing.scroll;
+        sc.floating_width = 8.0;
+        sc.floating_allocated_width = 8.0;
+        sc.bar_width = 14.0;
+        sc.handle_min_length = 28.0;
+        sc.foreground_color = true;
+        sc.dormant_handle_opacity = 0.45;
+        sc.active_handle_opacity = 0.6;
+        sc.interact_handle_opacity = 0.8;
     });
 }

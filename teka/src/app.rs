@@ -205,9 +205,11 @@ pub struct App {
     /// Перелік FTP-тек, що завантажуються у фоні: (панель, тека, результат).
     /// Мережеві теки, що читаються у фоні: (місце, перечитати ще раз після завершення, результат).
     net_lists: Vec<(Loc, bool, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>)>,
+    /// Мітки з потоків NTFS, що дочитуються у фоні (0.46.3).
+    label_reads: Vec<(Loc, std::sync::mpsc::Receiver<std::collections::HashMap<PathBuf, u8>>)>,
     /// Стеження за мережевими теками — в окремому потоці (`net_watch`).
     net_watch: std::sync::mpsc::Sender<HashSet<PathBuf>>,
-    ftp_lists: Vec<(usize, Loc, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>)>,
+    ftp_lists: Vec<(usize, Loc, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>, bool)>,
     hotkey: Option<crate::system::Hotkey>,
     /// Фоновий режим (0.26): значок у треї, хук подвійного кліку по робочому столу, вікно першого запуску.
     tray: Option<crate::background::Tray>,
@@ -381,6 +383,7 @@ impl eframe::App for App {
         self.poll_columns();
         self.poll_ftp(ctx);
         self.poll_net();
+        self.poll_label_reads();
         self.drop_hover_sizes(ctx);
         self.poll_changes(ctx);
         self.request_sizes();

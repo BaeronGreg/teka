@@ -106,6 +106,14 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.3
+- **The window no longer waits for a folder or an archive.** After a click the address and headers change at once, and the list follows as soon as it is ready. Before, the window stood still for up to 0.15 s. “Reading…” now appears only if reading really takes long (over 0.3 s).
+- **Folders show their list first.** Colour labels stored in NTFS streams are read afterwards in the background: in System32 they alone took 66 ms. The list appears in 0.09 s instead of 0.18 s.
+- **ZIP archives open 6–10 times faster.** Teka reads the archive's table of contents itself: 21,600 items in 14 ms instead of 142 ms. A file for viewing is taken straight from its place in the archive, without parsing the whole archive again.
+- **7z, TAR, CAB and other archives open faster.** The reader process (it guards Teka against damaged archives) is now started once and waits for the next request, instead of starting anew for each archive (~75 ms). It starts in advance when the folder contains archives and exits after 10 minutes without work. A 7z of 470 MB opens in 0.05 s instead of 0.12 s.
+- **Long TGZ archives show their contents bit by bit,** as they are read: they have no table of contents and must be read from the start.
+- **Scrollbars are thicker and always visible:** 8 px at rest, 14 px under the cursor, with a more contrasting handle that does not cover the text.
+
 ### What's new in 0.46.2
 - **Rectangle selection picks exactly the rows it covers.** There is a small gap between table rows, and the rectangle ignored it: the further down the list, the more it slid onto the rows below.
 - **“Show in folder” from browsers and other programs scrolls to the file.** In large folders the file was selected but stayed off-screen: the request to scroll ran before the list had been read.
