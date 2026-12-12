@@ -165,6 +165,9 @@ pub fn selection_items(pi: usize, tab: &Tab, colls: &[String], full: bool) -> Ve
     }
     let sel = tab.selection();
     let mut top = Vec::new();
+    if let Some(e) = tab.entries.iter().find(|e| sel.len() == 1 && sel.contains(&e.path) && !e.is_dir) {
+        top.push(item("Відкрити за допомогою…", "", Action::OpenWith(e.path.clone())));
+    }
     if let Some(e) = tab.entries.iter().find(|e| sel.len() == 1 && sel.contains(&e.path) && e.is_dir) {
         top.push(item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(e.path.clone()))));
     }
@@ -228,6 +231,9 @@ fn selection_items_full(pi: usize, tab: &Tab, colls: &[String]) -> Vec<MI> {
     let single = (entries.len() == 1).then(|| entries[0]);
     let in_coll = matches!(tab.loc, Loc::Collection(_));
     let mut v = Vec::new();
+    if let Some(e) = single.filter(|e| !e.is_dir) {
+        v.push(item("Відкрити за допомогою…", "", Action::OpenWith(e.path.clone())));
+    }
     if let Some(e) = single.filter(|e| e.is_dir) {
         v.push(item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(e.path.clone()))));
         v.push(item("Відкрити в іншій панелі", "", Action::Navigate(1 - pi, Loc::Dir(e.path.clone()))));

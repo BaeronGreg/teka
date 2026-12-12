@@ -2,6 +2,11 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.5
+- **Drive properties in Teka's own window.** “Properties” of a local drive now shows the name, type, file system, used and free space with a fill bar, and the Windows tools “Disk Cleanup” and “Optimize”. The old Windows window is still one click away (“Windows properties…”); network drives open it as before.
+- **“Open with…” works.** The button in “Properties” (and “Change…” next to “Opens with”) used an old Windows action that Windows 10/11 often ignores. It now opens the same app picker as File Explorer.
+- **“Open with…” in the right-click menu.** For a single file Teka puts its own item in place of the Windows submenu, which Windows fills on the fly and which was sometimes empty or missing (in archives and the Recycle Bin — always).
+
 ### What's new in 0.46.4
 - **The image viewer no longer freezes on a slow or network drive.** On every frame the viewer checked whether the photo exists on disk (and read its date for the F10 overlay). When the photo was on a network drive or a disk that had gone to sleep, each check waited for the drive, and the window froze for seconds. This is now found out once, in the background, while the photo loads.
 - **“Report on GitHub” fills in the issue.** The button opens a new issue in Teka's repository with the title and the latest report entry already filled in — just add what you were doing and submit. A very long entry is shortened; the whole report is still copied (Ctrl+V).

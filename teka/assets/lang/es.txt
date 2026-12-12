@@ -4104,3 +4104,29 @@ es: Abrir en un compresor
 
 uk: Архів пошкоджено — прочитати його не вдалося
 es: El archivo comprimido está dañado y no se pudo leer
+uk: Диск
+es: Unidad
+uk: вільно {} з {}
+es: {} libres de {}
+uk: Місце на диску
+es: Espacio en disco
+uk: Зайнято
+es: Usado
+uk: Ємність
+es: Capacidad
+uk: Диск недоступний
+es: Unidad no disponible
+uk: Файлова система
+es: Sistema de archivos
+uk: Інструменти Windows
+es: Herramientas de Windows
+uk: Очищення диска
+es: Liberador de espacio
+uk: Видалити тимчасові та непотрібні файли Windows на цьому диску
+es: Eliminar archivos temporales e innecesarios de Windows en esta unidad
+uk: Оптимізація
+es: Optimizar
+uk: Дефрагментація (HDD) або TRIM (SSD) — «Оптимізація дисків» Windows
+es: Desfragmentar (HDD) o TRIM (SSD): «Optimizar unidades» de Windows
+uk: Не вдалося відкрити «{}»
+es: No se pudo abrir «{}»

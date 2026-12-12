@@ -27,6 +27,9 @@ const LAST_ID: u32 = 0x7FFF;
 const TEKA_ID: u32 = 0x8000;
 const CMF_CANRENAME: u32 = 0x10;
 
+/// Як називається підменю «Відкрити за допомогою» Windows різними мовами (малими, без «&» і крапок).
+const OPEN_WITH_NAMES: &[&str] = &["відкрити за допомогою", "open with", "öffnen mit", "abrir con", "ouvrir avec", "otwórz za pomocą", "открыть с помощью"];
+
 /// Що вибрав користувач у меню.
 pub enum Picked {
     Nothing,
@@ -253,7 +256,8 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
     use windows_sys::Win32::UI::Shell::{RemoveWindowSubclass, SetWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, GetForegroundWindow, GetMenuItemCount, TrackPopupMenuEx,
+        AppendMenuW, CreatePopupMenu, DeleteMenu, DestroyMenu, GetCursorPos, GetForegroundWindow, GetMenuItemCount, GetMenuStringW, InsertMenuW,
+        TrackPopupMenuEx, MF_BYPOSITION,
     };
 
     unsafe {
@@ -275,6 +279,31 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
         }
         // пункти «Теки»
         let mut acts: Vec<Action> = Vec::new();
+        let mut extra = extra;
+        // «Відкрити за допомогою…» «Теки» — на місце однойменного підменю Windows (його розширення
+        // заповнює пункти на льоту й буває порожнім чи відсутнім), інакше — одразу після «Відкрити»
+        if let (true, Some(i)) = (cm.is_some(), extra.iter().position(|m| matches!(m, MI::Item { action: Action::OpenWith(_), .. }))) {
+            if let MI::Item { text, action, .. } = extra.remove(i) {
+                if i == 0 && matches!(extra.first(), Some(MI::Sep)) {
+                    extra.remove(0);
+                }
+                let n = GetMenuItemCount(menu).max(0);
+                let mut at = n.min(1);
+                for k in 0..n {
+                    let mut t = [0u16; 128];
+                    let len = GetMenuStringW(menu, k as u32, t.as_mut_ptr(), t.len() as i32, MF_BYPOSITION) as usize;
+                    let label = String::from_utf16_lossy(&t[..len.min(t.len())]).replace('&', "").trim_end_matches(['.', '…']).trim().to_lowercase();
+                    if OPEN_WITH_NAMES.contains(&label.as_str()) {
+                        DeleteMenu(menu, k as u32, MF_BYPOSITION);
+                        at = k;
+                        break;
+                    }
+                }
+                let id = TEKA_ID as usize + acts.len();
+                acts.push(action);
+                InsertMenuW(menu, at as u32, MF_BYPOSITION, id, wide(crate::i18n::t(&text)).as_ptr());
+            }
+        }
         if !extra.is_empty() {
             if GetMenuItemCount(menu) > 0 {
                 AppendMenuW(menu, 0x800, 0, null());
@@ -313,13 +342,13 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
             } else {
                 String::new()
             };
-            // кілька файлів, диски й мережа — стандартне вікно Windows
+            // кілька файлів і мережа — стандартне вікно Windows; диски — власне (0.46.4)
             let own_props = match (files, background) {
                 ([f], _) => Some(f.as_path()),
                 ([], bg) => bg,
                 _ => None,
             }
-            .filter(|p| p.parent().is_some() && !crate::win::is_net_path(p))
+            .filter(|p| !crate::win::is_net_path(p))
             .map(Path::to_path_buf);
             result = match verb.as_str() {
                 "delete" if intercept => Ok(Picked::Delete),

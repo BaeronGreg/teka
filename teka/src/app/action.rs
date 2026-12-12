@@ -148,6 +148,8 @@ pub enum Action {
     CloseSide(usize, usize, bool),
     /// Відкрити оболонкою Windows (напр. «shell:NetworkPlacesFolder»).
     OpenShell(String),
+    /// «Відкрити за допомогою…» — вибір програми Windows (0.46.4).
+    OpenWith(PathBuf),
     OpenSync,
     OpenDupes,
     // --- решта фази 2

@@ -4104,3 +4104,29 @@ de: In einem Packprogramm öffnen
 
 uk: Архів пошкоджено — прочитати його не вдалося
 de: Das Archiv ist beschädigt und konnte nicht gelesen werden
+uk: Диск
+de: Laufwerk
+uk: вільно {} з {}
+de: {} frei von {}
+uk: Місце на диску
+de: Speicherplatz
+uk: Зайнято
+de: Belegt
+uk: Ємність
+de: Kapazität
+uk: Диск недоступний
+de: Laufwerk nicht verfügbar
+uk: Файлова система
+de: Dateisystem
+uk: Інструменти Windows
+de: Windows-Werkzeuge
+uk: Очищення диска
+de: Datenträgerbereinigung
+uk: Видалити тимчасові та непотрібні файли Windows на цьому диску
+de: Temporäre und unnötige Windows-Dateien auf diesem Laufwerk löschen
+uk: Оптимізація
+de: Optimieren
+uk: Дефрагментація (HDD) або TRIM (SSD) — «Оптимізація дисків» Windows
+de: Defragmentieren (HDD) oder TRIM (SSD) — „Laufwerke optimieren“ von Windows
+uk: Не вдалося відкрити «{}»
+de: „{}“ konnte nicht geöffnet werden

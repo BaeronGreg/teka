@@ -4104,3 +4104,29 @@ en: Open in an archiver
 
 uk: Архів пошкоджено — прочитати його не вдалося
 en: The archive is damaged and could not be read
+uk: Диск
+en: Drive
+uk: вільно {} з {}
+en: {} free of {}
+uk: Місце на диску
+en: Disk space
+uk: Зайнято
+en: Used
+uk: Ємність
+en: Capacity
+uk: Диск недоступний
+en: Drive unavailable
+uk: Файлова система
+en: File system
+uk: Інструменти Windows
+en: Windows tools
+uk: Очищення диска
+en: Disk Cleanup
+uk: Видалити тимчасові та непотрібні файли Windows на цьому диску
+en: Delete temporary and unneeded Windows files on this drive
+uk: Оптимізація
+en: Optimize
+uk: Дефрагментація (HDD) або TRIM (SSD) — «Оптимізація дисків» Windows
+en: Defragment (HDD) or TRIM (SSD) — Windows “Optimize Drives”
+uk: Не вдалося відкрити «{}»
+en: Could not open “{}”

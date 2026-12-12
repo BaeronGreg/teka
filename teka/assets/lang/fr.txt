@@ -4104,3 +4104,29 @@ fr: Ouvrir dans un logiciel d’archivage
 
 uk: Архів пошкоджено — прочитати його не вдалося
 fr: L’archive est endommagée et n’a pas pu être lue
+uk: Диск
+fr: Lecteur
+uk: вільно {} з {}
+fr: {} libres sur {}
+uk: Місце на диску
+fr: Espace disque
+uk: Зайнято
+fr: Utilisé
+uk: Ємність
+fr: Capacité
+uk: Диск недоступний
+fr: Lecteur indisponible
+uk: Файлова система
+fr: Système de fichiers
+uk: Інструменти Windows
+fr: Outils Windows
+uk: Очищення диска
+fr: Nettoyage de disque
+uk: Видалити тимчасові та непотрібні файли Windows на цьому диску
+fr: Supprimer les fichiers Windows temporaires et inutiles sur ce lecteur
+uk: Оптимізація
+fr: Optimiser
+uk: Дефрагментація (HDD) або TRIM (SSD) — «Оптимізація дисків» Windows
+fr: Défragmenter (HDD) ou TRIM (SSD) — « Optimiser les lecteurs » de Windows
+uk: Не вдалося відкрити «{}»
+fr: Impossible d’ouvrir « {} »

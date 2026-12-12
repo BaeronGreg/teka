@@ -141,8 +141,8 @@ impl App {
                     Loc::Recycle => t.selection().into_iter().next(),
                 };
                 match target {
-                    // диски — стандартне вікно Windows (місце на диску, інструменти)
-                    Some(path) if path.parent().is_none() => win::properties(&path),
+                    // мережеві диски — стандартне вікно Windows (власне питало б недоступний диск)
+                    Some(path) if path.parent().is_none() && win::is_net_path(&path) => win::properties(&path),
                     Some(path) => self.props = Some(crate::propwin::PropWin::new(path, ctx)),
                     None => {}
                 }

@@ -4104,3 +4104,29 @@ pl: Otwórz w programie do archiwów
 
 uk: Архів пошкоджено — прочитати його не вдалося
 pl: Archiwum jest uszkodzone — nie udało się go odczytać
+uk: Диск
+pl: Dysk
+uk: вільно {} з {}
+pl: {} wolne z {}
+uk: Місце на диску
+pl: Miejsce na dysku
+uk: Зайнято
+pl: Zajęte
+uk: Ємність
+pl: Pojemność
+uk: Диск недоступний
+pl: Dysk niedostępny
+uk: Файлова система
+pl: System plików
+uk: Інструменти Windows
+pl: Narzędzia Windows
+uk: Очищення диска
+pl: Oczyszczanie dysku
+uk: Видалити тимчасові та непотрібні файли Windows на цьому диску
+pl: Usuń tymczasowe i niepotrzebne pliki Windows z tego dysku
+uk: Оптимізація
+pl: Optymalizuj
+uk: Дефрагментація (HDD) або TRIM (SSD) — «Оптимізація дисків» Windows
+pl: Defragmentacja (HDD) lub TRIM (SSD) — „Optymalizuj dyski” w Windows
+uk: Не вдалося відкрити «{}»
+pl: Nie udało się otworzyć „{}”

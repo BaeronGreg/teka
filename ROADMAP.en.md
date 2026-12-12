@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.46.4** (2026-12-12). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.46.5** (2026-12-12). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -50,6 +50,7 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 ## History of completed plans
 - 0.44.2: more compact path bar without “This PC” at the start, OneDrive icon, garbled names.
 - 0.46.2: exact rectangle selection, “Show in folder” scrolls to the file, large folders at once, cache of files from archives.
+- 0.46.5: drive properties in Teka's window, working “Open with…” in properties and in the right-click menu.
 - 0.46.4: the image viewer does not freeze on a slow drive, “Report on GitHub” fills in the issue.
 - 0.46.3: the window does not wait for folders and archives, labels in the background, fast ZIP and 7z, TGZ bit by bit, thicker scrollbars.
 - 0.46.1: large RAR files without unpacking, files from archives in the background, the folder size under the pointer does not go stale.
