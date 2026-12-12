@@ -4130,3 +4130,5 @@ uk: Дефрагментація (HDD) або TRIM (SSD) — «Оптиміза�
 fr: Défragmenter (HDD) ou TRIM (SSD) — « Optimiser les lecteurs » de Windows
 uk: Не вдалося відкрити «{}»
 fr: Impossible d’ouvrir « {} »
+uk: Параметри Windows → Програми за замовчуванням: уведіть розширення файлу (напр. .jpg) і виберіть програму
+fr: Paramètres Windows → Applications par défaut : tapez l’extension du fichier (par ex. .jpg) et choisissez une application

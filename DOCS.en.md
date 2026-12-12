@@ -106,6 +106,10 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.6
+- **Drive properties: the panels no longer overlap.** Used, free and capacity are shown briefly (the exact byte count is in the tooltip), so the “Disk space” panel no longer pushes into the neighbouring one.
+- **“Change…” next to “Opens with” opens Windows Settings → Default apps.** In Windows 11 the app picker opens a file “Just once” only — apps are not allowed to set the default app, so it is changed in Settings (type the extension, e.g. .jpg). The app name in “Properties” updates when you return to Teka.
+
 ### What's new in 0.46.5
 - **Drive properties in Teka's own window.** “Properties” of a local drive now shows the name, type, file system, used and free space with a fill bar, and the Windows tools “Disk Cleanup” and “Optimize”. The old Windows window is still one click away (“Windows properties…”); network drives open it as before.
 - **“Open with…” works.** The button in “Properties” (and “Change…” next to “Opens with”) used an old Windows action that Windows 10/11 often ignores. It now opens the same app picker as File Explorer.

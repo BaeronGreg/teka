@@ -828,31 +828,20 @@ pub fn open(path: &Path) -> Result<(), String> {
     Err(crate::tr!("Не вдалося відкрити «{}» (код {r})", s, r))
 }
 
-/// Скільки вікон вибору програми зараз відкрито (`open_with_dialog`).
-static OPEN_WITH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-/// «Відкрити за допомогою…» (0.46.4): вибір програми Windows (в 11 — віконце «Виберіть програму», де можна
-/// й зробити її програмою за замовчуванням). Дія «openas» через ShellExecute у Windows 10/11 часто нічого не
-/// відкриває, тому — окремим процесом, як це робить сам Провідник (`OpenAs_RunDLL`; шлях — без лапок).
+/// «Відкрити за допомогою…» (0.46.5): вибір програми Windows. Дія «openas» через ShellExecute у Windows 10/11
+/// часто нічого не відкриває, тому — окремим процесом, як це робить сам Провідник (`OpenAs_RunDLL`; шлях — без
+/// лапок). У Windows 11 це вікно відкриває файл лише один раз: програму за замовчуванням змінюють у Параметрах.
 pub fn open_with_dialog(path: PathBuf) {
     use std::os::windows::process::CommandExt;
     let exe = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from).join("System32").join("rundll32.exe");
-    let Ok(mut child) = std::process::Command::new(exe).raw_arg("shell32.dll,OpenAs_RunDLL").raw_arg(path.as_os_str()).spawn() else {
-        OPEN_ERRORS.lock().unwrap().push(crate::tr!("Не вдалося відкрити «{}»", path.display()));
-        wake();
-        return;
-    };
-    OPEN_WITH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    std::thread::spawn(move || {
-        let _ = child.wait();
-        OPEN_WITH.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-        wake();
-    });
-}
-
-/// Усі вікна вибору програми вже закрито.
-pub fn open_with_done() -> bool {
-    OPEN_WITH.load(std::sync::atomic::Ordering::SeqCst) == 0
+    match std::process::Command::new(exe).raw_arg("shell32.dll,OpenAs_RunDLL").raw_arg(path.as_os_str()).spawn() {
+        // дочекатися в окремому потоці, щоб не лишати завершений процес
+        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Err(_) => {
+            OPEN_ERRORS.lock().unwrap().push(crate::tr!("Не вдалося відкрити «{}»", path.display()));
+            wake();
+        }
+    }
 }
 
 /// Не вдалося відкрити у фоні — для рядка стану (`take_open_errors`).

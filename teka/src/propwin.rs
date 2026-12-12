@@ -54,8 +54,9 @@ pub struct PropWin {
     cancel: Arc<AtomicBool>,
     thumb: Option<egui::TextureHandle>,
     first: bool,
-    /// Відкрито вибір програми за замовчуванням: перечитати її назву, коли вікно знову активне.
-    app_changing: bool,
+    /// Відкрито «Програми за замовчуванням»: 1 — чекаємо, поки «Тека» втратить фокус, 2 — поки поверне;
+    /// тоді перечитати назву програми.
+    app_changing: u8,
 }
 
 impl Drop for PropWin {
@@ -220,7 +221,7 @@ impl PropWin {
             cancel,
             thumb: None,
             first: true,
-            app_changing: false,
+            app_changing: 0,
         }
     }
 
@@ -246,8 +247,12 @@ impl PropWin {
             let img = if premul { egui::ColorImage::from_rgba_premultiplied([w, h], &px) } else { egui::ColorImage::from_rgba_unmultiplied([w, h], &px) };
             self.thumb = Some(ctx.load_texture("prop-thumb", img, egui::TextureOptions::LINEAR));
         }
-        if self.app_changing && ctx.input(|i| i.focused) && crate::win::open_with_done() {
-            self.app_changing = false;
+        let focused = ctx.input(|i| i.focused);
+        if self.app_changing == 1 && !focused {
+            self.app_changing = 2;
+        }
+        if self.app_changing == 2 && focused {
+            self.app_changing = 0;
             let (path, slow, ctx) = (self.path.clone(), self.slow.clone(), ctx.clone());
             std::thread::spawn(move || {
                 crate::win::com_init();
@@ -370,17 +375,14 @@ impl PropWin {
                         Some(d) if d.total > 0 => {
                             let used = d.total.saturating_sub(d.free);
                             let k = used as f32 / d.total as f32;
-                            ui.label(RichText::new(crate::i18n::t("Зайнято")).color(pl.dim));
-                            ui.label(size_text(used));
-                            ui.end_row();
-                            ui.label(RichText::new(crate::i18n::t("Вільно")).color(pl.dim));
-                            ui.label(size_text(d.free));
-                            ui.end_row();
-                            ui.label(RichText::new(crate::i18n::t("Ємність")).color(pl.dim));
-                            ui.label(size_text(d.total));
-                            ui.end_row();
+                            // коротко; точне число байтів — у підказці (довгий рядок розсував картку на сусідню)
+                            for (k, v) in [(crate::i18n::t("Зайнято"), used), (crate::i18n::t("Вільно"), d.free), (crate::i18n::t("Ємність"), d.total)] {
+                                ui.label(RichText::new(k).color(pl.dim));
+                                ui.label(fmt_size(v)).on_hover_text(size_text(v));
+                                ui.end_row();
+                            }
                             ui.label(RichText::new(format!("{:.0}%", k * 100.0)).color(pl.dim));
-                            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().max(120.0), 12.0), egui::Sense::hover());
+                            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().clamp(60.0, 180.0), 12.0), egui::Sense::hover());
                             ui.painter().rect_filled(r, 4, pl.line);
                             let fill = if k > 0.9 { pl.error } else { pl.accent };
                             ui.painter().rect_filled(egui::Rect::from_min_size(r.min, vec2(r.width() * k, r.height())), 4, fill);
@@ -438,9 +440,11 @@ impl PropWin {
                         ui.label(RichText::new(crate::i18n::t("Відкривається в")).color(pl.dim));
                         ui.horizontal(|ui| {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button(crate::i18n::t("Змінити…")).clicked() {
-                                    crate::win::open_with_dialog(self.path.clone());
-                                    self.app_changing = true;
+                                // Windows 11 не дає програмам вибирати програму за замовчуванням (у вікні вибору —
+                                // лише «Лише один раз»), тож — «Параметри → Програми за замовчуванням»
+                                if ui.button(crate::i18n::t("Змінити…")).on_hover_text(crate::i18n::t("Параметри Windows → Програми за замовчуванням: уведіть розширення файлу (напр. .jpg) і виберіть програму")).clicked() {
+                                    crate::win::run_verb("open", "ms-settings:defaultapps", "", None);
+                                    self.app_changing = 1;
                                 }
                                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                     let a = app.clone().unwrap_or_else(|| "—".into());
