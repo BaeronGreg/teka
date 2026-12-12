@@ -106,6 +106,10 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.4
+- **The image viewer no longer freezes on a slow or network drive.** On every frame the viewer checked whether the photo exists on disk (and read its date for the F10 overlay). When the photo was on a network drive or a disk that had gone to sleep, each check waited for the drive, and the window froze for seconds. This is now found out once, in the background, while the photo loads.
+- **“Report on GitHub” fills in the issue.** The button opens a new issue in Teka's repository with the title and the latest report entry already filled in — just add what you were doing and submit. A very long entry is shortened; the whole report is still copied (Ctrl+V).
+
 ### What's new in 0.46.3
 - **The window no longer waits for a folder or an archive.** After a click the address and headers change at once, and the list follows as soon as it is ready. Before, the window stood still for up to 0.15 s. “Reading…” now appears only if reading really takes long (over 0.3 s).
 - **Folders show their list first.** Colour labels stored in NTFS streams are read afterwards in the background: in System32 they alone took 66 ms. The list appears in 0.09 s instead of 0.18 s.

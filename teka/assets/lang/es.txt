@@ -3937,8 +3937,14 @@ uk: Звіт скопійовано
 es: Informe copiado
 uk: Повідомити на GitHub
 es: Informar en GitHub
-uk: Копіює звіт і відкриває сторінку нового повідомлення про помилку — вставте звіт туди (Ctrl+V).
-es: Copia el informe y abre la página de nueva incidencia: pegue el informe allí (Ctrl+V).
+uk: Відкриває нове повідомлення про помилку на GitHub, уже з найновішим записом звіту — перегляньте його й надішліть. Увесь звіт також копіюється (Ctrl+V).
+es: Abre una nueva incidencia en GitHub con la entrada más reciente del informe ya incluida: revísela y envíela. El informe completo también se copia (Ctrl+V).
+uk: Звіт про збій
+es: Informe de fallo
+uk: Що ви робили перед цим?
+es: ¿Qué estaba haciendo antes de esto?
+uk: (звіт обрізано — повний скопійовано, вставте його сюди: Ctrl+V)
+es: (informe recortado: el completo está copiado, péguelo aquí: Ctrl+V)
 uk: Відкрити теку журналу
 es: Abrir carpeta del registro
 uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.

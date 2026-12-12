@@ -38,6 +38,9 @@ struct Loaded {
     img: Result<Arc<Image>, String>,
     bytes: u64,
     ms: u128,
+    /// Файл з архіву (без розпакування): з'ясовано у фоні, разом із завантаженням.
+    virt: bool,
+    modified: Option<std::time::SystemTime>,
 }
 
 pub struct ImgView {
@@ -65,6 +68,9 @@ pub struct ImgView {
     rx: Receiver<Loaded>,
     cache: VecDeque<(PathBuf, Arc<Image>, u64, u128)>,
     requested: Vec<PathBuf>,
+    /// Про завантажені файли: чи це файл з архіву і коли змінено. Панель і накладка питають це на кожному
+    /// кадрі: перевірка файлу на диску там зупиняла вікно, коли фото на мережевому чи повільному диску (0.46.4).
+    facts: std::collections::HashMap<PathBuf, (bool, Option<std::time::SystemTime>)>,
     rename: Option<String>,
     focus_rename: bool,
     /// Масштаб «вмістити» в останньому кадрі.
@@ -144,14 +150,19 @@ fn is_virtual(p: &Path) -> bool {
 fn load(path: &Path) -> Loaded {
     crate::win::com_init();
     let t = Instant::now();
-    let (img, bytes) = match crate::archive::virtual_parts(path) {
+    let parts = crate::archive::virtual_parts(path);
+    let virt = parts.is_some();
+    let (img, bytes, modified) = match parts {
         Some((arc, inner)) => match crate::archive::read_bytes(&arc, &inner) {
-            Ok(b) => (crate::imaging::decode_for(path, &b, None), b.len() as u64),
-            Err(e) => (Err(e), 0),
+            Ok(b) => (crate::imaging::decode_for(path, &b, None), b.len() as u64, None),
+            Err(e) => (Err(e), 0, None),
         },
-        None => (crate::imaging::decode_file(path, None), std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)),
+        None => {
+            let m = std::fs::metadata(path).ok();
+            (crate::imaging::decode_file(path, None), m.as_ref().map_or(0, |m| m.len()), m.and_then(|m| m.modified().ok()))
+        }
     };
-    Loaded { path: path.to_path_buf(), img: img.map(Arc::new), bytes, ms: t.elapsed().as_millis() }
+    Loaded { path: path.to_path_buf(), img: img.map(Arc::new), bytes, ms: t.elapsed().as_millis(), virt, modified }
 }
 
 impl ImgView {
@@ -180,6 +191,7 @@ impl ImgView {
             rx,
             cache: VecDeque::new(),
             requested: Vec::new(),
+            facts: Default::default(),
             rename: None,
             focus_rename: false,
             last_fit: 1.0,
@@ -321,6 +333,7 @@ impl ImgView {
     fn poll(&mut self) {
         while let Ok(l) = self.rx.try_recv() {
             self.requested.retain(|p| *p != l.path);
+            self.facts.insert(l.path.clone(), (l.virt, l.modified));
             match l.img {
                 Ok(img) => {
                     self.cache.push_back((l.path, img, l.bytes, l.ms));
@@ -724,7 +737,7 @@ impl ImgView {
     /// Верхній рядок: меню «Файл / Правка / Вигляд» і кнопки з кольоровими значками.
     fn toolbar(&mut self, ui: &mut egui::Ui, out: &mut Vec<ViewOut>) {
         use crate::menuicons::Tone;
-        let virt = self.current().is_some_and(|p| is_virtual(p));
+        let virt = self.current().is_some_and(|p| self.facts.get(p).is_some_and(|f| f.0));
         let doc = self.doc.is_some();
         let many = self.files.len() > 1;
         let mut cmd: Option<Cmd> = None;
@@ -896,7 +909,7 @@ impl ImgView {
                     ui.label(RichText::new(m).small().strong());
                 }
             }
-            if self.current().is_some_and(|p| is_virtual(p)) {
+            if self.current().is_some_and(|p| self.facts.get(p).is_some_and(|f| f.0)) {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(RichText::new(crate::i18n::t("з архіву (без розпакування)")).small().color(dim));
                 });
@@ -1063,7 +1076,7 @@ impl ImgView {
         if let Some((img, bytes, _)) = &self.shown {
             lines.push(crate::tr!("{} × {} пікс. · {}", img.orig.0, img.orig.1, fmt_size(*bytes)));
         }
-        if let Some(t) = std::fs::metadata(p).ok().and_then(|m| m.modified().ok()) {
+        if let Some(t) = self.facts.get(p).and_then(|f| f.1) {
             lines.push(crate::tr!("Змінено: {}", crate::model::fmt_time(Some(t))));
         }
         let z = match self.zoom {

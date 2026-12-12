@@ -5,7 +5,7 @@ use crate::update::State;
 
 impl App {
     /// Вікно журналу збоїв (0.44.4): після збою — запис минулого запуску, з меню — увесь журнал.
-    /// Нічого не надсилається: «Повідомити на GitHub» копіює звіт і відкриває сторінку нового issue.
+    /// Нічого не надсилається само: «Повідомити на GitHub» відкриває сторінку нового issue з уже вписаним звітом.
     pub(super) fn crash_ui(&mut self, ctx: &egui::Context) {
         let Some((text, fresh)) = &self.crash_report else { return };
         let (text, fresh) = (text.clone(), *fresh);
@@ -31,9 +31,9 @@ impl App {
                         ctx.copy_text(text.clone());
                         self.status(crate::i18n::t("Звіт скопійовано"));
                     }
-                    if ui.button(crate::i18n::t("Повідомити на GitHub")).on_hover_text(crate::i18n::t("Копіює звіт і відкриває сторінку нового повідомлення про помилку — вставте звіт туди (Ctrl+V).")).clicked() {
+                    if ui.button(crate::i18n::t("Повідомити на GitHub")).on_hover_text(crate::i18n::t("Відкриває нове повідомлення про помилку на GitHub, уже з найновішим записом звіту — перегляньте його й надішліть. Увесь звіт також копіюється (Ctrl+V).")).clicked() {
                         ctx.copy_text(text.clone());
-                        ctx.open_url(egui::OpenUrl::new_tab("https://github.com/BaeronGreg/teka/issues/new"));
+                        ctx.open_url(egui::OpenUrl::new_tab(crate::crashlog::issue_url(&text)));
                     }
                 }
                 if ui.button(crate::i18n::t("Відкрити теку журналу")).clicked() {

@@ -236,8 +236,68 @@ pub fn read_all() -> String {
     entries.iter().map(|e| format!("=== {e}")).collect()
 }
 
+/// Найдовший текст повідомлення в адресі: довшої адреси (близько 8 КБ) GitHub не відкриває.
+const ISSUE_BODY_MAX: usize = 6000;
+
+/// Сторінка нового issue в репозиторії «Теки» з найновішим записом звіту (0.46.4): заголовок і текст уже
+/// заповнені. Задовгий запис обрізається з кінця (стек), увесь звіт копіюється окремо.
+pub fn issue_url(report: &str) -> String {
+    let entry = report.split("=== ").find(|e| !e.trim().is_empty()).map(|e| format!("=== {e}")).unwrap_or_default();
+    let lines: Vec<&str> = entry.trim_end().lines().collect();
+    // шапка «=== дата · Тека 0.46.3 · x86_64 ===», далі — що сталося
+    let version = lines.first().and_then(|h| h.split(" · ").nth(1)).unwrap_or("");
+    let what = lines.get(1).map(|l| l.trim()).unwrap_or("");
+    let mut title: String = format!("{what} ({version})").chars().take(120).collect();
+    if what.is_empty() {
+        title = crate::i18n::t("Звіт про збій").to_string();
+    }
+    let body = |n: usize| {
+        let mut b = format!("{}\n\n\n\n```\n{}\n```\n", crate::i18n::t("Що ви робили перед цим?"), lines[..n].join("\n"));
+        if n < lines.len() {
+            b += crate::i18n::t("(звіт обрізано — повний скопійовано, вставте його сюди: Ctrl+V)");
+            b += "\n";
+        }
+        b
+    };
+    let mut n = lines.len();
+    while n > 2 && enc(&body(n)).len() > ISSUE_BODY_MAX {
+        n -= 1;
+    }
+    format!("https://github.com/{}/issues/new?title={}&body={}", crate::update::REPO, enc(&title), enc(&body(n)))
+}
+
+/// Відсоткове кодування для адреси: лишаються тільки латинські літери, цифри й `-_.~`.
+fn enc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 3);
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out += &format!("%{b:02X}");
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn issue_url_filled_and_short() {
+        let stack: String = (0..400).map(|i| format!("  Teka.exe + 0x{i:X}\n")).collect();
+        let report = format!("=== 12.12.2026 02:35 · Тека 0.46.3 · x86_64 ===\nВікно не відповідає понад 2 с\n{stack}\n=== 11.12.2026 · Тека 0.46.1 · x86_64 ===\nстаре\n");
+        let url = super::issue_url(&report);
+        assert!(url.starts_with(&format!("https://github.com/{}/issues/new?title=", crate::update::REPO)));
+        assert!(url.len() < 8000, "{}", url.len());
+        let (title, body) = url.split_once("?title=").unwrap().1.split_once("&body=").unwrap();
+        assert_eq!(crate::ftp::pct_decode(title), "Вікно не відповідає понад 2 с (Тека 0.46.3)");
+        let body = crate::ftp::pct_decode(body);
+        assert!(body.contains("```\n=== 12.12.2026 02:35") && body.contains("Teka.exe + 0x0\n") && !body.contains("старе"));
+        assert!(body.contains("Ctrl+V"), "довгий звіт обрізано й про це сказано");
+        // короткий звіт — повністю, без примітки
+        let short = crate::ftp::pct_decode(super::issue_url("=== d · Тека 1 · x ===\nпанік\n  a.dll + 0x1\n").split_once("&body=").unwrap().1);
+        assert!(short.contains("  a.dll + 0x1\n```") && !short.contains("Ctrl+V"));
+    }
+
     #[test]
     fn panic_hook_writes_entry() {
         // запис іде в теку даних тестового exe; перевіряємо лише формат шапки
