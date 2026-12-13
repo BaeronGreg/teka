@@ -484,8 +484,22 @@ impl App {
                     miie(ui, a, in_ftp, None, "Додати до адресної книги", "", Action::AddToAddressBook);
                     if !sites.is_empty() {
                         msep(ui);
-                        for s in &sites {
-                            mii(ui, a, i_world, &s.name, "", Action::GoPath(p, s.url.clone()));
+                        for (i, s) in sites.iter().enumerate() {
+                            // праворуч — олівець: змінити адресу, користувача, порт (0.46.7)
+                            ui.horizontal(|ui| {
+                                let r = crate::menuicons::item(ui, true, i_world, &s.name, "");
+                                if r.clicked() {
+                                    a.push(Action::GoPath(p, s.url.clone()));
+                                    ui.close();
+                                }
+                                r.on_hover_text(&s.url);
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.add(crate::menuicons::gbutton(ui, "✏").small()).on_hover_text(crate::i18n::t("Змінити підключення")).clicked() {
+                                        a.push(Action::EditServer(i));
+                                        ui.close();
+                                    }
+                                });
+                            });
                         }
                     }
                 });
@@ -673,11 +687,11 @@ impl App {
                         ui.separator();
                         ui.label(RichText::new(fmt_src.describe()).small().color(dim()));
                         if cur_dir.is_some() {
-                            mi(ui, a, "Запам'ятати формат для цієї теки", "", Action::FormatSave(false));
-                            mi(ui, a, "Запам'ятати для теки й підтек", "", Action::FormatSave(true));
+                            mi(ui, a, "Запам'ятати формат для цієї теки", "", Action::FormatSave(p, false));
+                            mi(ui, a, "Запам'ятати для теки й підтек", "", Action::FormatSave(p, true));
                         }
                         if fmt_src.key().is_some() {
-                            mi(ui, a, "Забути збережений формат", "", Action::FormatForget);
+                            mi(ui, a, "Забути збережений формат", "", Action::FormatForget(p));
                         }
                         mi(ui, a, "Зробити типовим для всіх тек", "", Action::FormatMakeDefault);
                         mi(ui, a, "Скинути до типового", "", Action::FormatReset);

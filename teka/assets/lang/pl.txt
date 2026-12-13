@@ -4132,3 +4132,125 @@ uk: Не вдалося відкрити «{}»
 pl: Nie udało się otworzyć „{}”
 uk: Параметри Windows → Програми за замовчуванням: уведіть розширення файлу (напр. .jpg) і виберіть програму
 pl: Ustawienia Windows → Aplikacje domyślne: wpisz rozszerzenie pliku (np. .jpg) i wybierz aplikację
+uk:    Зберегти   
+pl:    Zapisz   
+uk: Відміна пакетного перейменування: {what}
+pl: Cofnięcie zbiorczej zmiany nazw: {what}
+uk: Змінити підключення
+pl: Edytuj połączenie
+uk: Порожній пароль — лишити збережений.
+pl: Puste hasło — zostaw zapisane.
+uk: Підключення збережено
+pl: Połączenie zapisane
+uk: «0001» — почати з 1 і писати 4 цифри
+pl: „0001” — zacznij od 1, 4 cyfry
+uk: Буде перейменовано: {renames}
+pl: Zostanie zmienionych: {renames}
+uk: Буфер обміну ▾
+pl: Schowek ▾
+uk: Видалити набір
+pl: Usuń zestaw
+uk: Вставити нові назви (по рядку на файл)
+pl: Wklej nowe nazwy (jeden wiersz na plik)
+uk: Відмінено: {}
+pl: Cofnięto: {}
+uk: Дії
+pl: Działania
+uk: За правилами
+pl: Według reguł
+uk: Застосовувати дії й без збігу з назвою
+pl: Stosuj działania także bez dopasowania nazwy
+uk: Зберегти набір…
+pl: Zapisz zestaw…
+uk: Зберегти поточні налаштування як набір
+pl: Zapisz bieżące ustawienia jako zestaw
+uk: Копіювати нові назви
+pl: Kopiuj nowe nazwy
+uk: Копіювати поточні назви
+pl: Kopiuj obecne nazwy
+uk: Назва набору
+pl: Nazwa zestawu
+uk: Не чіпати розширення
+pl: Pomiń rozszerzenie
+uk: Нова назва
+pl: Nowa nazwa
+uk: Нові назви — з буфера обміну ({})
+pl: Nowe nazwy ze schowka ({})
+uk: Нумерувати від:
+pl: Numeruj od:
+uk: Нумерувати однакові нові назви
+pl: Numeruj, gdy nazwy się powtarzają
+uk: Однакові назви з різним розширенням — як одна
+pl: Te same nazwy z innym rozszerzeniem jako jedna
+uk: Параметри
+pl: Opcje
+uk: Перейменовано: {}
+pl: Zmieniono nazwy: {}
+uk: Перейменувати й лишити вікно відкритим
+pl: Zmień nazwy i zostaw okno otwarte
+uk: Перейменувати й файли в підтеках
+pl: Zmień też nazwy plików w podfolderach
+uk: Повернути назви, змінені в цьому вікні
+pl: Przywróć nazwy zmienione w tym oknie
+uk: Поточна назва
+pl: Obecna nazwa
+uk: Режим:
+pl: Tryb:
+uk: Типові налаштування
+pl: Ustawienia domyślne
+uk: Ховати незмінні в переліку
+pl: Ukryj niezmienione na liście
+uk: Шукати набір
+pl: Szukaj zestawu
+uk: номер — там, де [#], або в кінці
+pl: numer — w miejscu [#] lub na końcu
+uk: помилка в регулярному виразі
+pl: błąd w wyrażeniu regularnym
+uk: така назва вже є
+pl: taka nazwa już istnieje
+uk: і самі теки
+pl: i same foldery
+uk: Шаблон з * і ?
+pl: Wzorzec z * i ?
+uk: Знайти й замінити
+pl: Znajdź i zamień
+uk: Безпечні для інтернету
+pl: Bezpieczne dla internetu
+uk: Пронумерувати файли
+pl: Numeruj pliki
+uk: Дата й час на початку
+pl: Data i godzina na początku
+uk: Підкреслення → пробіли
+pl: Podkreślenia → spacje
+uk: Унікальні назви
+pl: Unikalne nazwy
+uk: Стара назва:
+pl: Stara nazwa:
+uk: * і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки
+pl: * i ? — części starej nazwy · [#] numer · [N] nazwa bez rozszerzenia · [E] rozszerzenie · [D] data modyfikacji · [T] godzina · [P] nazwa folderu
+uk: Формати тек
+pl: Formaty folderów
+uk: Зберегти формат для теки й підтек
+pl: Zapisz format dla folderu i podfolderów
+uk: Зберегти формат для цієї теки
+pl: Zapisz format dla tego folderu
+uk: Бере типовий формат («Тека → Зробити типовим для всіх тек»)
+pl: Używa formatu domyślnego („Folder → Ustaw jako domyślny dla wszystkich”)
+uk: Бере формат попередньої теки цієї вкладки (сортування, стовпці, ширини)
+pl: Używa formatu poprzedniego folderu tej karty (sortowanie, kolumny, szerokości)
+uk: Діє й на всі вкладені теки, що не мають свого формату
+pl: Dotyczy też podfolderów bez własnego formatu
+uk: З підтеками
+pl: Z podfolderami
+uk: Забути формат цієї теки
+pl: Zapomnij format tego folderu
+uk: Збережених форматів ще немає.
+pl: Brak zapisanych formatów.
+uk: Збережені формати тек
+pl: Zapisane formaty folderów
+uk: Свій формат теки зберігається правим кліком по заголовку стовпців → «Зберегти формат для цієї теки» (або «для теки й підтек»). Далі зміни сортування, стовпців і ширин у цій теці запам'ятовуються самі.
+pl: Własny format folderu zapisuje się prawym kliknięciem nagłówka kolumn → „Zapisz format dla tego folderu” (lub „dla folderu i podfolderów”). Potem zmiany sortowania, kolumn i szerokości w tym folderze zapamiętują się same.
+uk: Сортування
+pl: Sortowanie
+uk: Тека без збереженого формату
+pl: Folder bez zapisanego formatu

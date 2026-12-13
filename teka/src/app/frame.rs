@@ -37,7 +37,11 @@ impl App {
                     });
                 });
                 ui.separator();
-                ScrollArea::both().auto_shrink([false; 2]).show(ui, |ui| {
+                // назви вузлів і так скорочуються «…» під ширину панелі; смуга вбік з'являлася через глибокі
+                // вузли, яких майже не видно, — тож прокрутка вбік без смуги (колесо з Shift), а панель не
+                // розростається (0.46.7)
+                ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+                ScrollArea::horizontal().id_salt("tree-h").auto_shrink([false, true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                     let favs = self.favorites.clone();
                     let colls: Vec<String> = self.collections.iter().map(|c| c.name.clone()).collect();
                     let sites = self.ftp_sites.clone();
@@ -58,6 +62,7 @@ impl App {
                         collapse_pc: self.nav.tree_collapse_pc,
                     };
                     self.tree.ui(ui, &mut cx);
+                });
                 });
                 // клік поза деревом — клавіші знову йдуть до списку файлів
                 let rect = ui.max_rect();
@@ -642,6 +647,28 @@ impl App {
                     crate::copier::set_prefs(s.nav.copy_conflict, s.nav.copy_clear_ro);
                     if s.nav.index_on != self.nav.index_on || s.nav.index_roots != self.nav.index_roots || s.nav.index_refresh != self.nav.index_refresh {
                         crate::findex::apply_prefs(s.nav.index_on, &s.nav.index_roots, s.nav.index_refresh);
+                    }
+                    if s.saved_formats != self.formats.saved {
+                        self.formats.saved = s.saved_formats.clone();
+                        // відкриті теки — за новим списком: забуті повертаються до формату вкладки
+                        let formats = self.formats.clone();
+                        for p in all_panes!(self) {
+                            for t in p.tabs.iter_mut() {
+                                let Some(d) = t.loc.dir() else { continue };
+                                match formats.lookup(&d) {
+                                    Some((f, src)) => {
+                                        t.fmt = f;
+                                        t.fmt_src = src;
+                                    }
+                                    None if t.fmt_src.key().is_some() => {
+                                        t.fmt = t.sticky.clone();
+                                        t.fmt_src = FmtSource::Tab;
+                                    }
+                                    None => continue,
+                                }
+                                t.resort();
+                            }
+                        }
                     }
                     if s.folder_sizes != self.folder_sizes || s.nav.sizes_local != self.nav.sizes_local {
                         self.folder_sizes = s.folder_sizes;

@@ -4,6 +4,26 @@
 use super::*;
 
 impl App {
+    /// Нова адреса збереженого сервера (0.46.7): назва лишається, якщо її задали самі; автоматична
+    /// («користувач@сервер») — оновлюється разом з адресою.
+    fn save_site(&mut self, i: usize, url: String) {
+        let Some(site) = self.ftp_sites.get_mut(i) else { return };
+        // автоматична назва — «користувач@сервер» без порту й теки (як у `submit_dialog`)
+        let auto = |u: &str| {
+            let a = crate::ftp::strip_scheme(u).split('/').next().unwrap_or("");
+            match a.rsplit_once(':') {
+                Some((h, p)) if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => h.to_string(),
+                _ => a.to_string(),
+            }
+        };
+        if site.name == auto(&site.url) {
+            site.name = auto(&url);
+        }
+        site.url = url;
+        self.save_config();
+        self.status(crate::i18n::t("Підключення збережено"));
+    }
+
     /// Відповідь вікна/вкладки синхронізації.
     pub(super) fn sync_out(&mut self, o: SyncOut) {
         match o {
@@ -233,7 +253,7 @@ impl App {
                     Err(e) => self.status(crate::tr!("Не вдалося створити теку: {}", io_err(&e))),
                 }
             }
-            Some(Dialog::FtpConnect { proto, host, path, book, .. }) if proto >= 4 => {
+            Some(Dialog::FtpConnect { proto, host, path, book, edit, .. }) if proto >= 4 => {
                 // хмарне сховище: «хост» адреси — назва облікового запису
                 let scheme = crate::ftp::SCHEMES[(proto as usize).min(6)].0;
                 let mut acc: String = host.trim().chars().map(|c| if "/\\:@?#".contains(c) { '-' } else { c }).collect();
@@ -242,6 +262,10 @@ impl App {
                 }
                 let path = if path.trim().starts_with('/') { path.trim().to_string() } else { format!("/{}", path.trim()) };
                 let url = format!("{scheme}://{acc}{}", if path == "/" { "" } else { path.as_str() });
+                if let Some(i) = edit {
+                    self.save_site(i, url);
+                    return;
+                }
                 if book && !self.ftp_sites.iter().any(|s| s.url == url) {
                     let kind = crate::ftp::kind_label(&url);
                     self.ftp_sites.push(crate::config::FtpSite { name: format!("{kind}: {acc}"), url: url.clone() });
@@ -255,7 +279,7 @@ impl App {
                 self.jobs.submit_net(crate::tr!("Вхід у {kind}", kind), move || crate::cloud::login(&base).map(|_| None));
                 self.status(crate::tr!("Відкрито сторінку входу {kind} у браузері — увійдіть там", kind));
             }
-            Some(Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, .. }) => {
+            Some(Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, edit, .. }) => {
                 // у полі «Сервер» можна вписати й повну адресу «ftp://ім'я@сервер:порт/тека» (0.44.5)
                 let f = crate::ftp::host_field(&host);
                 let host = f.host;
@@ -277,6 +301,10 @@ impl App {
                 if let Some((site, _, _)) = crate::ftp::parse(&url) {
                     if !pass.is_empty() {
                         crate::ftp::remember_password(&site.base, &pass, save);
+                    }
+                    if let Some(i) = edit {
+                        self.save_site(i, url);
+                        return;
                     }
                     if book && !self.ftp_sites.iter().any(|s| s.url == url) {
                         self.ftp_sites.push(crate::config::FtpSite { name: format!("{auth}{host}"), url: url.clone() });

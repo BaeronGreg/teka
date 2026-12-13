@@ -20,6 +20,7 @@ mod ftp;
 mod network;
 mod rarlist;
 mod ziplist;
+mod cjk;
 mod recycle;
 mod webdav;
 mod cloud;

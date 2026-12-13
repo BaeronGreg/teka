@@ -213,6 +213,7 @@ impl App {
                     toolbar_size: self.toolbar_size,
                     nav: self.nav.clone(),
                     folder_sizes: self.folder_sizes,
+                    saved_formats: self.formats.saved.clone(),
                 }))
             }
             Action::RunCustomOn(i, path) => {
@@ -298,7 +299,26 @@ impl App {
                     save: false,
                     book: true,
                     first: true,
+                    edit: None,
                 })
+            }
+            Action::EditServer(i) => {
+                if let Some(site) = self.ftp_sites.get(i) {
+                    let f = crate::ftp::host_field(&site.url);
+                    let proto = crate::ftp::SCHEMES.iter().position(|(sc, _)| site.url.to_ascii_lowercase().starts_with(&format!("{sc}://"))).unwrap_or(0) as u8;
+                    self.dialog = Some(Dialog::FtpConnect {
+                        proto,
+                        host: f.host,
+                        port: f.port.unwrap_or_default(),
+                        user: f.user.unwrap_or_default(),
+                        pass: String::new(),
+                        path: f.path.unwrap_or_else(|| "/".into()),
+                        save: false,
+                        book: true,
+                        first: true,
+                        edit: Some(i),
+                    })
+                }
             }
             Action::AddressBook => self.dialog = Some(Dialog::AddressBook),
             Action::AddToAddressBook => {

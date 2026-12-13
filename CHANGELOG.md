@@ -2,6 +2,17 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.7
+- **Batch rename, redone after Directory Opus.** Modes “Wildcards * and ?”, “Find and replace” and “Regular expression”; old and new name; capitalization and numbering (“from 0001, step 1”, the number goes where `[#]` is); options: apply actions even without a match, number clashing names, hide unchanged items, rename files in subfolders, treat the same names with different extensions as one. The preview has a checkbox per file; presets on the left (ready-made and your own, with search); “Apply” keeps the window open and “Undo” returns the names; the clipboard menu copies the old or new names and pastes a list of new names.
+- **Your own format for a folder.** Right-click the column headers → “Save format for this folder” (or “for folder and subfolders”): sorting, columns and widths stay with that folder. New page “Settings → File list → Folder formats”: the list of saved folders, and what a folder without its own format uses — the previous folder's format (as before) or the default one.
+- **Japanese, Chinese and Korean names** are shown instead of squares: Teka loads the Windows font only when such a name appears.
+- **Links work.** “Help → Where to find what”, “Report on GitHub” and the links in cloud settings did nothing — they now open in the browser.
+- **Edit a saved server.** In “Servers” there is a pencil to the right of each saved connection: it opens the filled-in connection window. Also, “davs://…” typed into the server field now connects over HTTPS, not HTTP.
+- **Folder sizes** counted with “Calculate folder sizes” or “Folder sizes always” no longer stay after you leave the folder — like sizes under the pointer, they are counted afresh.
+- **The address bar keeps its selection on right-click**, so “Paste” replaces the selected text.
+- **No horizontal scrollbar when nothing sticks out** — in the file list (it was 8 pixels too wide since 0.46.3) and in the folder tree.
+- The crash log window is larger; menu items with an icon no longer show a second star.
+
 ### What's new in 0.46.6
 - **Drive properties: the panels no longer overlap.** Used, free and capacity are shown briefly (the exact byte count is in the tooltip), so the “Disk space” panel no longer pushes into the neighbouring one.
 - **“Change…” next to “Opens with” opens Windows Settings → Default apps.** In Windows 11 the app picker opens a file “Just once” only — apps are not allowed to set the default app, so it is changed in Settings (type the extension, e.g. .jpg). The app name in “Properties” updates when you return to Teka.

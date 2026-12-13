@@ -1011,7 +1011,7 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
         Frame::default().inner_margin(Margin { left: 6, ..Margin::ZERO }).show(ui, |ui| {
         ScrollArea::horizontal().auto_shrink([false; 2]).show(ui, |ui| {
             ui.visuals_mut().widgets.noninteractive.bg_stroke = Stroke::NONE;
-            name_w = fmt.name_width(ui.available_width(), &cols, 0.0);
+            name_w = fmt.name_width(ui.available_width() - ui.spacing().scroll.allocated_width(), &cols, 0.0);
             let mut tb = TableBuilder::new(ui)
                 .striped(false)
                 .resizable(false)

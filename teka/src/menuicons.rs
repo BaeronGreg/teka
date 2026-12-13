@@ -448,13 +448,21 @@ pub fn item(ui: &mut Ui, enabled: bool, ic: Option<TextureId>, label: &str, shor
     let (state, text) = split_check(label);
     let on = state == Some(true);
     let tex = pick(ui.ctx(), text, ic, on);
-    ui.add_enabled(enabled, Button::image_and_text(slot(tex, on), crate::i18n::t(text)).shortcut_text(crate::i18n::t(shortcut)))
+    ui.add_enabled(enabled, Button::image_and_text(slot(tex, on), shown(tex, crate::i18n::t(text))).shortcut_text(crate::i18n::t(shortcut)))
+}
+
+/// Підпис поруч зі значком: без символу на початку («★ Додати в обране»), інакше два значки поспіль.
+fn shown(tex: Option<TextureId>, s: &str) -> &str {
+    match (tex, split(s)) {
+        (Some(_), (Some(_), rest)) if !rest.is_empty() => rest,
+        _ => s,
+    }
 }
 
 /// Підменю зі значком у тому ж стовпчику, що й пункти.
 pub fn submenu<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
     let tex = pick(ui.ctx(), title, None, false);
-    ui.menu_image_text_button(slot(tex, false), crate::i18n::t(title), add)
+    ui.menu_image_text_button(slot(tex, false), shown(tex, crate::i18n::t(title)), add)
 }
 
 #[cfg(test)]
@@ -469,6 +477,8 @@ mod tests {
         assert_eq!(split("🔍 Шукати"), (Some("search"), "Шукати"));
         assert_eq!(split("🔍+"), (Some("zoom-in"), ""));
         assert_eq!(split("Без значка"), (None, "Без значка"));
+        assert_eq!(shown(Some(TextureId::default()), "★ Додати в обране"), "Додати в обране");
+        assert_eq!(shown(None, "★ Додати в обране"), "★ Додати в обране");
     }
 
     #[test]

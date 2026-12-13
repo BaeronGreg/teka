@@ -105,8 +105,9 @@ pub enum Action {
     HoverSize(PathBuf),
     ToggleFolderSizes,
     ToggleViewer,
-    FormatSave(bool),
-    FormatForget,
+    /// Зберегти формат вкладки панелі для її теки (і підтек).
+    FormatSave(usize, bool),
+    FormatForget(usize),
     FormatMakeDefault,
     FormatReset,
     // --- фаза 2: пошук
@@ -122,6 +123,8 @@ pub enum Action {
     FtpConnect,
     AddressBook,
     AddToAddressBook,
+    /// Змінити збережений сервер (номер в адресній книзі).
+    EditServer(usize),
     OpenInExplorer,
     ControlPanel,
     /// PowerShell (`ps`) або cmd у поточній теці, за бажанням від адміністратора.
@@ -238,7 +241,8 @@ pub enum Dialog {
     /// Вхід у хмарне сховище через браузер (0.37).
     CloudLogin { base: String },
     /// «FTP → Підключитися»: протокол, сервер, порт, користувач, пароль, тека, зберегти пароль, додати в адресну книгу.
-    FtpConnect { proto: u8, host: String, port: String, user: String, pass: String, path: String, save: bool, book: bool, first: bool },
+    /// `edit` — змінити запис адресної книги з цим номером (0.46.7) замість нового підключення.
+    FtpConnect { proto: u8, host: String, port: String, user: String, pass: String, path: String, save: bool, book: bool, first: bool, edit: Option<usize> },
     AddressBook,
     /// Виділення за умовами: шаблон, розмір від/до (МБ), змінено за N днів (0 — будь-коли), старше за N днів,
     /// атрибути (приховані, лише читання, системні, архівний), що (0 — усе, 1 — файли, 2 — теки), зняти виділення.

@@ -412,6 +412,10 @@ impl Tab {
     }
 
     pub fn resort(&mut self) {
+        // японські, китайські, корейські назви — підвантажити шрифт (0.46.7)
+        for e in &self.entries {
+            crate::cjk::note(&e.name);
+        }
         sort_entries(&mut self.entries, self.fmt.sort, self.fmt.asc);
         if self.fmt.sort == SortKey::Manual {
             // ручний порядок: відомі назви — як перетягнуто, нові — у кінці (за назвою)

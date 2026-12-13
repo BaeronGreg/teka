@@ -252,6 +252,7 @@ pub fn list_subdirs(dir: &Path, show_hidden: bool) -> Vec<(String, PathBuf)> {
                 return None;
             }
             let n = e.file_name().to_string_lossy().into_owned();
+            crate::cjk::note(&n);
             let p = e.path();
             Some((sort_name(&p, a, &n, true), n, p))
         })

@@ -56,6 +56,8 @@ pub struct Settings {
     pub nav: crate::config::NavPrefs,
     /// Автоматично обчислювати розміри тек.
     pub folder_sizes: bool,
+    /// Формати, збережені для тек (0.46.7): дані, а не налаштування — «Типові» їх не чіпають.
+    pub saved_formats: Vec<crate::format::SavedFormat>,
 }
 
 impl Settings {
@@ -75,6 +77,7 @@ impl Settings {
             toolbar_size: c.toolbar_size,
             nav,
             folder_sizes: c.folder_sizes,
+            saved_formats: keep.saved_formats.clone(),
         }
     }
 }
@@ -218,6 +221,7 @@ const CATS: &[(&str, &str, &str, u8)] = &[
     ("Інтерфейс", "Анімації й розташування", "анімація тривалість одна над одною вертикально вкладки зверху знизу смуга", 12),
     ("Список файлів", "Відображення", "power виділення кнопки дисків прапорці підказки повільний клік перейменування глобальні фільтри приховати контекстне меню правий клік", 7),
     ("Список файлів", "Розміри тек", "розмір розміри тек обчислювати автоматично мережа флешка", 15),
+    ("Список файлів", "Формати тек", "формат сортування стовпці ширини закріпити зберегти теку тека запам'ятати вигляд", 27),
     ("Список файлів", "Типи файлів", "типи файлів розширення програма відкривати подвійний клік підказка file types", 19),
     ("Список файлів", "Контекстне меню", "контекстне меню правий клік пункти сховати порядок переставити", 24),
     ("Список файлів", "Власні стовпці", "власні стовпці вираз формула evaluator regex обчислення стовпець", 20),
@@ -349,6 +353,7 @@ impl SettingsWin {
                 n.list_mono = dn.list_mono;
             }
             14 => n.label_defs = dn.label_defs.clone(),
+            27 => n.fmt_carry = dn.fmt_carry,
             15 => {
                 s.folder_sizes = d.folder_sizes;
                 n.sizes_local = dn.sizes_local;
@@ -766,7 +771,7 @@ impl SettingsWin {
             }
             3 => self.keys_page(ui),
             4 => self.nav_page(ui),
-            6..=16 | 18..=26 => self.more_pages(ui),
+            6..=16 | 18..=27 => self.more_pages(ui),
             17 => {
                 if let Some(o) = self.backup_page(ui) {
                     *out = Some(o);
@@ -858,6 +863,45 @@ impl SettingsWin {
     }
 
     /// Нові сторінки (6–12).
+    /// «Формати тек» (0.46.7): що бере тека без свого формату, і збережені формати тек.
+    fn formats_page(&mut self, ui: &mut egui::Ui) {
+        let t = crate::i18n::t;
+        head(ui, t("Тека без збереженого формату"));
+        radio(ui, &mut self.s.nav.fmt_carry, true, t("Бере формат попередньої теки цієї вкладки (сортування, стовпці, ширини)"));
+        radio(ui, &mut self.s.nav.fmt_carry, false, t("Бере типовий формат («Тека → Зробити типовим для всіх тек»)"));
+        head(ui, t("Збережені формати тек"));
+        note(ui, t("Свій формат теки зберігається правим кліком по заголовку стовпців → «Зберегти формат для цієї теки» (або «для теки й підтек»). Далі зміни сортування, стовпців і ширин у цій теці запам'ятовуються самі."));
+        let pal = crate::theme::pal();
+        if self.s.saved_formats.is_empty() {
+            ui.label(RichText::new(t("Збережених форматів ще немає.")).color(pal.dim));
+            return;
+        }
+        let mut del = None;
+        egui::Grid::new("saved-formats").num_columns(4).striped(true).spacing([14.0, 6.0]).show(ui, |ui| {
+            ui.label(RichText::new(t("Тека")).strong());
+            ui.label(RichText::new(t("З підтеками")).strong());
+            ui.label(RichText::new(t("Сортування")).strong());
+            ui.label("");
+            ui.end_row();
+            for (i, f) in self.s.saved_formats.iter_mut().enumerate() {
+                // довгий шлях — з кінця: назву самої теки видно
+                let n = f.path.chars().count();
+                let shown = if n > 48 { format!("…{}", f.path.chars().skip(n - 47).collect::<String>()) } else { f.path.clone() };
+                ui.add_sized([320.0, 20.0], egui::Label::new(shown).truncate()).on_hover_text(&f.path);
+                ui.checkbox(&mut f.sub, "").on_hover_text(t("Діє й на всі вкладені теки, що не мають свого формату"));
+                let dir = if f.fmt.asc { "↑" } else { "↓" };
+                ui.label(format!("{} {dir}", f.fmt.sort.title()));
+                if ui.small_button("✕").on_hover_text(t("Забути формат цієї теки")).clicked() {
+                    del = Some(i);
+                }
+                ui.end_row();
+            }
+        });
+        if let Some(i) = del {
+            self.s.saved_formats.remove(i);
+        }
+    }
+
     fn more_pages(&mut self, ui: &mut egui::Ui) {
         if matches!(self.page, 18..=26) {
             return self.extra_pages(ui);
@@ -1073,6 +1117,7 @@ impl SettingsWin {
                 check(ui, &mut n.hover_size, crate::i18n::t("Обчислювати розмір теки, якщо затримати на ній курсор"));
                 note(ui, crate::i18n::t("Те саме, що кнопка 📏 «Розміри тек». Для однієї теки — пробіл або правий клік → «Обчислити розмір», працює завжди."));
             }
+            27 => self.formats_page(ui),
             16 => {
                 head(ui, crate::i18n::t("Коли файл з такою назвою вже є"));
                 let opts = [crate::i18n::t("Питати щоразу (діалог з мініатюрами)"), crate::i18n::t("Замінювати"), crate::i18n::t("Пропускати"), crate::i18n::t("Перейменовувати новий: «назва (2).ext»"), crate::i18n::t("Замінювати, лише якщо новий новіший")];
@@ -1111,7 +1156,7 @@ mod tests {
         assert!(CATS.iter().all(|c| GROUPS.iter().any(|g| g.0 == c.0)), "сторінка без групи не видна ліворуч");
         let mut pages: Vec<u8> = CATS.iter().map(|c| c.3).collect();
         pages.sort();
-        assert_eq!(pages, (0..=26).collect::<Vec<u8>>());
+        assert_eq!(pages, (0..=27).collect::<Vec<u8>>());
         let c = crate::config::Config::default();
         let s = Settings {
             theme: c.theme,
@@ -1124,6 +1169,7 @@ mod tests {
             toolbar_size: 1,
             nav: c.nav,
             folder_sizes: false,
+            saved_formats: Vec::new(),
         };
         let mut w = SettingsWin::new(s.clone());
         w.page = 12;
@@ -1162,6 +1208,7 @@ mod tests {
             toolbar_size: 1,
             nav: c.nav,
             folder_sizes: false,
+            saved_formats: Vec::new(),
         };
         let mut w = SettingsWin::new(s);
         let ctx = egui::Context::default();
@@ -1218,6 +1265,7 @@ mod tests {
             toolbar_size: 2,
             nav: crate::config::NavPrefs { list_font: 140, copy_conflict: 2, ..Default::default() },
             folder_sizes: true,
+            saved_formats: Vec::new(),
         };
         let mut w = SettingsWin::new(s);
         w.page = 13;

@@ -4132,3 +4132,125 @@ uk: Не вдалося відкрити «{}»
 de: „{}“ konnte nicht geöffnet werden
 uk: Параметри Windows → Програми за замовчуванням: уведіть розширення файлу (напр. .jpg) і виберіть програму
 de: Windows-Einstellungen → Standard-Apps: Dateierweiterung eingeben (z. B. .jpg) und App auswählen
+uk:    Зберегти   
+de:    Speichern   
+uk: Відміна пакетного перейменування: {what}
+de: Stapelumbenennung rückgängig: {what}
+uk: Змінити підключення
+de: Verbindung bearbeiten
+uk: Порожній пароль — лишити збережений.
+de: Leeres Passwort — gespeichertes behalten.
+uk: Підключення збережено
+de: Verbindung gespeichert
+uk: «0001» — почати з 1 і писати 4 цифри
+de: „0001“ — bei 1 beginnen, 4 Ziffern
+uk: Буде перейменовано: {renames}
+de: Wird umbenannt: {renames}
+uk: Буфер обміну ▾
+de: Zwischenablage ▾
+uk: Видалити набір
+de: Vorlage löschen
+uk: Вставити нові назви (по рядку на файл)
+de: Neue Namen einfügen (eine Zeile je Datei)
+uk: Відмінено: {}
+de: Rückgängig: {}
+uk: Дії
+de: Aktionen
+uk: За правилами
+de: Nach Regeln
+uk: Застосовувати дії й без збігу з назвою
+de: Aktionen auch ohne Namensübereinstimmung anwenden
+uk: Зберегти набір…
+de: Vorlage speichern…
+uk: Зберегти поточні налаштування як набір
+de: Aktuelle Einstellungen als Vorlage speichern
+uk: Копіювати нові назви
+de: Neue Namen kopieren
+uk: Копіювати поточні назви
+de: Aktuelle Namen kopieren
+uk: Назва набору
+de: Name der Vorlage
+uk: Не чіпати розширення
+de: Erweiterung ignorieren
+uk: Нова назва
+de: Neuer Name
+uk: Нові назви — з буфера обміну ({})
+de: Neue Namen aus der Zwischenablage ({})
+uk: Нумерувати від:
+de: Nummerieren ab:
+uk: Нумерувати однакові нові назви
+de: Bei Namenskonflikten nummerieren
+uk: Однакові назви з різним розширенням — як одна
+de: Gleiche Namen mit anderer Erweiterung wie einen behandeln
+uk: Параметри
+de: Optionen
+uk: Перейменовано: {}
+de: Umbenannt: {}
+uk: Перейменувати й лишити вікно відкритим
+de: Umbenennen und Fenster offen lassen
+uk: Перейменувати й файли в підтеках
+de: Auch Dateien in Unterordnern umbenennen
+uk: Повернути назви, змінені в цьому вікні
+de: In diesem Fenster geänderte Namen zurücksetzen
+uk: Поточна назва
+de: Aktueller Name
+uk: Режим:
+de: Modus:
+uk: Типові налаштування
+de: Standardeinstellungen
+uk: Ховати незмінні в переліку
+de: Unveränderte in der Liste ausblenden
+uk: Шукати набір
+de: Vorlagen suchen
+uk: номер — там, де [#], або в кінці
+de: Nummer steht bei [#] oder am Ende
+uk: помилка в регулярному виразі
+de: Fehler im regulären Ausdruck
+uk: така назва вже є
+de: Name existiert bereits
+uk: і самі теки
+de: und die Ordner selbst
+uk: Шаблон з * і ?
+de: Platzhalter * und ?
+uk: Знайти й замінити
+de: Suchen und ersetzen
+uk: Безпечні для інтернету
+de: Web-sicher machen
+uk: Пронумерувати файли
+de: Dateien nummerieren
+uk: Дата й час на початку
+de: Datum und Uhrzeit voran
+uk: Підкреслення → пробіли
+de: Unterstriche → Leerzeichen
+uk: Унікальні назви
+de: Eindeutige Namen
+uk: Стара назва:
+de: Alter Name:
+uk: * і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки
+de: * und ? — Teile des alten Namens · [#] Nummer · [N] Name ohne Erweiterung · [E] Erweiterung · [D] Änderungsdatum · [T] Uhrzeit · [P] Ordnername
+uk: Формати тек
+de: Ordnerformate
+uk: Зберегти формат для теки й підтек
+de: Format für Ordner und Unterordner speichern
+uk: Зберегти формат для цієї теки
+de: Format für diesen Ordner speichern
+uk: Бере типовий формат («Тека → Зробити типовим для всіх тек»)
+de: Verwendet das Standardformat („Ordner → Als Standard für alle Ordner“)
+uk: Бере формат попередньої теки цієї вкладки (сортування, стовпці, ширини)
+de: Verwendet das Format des vorherigen Ordners dieses Tabs (Sortierung, Spalten, Breiten)
+uk: Діє й на всі вкладені теки, що не мають свого формату
+de: Gilt auch für alle Unterordner ohne eigenes Format
+uk: З підтеками
+de: Mit Unterordnern
+uk: Забути формат цієї теки
+de: Format dieses Ordners vergessen
+uk: Збережених форматів ще немає.
+de: Noch keine gespeicherten Formate.
+uk: Збережені формати тек
+de: Gespeicherte Ordnerformate
+uk: Свій формат теки зберігається правим кліком по заголовку стовпців → «Зберегти формат для цієї теки» (або «для теки й підтек»). Далі зміни сортування, стовпців і ширин у цій теці запам'ятовуються самі.
+de: Eigenes Ordnerformat: Rechtsklick auf die Spaltenköpfe → „Format für diesen Ordner speichern“ (oder „für Ordner und Unterordner“). Danach werden Änderungen an Sortierung, Spalten und Breiten in diesem Ordner automatisch gemerkt.
+uk: Сортування
+de: Sortierung
+uk: Тека без збереженого формату
+de: Ordner ohne gespeichertes Format

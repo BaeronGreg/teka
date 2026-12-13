@@ -54,6 +54,13 @@ impl DirSizes {
         }
     }
 
+    /// Лишити в кеші лише теки, для яких `keep` — так (0.46.7).
+    pub fn retain(&self, keep: impl Fn(&Path) -> bool) {
+        if let Ok(mut s) = self.st.0.lock() {
+            s.cache.retain(|d, _| keep(d));
+        }
+    }
+
     /// Чи є нові результати з минулого виклику.
     pub fn take_changed(&mut self) -> bool {
         let v = self.version.load(Ordering::Relaxed);

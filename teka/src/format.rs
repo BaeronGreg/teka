@@ -152,7 +152,7 @@ impl FolderFormat {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedFormat {
     /// Шлях у нижньому регістрі без кінцевого «\».
     pub path: String,

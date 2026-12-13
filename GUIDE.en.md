@@ -144,6 +144,7 @@ Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at 
 | | Animations and layout | Animations, panes one above the other, tabs at the top |
 | **File list** | Display | Checkboxes, tooltips, drive buttons, compact menu, hiding files by pattern |
 | | Folder sizes | Calculate sizes automatically or under the pointer |
+| | Folder formats | Own sorting, columns and widths for particular folders; what a folder without its own format uses |
 | | File types | Your own program and tooltip for extensions |
 | | Context menu | Which items to show and in what order |
 | | Custom columns | Columns calculated by a formula |

@@ -236,6 +236,7 @@ impl App {
             Dialog::FtpPassword { .. } => crate::i18n::t("Вхід на сервер"),
             Dialog::CloudLogin { .. } => crate::i18n::t("Вхід у хмарне сховище"),
             Dialog::HostKey { .. } => crate::i18n::t("Невідомий сервер SFTP"),
+            Dialog::FtpConnect { edit: Some(_), .. } => crate::i18n::t("Змінити підключення"),
             Dialog::FtpConnect { .. } => crate::i18n::t("Підключитися до сервера"),
             Dialog::AddressBook => crate::i18n::t("Адресна книга серверів"),
             Dialog::SelectAdvanced(_) => crate::i18n::t("Виділити за умовами"),
@@ -363,7 +364,8 @@ impl App {
                         }
                     });
                 }
-                Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, first } => {
+                Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, first, edit } => {
+                    let go = if edit.is_some() { crate::i18n::t("   Зберегти   ") } else { crate::i18n::t("   Підключитися   ") };
                     ui.horizontal(|ui| {
                         ui.radio_value(proto, 0, "FTP");
                         ui.radio_value(proto, 1, "SFTP (SSH)");
@@ -401,12 +403,14 @@ impl App {
                                 }
                             });
                         }
+                        if edit.is_none() {
                         ui.checkbox(book, crate::i18n::t("Додати до адресної книги"));
+                    }
                         if ui.input(|i| i.key_pressed(Key::Enter)) {
                             submit = true;
                         }
                         ui.horizontal(|ui| {
-                            if ui.button(crate::i18n::t("   Підключитися   ")).clicked() {
+                            if ui.button(go).clicked() {
                                 submit = true;
                             }
                             if ui.button(crate::i18n::t("Скасувати")).clicked() {
@@ -447,12 +451,17 @@ impl App {
                         ui.end_row();
                     });
                     ui.checkbox(save, crate::i18n::t("Зберегти пароль у Диспетчері облікових даних Windows"));
-                    ui.checkbox(book, crate::i18n::t("Додати до адресної книги"));
+                    if edit.is_some() {
+                        ui.label(RichText::new(crate::i18n::t("Порожній пароль — лишити збережений.")).small().color(dim()));
+                    }
+                    if edit.is_none() {
+                        ui.checkbox(book, crate::i18n::t("Додати до адресної книги"));
+                    }
                     if ui.input(|i| i.key_pressed(Key::Enter)) {
                         submit = true;
                     }
                     ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::t("   Підключитися   ")).clicked() {
+                        if ui.button(go).clicked() {
                             submit = true;
                         }
                         if ui.button(crate::i18n::t("Скасувати")).clicked() {
@@ -733,8 +742,12 @@ impl App {
                     });
                 }
                 Dialog::BatchRename(br) => {
-                    ui.set_min_width(640.0);
+                    ui.set_min_width(900.0);
                     batch = br.ui(ui);
+                    if std::mem::take(&mut br.presets_changed) {
+                        self.rename_presets = br.presets.clone();
+                        cfg_dirty = true;
+                    }
                 }
                 Dialog::SelectPattern { text, first, .. } => {
                     ui.label(crate::i18n::t("Шаблон (кілька — через «;»), напр. *.jpg;*.png або звіт*"));
@@ -782,7 +795,7 @@ impl App {
                     }
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.46.6" } else { "Teka 0.46.6" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.46.7" } else { "Teka 0.46.7" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));
@@ -823,13 +836,43 @@ impl App {
             return;
         }
         match batch {
-            Some(Outcome::Apply(plan)) => {
-                self.dialog = None;
+            Some(Outcome::Apply { plan, close }) => {
+                // останні налаштування — наступного разу ті самі
+                if let Some(Dialog::BatchRename(br)) = &self.dialog {
+                    let mut last = br.p.clone();
+                    last.name = String::new();
+                    self.rename_last = Some(last);
+                    self.save_config();
+                }
                 match crate::rename::execute(&plan) {
                     Ok(undo) => {
                         let what = plural(undo.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
                         self.status(crate::tr!("Перейменовано: {what} (Ctrl+Z — скасувати)", what));
-                        self.jobs.record(crate::tr!("Пакетне перейменування: {what}", what), Some(Undo::Rename(undo)));
+                        self.jobs.record(crate::tr!("Пакетне перейменування: {what}", what), Some(Undo::Rename(undo.clone())));
+                        match &mut self.dialog {
+                            Some(Dialog::BatchRename(br)) if !close => br.applied(undo),
+                            _ => self.dialog = None,
+                        }
+                    }
+                    Err(e) => {
+                        self.status(e);
+                        if close {
+                            self.dialog = None;
+                        }
+                    }
+                }
+                self.reload_all();
+                return;
+            }
+            Some(Outcome::Undo(list)) => {
+                match crate::rename::execute(&list) {
+                    Ok(redo) => {
+                        let what = plural(redo.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+                        // у журналі — як окрема дія: Ctrl+Z поверне нові назви
+                        self.jobs.record(crate::tr!("Відміна пакетного перейменування: {what}", what), Some(Undo::Rename(redo)));
+                        if let Some(Dialog::BatchRename(br)) = &mut self.dialog {
+                            br.undone();
+                        }
                     }
                     Err(e) => self.status(e),
                 }

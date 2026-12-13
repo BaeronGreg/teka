@@ -232,7 +232,9 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
         // без смуг і без вертикальних ліній між стовпцями (межа видна лише при наведенні)
         ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
         let extra_w = if checkboxes { 30.0 } else { 0.0 } + if thumb_col { row_h + 14.0 } else { 0.0 };
-        name_w = fmt.name_width(ui.available_width(), &cols, extra_w);
+        // місце під вертикальну смугу таблиці (з 0.46.3 вона займає 8 пікс.) — інакше рядок виходив на 8 пікс. ширшим
+        // за панель і завжди з'являлася горизонтальна смуга прокрутки (0.46.7)
+        name_w = fmt.name_width(ui.available_width() - ui.spacing().scroll.allocated_width(), &cols, extra_w);
         let mut tb = TableBuilder::new(ui)
             .striped(false)
             // ширину змінюють лише в заголовку, без ліній на всю висоту
@@ -697,6 +699,11 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
     });
     ui.separator();
     mi(ui, a, crate::i18n::t("Формат теки…"), "", Action::EditFormat(pi));
+    // закріпити сортування, стовпці й ширини за цією текою (0.46.7) — список і зміни: «Налаштування → Формати тек»
+    ui.separator();
+    mi(ui, a, crate::i18n::t("Зберегти формат для цієї теки"), "", Action::FormatSave(pi, false));
+    mi(ui, a, crate::i18n::t("Зберегти формат для теки й підтек"), "", Action::FormatSave(pi, true));
+    mi(ui, a, crate::i18n::t("Забути збережений формат"), "", Action::FormatForget(pi));
 }
 
 /// Текст клітинки (як його показує `cell`) — для підгонки ширини.

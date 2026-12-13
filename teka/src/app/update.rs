@@ -12,7 +12,7 @@ impl App {
         let mut open = true;
         let mut close = false;
         let title = if fresh { crate::i18n::t("«Тека» минулого разу закрилася через помилку") } else { crate::i18n::t("Журнал збоїв") };
-        egui::Window::new(title).collapsible(false).resizable(true).default_width(560.0).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
+        egui::Window::new(title).collapsible(false).resizable(true).default_width(760.0).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
             if fresh {
                 ui.add(Label::new(crate::i18n::t("Запис про збій збережено лише на цьому комп'ютері. Якщо хочете допомогти виправити помилку — скопіюйте звіт і додайте його до повідомлення на GitHub (перегляньте, чи немає в ньому нічого особистого).")).wrap());
                 ui.add_space(6.0);
@@ -20,7 +20,9 @@ impl App {
             if text.trim().is_empty() {
                 ui.label(RichText::new(crate::i18n::t("Збоїв не було.")).color(dim()));
             } else {
-                egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+                // увесь журнал: висота — більша частина вікна «Теки», не 280 пікс., як раніше
+                let h = (ctx.content_rect().height() * 0.65).max(280.0);
+                egui::ScrollArea::vertical().max_height(h).min_scrolled_height(h.min(420.0)).auto_shrink([false, true]).show(ui, |ui| {
                     ui.add(Label::new(RichText::new(&text).monospace().small()).wrap());
                 });
             }
@@ -33,7 +35,7 @@ impl App {
                     }
                     if ui.button(crate::i18n::t("Повідомити на GitHub")).on_hover_text(crate::i18n::t("Відкриває нове повідомлення про помилку на GitHub, уже з найновішим записом звіту — перегляньте його й надішліть. Увесь звіт також копіюється (Ctrl+V).")).clicked() {
                         ctx.copy_text(text.clone());
-                        ctx.open_url(egui::OpenUrl::new_tab(crate::crashlog::issue_url(&text)));
+                        crate::win::open_url(&crate::crashlog::issue_url(&text));
                     }
                 }
                 if ui.button(crate::i18n::t("Відкрити теку журналу")).clicked() {

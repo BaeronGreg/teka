@@ -4132,3 +4132,125 @@ uk: Не вдалося відкрити «{}»
 fr: Impossible d’ouvrir « {} »
 uk: Параметри Windows → Програми за замовчуванням: уведіть розширення файлу (напр. .jpg) і виберіть програму
 fr: Paramètres Windows → Applications par défaut : tapez l’extension du fichier (par ex. .jpg) et choisissez une application
+uk:    Зберегти   
+fr:    Enregistrer   
+uk: Відміна пакетного перейменування: {what}
+fr: Annulation du renommage par lots : {what}
+uk: Змінити підключення
+fr: Modifier la connexion
+uk: Порожній пароль — лишити збережений.
+fr: Mot de passe vide — garder celui enregistré.
+uk: Підключення збережено
+fr: Connexion enregistrée
+uk: «0001» — почати з 1 і писати 4 цифри
+fr: « 0001 » — commencer à 1 avec 4 chiffres
+uk: Буде перейменовано: {renames}
+fr: Seront renommés : {renames}
+uk: Буфер обміну ▾
+fr: Presse-papiers ▾
+uk: Видалити набір
+fr: Supprimer le préréglage
+uk: Вставити нові назви (по рядку на файл)
+fr: Coller les nouveaux noms (une ligne par fichier)
+uk: Відмінено: {}
+fr: Annulé : {}
+uk: Дії
+fr: Actions
+uk: За правилами
+fr: Selon les règles
+uk: Застосовувати дії й без збігу з назвою
+fr: Appliquer les actions même sans correspondance
+uk: Зберегти набір…
+fr: Enregistrer le préréglage…
+uk: Зберегти поточні налаштування як набір
+fr: Enregistrer les réglages actuels comme préréglage
+uk: Копіювати нові назви
+fr: Copier les nouveaux noms
+uk: Копіювати поточні назви
+fr: Copier les noms actuels
+uk: Назва набору
+fr: Nom du préréglage
+uk: Не чіпати розширення
+fr: Ignorer l’extension
+uk: Нова назва
+fr: Nouveau nom
+uk: Нові назви — з буфера обміну ({})
+fr: Nouveaux noms du presse-papiers ({})
+uk: Нумерувати від:
+fr: Numéroter à partir de :
+uk: Нумерувати однакові нові назви
+fr: Numéroter en cas de noms identiques
+uk: Однакові назви з різним розширенням — як одна
+fr: Traiter les mêmes noms d’extension différente comme un seul
+uk: Параметри
+fr: Options
+uk: Перейменовано: {}
+fr: Renommés : {}
+uk: Перейменувати й лишити вікно відкритим
+fr: Renommer et garder la fenêtre ouverte
+uk: Перейменувати й файли в підтеках
+fr: Renommer aussi les fichiers des sous-dossiers
+uk: Повернути назви, змінені в цьому вікні
+fr: Rétablir les noms modifiés dans cette fenêtre
+uk: Поточна назва
+fr: Nom actuel
+uk: Режим:
+fr: Mode :
+uk: Типові налаштування
+fr: Réglages par défaut
+uk: Ховати незмінні в переліку
+fr: Masquer les éléments inchangés
+uk: Шукати набір
+fr: Rechercher un préréglage
+uk: номер — там, де [#], або в кінці
+fr: le numéro va à [#] ou à la fin
+uk: помилка в регулярному виразі
+fr: erreur dans l’expression régulière
+uk: така назва вже є
+fr: ce nom existe déjà
+uk: і самі теки
+fr: et les dossiers eux-mêmes
+uk: Шаблон з * і ?
+fr: Jokers * et ?
+uk: Знайти й замінити
+fr: Rechercher et remplacer
+uk: Безпечні для інтернету
+fr: Compatibles web
+uk: Пронумерувати файли
+fr: Numéroter les fichiers
+uk: Дата й час на початку
+fr: Date et heure en tête
+uk: Підкреслення → пробіли
+fr: Soulignés → espaces
+uk: Унікальні назви
+fr: Noms uniques
+uk: Стара назва:
+fr: Ancien nom :
+uk: * і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки
+fr: * et ? — parties de l’ancien nom · [#] numéro · [N] nom sans extension · [E] extension · [D] date de modification · [T] heure · [P] nom du dossier
+uk: Формати тек
+fr: Formats de dossier
+uk: Зберегти формат для теки й підтек
+fr: Enregistrer le format pour le dossier et les sous-dossiers
+uk: Зберегти формат для цієї теки
+fr: Enregistrer le format pour ce dossier
+uk: Бере типовий формат («Тека → Зробити типовим для всіх тек»)
+fr: Utilise le format par défaut (« Dossier → Par défaut pour tous les dossiers »)
+uk: Бере формат попередньої теки цієї вкладки (сортування, стовпці, ширини)
+fr: Utilise le format du dossier précédent de cet onglet (tri, colonnes, largeurs)
+uk: Діє й на всі вкладені теки, що не мають свого формату
+fr: S’applique aussi aux sous-dossiers sans format propre
+uk: З підтеками
+fr: Avec sous-dossiers
+uk: Забути формат цієї теки
+fr: Oublier le format de ce dossier
+uk: Збережених форматів ще немає.
+fr: Aucun format enregistré pour l’instant.
+uk: Збережені формати тек
+fr: Formats de dossier enregistrés
+uk: Свій формат теки зберігається правим кліком по заголовку стовпців → «Зберегти формат для цієї теки» (або «для теки й підтек»). Далі зміни сортування, стовпців і ширин у цій теці запам'ятовуються самі.
+fr: Enregistrez le format propre d’un dossier par clic droit sur les en-têtes de colonnes → « Enregistrer le format pour ce dossier » (ou « pour le dossier et les sous-dossiers »). Ensuite, les changements de tri, de colonnes et de largeurs y sont mémorisés automatiquement.
+uk: Сортування
+fr: Tri
+uk: Тека без збереженого формату
+fr: Dossier sans format enregistré

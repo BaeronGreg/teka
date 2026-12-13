@@ -796,6 +796,16 @@ pub fn run_verb_owned(verb: &str, file: &str, params: &str, owner: *mut c_void) 
     unsafe { ShellExecuteW(owner as _, v.as_ptr(), f.as_ptr(), p.as_ptr(), null(), SW_SHOWNORMAL) as isize > 32 }
 }
 
+/// Відкрити адресу в браузері за замовчуванням. `egui`'s `open_url` у «Теці» нічого не робить: eframe
+/// зібрано без відкривання посилань (0.46.7). У фоні — щоб вікно не чекало на запуск браузера.
+pub fn open_url(url: &str) {
+    let url = url.to_string();
+    std::thread::spawn(move || {
+        com_init();
+        shell_execute("open", &url, None, None);
+    });
+}
+
 fn shell_execute(verb: &str, file: &str, params: Option<&str>, dir: Option<&Path>) -> isize {
     let v = wide(verb);
     let f = wide(file);

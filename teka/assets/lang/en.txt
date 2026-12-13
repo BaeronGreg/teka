@@ -4132,3 +4132,125 @@ uk: Не вдалося відкрити «{}»
 en: Could not open “{}”
 uk: Параметри Windows → Програми за замовчуванням: уведіть розширення файлу (напр. .jpg) і виберіть програму
 en: Windows Settings → Default apps: type the file extension (e.g. .jpg) and choose an app
+uk:    Зберегти   
+en:    Save   
+uk: Відміна пакетного перейменування: {what}
+en: Undo batch rename: {what}
+uk: Змінити підключення
+en: Edit connection
+uk: Порожній пароль — лишити збережений.
+en: Empty password — keep the saved one.
+uk: Підключення збережено
+en: Connection saved
+uk: «0001» — почати з 1 і писати 4 цифри
+en: “0001” — start at 1 and use 4 digits
+uk: Буде перейменовано: {renames}
+en: Will be renamed: {renames}
+uk: Буфер обміну ▾
+en: Clipboard ▾
+uk: Видалити набір
+en: Delete preset
+uk: Вставити нові назви (по рядку на файл)
+en: Paste new names (one line per file)
+uk: Відмінено: {}
+en: Undone: {}
+uk: Дії
+en: Actions
+uk: За правилами
+en: Use rules
+uk: Застосовувати дії й без збігу з назвою
+en: Apply actions even if the name does not match
+uk: Зберегти набір…
+en: Save preset…
+uk: Зберегти поточні налаштування як набір
+en: Save the current settings as a preset
+uk: Копіювати нові назви
+en: Copy new names
+uk: Копіювати поточні назви
+en: Copy current names
+uk: Назва набору
+en: Preset name
+uk: Не чіпати розширення
+en: Ignore extension
+uk: Нова назва
+en: New name
+uk: Нові назви — з буфера обміну ({})
+en: New names from the clipboard ({})
+uk: Нумерувати від:
+en: Number from:
+uk: Нумерувати однакові нові назви
+en: Number files when names clash
+uk: Однакові назви з різним розширенням — як одна
+en: Rename matching names as one
+uk: Параметри
+en: Options
+uk: Перейменовано: {}
+en: Renamed: {}
+uk: Перейменувати й лишити вікно відкритим
+en: Rename and keep the window open
+uk: Перейменувати й файли в підтеках
+en: Rename files in selected subfolders
+uk: Повернути назви, змінені в цьому вікні
+en: Restore the names changed in this window
+uk: Поточна назва
+en: Current name
+uk: Режим:
+en: Mode:
+uk: Типові налаштування
+en: Default settings
+uk: Ховати незмінні в переліку
+en: Hide unchanged items in the list
+uk: Шукати набір
+en: Search presets
+uk: номер — там, де [#], або в кінці
+en: the number goes where [#] is, or at the end
+uk: помилка в регулярному виразі
+en: error in the regular expression
+uk: така назва вже є
+en: this name already exists
+uk: і самі теки
+en: and the folders themselves
+uk: Шаблон з * і ?
+en: Wildcards * and ?
+uk: Знайти й замінити
+en: Find and replace
+uk: Безпечні для інтернету
+en: Make web-safe
+uk: Пронумерувати файли
+en: Number files
+uk: Дата й час на початку
+en: Date and time first
+uk: Підкреслення → пробіли
+en: Underscores → spaces
+uk: Унікальні назви
+en: Unique names
+uk: Стара назва:
+en: Old name:
+uk: * і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки
+en: * and ? — parts of the old name · [#] number · [N] name without extension · [E] extension · [D] date modified · [T] time · [P] folder name
+uk: Формати тек
+en: Folder formats
+uk: Зберегти формат для теки й підтек
+en: Save format for folder and subfolders
+uk: Зберегти формат для цієї теки
+en: Save format for this folder
+uk: Бере типовий формат («Тека → Зробити типовим для всіх тек»)
+en: Uses the default format (“Folder → Make default for all folders”)
+uk: Бере формат попередньої теки цієї вкладки (сортування, стовпці, ширини)
+en: Uses the format of the tab's previous folder (sorting, columns, widths)
+uk: Діє й на всі вкладені теки, що не мають свого формату
+en: Also applies to all subfolders without their own format
+uk: З підтеками
+en: With subfolders
+uk: Забути формат цієї теки
+en: Forget this folder's format
+uk: Збережених форматів ще немає.
+en: No saved formats yet.
+uk: Збережені формати тек
+en: Saved folder formats
+uk: Свій формат теки зберігається правим кліком по заголовку стовпців → «Зберегти формат для цієї теки» (або «для теки й підтек»). Далі зміни сортування, стовпців і ширин у цій теці запам'ятовуються самі.
+en: Save a folder's own format by right-clicking the column headers → “Save format for this folder” (or “for folder and subfolders”). After that, changes to sorting, columns and widths in that folder are remembered automatically.
+uk: Сортування
+en: Sorting
+uk: Тека без збереженого формату
+en: A folder without a saved format

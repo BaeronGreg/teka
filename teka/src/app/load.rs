@@ -381,7 +381,11 @@ impl App {
                             tab.fmt = f;
                             tab.fmt_src = src;
                         }
+                        // без свого формату: формат попередньої теки вкладки або типовий (0.46.7)
                         None => {
+                            if !self.nav.fmt_carry {
+                                tab.sticky = self.formats.default.clone();
+                            }
                             tab.fmt = tab.sticky.clone();
                             tab.fmt_src = FmtSource::Tab;
                         }

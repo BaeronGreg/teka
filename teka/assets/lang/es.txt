@@ -4132,3 +4132,125 @@ uk: Не вдалося відкрити «{}»
 es: No se pudo abrir «{}»
 uk: Параметри Windows → Програми за замовчуванням: уведіть розширення файлу (напр. .jpg) і виберіть програму
 es: Configuración de Windows → Aplicaciones predeterminadas: escriba la extensión (p. ej., .jpg) y elija una aplicación
+uk:    Зберегти   
+es:    Guardar   
+uk: Відміна пакетного перейменування: {what}
+es: Deshacer cambio de nombre por lotes: {what}
+uk: Змінити підключення
+es: Editar conexión
+uk: Порожній пароль — лишити збережений.
+es: Contraseña vacía: se mantiene la guardada.
+uk: Підключення збережено
+es: Conexión guardada
+uk: «0001» — почати з 1 і писати 4 цифри
+es: «0001»: empezar en 1 con 4 cifras
+uk: Буде перейменовано: {renames}
+es: Se cambiará el nombre: {renames}
+uk: Буфер обміну ▾
+es: Portapapeles ▾
+uk: Видалити набір
+es: Eliminar ajuste
+uk: Вставити нові назви (по рядку на файл)
+es: Pegar nombres nuevos (una línea por archivo)
+uk: Відмінено: {}
+es: Deshecho: {}
+uk: Дії
+es: Acciones
+uk: За правилами
+es: Según reglas
+uk: Застосовувати дії й без збігу з назвою
+es: Aplicar acciones aunque el nombre no coincida
+uk: Зберегти набір…
+es: Guardar ajuste…
+uk: Зберегти поточні налаштування як набір
+es: Guardar la configuración actual como ajuste
+uk: Копіювати нові назви
+es: Copiar nombres nuevos
+uk: Копіювати поточні назви
+es: Copiar nombres actuales
+uk: Назва набору
+es: Nombre del ajuste
+uk: Не чіпати розширення
+es: Ignorar extensión
+uk: Нова назва
+es: Nombre nuevo
+uk: Нові назви — з буфера обміну ({})
+es: Nombres nuevos del portapapeles ({})
+uk: Нумерувати від:
+es: Numerar desde:
+uk: Нумерувати однакові нові назви
+es: Numerar si los nombres coinciden
+uk: Однакові назви з різним розширенням — як одна
+es: Tratar nombres iguales con otra extensión como uno
+uk: Параметри
+es: Opciones
+uk: Перейменовано: {}
+es: Renombrados: {}
+uk: Перейменувати й лишити вікно відкритим
+es: Renombrar y dejar la ventana abierta
+uk: Перейменувати й файли в підтеках
+es: Renombrar también archivos en subcarpetas
+uk: Повернути назви, змінені в цьому вікні
+es: Restaurar los nombres cambiados en esta ventana
+uk: Поточна назва
+es: Nombre actual
+uk: Режим:
+es: Modo:
+uk: Типові налаштування
+es: Configuración predeterminada
+uk: Ховати незмінні в переліку
+es: Ocultar los que no cambian
+uk: Шукати набір
+es: Buscar ajustes
+uk: номер — там, де [#], або в кінці
+es: el número va donde está [#] o al final
+uk: помилка в регулярному виразі
+es: error en la expresión regular
+uk: така назва вже є
+es: ese nombre ya existe
+uk: і самі теки
+es: y las propias carpetas
+uk: Шаблон з * і ?
+es: Comodines * y ?
+uk: Знайти й замінити
+es: Buscar y reemplazar
+uk: Безпечні для інтернету
+es: Seguros para la web
+uk: Пронумерувати файли
+es: Numerar archivos
+uk: Дата й час на початку
+es: Fecha y hora al inicio
+uk: Підкреслення → пробіли
+es: Guiones bajos → espacios
+uk: Унікальні назви
+es: Nombres únicos
+uk: Стара назва:
+es: Nombre antiguo:
+uk: * і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки
+es: * y ? — partes del nombre antiguo · [#] número · [N] nombre sin extensión · [E] extensión · [D] fecha de modificación · [T] hora · [P] nombre de carpeta
+uk: Формати тек
+es: Formatos de carpeta
+uk: Зберегти формат для теки й підтек
+es: Guardar formato para la carpeta y subcarpetas
+uk: Зберегти формат для цієї теки
+es: Guardar formato para esta carpeta
+uk: Бере типовий формат («Тека → Зробити типовим для всіх тек»)
+es: Usa el formato predeterminado («Carpeta → Hacer predeterminado para todas»)
+uk: Бере формат попередньої теки цієї вкладки (сортування, стовпці, ширини)
+es: Usa el formato de la carpeta anterior de esta pestaña (orden, columnas, anchos)
+uk: Діє й на всі вкладені теки, що не мають свого формату
+es: También se aplica a las subcarpetas sin formato propio
+uk: З підтеками
+es: Con subcarpetas
+uk: Забути формат цієї теки
+es: Olvidar el formato de esta carpeta
+uk: Збережених форматів ще немає.
+es: Aún no hay formatos guardados.
+uk: Збережені формати тек
+es: Formatos de carpeta guardados
+uk: Свій формат теки зберігається правим кліком по заголовку стовпців → «Зберегти формат для цієї теки» (або «для теки й підтек»). Далі зміни сортування, стовпців і ширин у цій теці запам'ятовуються самі.
+es: Guarde el formato propio de una carpeta con clic derecho en los encabezados de columna → «Guardar formato para esta carpeta» (o «para la carpeta y subcarpetas»). Después, los cambios de orden, columnas y anchos en esa carpeta se recuerdan solos.
+uk: Сортування
+es: Orden
+uk: Тека без збереженого формату
+es: Carpeta sin formato guardado

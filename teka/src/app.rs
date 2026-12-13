@@ -144,6 +144,8 @@ pub struct App {
     filters: Vec<crate::filters::Filter>,
     filter_win: Option<crate::filters::FilterWin>,
     sync_tasks: Vec<crate::sync::SyncTask>,
+    rename_presets: Vec<crate::rename::Preset>,
+    rename_last: Option<crate::rename::Preset>,
     /// Діалог «Файл уже існує»: (для якого файлу, власна назва).
     replace_name: Option<(PathBuf, String)>,
     manual_orders: std::collections::HashMap<String, Vec<String>>,
@@ -331,6 +333,8 @@ impl eframe::App for App {
 
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = &root.ctx().clone();
+        // наприкінці кадру (і за раннього виходу) — посилання цього кадру відкрити самим
+        let _links = OpenLinks(ctx.clone());
         if win::take_drives_changed() {
             self.drives = win::drives_known();
             // комп'ютер знову в мережі — відкрити теки, які не вдалося прочитати
@@ -385,6 +389,7 @@ impl eframe::App for App {
         self.poll_net();
         self.poll_label_reads();
         self.drop_hover_sizes(ctx);
+        crate::cjk::apply(ctx);
         self.poll_changes(ctx);
         self.request_sizes();
         self.apply_sizes();
@@ -479,5 +484,23 @@ impl eframe::App for App {
             v
         };
         crate::shellwin::sync(ctx, &self.inbox, folders);
+    }
+}
+
+/// Посилання (`Hyperlink`, `open_url`) eframe без відкривання посилань лише складає в чергу кадру —
+/// «Тека» відкриває їх сама (0.46.7).
+struct OpenLinks(egui::Context);
+
+impl Drop for OpenLinks {
+    fn drop(&mut self) {
+        self.0.output_mut(|o| {
+            o.commands.retain(|c| match c {
+                egui::OutputCommand::OpenUrl(u) => {
+                    crate::win::open_url(&u.url);
+                    false
+                }
+                _ => true,
+            })
+        });
     }
 }

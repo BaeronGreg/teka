@@ -160,7 +160,9 @@ pub fn frame(ctx: &Context) {
                 ST.with(|s| s.borrow_mut().open = Some((id, pos, false)));
             }
         }
-    } else {
+    } else if !ctx.input(|i| i.pointer.secondary_down()) {
+        // поки права кнопка натиснута (кадр натискання — до «кліку»), egui уже скинув виділення в полі:
+        // його не запам'ятовувати, інакше меню відновило б уже скинуте (0.46.7)
         let cur = ctx
             .memory(|m| m.focused())
             .and_then(|id| egui::TextEdit::load_state(ctx, id).and_then(|st| st.cursor.char_range()).map(|r| (id, r)));

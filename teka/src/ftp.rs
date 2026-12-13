@@ -150,7 +150,8 @@ pub fn parse(url: &str) -> Option<(Site, String, Option<String>)> {
 #[derive(Debug, Default, PartialEq)]
 pub struct HostField {
     pub host: String,
-    /// Номер протоколу діалогу (0 FTP, 1 SFTP, 2 WebDAV HTTPS, 3 WebDAV HTTP), якщо адресу вказано зі схемою.
+    /// Номер протоколу діалогу (як у `SCHEMES`: 0 FTP, 1 SFTP, 2 WebDAV HTTP, 3 WebDAV HTTPS), якщо адресу
+    /// вказано зі схемою. До 0.46.7 HTTPS і HTTP тут були переставлені: «davs://» підключалося без шифрування.
     pub proto: Option<u8>,
     pub user: Option<String>,
     pub port: Option<String>,
@@ -164,8 +165,8 @@ pub fn host_field(s: &str) -> HostField {
         f.proto = match s[..i].to_ascii_lowercase().as_str() {
             "ftp" => Some(0),
             "sftp" | "ssh" => Some(1),
-            "davs" | "https" => Some(2),
-            "dav" | "http" => Some(3),
+            "dav" | "http" => Some(2),
+            "davs" | "https" => Some(3),
             _ => None,
         };
         s = s[i + 3..].to_string();
@@ -783,6 +784,9 @@ mod tests {
         let f = host_field("192.168.0.241:7015");
         assert_eq!((f.host.as_str(), f.proto, f.port.as_deref()), ("192.168.0.241", None, Some("7015")));
         assert_eq!(host_field("sftp://srv").proto, Some(1));
+        // номер протоколу — той самий, що в SCHEMES: HTTPS лишається HTTPS
+        assert_eq!(SCHEMES[host_field("davs://srv").proto.unwrap() as usize].0, "davs");
+        assert_eq!(SCHEMES[host_field("http://srv").proto.unwrap() as usize].0, "dav");
         assert_eq!(host_field("ftp.example.com").host, "ftp.example.com");
     }
 

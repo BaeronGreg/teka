@@ -68,13 +68,22 @@ impl App {
         self.place = Some(here);
         self.hover_size = None;
         crate::list::restart_hover(ctx);
-        if self.hover_done.is_empty() {
-            return;
+        // так само — розміри з «Обчислити розміри тек» і «Розміри тек завжди» (0.46.7): лишаються лише ті,
+        // що видно зараз у панелях; повернетеся в теку — розміри порахуються заново, свіжі
+        let mut shown: HashSet<PathBuf> = HashSet::new();
+        for p in self.visible_panes() {
+            shown.extend(self.tab(p).entries.iter().filter(|e| e.is_dir).map(|e| e.path.clone()));
         }
-        let gone = std::mem::take(&mut self.hover_done);
-        self.sizes.forget(&gone);
+        for w in self.wins.iter() {
+            for p in w.visible() {
+                shown.extend(w.panes[p].tab().entries.iter().filter(|e| e.is_dir).map(|e| e.path.clone()));
+            }
+        }
+        self.hover_done.clear();
+        self.manual_sizes.retain(|p| shown.contains(p));
+        self.sizes.retain(|p| shown.contains(p));
         for tab in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()) {
-            for e in tab.entries.iter_mut().filter(|e| gone.contains(&e.path)) {
+            for e in tab.entries.iter_mut().filter(|e| e.dir_size.is_some() && !shown.contains(&e.path)) {
                 e.dir_size = None;
             }
         }

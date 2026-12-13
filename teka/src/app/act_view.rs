@@ -142,7 +142,7 @@ impl App {
                 }
             }
             Action::CloseWindow => self.close_window(ctx),
-            Action::FormatSave(sub) => {
+            Action::FormatSave(p, sub) => {
                 if let Some(d) = self.cur_dir(p) {
                     let fmt = self.tab(p).fmt.clone();
                     let k = self.formats.save(&d, sub, fmt);
@@ -151,7 +151,7 @@ impl App {
                     self.status(if sub { crate::i18n::t("Формат збережено для теки й підтек") } else { crate::i18n::t("Формат збережено для теки") });
                 }
             }
-            Action::FormatForget => {
+            Action::FormatForget(p) => {
                 if let Some(k) = self.tab(p).fmt_src.key().map(str::to_string) {
                     self.formats.remove(&k);
                     let t = self.tab_mut(p);

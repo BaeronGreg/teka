@@ -101,7 +101,7 @@ impl App {
             Action::StartRename => {
                 let sel = self.sel();
                 if sel.len() > 1 {
-                    self.dialog = Some(Dialog::BatchRename(Box::new(BatchRename::new(sel))));
+                    self.dialog = Some(Dialog::BatchRename(Box::new(BatchRename::new(sel, self.rename_last.clone(), self.rename_presets.clone()))));
                 } else if let Some(path) = sel.into_iter().next() {
                     let text = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     let t = self.tab_mut(p);
@@ -257,7 +257,7 @@ impl App {
                 if sel.is_empty() {
                     self.status(crate::i18n::t("Виберіть файли для перейменування"));
                 } else {
-                    self.dialog = Some(Dialog::BatchRename(Box::new(BatchRename::new(sel))));
+                    self.dialog = Some(Dialog::BatchRename(Box::new(BatchRename::new(sel, self.rename_last.clone(), self.rename_presets.clone()))));
                 }
             }
             Action::UndoRename => match self.jobs.last_undoable() {
