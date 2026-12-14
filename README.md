@@ -1,8 +1,8 @@
-# Teka
+# Teka File Manager
 
 **English** · [Українська](README.uk.md)
 
-A two-pane file manager for Windows, written in Rust ([egui](https://github.com/emilk/egui)).
+**Teka** is a fast two-pane file manager for Windows and an alternative to File Explorer, written in Rust ([egui](https://github.com/emilk/egui)).
 The interface is available in **English, Ukrainian, Polish, German, Spanish and French**. By default it follows the Windows display language (any other language falls back to English); it can be changed in Settings → Interface → Language and scale.
 It is a single file: the portable `Teka.exe` (settings are kept in `teka.json` next to it) or the installer `TekaSetup.exe`.
 

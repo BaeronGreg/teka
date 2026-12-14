@@ -91,13 +91,13 @@ $v = 1..3 | ForEach-Object { [int]$cargoVer[$_].Value }
 $fileVer = "$($v[0]).$($v[1]).$($v[2]).0"
 $ver = [Res]::Version($v[0], $v[1], $v[2], 0, @(
     'CompanyName',      'Teka',
-    'FileDescription',  'Тека — файловий менеджер',
+    'FileDescription',  'Teka File Manager',
     'FileVersion',      $fileVer,
     'InternalName',     'Teka',
     'OriginalFilename', 'Teka.exe',
     'ProductName',      'Teka',  # назва проєкту (вимога SignPath: однакова в усіх підписаних файлах)
     'ProductVersion',   $fileVer,
-    'Comments',         'Двопанельний файловий менеджер українською, Rust + egui'
+    'Comments',         'Two-pane file manager for Windows (Rust + egui)'
 ))
 [Res]::Embed($exe, $ico, $ver)
 Write-Host "Built $exe ($fileVer)"
