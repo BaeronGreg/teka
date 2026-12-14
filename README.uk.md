@@ -63,6 +63,14 @@
 ## Переклади
 Текст у коді — українською, він же ключ перекладу. Переклади — `teka/assets/lang/<код>.txt`, пари рядків `uk:` / `en:`. Є `en`, `pl`, `de`, `es`, `fr`. Нова мова: скопіювати `en.txt`, замінити `en:` кодом мови, перекласти ці рядки, додати мову в `LANGS` і її код мови Windows у `system_lang` (`teka/src/i18n.rs`). Тест `languages_match_english` перевіряє, що в кожній мові є всі рядки й ті самі підстановки `{}`. Виправлення перекладів — вітаються.
 
+## Політика підпису коду (Code signing policy)
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Безкоштовний підпис коду — [SignPath.io](https://about.signpath.io), сертифікат — [SignPath Foundation](https://signpath.org). Заявку до SignPath Foundation подано; поки її не схвалено, файли релізів ще не підписані.
+- Підписуються `Teka.exe` і `TekaSetup.exe` з [Releases](https://github.com/BaeronGreg/teka/releases). Їх збирає з цього репозиторію [GitHub Actions](.github/workflows/ci.yml); кожен запит на підпис підтверджується вручну.
+- Автори й рецензенти змін: [BaeronGreg](https://github.com/BaeronGreg), [RainbowPlayer](https://github.com/RainbowPlayer)
+- Затверджує підпис: [BaeronGreg](https://github.com/BaeronGreg)
+
 ## Приватність
 Див. [PRIVACY.md](PRIVACY.md). Коротко: «Тека» не збирає даних про вас чи ваші файли й не має телеметрії. Без вашої дії вона лише перевіряє нову версію на GitHub — це можна вимкнути в установнику й у налаштуваннях.
 
