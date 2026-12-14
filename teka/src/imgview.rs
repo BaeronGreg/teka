@@ -246,6 +246,12 @@ impl ImgView {
         self.files.get(self.idx)
     }
 
+    /// Поточний файл уже на екрані (або його не буде: помилка, не зображення).
+    fn current_shown(&self) -> bool {
+        let Some(cur) = self.current() else { return true };
+        self.error.is_some() || !crate::imaging::is_image(cur) || self.tex.as_ref().is_some_and(|t| &t.0 == cur)
+    }
+
     fn request(&mut self, p: PathBuf) {
         if self.cache.iter().any(|c| c.0 == p) || self.requested.contains(&p) {
             return;
@@ -525,14 +531,19 @@ impl ImgView {
             return;
         }
         // модифікатори — з самої події: швидке Ctrl+2 відпускає Ctrl у тому ж кадрі
-        let keys: Vec<(Key, egui::Modifiers)> = ctx.input(|i| {
+        let keys: Vec<(Key, egui::Modifiers, bool)> = ctx.input(|i| {
             i.events.iter().filter_map(|e| match e {
-                egui::Event::Key { key, pressed: true, modifiers, .. } => Some((*key, *modifiers)),
-                egui::Event::Copy => Some((Key::C, egui::Modifiers::CTRL)),
+                egui::Event::Key { key, pressed: true, modifiers, repeat, .. } => Some((*key, *modifiers, *repeat)),
+                egui::Event::Copy => Some((Key::C, egui::Modifiers::CTRL, false)),
                 _ => None,
             }).collect()
         });
-        for (k, mods) in keys {
+        for (k, mods, repeat) in keys {
+            // утримана стрілка: повтор клавіші (~30 разів на секунду) швидший за читання фото (0,1 с і
+            // більше) — номер біжив, а на екрані не мінялося нічого. Повтор перегортає лише показане фото.
+            if repeat && matches!(k, Key::ArrowRight | Key::PageDown | Key::Space | Key::ArrowLeft | Key::PageUp | Key::Backspace) && !self.current_shown() {
+                continue;
+            }
             // Ctrl+1…8 — масштаб 100…800 %
             if mods.ctrl {
                 let n = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8].iter().position(|x| *x == k);

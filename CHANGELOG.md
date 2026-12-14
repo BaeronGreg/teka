@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.9
+- **Holding an arrow key in the photo viewer flips through photos.** The number in the title used to run while the screen kept the first photo: key auto-repeat (≈ 30 times a second) outran reading the photos, so none had time to appear. Now a repeat only moves on from a photo that is already shown — photos change as fast as they can be read.
+
 ### What's new in 0.46.8
 - **Photos rotated by EXIF open at once.** Phone and camera shots rotated by the EXIF tag (portrait ones) took minutes to decode: the viewer showed “Reading…”, looked frozen, and Teka stayed in the process list after closing. Such a file (5184×3456) now takes ≈ 0.15 s. This also removes the viewer “freezes” in folders full of such photos.
 - **Crash log in a compact window.** Each crash is a separate card: what happened, when, the version and how long a freeze lasted; the stack is under “Details”. “Report on GitHub” on the card opens a new issue with that record (you need to be signed in to GitHub, then press “Create”); “Copy the whole log” is at the bottom.
