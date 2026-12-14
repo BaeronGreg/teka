@@ -13,7 +13,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     IContextMenu, IContextMenu2, IContextMenu3, IShellFolder, SHBindToObject, SHBindToParent, SHParseDisplayName, CMF_EXPLORE,
-    CMF_EXTENDEDVERBS, CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, GCS_VERBW,
+    CMF_EXTENDEDVERBS, CMF_NORMAL, CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, GCS_VERBW,
 };
 use windows::Win32::UI::WindowsAndMessaging::HMENU;
 
@@ -209,42 +209,104 @@ unsafe fn set_item_bitmap(menu: *mut c_void, id: u32, bmp: *mut c_void) {
 
 /// Додати пункти «Теки» в нативне меню; дії складаються в `acts`, ID = TEKA_ID + індекс.
 unsafe fn append(menu: *mut c_void, items: Vec<MI>, acts: &mut Vec<Action>) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{AppendMenuW, CreatePopupMenu};
+    insert(menu, u32::MAX, items, acts);
+}
+
+/// Те саме, але з позиції `at` (`u32::MAX` — у кінець).
+unsafe fn insert(menu: *mut c_void, mut at: u32, items: Vec<MI>, acts: &mut Vec<Action>) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, InsertMenuW};
     const MF_GRAYED: u32 = 0x1;
     const MF_CHECKED: u32 = 0x8;
     const MF_POPUP: u32 = 0x10;
     const MF_SEPARATOR: u32 = 0x800;
+    const MF_BYPOSITION: u32 = 0x400;
+    let mut put = |f: u32, id: usize, text: *const u16| {
+        InsertMenuW(menu as _, at, MF_BYPOSITION | f, id, text);
+        if at != u32::MAX {
+            at += 1;
+        }
+    };
     for it in items {
         match it {
-            MI::Sep => {
-                AppendMenuW(menu as _, MF_SEPARATOR, 0, null());
-            }
+            MI::Sep => put(MF_SEPARATOR, 0, null()),
             MI::Item { text, key, action, checked, enabled } => {
                 let id = TEKA_ID as usize + acts.len();
                 acts.push(action);
                 let text = crate::i18n::t(&text).to_string();
                 let t = if key.is_empty() { text } else { format!("{text}\t{}", crate::i18n::t(&key)) };
                 let f = if checked { MF_CHECKED } else { 0 } | if enabled { 0 } else { MF_GRAYED };
-                AppendMenuW(menu as _, f, id, wide(&t).as_ptr());
+                put(f, id, wide(&t).as_ptr());
             }
             MI::Color { text, action, rgb } => {
                 let id = TEKA_ID as usize + acts.len();
                 acts.push(action);
-                AppendMenuW(menu as _, 0, id, wide(crate::i18n::t(&text)).as_ptr());
+                put(0, id, wide(crate::i18n::t(&text)).as_ptr());
                 set_item_bitmap(menu, id as u32, dot_bitmap(rgb));
             }
             MI::Icon { text, action, icon, rgb } => {
                 let id = TEKA_ID as usize + acts.len();
                 acts.push(action);
-                AppendMenuW(menu as _, 0, id, wide(crate::i18n::t(&text)).as_ptr());
+                put(0, id, wide(crate::i18n::t(&text)).as_ptr());
                 set_item_bitmap(menu, id as u32, icon_bitmap(icon, rgb));
+            }
+            // програма з «Відкрити за допомогою ▸»: назва не перекладається, значок — її власний
+            MI::App { text, action, icon } => {
+                let id = TEKA_ID as usize + acts.len();
+                acts.push(action);
+                put(0, id, wide(&text).as_ptr());
+                if let Some(px) = icon {
+                    set_item_bitmap(menu, id as u32, rgba_bitmap(&px));
+                }
             }
             MI::Sub(t, v) => {
                 let sub = CreatePopupMenu();
                 append(sub as _, v, acts);
-                AppendMenuW(menu as _, MF_POPUP, sub as usize, wide(crate::i18n::t(&t)).as_ptr());
+                put(MF_POPUP, sub as usize, wide(crate::i18n::t(&t)).as_ptr());
             }
         }
+    }
+}
+
+/// Значок програми (RGBA, не премультиплікований) → 32-біт DIB для пункту меню. Не кешується:
+/// таких пунктів кілька на меню, а меню звільняє свої бітмапи не саме — невеликий витік навмисно
+/// обмежено кешем за вмістом.
+fn rgba_bitmap(px: &(usize, usize, Vec<u8>)) -> *mut c_void {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use windows_sys::Win32::Graphics::Gdi::{CreateDIBSection, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS};
+    static CACHE: Mutex<Option<HashMap<u64, isize>>> = Mutex::new(None);
+    let (w, h, rgba) = px;
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut s = std::collections::hash_map::DefaultHasher::new();
+        (w, h, rgba).hash(&mut s);
+        s.finish()
+    };
+    let mut g = CACHE.lock().unwrap();
+    let map = g.get_or_insert_with(HashMap::new);
+    if let Some(b) = map.get(&key) {
+        return *b as *mut c_void;
+    }
+    unsafe {
+        let mut bi: BITMAPINFO = std::mem::zeroed();
+        bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bi.bmiHeader.biWidth = *w as i32;
+        bi.bmiHeader.biHeight = -(*h as i32);
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        let mut bits: *mut c_void = null_mut();
+        let b = CreateDIBSection(null_mut(), &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if b.is_null() || bits.is_null() || rgba.len() < w * h * 4 {
+            return null_mut();
+        }
+        let out = std::slice::from_raw_parts_mut(bits as *mut u8, w * h * 4);
+        // RGBA → BGRA, премультиплікований
+        for (d, s) in out.chunks_exact_mut(4).zip(rgba.chunks_exact(4)) {
+            let a = s[3] as u32;
+            d.copy_from_slice(&[(s[2] as u32 * a / 255) as u8, (s[1] as u32 * a / 255) as u8, (s[0] as u32 * a / 255) as u8, s[3]]);
+        }
+        map.insert(key, b as isize);
+        b as *mut c_void
     }
 }
 
@@ -256,7 +318,7 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
     use windows_sys::Win32::UI::Shell::{RemoveWindowSubclass, SetWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        AppendMenuW, CreatePopupMenu, DeleteMenu, DestroyMenu, GetCursorPos, GetForegroundWindow, GetMenuItemCount, GetMenuStringW, InsertMenuW,
+        AppendMenuW, CreatePopupMenu, DeleteMenu, DestroyMenu, GetCursorPos, GetForegroundWindow, GetMenuItemCount, GetMenuStringW,
         TrackPopupMenuEx, MF_BYPOSITION,
     };
 
@@ -282,27 +344,25 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
         let mut extra = extra;
         // «Відкрити за допомогою…» «Теки» — на місце однойменного підменю Windows (його розширення
         // заповнює пункти на льоту й буває порожнім чи відсутнім), інакше — одразу після «Відкрити»
-        if let (true, Some(i)) = (cm.is_some(), extra.iter().position(|m| matches!(m, MI::Item { action: Action::OpenWith(_), .. }))) {
-            if let MI::Item { text, action, .. } = extra.remove(i) {
-                if i == 0 && matches!(extra.first(), Some(MI::Sep)) {
-                    extra.remove(0);
-                }
-                let n = GetMenuItemCount(menu).max(0);
-                let mut at = n.min(1);
-                for k in 0..n {
-                    let mut t = [0u16; 128];
-                    let len = GetMenuStringW(menu, k as u32, t.as_mut_ptr(), t.len() as i32, MF_BYPOSITION) as usize;
-                    let label = String::from_utf16_lossy(&t[..len.min(t.len())]).replace('&', "").trim_end_matches(['.', '…']).trim().to_lowercase();
-                    if OPEN_WITH_NAMES.contains(&label.as_str()) {
-                        DeleteMenu(menu, k as u32, MF_BYPOSITION);
-                        at = k;
-                        break;
-                    }
-                }
-                let id = TEKA_ID as usize + acts.len();
-                acts.push(action);
-                InsertMenuW(menu, at as u32, MF_BYPOSITION, id, wide(crate::i18n::t(&text)).as_ptr());
+        let is_ow = |m: &MI| matches!(m, MI::Sub(_, v) if v.iter().any(|x| matches!(x, MI::Item { action: Action::ChooseDefault(_), .. })));
+        if let (true, Some(i)) = (cm.is_some(), extra.iter().position(is_ow)) {
+            let group = vec![extra.remove(i)];
+            if i == 0 && matches!(extra.first(), Some(MI::Sep)) {
+                extra.remove(0);
             }
+            let n = GetMenuItemCount(menu).max(0);
+            let mut at = n.min(1);
+            for k in 0..n {
+                let mut t = [0u16; 128];
+                let len = GetMenuStringW(menu, k as u32, t.as_mut_ptr(), t.len() as i32, MF_BYPOSITION) as usize;
+                let label = String::from_utf16_lossy(&t[..len.min(t.len())]).replace('&', "").trim_end_matches(['.', '…']).trim().to_lowercase();
+                if OPEN_WITH_NAMES.contains(&label.as_str()) {
+                    DeleteMenu(menu, k as u32, MF_BYPOSITION);
+                    at = k;
+                    break;
+                }
+            }
+            insert(menu as _, at as u32, group, &mut acts);
         }
         if !extra.is_empty() {
             if GetMenuItemCount(menu) > 0 {
@@ -544,5 +604,33 @@ mod timing {
                 println!("{p} #{round}: {:?}, items {n}", t.elapsed());
             }
         }
+    }
+}
+
+/// «Вибрати іншу програму» через меню файла — так само, як це робить Провідник: лише цим шляхом
+/// Windows 11 показує вікно вибору з кнопкою «Завжди» (SHOpenWithDialog і OpenAs_RunDLL дають тільки
+/// «Лише один раз»). Викликати у фоновому потоці з COM; false — меню оболонки недоступне.
+pub fn run_openas(file: &Path, owner: isize) -> bool {
+    unsafe {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu};
+        let hwnd = HWND(owner as _);
+        let Ok(cm) = context_menu(hwnd, &[file.to_path_buf()], None) else { return false };
+        let menu = CreatePopupMenu();
+        let _ = cm.QueryContextMenu(HMENU(menu as _), 0, FIRST_ID, LAST_ID, CMF_NORMAL);
+        let w = wide("openas");
+        let dir_w = file.parent().map(wide);
+        let info = CMINVOKECOMMANDINFOEX {
+            cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
+            fMask: 0x4000, // CMIC_MASK_UNICODE
+            hwnd,
+            lpVerb: PCSTR(b"openas\0".as_ptr()),
+            lpVerbW: PCWSTR(w.as_ptr()),
+            lpDirectoryW: dir_w.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
+            nShow: 1,
+            ..Default::default()
+        };
+        let ok = cm.InvokeCommand(&info as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO).is_ok();
+        DestroyMenu(menu);
+        ok
     }
 }

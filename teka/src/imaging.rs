@@ -96,6 +96,11 @@ fn read(f: &IWICImagingFactory, dec: IWICBitmapDecoder, max: Option<u32>) -> Res
         let rot = orientation(&frame);
         let mut orig = orig_wh;
         if rot != WICBitmapTransformRotate0 {
+            // Спершу розпакувати кадр у пам'ять: поворот на 90° прямо над декодером JPEG на кожен рядок
+            // результату розпаковує стовпчик джерела, тобто майже весь файл — фото 5184×3456 з EXIF-поворотом
+            // «відкривалося» хвилинами, переглядач здавався завислим (0.46.8)
+            let mem = f.CreateBitmapFromSource(&src, WICBitmapCacheOnLoad).map_err(err)?;
+            src = mem.cast().map_err(err)?;
             let fr = f.CreateBitmapFlipRotator().map_err(err)?;
             fr.Initialize(&src, rot).map_err(err)?;
             src = fr.cast().map_err(err)?;

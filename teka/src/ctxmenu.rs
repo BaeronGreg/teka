@@ -15,8 +15,24 @@ pub enum MI {
     Color { text: String, action: Action, rgb: [u8; 3] },
     /// Пункт зі значком набору меню (значки стану): назва значка й колір.
     Icon { text: String, action: Action, icon: &'static str, rgb: [u8; 3] },
+    /// Програма з «Відкрити за допомогою ▸»: назва як є (не перекладається) і її значок.
+    App { text: String, action: Action, icon: Option<(usize, usize, Vec<u8>)> },
     Sep,
     Sub(String, Vec<MI>),
+}
+
+/// «Відкрити за допомогою ▸»: програми, які радить Windows, і «Вибрати іншу програму» — вікно Windows,
+/// де можна вибрати й програму за замовчуванням (0.46.8).
+fn open_with_group(path: &std::path::Path) -> Vec<MI> {
+    let mut sub: Vec<MI> = crate::win::open_with_apps(path)
+        .into_iter()
+        .map(|a| MI::App { text: a.name, action: Action::OpenWithApp(path.to_path_buf(), a.id), icon: a.icon })
+        .collect();
+    if !sub.is_empty() {
+        sub.push(MI::Sep);
+    }
+    sub.push(item("Вибрати іншу програму", "", Action::ChooseDefault(path.to_path_buf())));
+    vec![MI::Sub("Відкрити за допомогою".into(), sub)]
 }
 
 pub fn item(text: &str, key: &str, action: Action) -> MI {
@@ -166,7 +182,7 @@ pub fn selection_items(pi: usize, tab: &Tab, colls: &[String], full: bool) -> Ve
     let sel = tab.selection();
     let mut top = Vec::new();
     if let Some(e) = tab.entries.iter().find(|e| sel.len() == 1 && sel.contains(&e.path) && !e.is_dir) {
-        top.push(item("Відкрити за допомогою…", "", Action::OpenWith(e.path.clone())));
+        top.extend(open_with_group(&e.path));
     }
     if let Some(e) = tab.entries.iter().find(|e| sel.len() == 1 && sel.contains(&e.path) && e.is_dir) {
         top.push(item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(e.path.clone()))));
@@ -232,7 +248,7 @@ fn selection_items_full(pi: usize, tab: &Tab, colls: &[String]) -> Vec<MI> {
     let in_coll = matches!(tab.loc, Loc::Collection(_));
     let mut v = Vec::new();
     if let Some(e) = single.filter(|e| !e.is_dir) {
-        v.push(item("Відкрити за допомогою…", "", Action::OpenWith(e.path.clone())));
+        v.extend(open_with_group(&e.path));
     }
     if let Some(e) = single.filter(|e| e.is_dir) {
         v.push(item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(e.path.clone()))));
@@ -469,7 +485,7 @@ pub fn with_custom(mut items: Vec<MI>, customs: &[(usize, String)], on: Option<&
 /// Назва пункту без клавіші («Перейменувати\tF2» → «Перейменувати»).
 pub fn label_of(mi: &MI) -> Option<&str> {
     match mi {
-        MI::Item { text, .. } | MI::Color { text, .. } | MI::Icon { text, .. } | MI::Sub(text, _) => Some(text.split('\t').next().unwrap_or("").trim()),
+        MI::Item { text, .. } | MI::Color { text, .. } | MI::Icon { text, .. } | MI::App { text, .. } | MI::Sub(text, _) => Some(text.split('\t').next().unwrap_or("").trim()),
         MI::Sep => None,
     }
 }

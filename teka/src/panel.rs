@@ -1009,7 +1009,18 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     ui.push_id(("drives", tab.uid), |ui| {
         // відступ від лівого краю панелі: значки дисків не впираються в межу
         Frame::default().inner_margin(Margin { left: 6, ..Margin::ZERO }).show(ui, |ui| {
-        ScrollArea::horizontal().auto_shrink([false; 2]).show(ui, |ui| {
+        // смуга — лише коли стовпці справді не вміщуються (як у list.rs: інакше блимає під час зміни розміру)
+        let overflow = {
+            let avail = ui.available_width() - ui.spacing().scroll.allocated_width();
+            let nw = fmt.name_width(avail, &cols, 0.0);
+            let others: f32 = cols.iter().filter(|k| **k != SortKey::Name).map(|k| fmt.width_of(*k)).sum();
+            nw + others + ui.spacing().item_spacing.x * cols.len() as f32 > avail + 4.0
+        };
+        let mut sa = ScrollArea::horizontal().auto_shrink([false; 2]);
+        if !overflow {
+            sa = sa.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).horizontal_scroll_offset(0.0);
+        }
+        sa.show(ui, |ui| {
             ui.visuals_mut().widgets.noninteractive.bg_stroke = Stroke::NONE;
             name_w = fmt.name_width(ui.available_width() - ui.spacing().scroll.allocated_width(), &cols, 0.0);
             let mut tb = TableBuilder::new(ui)

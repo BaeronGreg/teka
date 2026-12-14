@@ -1102,3 +1102,18 @@ impl ImgView {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// Ручна перевірка декодування одного файла: `TEKA_IMG=шлях cargo test imgview -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn decode_env() {
+        let Ok(p) = std::env::var("TEKA_IMG") else { return };
+        let l = super::load(std::path::Path::new(&p));
+        println!("ms={} bytes={} ok={} err={:?}", l.ms, l.bytes, l.img.is_ok(), l.img.as_ref().err());
+        if let Ok(i) = &l.img {
+            println!("size={}x{}", i.width, i.height);
+        }
+    }
+}

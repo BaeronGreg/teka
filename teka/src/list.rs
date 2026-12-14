@@ -228,7 +228,22 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
             }
         }
         // вузька панель: стовпці не стискаються нижче мінімуму — прокрутка вбік, а не вихід за межі панелі
-        ScrollArea::horizontal().auto_shrink([false; 2]).show(ui, |ui| {
+        // Смуга — лише коли стовпці справді ширші за панель. Під час зміни розміру вікна egui порівнює
+        // вміст минулого кадру з новою шириною, і смуга блимала на кадр навіть тоді, коли все вміщується;
+        // тому рішення приймаємо самі за розрахунковою шириною, із запасом кілька пікселів.
+        let overflow = {
+            let extra_w = if checkboxes { 30.0 } else { 0.0 } + if thumb_col { row_h + 14.0 } else { 0.0 };
+            let avail = ui.available_width() - ui.spacing().scroll.allocated_width();
+            let nw = fmt.name_width(avail, &cols, extra_w);
+            let others: f32 = cols.iter().filter(|k| **k != SortKey::Name).map(|k| fmt.width_of(*k)).sum();
+            let need = nw + others + extra_w + ui.spacing().item_spacing.x * (cols.len() + extra) as f32;
+            need > avail + 4.0
+        };
+        let mut sa = ScrollArea::horizontal().auto_shrink([false; 2]);
+        if !overflow {
+            sa = sa.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).horizontal_scroll_offset(0.0);
+        }
+        sa.show(ui, |ui| {
         // без смуг і без вертикальних ліній між стовпцями (межа видна лише при наведенні)
         ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
         let extra_w = if checkboxes { 30.0 } else { 0.0 } + if thumb_col { row_h + 14.0 } else { 0.0 };
@@ -512,7 +527,9 @@ pub(crate) fn header_cell(
     autofit: &mut Option<SortKey>,
     menu: fn(&mut Ui, usize, &FolderFormat, &mut Vec<Action>),
 ) {
-    let on = fmt.sort == k;
+    // типове сортування (за назвою, за зростанням) — без стрілки й підсвітки;
+    // стрілка з'являється, лише коли порядок змінили
+    let on = fmt.sort == k && !(k == SortKey::Name && fmt.asc);
     let arrow = if on {
         if fmt.asc {
             "  ⏶"

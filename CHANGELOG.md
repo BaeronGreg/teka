@@ -2,6 +2,16 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.8
+- **Photos rotated by EXIF open at once.** Phone and camera shots rotated by the EXIF tag (portrait ones) took minutes to decode: the viewer showed “Reading…”, looked frozen, and Teka stayed in the process list after closing. Such a file (5184×3456) now takes ≈ 0.15 s. This also removes the viewer “freezes” in folders full of such photos.
+- **Crash log in a compact window.** Each crash is a separate card: what happened, when, the version and how long a freeze lasted; the stack is under “Details”. “Report on GitHub” on the card opens a new issue with that record (you need to be signed in to GitHub, then press “Create”); “Copy the whole log” is at the bottom.
+- **Sorting by name shows no arrow.** The default order (by name, A to Z) is not marked in the header; the arrow appears only when the order is changed.
+- **Batch rename**: the bottom buttons have frames, the same width and a margin from the edge; “OK” is highlighted. The preset search is at the top, under “Save preset…”; presets have checkboxes: the one whose settings are in effect is ticked, unticking it restores the defaults.
+- **The horizontal scrollbar** in “Details” and “This PC” no longer flickers while the window is resized: it appears only when the columns really don't fit.
+- **The “Servers” menu** has its normal width again (the “Edit connection” pencil sits at the right edge of the menu).
+- **“Open with ▸”.** Right-click a file → “Open with ▸” lists the apps Windows recommends for that type, with their icons (Store apps such as Media Player and Photos included), and “Choose another app” at the bottom. It (and the “Open with…” button in “Properties”) opens the Windows window with “Always” and “Just once”: “Always” makes the chosen app the default for that type. The same window appears when you open a file that has no app yet.
+- **“This PC” no longer freezes for 2–3 s**: drive and folder icons are read in the background (a plain drive icon is shown meanwhile).
+
 ### What's new in 0.46.7
 - **Batch rename, redone after Directory Opus.** Modes “Wildcards * and ?”, “Find and replace” and “Regular expression”; old and new name; capitalization and numbering (“from 0001, step 1”, the number goes where `[#]` is); options: apply actions even without a match, number clashing names, hide unchanged items, rename files in subfolders, treat the same names with different extensions as one. The preview has a checkbox per file; presets on the left (ready-made and your own, with search); “Apply” keeps the window open and “Undo” returns the names; the clipboard menu copies the old or new names and pastes a list of new names.
 - **Your own format for a folder.** Right-click the column headers → “Save format for this folder” (or “for folder and subfolders”): sorting, columns and widths stay with that folder. New page “Settings → File list → Folder formats”: the list of saved folders, and what a folder without its own format uses — the previous folder's format (as before) or the default one.

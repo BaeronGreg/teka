@@ -4254,3 +4254,17 @@ uk: Сортування
 de: Sortierung
 uk: Тека без збереженого формату
 de: Ordner ohne gespeichertes Format
+uk: Подробиці
+de: Details
+uk: Копіювати весь журнал
+de: Gesamtes Protokoll kopieren
+uk: Відкрито сторінку нового повідомлення на GitHub
+de: Eine neue Issue-Seite wurde auf GitHub geöffnet
+uk: Запис про збій збережено лише на цьому комп'ютері. Щоб допомогти виправити помилку, натисніть «Повідомити на GitHub»: відкриється нове повідомлення з уже вписаним звітом — перегляньте, чи немає в ньому нічого особистого, і надішліть.
+de: Der Absturzbericht ist nur auf diesem Computer gespeichert. Um beim Beheben zu helfen, klicken Sie auf „Auf GitHub melden“: Ein neues Issue mit dem Bericht öffnet sich — prüfen Sie, dass nichts Persönliches enthalten ist, und senden Sie es ab.
+uk: Відкриває нове повідомлення про помилку на GitHub з цим записом — перегляньте його й натисніть «Create». Потрібен вхід у GitHub. Запис також скопійовано (Ctrl+V).
+de: Öffnet einen neuen Fehlerbericht auf GitHub mit diesem Eintrag — prüfen Sie ihn und klicken Sie auf „Create“. Eine Anmeldung bei GitHub ist nötig. Der Eintrag wird auch kopiert (Strg+V).
+uk: Відкрити за допомогою
+de: Öffnen mit
+uk: Вибрати іншу програму
+de: Andere App auswählen

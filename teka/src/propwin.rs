@@ -354,8 +354,9 @@ impl PropWin {
                                 out = Some(PropOut::Status(e));
                             }
                         }
+                        // вікно вибору програми Windows (там же — програма за замовчуванням, 0.46.8)
                         if !self.is_dir && btn(ui, "app-window", crate::i18n::t("Відкрити за допомогою…")).clicked() {
-                            crate::win::open_with_dialog(self.path.clone());
+                            crate::win::choose_default_app(self.path.clone());
                         }
                         if btn(ui, "copy", crate::i18n::t("Копіювати шлях")).clicked() {
                             ui.ctx().copy_text(self.path.to_string_lossy().into_owned());

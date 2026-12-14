@@ -338,23 +338,30 @@ impl BatchRename {
                     }
                 });
                 ui.separator();
-                ui.horizontal(|ui| {
+                // нижній рядок: ліворуч — буфер обміну й «Відмінити», праворуч — OK · Скасувати · Застосувати
+                // (сталої висоти: right_to_left у звичайному рядку забирає всю висоту)
+                let stroke = egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color);
+                let btn = |s: &str| egui::Button::new(s).min_size(egui::vec2(92.0, 26.0)).stroke(stroke);
+                let w = ui.available_width();
+                ui.allocate_ui_with_layout(egui::vec2(w, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     self.clipboard_ui(ui);
+                    if ui.add_enabled(!self.undo.is_empty(), btn(t("Відмінити"))).on_hover_text(t("Повернути назви, змінені в цьому вікні")).clicked() {
+                        if let Some(u) = self.undo.last() {
+                            out = Some(Outcome::Undo(u.clone()));
+                        }
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(6.0);
                         let ok = errors == 0 && renames > 0;
-                        if ui.add_enabled(ok, egui::Button::new(t("Застосувати"))).on_hover_text(t("Перейменувати й лишити вікно відкритим")).clicked() {
+                        if ui.add_enabled(ok, btn(t("Застосувати"))).on_hover_text(t("Перейменувати й лишити вікно відкритим")).clicked() {
                             out = Some(Outcome::Apply { plan: self.plan(), close: false });
                         }
-                        if ui.button(t("Скасувати")).clicked() {
+                        if ui.add(btn(t("Скасувати"))).clicked() {
                             out = Some(Outcome::Cancel);
                         }
-                        if ui.add_enabled(errors == 0, egui::Button::new("   OK   ")).clicked() {
+                        let ok_btn = btn("OK").fill(pal.accent.gamma_multiply(0.62));
+                        if ui.add_enabled(errors == 0, ok_btn).clicked() {
                             out = Some(if renames > 0 { Outcome::Apply { plan: self.plan(), close: true } } else { Outcome::Cancel });
-                        }
-                        if ui.add_enabled(!self.undo.is_empty(), egui::Button::new(t("Відмінити"))).on_hover_text(t("Повернути назви, змінені в цьому вікні")).clicked() {
-                            if let Some(u) = self.undo.last() {
-                                out = Some(Outcome::Undo(u.clone()));
-                            }
                         }
                     });
                 });
@@ -393,6 +400,9 @@ impl BatchRename {
                 self.save_as = None;
             }
         }
+        // пошук — угорі, під «Зберегти набір…»: унизу під списком він «висів» посеред панелі
+        ui.add_space(4.0);
+        ui.add(TextEdit::singleline(&mut self.filter).hint_text(t("Шукати набір")).desired_width(190.0));
         ui.add_space(4.0);
         let f = self.filter.to_lowercase();
         let mut load = None;
@@ -405,8 +415,12 @@ impl BatchRename {
                     continue;
                 }
                 ui.horizontal(|ui| {
-                    if ui.selectable_label(false, format!("☆ {shown}")).clicked() {
-                        load = Some(pr.clone());
+                    // позначено набір, налаштування якого зараз діють (назва не рахується);
+                    // зняти позначку — повернути типові налаштування
+                    let same = Preset { name: self.p.name.clone(), ..pr.clone() } == self.p;
+                    let mut on = same;
+                    if ui.checkbox(&mut on, &shown).changed() {
+                        load = Some(if on { pr.clone() } else { Preset::default() });
                     }
                     if let Some(j) = own {
                         if ui.small_button("✕").on_hover_text(t("Видалити набір")).clicked() {
@@ -424,7 +438,6 @@ impl BatchRename {
             self.presets.remove(j);
             self.presets_changed = true;
         }
-        ui.add(TextEdit::singleline(&mut self.filter).hint_text(t("Шукати набір")).desired_width(190.0));
     }
 
     /// Режим, стара й нова назва, дії й параметри.

@@ -484,8 +484,11 @@ impl App {
                     miie(ui, a, in_ftp, None, "Додати до адресної книги", "", Action::AddToAddressBook);
                     if !sites.is_empty() {
                         msep(ui);
+                        // ширина меню — за пунктами вище (не за доступним місцем: right_to_left на всю
+                        // доступну ширину розтягував меню на пів екрана)
+                        let menu_w = ui.min_rect().width();
                         for (i, s) in sites.iter().enumerate() {
-                            // праворуч — олівець: змінити адресу, користувача, порт (0.46.7)
+                            // праворуч, біля краю меню — олівець: змінити адресу, користувача, порт (0.46.7)
                             ui.horizontal(|ui| {
                                 let r = crate::menuicons::item(ui, true, i_world, &s.name, "");
                                 if r.clicked() {
@@ -493,7 +496,9 @@ impl App {
                                     ui.close();
                                 }
                                 r.on_hover_text(&s.url);
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let rest = (menu_w - ui.min_rect().width() - ui.spacing().item_spacing.x).max(20.0);
+                                let h = ui.spacing().interact_size.y;
+                                ui.allocate_ui_with_layout(egui::vec2(rest, h), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     if ui.add(crate::menuicons::gbutton(ui, "✏").small()).on_hover_text(crate::i18n::t("Змінити підключення")).clicked() {
                                         a.push(Action::EditServer(i));
                                         ui.close();

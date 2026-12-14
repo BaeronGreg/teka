@@ -4254,3 +4254,17 @@ uk: Сортування
 en: Sorting
 uk: Тека без збереженого формату
 en: A folder without a saved format
+uk: Подробиці
+en: Details
+uk: Копіювати весь журнал
+en: Copy the whole log
+uk: Відкрито сторінку нового повідомлення на GitHub
+en: A new issue page has been opened on GitHub
+uk: Запис про збій збережено лише на цьому комп'ютері. Щоб допомогти виправити помилку, натисніть «Повідомити на GitHub»: відкриється нове повідомлення з уже вписаним звітом — перегляньте, чи немає в ньому нічого особистого, і надішліть.
+en: The crash record is saved only on this computer. To help fix the bug, click “Report on GitHub”: a new issue opens with the report already filled in — check that it has nothing personal and submit it.
+uk: Відкриває нове повідомлення про помилку на GitHub з цим записом — перегляньте його й натисніть «Create». Потрібен вхід у GitHub. Запис також скопійовано (Ctrl+V).
+en: Opens a new bug report on GitHub with this record — review it and click “Create”. You need to be signed in to GitHub. The record is also copied (Ctrl+V).
+uk: Відкрити за допомогою
+en: Open with
+uk: Вибрати іншу програму
+en: Choose another app

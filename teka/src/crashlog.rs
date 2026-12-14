@@ -236,6 +236,42 @@ pub fn read_all() -> String {
     entries.iter().map(|e| format!("=== {e}")).collect()
 }
 
+/// Окремі записи журналу (кожен починається з «=== »), у тому ж порядку, що й у тексті.
+pub fn entries(text: &str) -> Vec<String> {
+    text.split("=== ").filter(|e| !e.trim().is_empty()).map(|e| format!("=== {}", e.trim_end())).collect()
+}
+
+/// Запис для показу картою (0.46.8): що сталося, коли, яка версія, підсумок і подробиці.
+pub struct Card {
+    pub what: String,
+    pub when: String,
+    pub version: String,
+    /// «зависання тривало 2.3 с» тощо — останній рядок, якщо він підсумок.
+    pub note: Option<String>,
+    pub details: String,
+}
+
+impl Card {
+    pub fn from(entry: &str) -> Card {
+        let lines: Vec<&str> = entry.trim_end().lines().collect();
+        // шапка «=== дата · Тека 0.46.3 · x86_64 ===»
+        let head = lines.first().map(|h| h.trim().trim_matches('=').trim()).unwrap_or("");
+        let mut parts = head.split(" · ");
+        let when = parts.next().unwrap_or("").to_string();
+        let version = parts.next().unwrap_or("").to_string();
+        let what = lines.get(1).map(|l| l.trim()).filter(|l| !l.is_empty()).unwrap_or("—").to_string();
+        let mut rest: Vec<&str> = lines.iter().skip(2).copied().collect();
+        while rest.last().is_some_and(|l| l.trim().is_empty()) {
+            rest.pop();
+        }
+        let note = rest.last().filter(|l| l.contains("тривало") || l.contains("lasted")).map(|l| l.trim().to_string());
+        if note.is_some() {
+            rest.pop();
+        }
+        Card { what, when, version, note, details: rest.join("\n").trim().to_string() }
+    }
+}
+
 /// Найдовший текст повідомлення в адресі: довшої адреси (близько 8 КБ) GitHub не відкриває.
 const ISSUE_BODY_MAX: usize = 6000;
 
@@ -281,6 +317,19 @@ fn enc(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cards_from_log() {
+        let log = "=== 12.12.2026 02:34 · Тека 0.46.3 · x86_64 ===\nВікно не відповідає понад 2 с\nОстання дія: —\n  user32.dll + 0x2CBF\n\nВікно знову відповідає, зависання тривало 2.3 с\n\n=== 13.12.2026 10:00 · Тека 0.46.7 · x86_64 ===\npanicked at src\\main.rs:1\n";
+        let e = super::entries(log);
+        assert_eq!(e.len(), 2);
+        let c = super::Card::from(&e[0]);
+        assert_eq!((c.when.as_str(), c.version.as_str(), c.what.as_str()), ("12.12.2026 02:34", "Тека 0.46.3", "Вікно не відповідає понад 2 с"));
+        assert_eq!(c.note.as_deref(), Some("Вікно знову відповідає, зависання тривало 2.3 с"));
+        assert!(c.details.starts_with("Остання дія") && c.details.ends_with("0x2CBF"));
+        let c = super::Card::from(&e[1]);
+        assert_eq!((c.what.as_str(), c.note.is_none(), c.details.is_empty()), ("panicked at src\\main.rs:1", true, true));
+    }
+
     #[test]
     fn issue_url_filled_and_short() {
         let stack: String = (0..400).map(|i| format!("  Teka.exe + 0x{i:X}\n")).collect();

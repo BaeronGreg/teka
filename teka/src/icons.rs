@@ -234,8 +234,11 @@ impl Icons {
             let sfx = if large { ":L" } else { "" };
             return self.load(ctx, format!("<dir>{sfx}"), "folder", 0x10, true, large);
         }
-        // диск, що засинає: значок читає фоновий потік, поки що — звичайний значок диска чи теки (0.44.19)
-        if path.is_absolute() && win::is_slow_path(path) {
+        // Справжній значок диска чи теки читає фоновий потік — завжди, не лише для дисків, що засинають:
+        // SHGetFileInfo для диска в потоці вікна інколи чекає на оболонку (обробники значків,
+        // накладки) — «Цей ПК» зависав на 2–3 с (журнал збоїв 14.12, 0.46.8). Поки читається —
+        // стоковий значок диска чи звичайна тека.
+        if path.is_absolute() {
             if let Some(t) = self.from_file(ctx, key, path, large) {
                 return Some(t);
             }
@@ -244,13 +247,6 @@ impl Icons {
             }
             let sfx = if large { ":L" } else { "" };
             return self.load(ctx, format!("<dir>{sfx}"), "folder", 0x10, true, large);
-        }
-        if let Some((w, h, rgba)) = win::cloud_icon_resource(path).and_then(|spec| win::icon_from_resource(&spec, large)) {
-            let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
-            let id = t.id();
-            self.textures.push(t);
-            self.map.insert(key, Some(id));
-            return Some(id);
         }
         self.load(ctx, key, &k, 0, false, large)
     }

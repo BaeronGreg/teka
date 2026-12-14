@@ -360,7 +360,8 @@ impl App {
             Action::OpenShell(target) => {
                 win::run_verb("open", "explorer.exe", &target, None);
             }
-            Action::OpenWith(path) => win::open_with_dialog(path),
+            Action::OpenWithApp(path, id) => win::open_with_app(path, id),
+            Action::ChooseDefault(path) => win::choose_default_app(path),
             Action::Slideshow => {
                 let t = self.tab(p);
                 let imgs: Vec<PathBuf> = t.view_paths().filter(|e| !e.is_dir && crate::imaging::is_image(&e.path)).map(|e| e.path.clone()).collect();
