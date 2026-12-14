@@ -95,8 +95,10 @@ mod tests {
         create_shortcut(&target, &lnk).unwrap();
         let info = read_shortcut(&lnk).expect("ярлик читається");
         assert!(info.is_path, "{info:?}");
-        assert_eq!(info.target.to_lowercase(), target.to_string_lossy().to_lowercase());
-        assert_eq!(info.dir.to_lowercase(), base.to_string_lossy().to_lowercase());
+        // TEMP на CI — коротке ім'я (RUNNER~1), ярлик повертає повне: порівнюємо канонічні шляхи
+        let same = |a: &str, b: &Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok();
+        assert!(same(&info.target, &target), "{info:?}");
+        assert!(same(&info.dir, &base), "{info:?}");
         assert!(read_shortcut(&target).is_none(), "звичайний файл — не ярлик");
         std::fs::remove_dir_all(&base).unwrap();
     }
