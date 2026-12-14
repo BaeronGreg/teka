@@ -85,6 +85,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shortcut_round_trip() {
+        com_init();
+        let base = std::env::temp_dir().join(format!("teka-lnk-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let target = base.join("ціль.txt");
+        std::fs::write(&target, "x").unwrap();
+        let lnk = base.join("ярлик.lnk");
+        create_shortcut(&target, &lnk).unwrap();
+        let info = read_shortcut(&lnk).expect("ярлик читається");
+        assert!(info.is_path, "{info:?}");
+        assert_eq!(info.target.to_lowercase(), target.to_string_lossy().to_lowercase());
+        assert_eq!(info.dir.to_lowercase(), base.to_string_lossy().to_lowercase());
+        assert!(read_shortcut(&target).is_none(), "звичайний файл — не ярлик");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
     fn copy_and_move_via_shell() {
         let base = std::env::temp_dir().join(format!("teka-test-{}", std::process::id()));
         let (a, b) = (base.join("a"), base.join("b"));

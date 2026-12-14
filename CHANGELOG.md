@@ -2,6 +2,10 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.12
+- **Shortcut properties show what the shortcut points to.** For a shortcut (.lnk) the Properties window has a “Shortcut” card: the target (the full path — a click opens its folder and selects the file), arguments, the start-in folder and the comment, plus a “Show target in folder” button. A Microsoft Store app shortcut shows the app's name; a target that no longer exists is marked “(not found)”. The “Opens with” row is gone for shortcuts. Symbolic links and junctions get a similar card showing where the link leads.
+- **Cards in Properties are aligned.** Cards in the left and right columns of the same row have the same height, so their borders and titles line up.
+
 ### What's new in 0.46.11
 - **Installing without a window.** `TekaSetup.exe --install --silent` installs Teka with the default choices (folder `C:\Program Files\Teka`, a Start menu shortcut, background mode) and shows no window; `--dir="folder"` picks another folder, `--desktop` adds a desktop shortcut too. When updating, the folder, shortcuts and settings stay as they were. Uninstalling without questions: `Teka.exe --uninstall --silent` (settings are kept). This lets winget and admin scripts install Teka.
 

@@ -4268,3 +4268,21 @@ uk: Відкрити за допомогою
 es: Abrir con
 uk: Вибрати іншу програму
 es: Elegir otra aplicación
+uk: {}\n\nКлацніть, щоб показати в теці
+es: {}\n\nHaga clic para mostrar en la carpeta
+uk: {} (не знайдено)
+es: {} (no encontrado)
+uk: З'єднання (junction)
+es: Unión (junction)
+uk: Об'єкт
+es: Destino
+uk: Показати об'єкт у теці
+es: Mostrar destino en la carpeta
+uk: Примітка
+es: Comentario
+uk: Робоча тека
+es: Iniciar en
+uk: Символьне посилання
+es: Vínculo simbólico
+uk: Ярлик
+es: Acceso directo

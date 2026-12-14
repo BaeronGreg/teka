@@ -4268,3 +4268,21 @@ uk: Відкрити за допомогою
 en: Open with
 uk: Вибрати іншу програму
 en: Choose another app
+uk: {}\n\nКлацніть, щоб показати в теці
+en: {}\n\nClick to show in folder
+uk: {} (не знайдено)
+en: {} (not found)
+uk: З'єднання (junction)
+en: Junction
+uk: Об'єкт
+en: Target
+uk: Показати об'єкт у теці
+en: Show target in folder
+uk: Примітка
+en: Comment
+uk: Робоча тека
+en: Start in
+uk: Символьне посилання
+en: Symbolic link
+uk: Ярлик
+en: Shortcut

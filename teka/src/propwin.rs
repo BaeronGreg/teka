@@ -35,6 +35,40 @@ struct Slow {
     hashing: bool,
     /// Диск (0.46.4): назва, тип, файлова система, місце.
     drive: Option<crate::win::DriveInfo>,
+    /// Ярлик, символьне посилання чи з'єднання (0.46.12): на що вказує.
+    link: Option<(LinkKind, crate::win::ShortcutInfo)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum LinkKind {
+    Shortcut,
+    Symlink,
+    Junction,
+}
+
+/// Символьне посилання чи з'єднання (junction): тип і ціль (без префікса `\\?\`).
+fn reparse_link(path: &Path) -> Option<(LinkKind, crate::win::ShortcutInfo)> {
+    use std::os::windows::fs::MetadataExt;
+    let md = std::fs::symlink_metadata(path).ok()?;
+    if md.file_attributes() & 0x400 == 0 {
+        return None;
+    }
+    let t = std::fs::read_link(path).ok()?;
+    let t = t.to_string_lossy();
+    let t = t.strip_prefix(r"\\?\UNC\").map(|r| format!(r"\\{r}")).unwrap_or_else(|| t.strip_prefix(r"\\?\").unwrap_or(&t).to_string());
+    // std вважає символьним посиланням і з'єднання — тип береться з тегу (dwReserved0 у FindFirstFileW)
+    let kind = unsafe {
+        use windows_sys::Win32::Storage::FileSystem::{FindClose, FindFirstFileW, WIN32_FIND_DATAW};
+        let mut fd: WIN32_FIND_DATAW = std::mem::zeroed();
+        let h = FindFirstFileW(crate::win::wide(path).as_ptr(), &mut fd);
+        if h == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+            LinkKind::Symlink
+        } else {
+            FindClose(h);
+            if fd.dwReserved0 == 0xA000_0003 { LinkKind::Junction } else { LinkKind::Symlink }
+        }
+    };
+    Some((kind, crate::win::ShortcutInfo { target: t, is_path: true, ..Default::default() }))
 }
 
 pub struct PropWin {
@@ -57,6 +91,11 @@ pub struct PropWin {
     /// Відкрито «Програми за замовчуванням»: 1 — чекаємо, поки «Тека» втратить фокус, 2 — поки поверне;
     /// тоді перечитати назву програми.
     app_changing: u8,
+    /// Ярлик .lnk: рядок «Відкривається в» не показується.
+    is_lnk: bool,
+    /// Висота вмісту карток минулого кадру: [лівий, правий] першого ряду, потім другого.
+    /// Картки одного ряду тягнуться до вищої — межі й заголовки ліворуч і праворуч на одному рівні.
+    card_h: [f32; 4],
 }
 
 impl Drop for PropWin {
@@ -174,7 +213,8 @@ impl PropWin {
         let is_dir = md.as_ref().is_some_and(|m| m.is_dir());
         let drive = path.parent().is_none();
         let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-        let slow = Arc::new(Mutex::new(Slow { counting: is_dir && !drive, ..Default::default() }));
+        let is_lnk = !is_dir && ext == "lnk";
+        let slow = Arc::new(Mutex::new(Slow { counting: is_dir && !drive, link: if drive { None } else { reparse_link(&path) }, ..Default::default() }));
         let cancel = Arc::new(AtomicBool::new(false));
         {
             let (path, slow, cancel, ctx) = (path.clone(), slow.clone(), cancel.clone(), ctx.clone());
@@ -183,6 +223,12 @@ impl PropWin {
                 if drive {
                     let root = path.to_string_lossy().to_uppercase();
                     slow.lock().unwrap().drive = crate::win::drives_known().into_iter().find(|d| d.root.to_string_lossy().to_uppercase() == root);
+                }
+                if is_lnk {
+                    if let Some(info) = crate::win::read_shortcut(&path) {
+                        slow.lock().unwrap().link = Some((LinkKind::Shortcut, info));
+                        ctx.request_repaint();
+                    }
                 }
                 if !is_dir {
                     let on_disk = crate::win::size_on_disk(&path);
@@ -222,6 +268,8 @@ impl PropWin {
             thumb: None,
             first: true,
             app_changing: 0,
+            is_lnk,
+            card_h: [0.0; 4],
         }
     }
 
@@ -260,11 +308,15 @@ impl PropWin {
                 ctx.request_repaint();
             });
         }
-        let (on_disk, dims, app, total, files, dirs, counting, hash, hashing, drive_info) = {
+        let (on_disk, dims, app, total, files, dirs, counting, hash, hashing, drive_info, link) = {
             let s = self.slow.lock().unwrap();
-            (s.on_disk, s.dims.clone(), s.app.clone(), s.total, s.files, s.dirs, s.counting, s.hash.clone(), s.hashing, s.drive.clone())
+            (s.on_disk, s.dims.clone(), s.app.clone(), s.total, s.files, s.dirs, s.counting, s.hash.clone(), s.hashing, s.drive.clone(), s.link.clone())
         };
-        let card = |ui: &mut egui::Ui, icon: &'static str, title: &str, id: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
+        // найменша висота картки в комірці i — висота вищої з пари в минулому кадрі
+        let ch = self.card_h;
+        let mins = [0, 1, 2, 3].map(|i: usize| ch[i].max(ch[i ^ 1]));
+        let mut nat = [0.0f32; 4];
+        let card = |ui: &mut egui::Ui, icon: &'static str, title: &str, id: &str, min_h: f32, body: &mut dyn FnMut(&mut egui::Ui)| -> f32 {
             ui.horizontal(|ui| {
                 if let Some(t) = crate::menuicons::icon(ui.ctx(), icon, Tone::Text) {
                     ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(15.0, 15.0))).tint(pl.dim));
@@ -273,8 +325,13 @@ impl PropWin {
             });
             egui::Frame::new().fill(pl.list_bg).stroke(egui::Stroke::new(1.0, pl.line)).corner_radius(6).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                egui::Grid::new(id).num_columns(2).spacing(vec2(16.0, 11.0)).min_col_width(118.0).show(ui, |ui| body(ui));
-            });
+                let h = egui::Grid::new(id).num_columns(2).spacing(vec2(16.0, 11.0)).min_col_width(118.0).show(ui, |ui| body(ui)).response.rect.height();
+                // set_min_height рахує від курсора після вмісту — розтягуємо від верху картки
+                let top = ui.min_rect().top();
+                ui.expand_to_include_y(top + min_h);
+                h
+            })
+            .inner
         };
         let row = |ui: &mut egui::Ui, k: &str, v: &str| {
             ui.label(RichText::new(k).color(pl.dim));
@@ -372,7 +429,7 @@ impl PropWin {
             if self.drive {
                 ui.columns(2, |c| {
                     let ui = &mut c[0];
-                    card(ui, "hard-drive", crate::i18n::t("Місце на диску"), "prop-space", &mut |ui| match &drive_info {
+                    nat[0] = card(ui, "hard-drive", crate::i18n::t("Місце на диску"), "prop-space", mins[0], &mut |ui| match &drive_info {
                         Some(d) if d.total > 0 => {
                             let used = d.total.saturating_sub(d.free);
                             let k = used as f32 / d.total as f32;
@@ -399,14 +456,14 @@ impl PropWin {
                         }
                     });
                     let ui = &mut c[1];
-                    card(ui, "info", crate::i18n::t("Загальне"), "prop-drive", &mut |ui| {
+                    nat[1] = card(ui, "info", crate::i18n::t("Загальне"), "prop-drive", mins[1], &mut |ui| {
                         let d = drive_info.as_ref();
                         row(ui, crate::i18n::t("Тип"), d.map_or("…", |d| d.kind.type_name()));
                         row(ui, crate::i18n::t("Файлова система"), d.map(|d| d.fs.as_str()).filter(|f| !f.is_empty()).unwrap_or("—"));
                         row(ui, crate::i18n::t("Шлях"), &self.path.to_string_lossy());
                     });
                     ui.add_space(8.0);
-                    card(ui, "wrench", crate::i18n::t("Інструменти Windows"), "prop-tools", &mut |ui| {
+                    card(ui, "wrench", crate::i18n::t("Інструменти Windows"), "prop-tools", 0.0, &mut |ui| {
                         let letter = self.path.to_string_lossy().chars().next().unwrap_or('C');
                         if ui.button(crate::i18n::t("Очищення диска")).on_hover_text(crate::i18n::t("Видалити тимчасові та непотрібні файли Windows на цьому диску")).clicked() {
                             crate::win::run_verb("open", "cleanmgr.exe", &format!("/d {letter}"), None);
@@ -420,7 +477,7 @@ impl PropWin {
             } else {
             ui.columns(2, |c| {
                 let ui = &mut c[0];
-                card(ui, "info", crate::i18n::t("Загальне"), "prop-general", &mut |ui| {
+                nat[0] = card(ui, "info", crate::i18n::t("Загальне"), "prop-general", mins[0], &mut |ui| {
                     let loc = self.path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
                     ui.label(RichText::new(crate::i18n::t("Розташування")).color(pl.dim));
                     if ui.add(egui::Label::new(RichText::new(&loc).color(pl.accent)).truncate().sense(egui::Sense::click())).on_hover_text(&loc).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -438,6 +495,7 @@ impl PropWin {
                         if let Some(d) = &dims {
                             row(ui, crate::i18n::t("Розміри"), d);
                         }
+                        if !self.is_lnk {
                         ui.label(RichText::new(crate::i18n::t("Відкривається в")).color(pl.dim));
                         ui.horizontal(|ui| {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -454,16 +512,59 @@ impl PropWin {
                             });
                         });
                         ui.end_row();
+                        }
                     }
                 });
+                if let Some((kind, l)) = &link {
+                    ui.add_space(8.0);
+                    let head = match kind {
+                        LinkKind::Shortcut => crate::i18n::t("Ярлик"),
+                        LinkKind::Symlink => crate::i18n::t("Символьне посилання"),
+                        LinkKind::Junction => crate::i18n::t("З'єднання (junction)"),
+                    };
+                    nat[2] = card(ui, "link", head, "prop-link", mins[2], &mut |ui| {
+                        let tp = PathBuf::from(&l.target);
+                        let found = l.is_path && std::fs::symlink_metadata(&tp).is_ok();
+                        ui.label(RichText::new(crate::i18n::t("Об'єкт")).color(pl.dim));
+                        if l.target.is_empty() {
+                            ui.label("—");
+                        } else if found {
+                            if ui.add(egui::Label::new(RichText::new(&l.target).color(pl.accent)).truncate().sense(egui::Sense::click())).on_hover_text(crate::tr!("{}\n\nКлацніть, щоб показати в теці", l.target)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                out = Some(PropOut::Reveal(tp.clone()));
+                            }
+                        } else if l.is_path {
+                            let t = crate::tr!("{} (не знайдено)", l.target);
+                            ui.add(egui::Label::new(RichText::new(&t).color(pl.error)).truncate()).on_hover_text(&t);
+                        } else {
+                            ui.add(egui::Label::new(&l.target).truncate()).on_hover_text(&l.target);
+                        }
+                        ui.end_row();
+                        if !l.args.is_empty() {
+                            row(ui, crate::i18n::t("Аргументи"), &l.args);
+                        }
+                        if !l.dir.is_empty() {
+                            row(ui, crate::i18n::t("Робоча тека"), &l.dir);
+                        }
+                        if !l.comment.is_empty() {
+                            row(ui, crate::i18n::t("Примітка"), &l.comment);
+                        }
+                        if found {
+                            ui.label("");
+                            if ui.button(crate::i18n::t("Показати об'єкт у теці")).clicked() {
+                                out = Some(PropOut::Reveal(tp.clone()));
+                            }
+                            ui.end_row();
+                        }
+                    });
+                }
                 let ui = &mut c[1];
-                card(ui, "clock", crate::i18n::t("Час"), "prop-time", &mut |ui| {
+                nat[1] = card(ui, "clock", crate::i18n::t("Час"), "prop-time", mins[1], &mut |ui| {
                     row(ui, crate::i18n::t("Створено"), &self.created);
                     row(ui, crate::i18n::t("Змінено"), &self.modified);
                     row(ui, crate::i18n::t("Відкрито"), &self.accessed);
                 });
                 ui.add_space(8.0);
-                card(ui, "sliders-horizontal", crate::i18n::t("Атрибути й безпека"), "prop-attrs", &mut |ui| {
+                nat[3] = card(ui, "sliders-horizontal", crate::i18n::t("Атрибути й безпека"), "prop-attrs", mins[3], &mut |ui| {
                     for (bit, label) in [(RO, crate::i18n::t("Лише читання")), (HIDDEN, crate::i18n::t("Прихований"))] {
                         let mut on = self.attrs & bit != 0;
                         if ui.checkbox(&mut on, label).changed() {
@@ -525,6 +626,10 @@ impl PropWin {
             });
         });
         self.first = false;
+        if nat != self.card_h {
+            self.card_h = nat;
+            ctx.request_repaint();
+        }
         if !open || (!*text_focus && ctx.input(|i| i.key_pressed(egui::Key::Escape))) {
             return Some(PropOut::Close);
         }

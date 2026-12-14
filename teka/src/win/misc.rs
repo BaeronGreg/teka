@@ -116,6 +116,65 @@ pub fn create_shortcut(target: &Path, lnk: &Path) -> Result<(), String> {
     }
 }
 
+/// Що всередині ярлика .lnk.
+#[derive(Clone, Debug, Default)]
+pub struct ShortcutInfo {
+    /// Шлях до об'єкта; для об'єктів без шляху (програми з Microsoft Store) — їхня назва.
+    pub target: String,
+    /// `target` — справжній шлях файлової системи.
+    pub is_path: bool,
+    pub args: String,
+    pub dir: String,
+    pub comment: String,
+}
+
+/// Прочитати ярлик .lnk (потік має бути з COM STA). Ціль — через PIDL, тож працюють і ярлики без шляху.
+pub fn read_shortcut(lnk: &Path) -> Option<ShortcutInfo> {
+    use windows::core::{Interface, PCWSTR};
+    use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
+    use windows::Win32::UI::Shell::{IShellLinkW, SHGetNameFromIDList, SHGetPathFromIDListW, ShellLink, SIGDN_NORMALDISPLAY};
+    fn text(buf: &[u16]) -> String {
+        let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        String::from_utf16_lossy(&buf[..n])
+    }
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let pf: IPersistFile = link.cast().ok()?;
+        let l = wide(lnk);
+        pf.Load(PCWSTR(l.as_ptr()), STGM_READ).ok()?;
+        let mut info = ShortcutInfo::default();
+        if let Ok(pidl) = link.GetIDList() {
+            if !pidl.is_null() {
+                let mut buf = [0u16; 260];
+                if SHGetPathFromIDListW(pidl, &mut buf).as_bool() {
+                    info.target = text(&buf);
+                    info.is_path = !info.target.is_empty();
+                }
+                if info.target.is_empty() {
+                    if let Ok(n) = SHGetNameFromIDList(pidl, SIGDN_NORMALDISPLAY) {
+                        info.target = n.to_string().unwrap_or_default();
+                        CoTaskMemFree(Some(n.0 as *const c_void));
+                    }
+                }
+                CoTaskMemFree(Some(pidl as *const c_void));
+            }
+        }
+        let mut buf = vec![0u16; 4096];
+        if link.GetArguments(&mut buf).is_ok() {
+            info.args = text(&buf);
+        }
+        let mut buf = [0u16; 1024];
+        if link.GetWorkingDirectory(&mut buf).is_ok() {
+            info.dir = expand_env(&text(&buf));
+        }
+        let mut buf = [0u16; 1024];
+        if link.GetDescription(&mut buf).is_ok() {
+            info.comment = text(&buf);
+        }
+        Some(info)
+    }
+}
+
 pub fn hard_link(existing: &Path, new: &Path) -> Result<(), String> {
     use windows_sys::Win32::Storage::FileSystem::CreateHardLinkW;
     if unsafe { CreateHardLinkW(wide(new).as_ptr(), wide(existing).as_ptr(), null()) } == 0 {
