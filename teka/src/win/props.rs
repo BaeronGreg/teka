@@ -1,0 +1,217 @@
+//! Властивості Windows (IPropertyStore): читання, запис, назви властивостей.
+
+use super::*;
+
+// ---------------------------------------------------------------- метадані (IPropertyStore)
+
+/// Рядок, виділений COM (CoTaskMemAlloc), → String зі звільненням пам'яті.
+pub(super) unsafe fn take_pwstr(p: windows::core::PWSTR) -> String {
+    if p.is_null() {
+        return String::new();
+    }
+    let s = String::from_utf16_lossy(p.as_wide());
+    windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const c_void));
+    s
+}
+
+/// Сховище властивостей файлу (GPS_READWRITE для запису, інакше GPS_BESTEFFORT).
+pub(super) unsafe fn prop_store(path: &Path, write: bool) -> windows::core::Result<windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore> {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::PropertiesSystem::{SHGetPropertyStoreFromParsingName, GPS_BESTEFFORT, GPS_READWRITE};
+    let w = wide(path);
+    SHGetPropertyStoreFromParsingName(PCWSTR(w.as_ptr()), None, if write { GPS_READWRITE } else { GPS_BESTEFFORT })
+}
+
+/// Властивості файлу, як у вкладці «Подробиці» Провідника: (назва, значення).
+/// Читаються через IPropertyStore; назви — локалізовані (IPropertyDescription::GetDisplayName).
+pub fn file_properties(path: &Path) -> Vec<(String, String)> {
+    use windows::core::Interface;
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::System::Com::StructuredStorage::PropVariantClear;
+    use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyDescription, PSFormatForDisplayAlloc, PSGetPropertyDescription, PDFF_DEFAULT};
+    let mut out: Vec<(String, String)> = Vec::new();
+    unsafe {
+        let Ok(ps) = prop_store(path, false) else { return out };
+        let n = ps.GetCount().unwrap_or(0);
+        for i in 0..n.min(300) {
+            let mut key = PROPERTYKEY::default();
+            if ps.GetAt(i, &mut key).is_err() {
+                continue;
+            }
+            let Ok(mut pv) = ps.GetValue(&key) else { continue };
+            let value = PSFormatForDisplayAlloc(&key, &pv, PDFF_DEFAULT).map(|p| take_pwstr(p)).unwrap_or_default();
+            let _ = PropVariantClear(&mut pv);
+            if value.trim().is_empty() {
+                continue;
+            }
+            let mut raw: *mut c_void = null_mut();
+            let mut name = String::new();
+            if PSGetPropertyDescription(&key, &IPropertyDescription::IID, &mut raw).is_ok() && !raw.is_null() {
+                let pd = IPropertyDescription::from_raw(raw);
+                if let Ok(p) = pd.GetDisplayName() {
+                    name = take_pwstr(p);
+                }
+            }
+            if !name.is_empty() && !out.iter().any(|(x, _)| *x == name) {
+                out.push((name, value));
+            }
+        }
+    }
+    out
+}
+
+/// Поля метаданих, які можна змінювати (як «Властивості → Докладно» у Провіднику).
+/// (назва, GUID формату, pid, тип: 0 — рядок, 1 — список через «;», 2 — оцінка 0–5 зірок)
+pub const META_FIELDS: &[(&str, u128, u32, u8)] = &[
+    ("Назва", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 2, 0),
+    ("Тема", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 3, 0),
+    ("Автори", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 4, 1),
+    ("Теги", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 5, 1),
+    ("Коментар", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 6, 0),
+    ("Оцінка", 0x64440492_4C8B_11D1_8B70_080036B11A03, 9, 2),
+];
+
+pub(super) fn meta_key(g: u128, pid: u32) -> windows::Win32::Foundation::PROPERTYKEY {
+    windows::Win32::Foundation::PROPERTYKEY { fmtid: windows::core::GUID::from_u128(g), pid }
+}
+
+/// Значення полів `META_FIELDS` (порожній рядок — не задано; оцінка — «0»…«5»).
+pub fn read_meta(path: &Path) -> Vec<String> {
+    use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc, PropVariantToUInt32};
+    let mut out = vec![String::new(); META_FIELDS.len()];
+    unsafe {
+        let Ok(ps) = prop_store(path, false) else { return out };
+        for (i, (_, g, pid, kind)) in META_FIELDS.iter().enumerate() {
+            let Ok(mut pv) = ps.GetValue(&meta_key(*g, *pid)) else { continue };
+            if pv.Anonymous.Anonymous.vt.0 == 0 {
+                continue;
+            }
+            out[i] = if *kind == 2 {
+                PropVariantToUInt32(&pv).map(|n| stars_of(n).to_string()).unwrap_or_default()
+            } else {
+                PropVariantToStringAlloc(&pv).map(|p| take_pwstr(p)).unwrap_or_default()
+            };
+            let _ = PropVariantClear(&mut pv);
+        }
+    }
+    out
+}
+
+/// Оцінка Windows (1…99) → зірки 0…5.
+pub fn stars_of(n: u32) -> u32 {
+    match n {
+        0 => 0,
+        1..=12 => 1,
+        13..=37 => 2,
+        38..=62 => 3,
+        63..=87 => 4,
+        _ => 5,
+    }
+}
+
+/// Записати поля (індекс у `META_FIELDS`, значення). Порожнє значення — прибрати властивість.
+pub fn write_meta(path: &Path, vals: &[(usize, String)]) -> Result<(), String> {
+    use std::mem::ManuallyDrop;
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::System::Com::StructuredStorage::{InitPropVariantFromStringAsVector, PropVariantClear, PROPVARIANT};
+    use windows::Win32::System::Variant::{VT_LPWSTR, VT_UI4};
+    unsafe {
+        let ps = prop_store(path, true).map_err(|_| crate::i18n::t("Цей тип файлів не підтримує зміну властивостей (або файл відкрито в іншій програмі)").to_string())?;
+        for (i, v) in vals {
+            let Some((name, g, pid, kind)) = META_FIELDS.get(*i) else { continue };
+            let v = v.trim();
+            let mut pv = PROPVARIANT::default(); // VT_EMPTY — прибрати властивість
+            let mut w: Vec<u16> = Vec::new();
+            let mut owned = false;
+            if !v.is_empty() && !(*kind == 2 && v == "0") {
+                match kind {
+                    0 => {
+                        // VT_LPWSTR: рядок належить нам — PropVariantClear не викликаємо
+                        w = wide(v);
+                        let a = &mut *pv.Anonymous.Anonymous;
+                        a.vt = VT_LPWSTR;
+                        a.Anonymous.pwszVal = PWSTR(w.as_mut_ptr());
+                    }
+                    1 => {
+                        let ws = wide(v);
+                        pv = InitPropVariantFromStringAsVector(PCWSTR(ws.as_ptr())).map_err(|e| e.message())?;
+                        owned = true;
+                    }
+                    _ => {
+                        let s: u32 = v.parse().unwrap_or(0);
+                        let a = &mut *pv.Anonymous.Anonymous;
+                        a.vt = VT_UI4;
+                        a.Anonymous.ulVal = [0, 1, 25, 50, 75, 99][s.min(5) as usize];
+                    }
+                }
+            }
+            let r = ps.SetValue(&meta_key(*g, *pid), &pv);
+            if owned {
+                let _ = PropVariantClear(&mut pv);
+            }
+            let _ = ManuallyDrop::new(pv);
+            drop(w);
+            if let Err(e) = r {
+                return Err(format!("Поле «{name}» не можна змінити для цього файлу (0x{:08X})", e.code().0 as u32));
+            }
+        }
+        ps.Commit()
+            .map_err(|e| format!("Не вдалося зберегти властивості (0x{:08X}) — можливо, файл відкрито в іншій програмі", e.code().0 as u32))
+    }
+}
+
+/// Назва властивості мовою Windows за канонічною назвою (`System.Photo.CameraModel` → «Модель камери»),
+/// як у заголовках стовпців Провідника. None — невідома властивість або порожня назва.
+pub fn prop_display_name(canonical: &str) -> Option<String> {
+    use windows::core::{Interface, PCWSTR};
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyDescription, PSGetPropertyDescription, PSGetPropertyKeyFromName};
+    unsafe {
+        let w = wide(canonical);
+        let mut key = PROPERTYKEY::default();
+        PSGetPropertyKeyFromName(PCWSTR(w.as_ptr()), &mut key).ok()?;
+        let mut raw: *mut c_void = null_mut();
+        PSGetPropertyDescription(&key, &IPropertyDescription::IID, &mut raw).ok()?;
+        if raw.is_null() {
+            return None;
+        }
+        let pd = IPropertyDescription::from_raw(raw);
+        let name = take_pwstr(pd.GetDisplayName().ok()?);
+        let name = name.trim().to_string();
+        (!name.is_empty()).then_some(name)
+    }
+}
+
+/// Властивості Windows за канонічними назвами (`System.Image.Dimensions`…): для кожної —
+/// (текст як у Провіднику, число для сортування) або None (немає / невідома назва). Потік — з COM.
+pub fn props_by_name(path: &Path, names: &[&str]) -> Vec<Option<(String, Option<f64>)>> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{FILETIME, PROPERTYKEY};
+    use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToDouble, PropVariantToFileTime};
+    use windows::Win32::System::Variant::PSTIME_FLAGS;
+    use windows::Win32::UI::Shell::PropertiesSystem::{PSFormatForDisplayAlloc, PSGetPropertyKeyFromName, PDFF_DEFAULT};
+    let mut out = vec![None; names.len()];
+    unsafe {
+        let Ok(ps) = prop_store(path, false) else { return out };
+        for (i, n) in names.iter().enumerate() {
+            let w = wide(n);
+            let mut key = PROPERTYKEY::default();
+            if PSGetPropertyKeyFromName(PCWSTR(w.as_ptr()), &mut key).is_err() {
+                continue;
+            }
+            let Ok(mut pv) = ps.GetValue(&key) else { continue };
+            if pv.Anonymous.Anonymous.vt.0 == 0 {
+                continue;
+            }
+            let text = PSFormatForDisplayAlloc(&key, &pv, PDFF_DEFAULT).map(|p| take_pwstr(p)).unwrap_or_default();
+            let num = PropVariantToDouble(&pv).ok().or_else(|| {
+                PropVariantToFileTime(&pv, PSTIME_FLAGS(0)).ok().map(|ft: FILETIME| ((ft.dwHighDateTime as u64) << 32 | ft.dwLowDateTime as u64) as f64)
+            });
+            let _ = PropVariantClear(&mut pv);
+            if !text.trim().is_empty() {
+                out[i] = Some((text.trim().trim_start_matches('\u{200e}').to_string(), num));
+            }
+        }
+    }
+    out
+}

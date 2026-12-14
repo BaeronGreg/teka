@@ -1,0 +1,326 @@
+//! Клавіші й час, атрибути й посилання, облікові дані, темні меню й заголовок, «накриття» вікна, розмір на диску, хеші.
+
+use super::*;
+
+/// Чи натиснута клавіша зараз (віртуальний код VK_*).
+pub fn key_down(vk: i32) -> bool {
+    unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(vk) as u16 & 0x8000 != 0 }
+}
+
+/// Локальний час файлу: [рік, місяць, день, година, хвилина].
+pub fn local_parts(t: std::time::SystemTime) -> Option<[u16; 5]> {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    let d = t.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let v = (d.as_nanos() / 100) as u64 + 116_444_736_000_000_000;
+    let ft = FILETIME { dwLowDateTime: v as u32, dwHighDateTime: (v >> 32) as u32 };
+    unsafe {
+        let mut st: SYSTEMTIME = zeroed();
+        let mut lt: SYSTEMTIME = zeroed();
+        if FileTimeToSystemTime(&ft, &mut st) == 0 || SystemTimeToTzSpecificLocalTime(null(), &st, &mut lt) == 0 {
+            return None;
+        }
+        Some([lt.wYear, lt.wMonth, lt.wDay, lt.wHour, lt.wMinute])
+    }
+}
+
+/// Локальний час файлу як «дд.мм.рррр гг:хх».
+pub fn local_time_string(t: std::time::SystemTime) -> Option<String> {
+    let [y, mo, d, h, mi] = local_parts(t)?;
+    Some(format!("{d:02}.{mo:02}.{y} {h:02}:{mi:02}"))
+}
+
+/// Номер локального дня від 1970-01-01 (для групування за датою).
+pub fn local_day(t: std::time::SystemTime) -> Option<i64> {
+    let [y, m, d, _, _] = local_parts(t)?;
+    let (y, m, d) = (y as i64, m as i64, d as i64);
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146_097 + doe - 719_468)
+}
+
+// ---------------------------------------------------------------- атрибути, час, посилання
+
+pub fn set_attrs(p: &Path, a: u32) -> Result<(), String> {
+    use windows_sys::Win32::Storage::FileSystem::SetFileAttributesW;
+    let a = a & (0x1 | 0x2 | 0x4 | 0x20 | 0x100 | 0x2000);
+    let a = if a == 0 { 0x80 } else { a };
+    if unsafe { SetFileAttributesW(wide(p).as_ptr(), a) } == 0 {
+        Err(crate::tr!("Не вдалося змінити атрибути «{}»: {}", p.display(), crate::model::io_err(&std::io::Error::last_os_error())))
+    } else {
+        Ok(())
+    }
+}
+
+/// Змінити час зміни/створення (також для тек).
+pub fn set_times(p: &Path, modified: Option<std::time::SystemTime>, created: Option<std::time::SystemTime>) -> Result<(), String> {
+    use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
+    if modified.is_none() && created.is_none() {
+        return Ok(());
+    }
+    let f = std::fs::OpenOptions::new()
+        .access_mode(0x100) // FILE_WRITE_ATTRIBUTES
+        .custom_flags(0x0200_0000) // FILE_FLAG_BACKUP_SEMANTICS — щоб відкривались теки
+        .open(p)
+        .map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
+    let mut t = std::fs::FileTimes::new();
+    if let Some(m) = modified {
+        t = t.set_modified(m);
+    }
+    if let Some(c) = created {
+        t = t.set_created(c);
+    }
+    f.set_times(t).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))
+}
+
+/// Локальний час → SystemTime.
+pub fn local_to_system(y: u16, mo: u16, d: u16, h: u16, mi: u16, s: u16) -> Option<std::time::SystemTime> {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{SystemTimeToFileTime, TzSpecificLocalTimeToSystemTime};
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || s > 59 {
+        return None;
+    }
+    unsafe {
+        let lt = SYSTEMTIME { wYear: y, wMonth: mo, wDayOfWeek: 0, wDay: d, wHour: h, wMinute: mi, wSecond: s, wMilliseconds: 0 };
+        let mut st: SYSTEMTIME = zeroed();
+        let mut ft: FILETIME = zeroed();
+        if TzSpecificLocalTimeToSystemTime(null(), &lt, &mut st) == 0 || SystemTimeToFileTime(&st, &mut ft) == 0 {
+            return None;
+        }
+        let v = ((ft.dwHighDateTime as u64) << 32) | ft.dwLowDateTime as u64;
+        let unix = v.checked_sub(116_444_736_000_000_000)?;
+        Some(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(unix * 100))
+    }
+}
+
+/// Ярлик .lnk через IShellLinkW + IPersistFile (потік має бути з COM STA).
+pub fn create_shortcut(target: &Path, lnk: &Path) -> Result<(), String> {
+    use windows::core::{Interface, PCWSTR};
+    use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).map_err(|_| crate::i18n::t("Не вдалося створити ярлик (COM)").to_string())?;
+        let t = wide(target);
+        link.SetPath(PCWSTR(t.as_ptr())).map_err(|e| crate::tr!("Ярлик: {}", e.message()))?;
+        if let Some(d) = target.parent() {
+            let dw = wide(d);
+            let _ = link.SetWorkingDirectory(PCWSTR(dw.as_ptr()));
+        }
+        let pf: IPersistFile = link.cast().map_err(|_| crate::i18n::t("Не вдалося зберегти ярлик").to_string())?;
+        let l = wide(lnk);
+        pf.Save(PCWSTR(l.as_ptr()), true).map_err(|e| crate::tr!("Не вдалося зберегти ярлик: {}", e.message()))
+    }
+}
+
+pub fn hard_link(existing: &Path, new: &Path) -> Result<(), String> {
+    use windows_sys::Win32::Storage::FileSystem::CreateHardLinkW;
+    if unsafe { CreateHardLinkW(wide(new).as_ptr(), wide(existing).as_ptr(), null()) } == 0 {
+        Err(crate::tr!("Жорстке посилання: {}", crate::model::io_err(&std::io::Error::last_os_error())))
+    } else {
+        Ok(())
+    }
+}
+
+pub fn symlink(target: &Path, link: &Path, dir: bool) -> Result<(), String> {
+    use windows_sys::Win32::Storage::FileSystem::CreateSymbolicLinkW;
+    // 0x2 — SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE (режим розробника)
+    let flags = 0x2 | if dir { 0x1 } else { 0 };
+    if unsafe { CreateSymbolicLinkW(wide(link).as_ptr(), wide(target).as_ptr(), flags) } == 0 {
+        let e = std::io::Error::last_os_error();
+        Err(if e.raw_os_error() == Some(1314) {
+            crate::i18n::t("Символьне посилання потребує режиму розробника Windows або запуску від адміністратора").into()
+        } else {
+            crate::tr!("Символьне посилання: {}", crate::model::io_err(&e))
+        })
+    } else {
+        Ok(())
+    }
+}
+
+/// Junction для теки (через `mklink /J`, права адміністратора не потрібні).
+pub fn junction(target: &Path, link: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let out = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .creation_flags(0x0800_0000)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!("Junction: {}", decode_ansi(&out.stderr).trim()))
+    }
+}
+
+/// Прочитати пароль з Диспетчера облікових даних Windows (загальний запис).
+pub fn cred_read(target: &str) -> Option<String> {
+    use windows_sys::Win32::Security::Credentials::{CredFree, CredReadW, CREDENTIALW, CRED_TYPE_GENERIC};
+    unsafe {
+        let mut c: *mut CREDENTIALW = null_mut();
+        if CredReadW(wide(target).as_ptr(), CRED_TYPE_GENERIC, 0, &mut c) == 0 || c.is_null() {
+            return None;
+        }
+        let n = (*c).CredentialBlobSize as usize / 2;
+        let s = String::from_utf16_lossy(std::slice::from_raw_parts((*c).CredentialBlob as *const u16, n));
+        CredFree(c as *const c_void);
+        Some(s)
+    }
+}
+
+/// Зберегти пароль у Диспетчері облікових даних Windows (для поточного користувача).
+pub fn cred_write(target: &str, secret: &str) -> bool {
+    use windows_sys::Win32::Security::Credentials::{CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC};
+    unsafe {
+        let mut t = wide(target);
+        let mut user = wide("Teka");
+        let blob: Vec<u16> = secret.encode_utf16().collect();
+        let mut c: CREDENTIALW = zeroed();
+        c.Type = CRED_TYPE_GENERIC;
+        c.TargetName = t.as_mut_ptr();
+        c.UserName = user.as_mut_ptr();
+        c.CredentialBlobSize = (blob.len() * 2) as u32;
+        c.CredentialBlob = blob.as_ptr() as *mut u8;
+        c.Persist = CRED_PERSIST_LOCAL_MACHINE;
+        CredWriteW(&c, 0) != 0
+    }
+}
+
+/// Темні або світлі меню Windows (контекстне меню, підменю) і заголовок вікна.
+/// Використовує неопубліковані, але стабільні з Windows 10 1903 функції uxtheme
+/// (ординали 135 SetPreferredAppMode і 136 FlushMenuThemes), як Провідник.
+pub fn set_dark_menus(dark: bool) {
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    unsafe {
+        let ux = LoadLibraryW(wide("uxtheme.dll").as_ptr());
+        if ux.is_null() {
+            return;
+        }
+        // 2 = ForceDark, 3 = ForceLight
+        if let Some(f) = GetProcAddress(ux, 135 as *const u8) {
+            let set: unsafe extern "system" fn(i32) -> i32 = std::mem::transmute(f);
+            set(if dark { 2 } else { 3 });
+        }
+        if let Some(f) = GetProcAddress(ux, 136 as *const u8) {
+            let flush: unsafe extern "system" fn() = std::mem::transmute(f);
+            flush();
+        }
+    }
+}
+
+/// Темний заголовок вікна (DWMWA_USE_IMMERSIVE_DARK_MODE).
+pub fn set_dark_titlebar(hwnd: *mut c_void, dark: bool) {
+    use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+    let v: i32 = dark as i32;
+    unsafe {
+        DwmSetWindowAttribute(hwnd as _, 20, &v as *const i32 as *const c_void, 4);
+    }
+}
+
+/// «Накрити» вікно (DWM, атрибут 13): воно існує й малюється, але на екрані його немає.
+/// Так вікно ховається на перші кадри — Windows показує щойно відкрите вікно білим, доки
+/// програма не віддасть перший кадр.
+pub fn cloak(hwnd: *mut c_void, on: bool) {
+    use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+    let v: i32 = on as i32;
+    unsafe {
+        DwmSetWindowAttribute(hwnd as _, 13, &v as *const i32 as *const c_void, 4);
+    }
+}
+
+/// Вікно підтвердження «Так / Ні» (модальне до головного вікна).
+pub fn confirm(title: &str, text: &str) -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONWARNING, MB_YESNO};
+    unsafe { MessageBoxW(GetActiveWindow(), wide(text).as_ptr(), wide(title).as_ptr(), MB_YESNO | MB_ICONWARNING) == IDYES }
+}
+
+/// Хешування через Windows CNG (BCrypt): 1 — MD5, 2 — SHA-1, 3 — SHA-256.
+pub struct Hasher {
+    alg: windows_sys::Win32::Security::Cryptography::BCRYPT_ALG_HANDLE,
+    h: windows_sys::Win32::Security::Cryptography::BCRYPT_HASH_HANDLE,
+    len: usize,
+}
+
+impl Hasher {
+    pub fn new(algo: usize) -> Option<Self> {
+        use windows_sys::Win32::Security::Cryptography::*;
+        let (id, len) = match algo {
+            1 => (BCRYPT_MD5_ALGORITHM, 16),
+            2 => (BCRYPT_SHA1_ALGORITHM, 20),
+            3 => (BCRYPT_SHA256_ALGORITHM, 32),
+            _ => return None,
+        };
+        unsafe {
+            let mut alg = null_mut();
+            if BCryptOpenAlgorithmProvider(&mut alg, id, null(), 0) != 0 {
+                return None;
+            }
+            let mut h = null_mut();
+            if BCryptCreateHash(alg, &mut h, null_mut(), 0, null(), 0, 0) != 0 {
+                BCryptCloseAlgorithmProvider(alg, 0);
+                return None;
+            }
+            Some(Hasher { alg, h, len })
+        }
+    }
+
+    pub fn update(&mut self, b: &[u8]) -> Option<()> {
+        unsafe { (windows_sys::Win32::Security::Cryptography::BCryptHashData(self.h, b.as_ptr(), b.len() as u32, 0) == 0).then_some(()) }
+    }
+
+    pub fn finish(self) -> Option<Vec<u8>> {
+        let mut out = vec![0u8; self.len];
+        unsafe { (windows_sys::Win32::Security::Cryptography::BCryptFinishHash(self.h, out.as_mut_ptr(), out.len() as u32, 0) == 0).then_some(out) }
+    }
+}
+
+impl Drop for Hasher {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Security::Cryptography::*;
+        unsafe {
+            BCryptDestroyHash(self.h);
+            BCryptCloseAlgorithmProvider(self.alg, 0);
+        }
+    }
+}
+
+/// Розмір файлу на диску: стиснутий/розріджений розмір, округлений до кластера тома.
+pub fn size_on_disk(p: &Path) -> Option<u64> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use windows_sys::Win32::Storage::FileSystem::{GetCompressedFileSizeW, GetDiskFreeSpaceW, GetVolumePathNameW};
+    static CLUSTER: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
+    let w = wide(p);
+    unsafe {
+        let mut hi = 0u32;
+        let lo = GetCompressedFileSizeW(w.as_ptr(), &mut hi);
+        if lo == u32::MAX && windows_sys::Win32::Foundation::GetLastError() != 0 {
+            return None;
+        }
+        let size = (hi as u64) << 32 | lo as u64;
+        let mut vol = [0u16; 300];
+        let root = if GetVolumePathNameW(w.as_ptr(), vol.as_mut_ptr(), vol.len() as u32) != 0 {
+            String::from_utf16_lossy(&vol[..vol.iter().position(|&c| c == 0).unwrap_or(0)])
+        } else {
+            String::new()
+        };
+        let mut g = CLUSTER.lock().unwrap();
+        let map = g.get_or_insert_with(HashMap::new);
+        let cl = *map.entry(root.clone()).or_insert_with(|| {
+            let (mut spc, mut bps, mut free, mut total) = (0u32, 0u32, 0u32, 0u32);
+            let rw = wide(&root);
+            if GetDiskFreeSpaceW(rw.as_ptr(), &mut spc, &mut bps, &mut free, &mut total) != 0 {
+                (spc as u64 * bps as u64).max(1)
+            } else {
+                4096
+            }
+        });
+        Some(size.div_ceil(cl) * cl)
+    }
+}
