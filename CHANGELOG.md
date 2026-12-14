@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.10
+- **The folder tree follows the active panel.** When you open a folder, the tree expands the path to it, scrolls to it and highlights it. Before, the branch expanded only one level (subfolders are read in the background and expanding is animated), scrolling did not work at all, and a path through a hidden folder (AppData) stopped there. Now a hidden folder on the path is shown while the panel is inside it, and letter case in the path does not matter.
+
 ### What's new in 0.46.9
 - **Holding an arrow key in the photo viewer flips through photos.** The number in the title used to run while the screen kept the first photo: key auto-repeat (≈ 30 times a second) outran reading the photos, so none had time to appear. Now a repeat only moves on from a photo that is already shown — photos change as fast as they can be read.
 

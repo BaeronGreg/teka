@@ -63,6 +63,10 @@ impl App {
                     };
                     self.tree.ui(ui, &mut cx);
                 });
+                // прокрутка до вузла — тут, у вертикальній області (див. `Tree::scroll_req`)
+                if let Some((r, align)) = self.tree.scroll_req.take() {
+                    ui.scroll_to_rect(r, align);
+                }
                 });
                 // клік поза деревом — клавіші знову йдуть до списку файлів
                 let rect = ui.max_rect();

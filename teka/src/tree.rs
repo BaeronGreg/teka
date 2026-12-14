@@ -32,8 +32,16 @@ pub struct Tree {
     expand_next: Option<PathBuf>,
     /// Тека активної панелі, до якої дерево вже розгорнулося (дерево йде за панеллю).
     synced: Option<PathBuf>,
-    /// Розгорнути гілку «Цей ПК → диск → … → тека» й прокрутити до неї (цей кадр).
+    /// Розгорнути гілку «Цей ПК → диск → … → тека» й прокрутити до неї (кілька кадрів: розгортання
+    /// анімоване, і поки висота дерева змінюється, прокрутка одного кадру не влучала в теку).
     reveal: Option<PathBuf>,
+    /// До коли тримати `reveal`: підтеки повільних дисків читаються у фоні (до 4 с); коли теку вже
+    /// намальовано — ще 0,3 с, поки анімація розгортання змінює висоту дерева.
+    reveal_until: Option<std::time::Instant>,
+    reveal_drawn: bool,
+    /// `reveal` і тека активної панелі малими літерами (порівняння без регістру, як у Windows).
+    reveal_lc: Option<PathBuf>,
+    cur_lc: Option<PathBuf>,
     /// Зараз малюється гілка дисків (лише в ній дерево розгортається саме).
     in_drives: bool,
     /// Активна панель показує «Цей ПК» (минулий кадр).
@@ -44,6 +52,10 @@ pub struct Tree {
     collapse_all: bool,
     /// Згортання всього — у цьому кадрі (для `node`).
     closing: bool,
+    /// Куди прокрутити дерево (рядок і вирівнювання). Прокручує зовнішня вертикальна область у
+    /// `frame.rs`: дерево вкладене ще й у горизонтальну, а вона в egui 0.37 забирає ціль прокрутки
+    /// для обох осей — `scroll_to_me` із вузла дерево не прокручував (0.46.10).
+    pub scroll_req: Option<(egui::Rect, Option<egui::Align>)>,
 }
 
 /// Що зробити після клавіші в дереві.
@@ -224,8 +236,12 @@ impl Tree {
         let cur_dir = cx.current.and_then(|l| l.dir()).map(Path::to_path_buf);
         if cur_dir != self.synced {
             self.reveal = if cx.follow { cur_dir.clone() } else { None };
-            self.synced = cur_dir;
+            self.reveal_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(4));
+            self.reveal_drawn = false;
+            self.synced = cur_dir.clone();
         }
+        self.reveal_lc = self.reveal.as_deref().map(lc);
+        self.cur_lc = cur_dir.as_deref().map(lc);
         // перехід у «Цей ПК» (кнопка «Додому» тощо): згорнути всі теки й прокрутити до «Цей ПК»
         let is_pc = cx.current == Some(&Loc::ThisPc);
         if is_pc && !self.was_pc && cx.collapse_pc {
@@ -281,7 +297,7 @@ impl Tree {
             .show_header(ui, |ui| {
                 let r = item(ui, ic, crate::i18n::t("Цей ПК"), cur);
                 if scroll_pc {
-                    r.scroll_to_me(Some(egui::Align::Min));
+                    self.scroll_req = Some((r.rect, Some(egui::Align::Min)));
                 }
                 place(&r, cx, Loc::ThisPc);
             })
@@ -377,24 +393,32 @@ impl Tree {
             }
         });
         // гілку показано — більше не розгортати силоміць (користувач може згорнути)
-        self.reveal = None;
+        if self.reveal.is_some() {
+            if self.reveal_until.is_some_and(|t| std::time::Instant::now() < t) {
+                ui.ctx().request_repaint();
+            } else {
+                self.reveal = None;
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
     fn node(&mut self, ui: &mut Ui, cx: &mut TreeCx, path: &Path, label: &str, ic: Option<TextureId>, fav: bool, open: bool) {
         let id = ui.make_persistent_id(("tree", path, fav));
-        let cur = cx.current.and_then(|l| l.dir()) == Some(path);
+        let path_lc = lc(path);
+        let cur = self.cur_lc.as_ref() == Some(&path_lc);
         let kbd = self.focus && self.sel.as_deref() == Some(path);
         // автоматичне розгортання шляху до теки активної панелі
-        let reveal_here = self.in_drives && self.reveal.as_deref().is_some_and(|r| r.starts_with(path));
-        if reveal_here && self.reveal.as_deref() != Some(path) {
+        let reveal_here = self.in_drives && self.reveal_lc.as_ref().is_some_and(|r| r.starts_with(&path_lc));
+        let reveal_end = reveal_here && self.reveal_lc.as_ref() == Some(&path_lc);
+        if reveal_here && !reveal_end {
             let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
             if !st.is_open() {
                 st.set_open(true);
                 st.store(ui.ctx());
             }
         }
-        let scroll_here = reveal_here && self.reveal.as_deref() == Some(path);
+        let scroll_here = reveal_end;
         self.visible.push((path.to_path_buf(), id));
         if self.closing {
             let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
@@ -422,10 +446,15 @@ impl Tree {
                 let r = item(ui, ic, label, cur);
                 if kbd {
                     ui.painter().rect_stroke(r.rect.expand(1.0), 2.0, egui::Stroke::new(1.0_f32, crate::app::accent()), egui::StrokeKind::Inside);
-                    r.scroll_to_me(None);
+                    self.scroll_req = Some((r.rect, None));
                 }
                 if scroll_here {
-                    r.scroll_to_me(Some(egui::Align::Center));
+                    self.scroll_req = Some((r.rect, Some(egui::Align::Center)));
+                    if !self.reveal_drawn {
+                        self.reveal_drawn = true;
+                        let soon = std::time::Instant::now() + std::time::Duration::from_millis(300);
+                        self.reveal_until = Some(self.reveal_until.map_or(soon, |t| t.min(soon)));
+                    }
                 }
                 if r.clicked() || r.secondary_clicked() {
                     self.focus = true;
@@ -463,7 +492,19 @@ impl Tree {
                 if subs.as_ref().is_none_or(|s| s.is_empty()) {
                     ui.weak(crate::i18n::t(if subs.is_none() { crate::pane::loading(path) } else { "(порожньо)" }));
                 }
-                let subs = subs.unwrap_or_default();
+                let mut subs = subs.unwrap_or_default();
+                // шлях до теки панелі йде через приховану теку (AppData…) — показувати її, поки панель там
+                // (лише на час розгортання не годиться: тека зникала, гілка коротшала, прокрутка злітала)
+                let on_path = self.in_drives && self.cur_lc.as_ref().is_some_and(|c| c.starts_with(&path_lc) && *c != path_lc);
+                if on_path {
+                    if let Some(next) = self.synced.as_deref().and_then(|r| r.components().nth(path.components().count())) {
+                        let child = path.join(next);
+                        let child_lc = lc(&child);
+                        if !subs.iter().any(|(_, p)| lc(p) == child_lc) {
+                            subs.push((next.as_os_str().to_string_lossy().into_owned(), child));
+                        }
+                    }
+                }
                 let ctx = ui.ctx().clone();
                 for (n, p) in subs {
                     let ic = cx.icons.for_dir(&ctx, &p);
@@ -476,6 +517,11 @@ impl Tree {
             ui.ctx().request_repaint();
         }
     }
+}
+
+/// Шлях малими літерами: Windows не розрізняє регістр («E:\downloads» і «E:\Downloads» — та сама тека).
+fn lc(p: &Path) -> PathBuf {
+    PathBuf::from(p.to_string_lossy().to_lowercase())
 }
 
 /// Група дерева (Обране, Колекції, Бібліотеки…): клік по назві згортає/розгортає.
