@@ -42,7 +42,7 @@ Menu icons come from [Lucide](https://lucide.dev) (ISC license, see `teka/assets
 
 ## Download
 Ready-made files are in **Releases** (built automatically by GitHub Actions for every new version in `main`):
-- **`TekaSetup.exe`** — the installer: choose a folder (by default `C:\Program Files\Teka`), Start menu and desktop shortcuts, background mode with an icon by the clock; uninstall via Settings → Apps → Installed apps.
+- **`TekaSetup.exe`** — the installer: choose a folder (by default `C:\Program Files\Teka`), Start menu and desktop shortcuts, background mode with an icon by the clock; uninstall via Settings → Apps → Installed apps. Without a window: `TekaSetup.exe --install --silent` (`--dir="folder"`, `--desktop`), `Teka.exe --uninstall --silent`.
 - **`Teka.exe`** — the portable version: put the file in any folder and run it.
 
 Requires Windows 10 1903 or later (x64). Release files are built by GitHub Actions from this repository.

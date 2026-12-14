@@ -95,11 +95,17 @@ fn main() -> eframe::Result<()> {
         std::process::exit(if r.is_ok() { 0 } else { 1 });
     }
     if args.iter().any(|a| a == "--uninstall") {
-        install::run_uninstall();
+        let code = install::run_uninstall(install::is_silent(&args));
+        if install::is_silent(&args) {
+            std::process::exit(code);
+        }
         return Ok(());
     }
     if let Ok(exe) = std::env::current_exe() {
         if install::is_setup(&exe, &args) {
+            if install::is_silent(&args) {
+                std::process::exit(install::run_silent(&args));
+            }
             return install::run_setup();
         }
     }

@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.11
+- **Installing without a window.** `TekaSetup.exe --install --silent` installs Teka with the default choices (folder `C:\Program Files\Teka`, a Start menu shortcut, background mode) and shows no window; `--dir="folder"` picks another folder, `--desktop` adds a desktop shortcut too. When updating, the folder, shortcuts and settings stay as they were. Uninstalling without questions: `Teka.exe --uninstall --silent` (settings are kept). This lets winget and admin scripts install Teka.
+
 ### What's new in 0.46.10
 - **The folder tree follows the active panel.** When you open a folder, the tree expands the path to it, scrolls to it and highlights it. Before, the branch expanded only one level (subfolders are read in the background and expanding is animated), scrolling did not work at all, and a path through a hidden folder (AppData) stopped there. Now a hidden folder on the path is shown while the panel is inside it, and letter case in the path does not matter.
 

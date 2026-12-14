@@ -6,6 +6,9 @@
 //! (HKCU `…\Uninstall\Teka`). Видалення — звідти ж (`Teka.exe --uninstall`). Тека встановлення має
 //! бути доступна для запису: налаштування й далі лежать поруч з exe, а оновлення з програми
 //! працює так само, як у портативній версії.
+//!
+//! Без вікна (0.46.11, для winget і сценаріїв): `TekaSetup.exe --install --silent [--dir=ТЕКА] [--desktop]`
+//! і `Teka.exe --uninstall --silent` (налаштування лишаються). Код виходу: 0 — успіх, 1 — помилка.
 
 use std::path::{Path, PathBuf};
 
@@ -160,6 +163,7 @@ pub fn install_to(src: &Path, t: &Target, version: &str) -> Result<PathBuf, Stri
         ("DisplayIcon", exe_s.to_string()),
         ("InstallLocation", t.dir.to_string_lossy().into_owned()),
         ("UninstallString", format!("\"{exe_s}\" --uninstall")),
+        ("QuietUninstallString", format!("\"{exe_s}\" --uninstall --silent")),
         ("URLInfoAbout", format!("https://github.com/{}", crate::update::REPO)),
         ("Shortcuts", lnks),
     ] {
@@ -287,6 +291,51 @@ pub(crate) fn pick_folder_titled(start: &Path, title: &str) -> Option<PathBuf> {
         let s = name.to_string().ok();
         CoTaskMemFree(Some(name.0 as _));
         s.map(PathBuf::from)
+    }
+}
+
+// ---------------------------------------------------------------- встановлення без вікна
+
+/// Чи просили працювати без вікон (`--silent`; `/S`, `/silent`, `/quiet` — звичні ключі установників).
+pub fn is_silent(args: &[String]) -> bool {
+    args.iter().any(|a| matches!(a.to_lowercase().as_str(), "--silent" | "/s" | "/silent" | "/quiet" | "/verysilent"))
+}
+
+/// Параметри тихого встановлення: тека (`--dir=…`) і ярлик на робочому столі (`--desktop`).
+fn silent_opts(args: &[String]) -> (Option<PathBuf>, bool) {
+    let dir = args.iter().find_map(|a| a.strip_prefix("--dir=")).map(|d| PathBuf::from(d.trim_matches('"').trim_end_matches('\\')));
+    (dir.filter(|d| !d.as_os_str().is_empty()), args.iter().any(|a| a == "--desktop"))
+}
+
+/// Встановлення без вікна: як кнопка «Встановити» з типовими значеннями. Під час оновлення
+/// тека, ярлики й налаштування лишаються ті, що були. Повертає код виходу.
+pub fn run_silent(args: &[String]) -> i32 {
+    crate::win::init();
+    crate::win::com_init();
+    let (dir_arg, desktop_arg) = silent_opts(args);
+    let old_dir = installed_dir();
+    let Some(dir) = dir_arg.or_else(|| old_dir.clone()).or_else(default_dir) else { return 1 };
+    if check_dir(&dir).is_err() {
+        return 1;
+    }
+    let Ok(src) = std::env::current_exe() else { return 1 };
+    let had = reg_get(uninstall_key(), Some("Shortcuts")).unwrap_or_default().to_lowercase();
+    let had_desktop = desktop_lnk().is_some_and(|d| had.contains(&d.to_string_lossy().to_lowercase()));
+    let cfg: Option<crate::config::Config> = std::fs::read_to_string(crate::config::data_dir_for(&dir).join("teka.json")).ok().and_then(|s| serde_json::from_str(&s).ok());
+    unregister(uninstall_key());
+    let mut lnks: Vec<PathBuf> = start_menu_lnk().into_iter().collect();
+    if desktop_arg || had_desktop {
+        lnks.extend(desktop_lnk());
+    }
+    let t = Target { dir, lnks, key: uninstall_key().into() };
+    match install_to(&src, &t, &crate::update::current()) {
+        Ok(_) => {
+            // нове встановлення — як у вікні (фоновий режим так, автозапуск ні); оновлення — як було
+            let (bg, update_check, lang) = cfg.map_or((true, true, String::new()), |c| (c.nav.background, c.nav.update_check, c.nav.lang));
+            apply_options(&crate::config::data_dir_for(&t.dir), bg, false, update_check, &lang);
+            0
+        }
+        Err(_) => 1,
     }
 }
 
@@ -531,25 +580,28 @@ fn ask(kind: Ask, title: &str, text: &str) -> i32 {
 
 /// Видалення (викликає Windows з «Встановлених програм»): запит, прибирання слідів у системі,
 /// видалення файлів після завершення цього процесу.
-pub fn run_uninstall() {
+/// `silent` — без запитань (winget): налаштування лишаються. Повертає код виходу.
+pub fn run_uninstall(silent: bool) -> i32 {
     crate::i18n::set(&crate::config::Config::load().nav.lang);
     let title = crate::i18n::t("Видалення «Теки»");
     // видаляємо лише справжню встановлену копію: портативну «Теку» цей параметр не чіпає
     let dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
     let (true, Some(dir)) = (is_installed(), dir) else {
-        ask(Ask::Info, title, crate::i18n::t("Ця «Тека» портативна — її не встановлено в систему.\nЩоб прибрати її, просто видаліть файл Teka.exe."));
-        return;
+        if !silent {
+            ask(Ask::Info, title, crate::i18n::t("Ця «Тека» портативна — її не встановлено в систему.\nЩоб прибрати її, просто видаліть файл Teka.exe."));
+        }
+        return 1;
     };
-    if ask(Ask::YesNo, title, crate::i18n::t("Видалити «Теку» з цього комп'ютера?")) != 1 {
-        return;
+    if !silent && ask(Ask::YesNo, title, crate::i18n::t("Видалити «Теку» з цього комп'ютера?")) != 1 {
+        return 1;
     }
     let data = crate::config::data_dir_for(&dir);
-    let mut keep = false;
-    if has_data(&data) {
+    let mut keep = silent;
+    if !silent && has_data(&data) {
         match ask(Ask::YesNoCancel, title, crate::i18n::t("Видалити також ваші налаштування «Теки» (вкладки, обране, мітки, журнал)?\n\n«Так» — видалити все.\n«Ні» — лишити налаштування на випадок повторного встановлення.")) {
             1 => {}
             0 => keep = true,
-            _ => return,
+            _ => return 1,
         }
     }
     // запущена «Тека» (зокрема у фоні) тримає свій exe — попросити її завершитися
@@ -573,14 +625,28 @@ pub fn run_uninstall() {
     if !keep {
         remove_data(&data, &dir);
     }
-    ask(Ask::Info, title, crate::i18n::t("«Теку» видалено."));
+    if !silent {
+        ask(Ask::Info, title, crate::i18n::t("«Теку» видалено."));
+    }
     // файли програми — після завершення цього процесу (тому вже після останнього вікна)
     remove_files_later(&dir);
+    0
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silent_switches() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(is_silent(&a(&["--install", "--silent"])));
+        assert!(is_silent(&a(&["/S"])));
+        assert!(!is_silent(&a(&["--install"])));
+        assert_eq!(silent_opts(&a(&["--dir=D:\\Apps\\Teka\\", "--desktop"])), (Some(PathBuf::from(r"D:\Apps\Teka")), true));
+        assert_eq!(silent_opts(&a(&["--dir=\"C:\\Program Files\\Teka\""])), (Some(PathBuf::from(r"C:\Program Files\Teka")), false));
+        assert_eq!(silent_opts(&a(&["--dir="])), (None, false));
+    }
 
     #[test]
     fn setup_is_recognised_by_name() {
