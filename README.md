@@ -2,6 +2,8 @@
 
 **English** · [Українська](README.uk.md)
 
+<a href="https://buymeacoffee.com/baeronsogif"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="40"></a>
+
 **Teka** is a fast two-pane file manager for Windows and an alternative to File Explorer, written in Rust ([egui](https://github.com/emilk/egui)).
 The interface is available in **English, Ukrainian, Polish, German, Spanish and French**. By default it follows the Windows display language (any other language falls back to English); it can be changed in Settings → Interface → Language and scale.
 It is a single file: the portable `Teka.exe` (settings are kept in `teka.json` next to it) or the installer `TekaSetup.exe`.
@@ -76,6 +78,11 @@ The application to SignPath Foundation is under review; until it is approved, re
 
 ## Privacy policy
 See [PRIVACY.md](PRIVACY.md). In short: Teka collects no data about you or your files and has no telemetry. This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it; the only request made without an explicit action is the check for a new version on GitHub, which can be turned off in the installer and in the settings.
+
+## Support
+Teka is free. If it is useful to you, you can support its development:
+
+[![Buy Me a Coffee](https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png)](https://buymeacoffee.com/baeronsogif)
 
 ## License
 MIT — see [LICENSE](LICENSE).

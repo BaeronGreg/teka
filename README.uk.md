@@ -2,6 +2,8 @@
 
 [English](README.md) · **Українська**
 
+<a href="https://buymeacoffee.com/baeronsogif"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="40"></a>
+
 **Тека** — швидкий двопанельний файловий менеджер для Windows, заміна Провідника. Інтерфейс — **українською, англійською, польською, німецькою, іспанською й французькою**. Типово мова — як у Windows (для інших мов Windows — англійська); змінити: Налаштування → Інтерфейс → Мова й масштаб.
 Написаний на Rust ([egui](https://github.com/emilk/egui)). Один файл: портативний `Teka.exe` (налаштування — `teka.json` поруч із ним) або установник `TekaSetup.exe`.
 
@@ -73,6 +75,11 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 ## Приватність
 Див. [PRIVACY.md](PRIVACY.md). Коротко: «Тека» не збирає даних про вас чи ваші файли й не має телеметрії. Без вашої дії вона лише перевіряє нову версію на GitHub — це можна вимкнути в установнику й у налаштуваннях.
+
+## Підтримати
+«Тека» безкоштовна. Якщо вона вам корисна, можна підтримати її розвиток:
+
+[![Buy Me a Coffee](https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png)](https://buymeacoffee.com/baeronsogif)
 
 ## Ліцензія
 MIT — див. [LICENSE](LICENSE).
