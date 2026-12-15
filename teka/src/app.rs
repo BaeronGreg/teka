@@ -215,6 +215,8 @@ pub struct App {
     hotkey: Option<crate::system::Hotkey>,
     /// Фоновий режим (0.26): значок у треї, хук подвійного кліку по робочому столу, вікно першого запуску.
     tray: Option<crate::background::Tray>,
+    /// Діагностика безперервних кадрів (`crashlog::RepaintWatch`).
+    repaint_watch: crate::crashlog::RepaintWatch,
     desk: Option<crate::background::DesktopHook>,
     /// Хук Win+E (коли ввімкнено «Win+E відкриває «Теку»»).
     wine: Option<crate::background::WinEHook>,
@@ -313,6 +315,15 @@ impl eframe::App for App {
             crate::system::quit_now();
         }
         self.update_steps();
+        self.repaint_watch.frame(ctx);
+        if cfg!(debug_assertions) && std::env::var_os("TEKA_REPAINT_TEST").is_some() {
+            ctx.request_repaint(); // перевірка `RepaintWatch`: штучні безперервні кадри
+        }
+        if crate::system::take_closed_to_tray() {
+            // вікно вже сховано в підкласі (WM_CLOSE) — записати налаштування й узгодити стан winit
+            self.save_config();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
         if ctx.input(|i| i.viewport().close_requested()) {
             self.save_config();
             if self.tray.is_some() && !crate::background::quitting() {

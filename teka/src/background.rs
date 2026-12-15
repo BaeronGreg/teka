@@ -22,6 +22,18 @@ pub fn quitting() -> bool {
     QUIT.load(Ordering::Relaxed)
 }
 
+/// Розбудити потік вікна (кадр egui), напр. після того, як вікно сховали поза egui.
+pub fn wake_ui() {
+    if let Some(c) = TRAY_CTX.get() {
+        c.request_repaint();
+    }
+}
+
+/// Фоновий режим діє: значок у треї є і «Вихід» не вибрано — закриття вікна лише ховає його.
+pub fn hides_on_close() -> bool {
+    TRAY_HWND.load(Ordering::Relaxed) != 0 && !quitting()
+}
+
 // ---------------------------------------------------------------- автозапуск
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -413,6 +425,8 @@ impl Drop for Tray {
             // синхронно: значок має зникнути до виходу процесу
             SendMessageTimeoutW(self.hwnd as _, 0x0010, 0, 0, 0x2, 1000, &mut r); // WM_CLOSE, SMTO_ABORTIFHUNG
         }
+        // фоновий режим вимкнено — закриття вікна знову завершує програму (`hides_on_close`)
+        let _ = TRAY_HWND.compare_exchange(self.hwnd, 0, Ordering::Relaxed, Ordering::Relaxed);
     }
 }
 

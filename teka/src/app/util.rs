@@ -79,7 +79,22 @@ pub(super) fn set_wallpaper(p: &Path) -> Result<(), String> {
 pub fn frequent(n: &crate::config::NavPrefs, max: usize) -> Vec<PathBuf> {
     let mut v: Vec<(&String, &u32)> = n.visits.iter().filter(|(_, c)| **c >= 3).collect();
     v.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
-    v.into_iter().map(|(p, _)| PathBuf::from(p)).filter(|p| win::dir_available(p)).take(max).collect()
+    v.into_iter().map(|(p, _)| PathBuf::from(p)).filter(|p| dir_available_cached(p)).take(max).collect()
+}
+
+/// `win::dir_available` з пам'яттю на 5 с: `frequent` викликається щокадру, а теки, що часто
+/// відвідують, — десятки; перевіряти кожну на диску в кожному кадрі марно (0.46.13).
+fn dir_available_cached(p: &Path) -> bool {
+    use std::time::{Duration, Instant};
+    static CACHE: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (bool, Instant)>>> = std::sync::Mutex::new(None);
+    if let Some(&(ok, at)) = CACHE.lock().unwrap().get_or_insert_with(Default::default).get(p) {
+        if at.elapsed() < Duration::from_secs(5) {
+            return ok;
+        }
+    }
+    let ok = win::dir_available(p);
+    CACHE.lock().unwrap().get_or_insert_with(Default::default).insert(p.to_path_buf(), (ok, Instant::now()));
+    ok
 }
 
 /// Куди веде кнопка «Додому».

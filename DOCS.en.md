@@ -106,6 +106,11 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.13
+- **The close button in background mode always hides the window to the tray.** After a few hours of work Teka sometimes stopped reacting to the close button (and to closing from the taskbar), while the rest of the window kept working. Now the window is hidden right away at the Windows level instead of through the UI engine. Without background mode the close button still exits.
+- **Less work in every frame.** The list of frequently visited folders no longer checks every folder on disk in every frame — only once every few seconds.
+- **Diagnostics for endless repainting.** If the window keeps drawing frames for a minute without any user input, Teka writes to the local crash log (`teka-crash.log`) which places in the code asked for it. Nothing is sent anywhere.
+
 ### What's new in 0.46.12
 - **Shortcut properties show what the shortcut points to.** For a shortcut (.lnk) the Properties window has a “Shortcut” card: the target (the full path — a click opens its folder and selects the file), arguments, the start-in folder and the comment, plus a “Show target in folder” button. A Microsoft Store app shortcut shows the app's name; a target that no longer exists is marked “(not found)”. The “Opens with” row is gone for shortcuts. Symbolic links and junctions get a similar card showing where the link leads.
 - **Cards in Properties are aligned.** Cards in the left and right columns of the same row have the same height, so their borders and titles line up.

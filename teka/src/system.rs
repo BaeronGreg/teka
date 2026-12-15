@@ -231,9 +231,21 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
         .ok();
 }
 
+/// Вікно сховано хрестиком у фоновому режимі (`watch_end_session`) — повідомити egui в наступному кадрі.
+static CLOSED_TO_TRAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Чи сховали вікно хрестиком від минулого кадру (тоді записати налаштування й надіслати egui `Visible(false)`).
+pub fn take_closed_to_tray() -> bool {
+    CLOSED_TO_TRAY.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Завершення сеансу Windows (0.42): winit не обробляє WM_QUERYENDSESSION/WM_ENDSESSION, і процес
 /// просто завершується — тому головне вікно «підкласується» й недописані налаштування пишуться тут
 /// (`config::flush`). Викликати щокадру: підкласує один раз, коли головне вікно вже відоме.
+///
+/// Той самий підклас ховає вікно хрестиком у фоновому режимі (0.46.13): через egui закриття після
+/// кількох годин роботи інколи губилося — вікно реагувало на все, крім хрестика (і `WM_CLOSE`).
+/// Тепер вікно ховається тут, до winit, а egui лише дізнається про це (`take_closed_to_tray`).
 pub fn watch_end_session() {
     use std::sync::atomic::{AtomicBool, Ordering};
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
@@ -241,9 +253,17 @@ pub fn watch_end_session() {
     unsafe extern "system" fn proc_(hwnd: *mut c_void, msg: u32, wp: usize, lp: isize, _id: usize, _data: usize) -> isize {
         const WM_QUERYENDSESSION: u32 = 0x11;
         const WM_ENDSESSION: u32 = 0x16;
+        const WM_CLOSE: u32 = 0x10;
         if msg == WM_QUERYENDSESSION || (msg == WM_ENDSESSION && wp != 0) {
             crate::config::flush();
             crate::shellwin::revoke_all();
+        }
+        if msg == WM_CLOSE && crate::background::hides_on_close() {
+            use windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow;
+            unsafe { ShowWindow(hwnd as _, 0) }; // SW_HIDE
+            CLOSED_TO_TRAY.store(true, std::sync::atomic::Ordering::Relaxed);
+            crate::background::wake_ui();
+            return 0;
         }
         unsafe { DefSubclassProc(hwnd as _, msg, wp, lp) }
     }

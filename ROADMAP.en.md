@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.46.12** (2026-12-15). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.46.13** (2026-12-15). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -53,6 +53,7 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 - 0.46.9: holding an arrow key in the photo viewer flips through photos.
 - 0.46.10: the folder tree expands, scrolls to and highlights the active panel's folder.
 - 0.46.11: installing and uninstalling without a window (`--silent`) — for winget.
+- 0.46.13: the close button in background mode reliably hides the window to the tray; frequent folders are not checked every frame.
 - 0.46.12: shortcut properties show the target, arguments and start-in folder; symbolic links and junctions; aligned cards.
 - 0.46.8: “Open with ▸” with a list of apps and “Choose another app” (also sets the default app), “This PC” no longer freezes, EXIF-rotated photos open at once, compact crash log with “Report on GitHub”, sorting by name without an arrow, the scrollbar no longer flickers, narrow “Servers” menu.
 - 0.46.7: batch rename after Directory Opus, own format per folder, Japanese and Chinese names, working links, editing a saved server, small fixes.

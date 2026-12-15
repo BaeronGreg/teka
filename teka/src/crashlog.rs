@@ -198,6 +198,56 @@ pub fn record(body: &str) {
     let _ = std::fs::write(new_path(), entry.as_bytes());
 }
 
+/// Запис без повідомлення при наступному запуску (діагностика, як короткі фризи).
+pub fn note(body: &str) {
+    append(&format!("{}{body}\n", header()));
+}
+
+/// Безперервні кадри без вводу (0.46.13): після годин роботи вікно інколи малювало кадр за кадром
+/// (≈ 70 % ядра) і росло в пам'яті, а відтворити це не вдавалося. Якщо кадри йдуть хвилину поспіль
+/// без жодного вводу, у журнал (не частіше ніж раз на годину) пишуться місця коду, що просили
+/// перемалювати (`Context::repaint_causes` — файл і рядок кожного `request_repaint`).
+#[derive(Default)]
+pub struct RepaintWatch {
+    last: Option<std::time::Instant>,
+    since: Option<std::time::Instant>,
+    frames: u32,
+    causes: std::collections::HashMap<String, u32>,
+    written: Option<std::time::Instant>,
+}
+
+impl RepaintWatch {
+    /// Викликати раз на кадр головного вікна.
+    pub fn frame(&mut self, ctx: &egui::Context) {
+        let now = std::time::Instant::now();
+        let input = ctx.input(|i| !i.events.is_empty() || i.pointer.any_down() || i.pointer.is_moving());
+        let gap = self.last.map_or(f32::MAX, |t| now.duration_since(t).as_secs_f32());
+        self.last = Some(now);
+        if input || gap > 0.5 {
+            self.since = None;
+            self.frames = 0;
+            self.causes.clear();
+            return;
+        }
+        let since = *self.since.get_or_insert(now);
+        self.frames += 1;
+        for c in ctx.repaint_causes() {
+            *self.causes.entry(format!("{}:{} {}", c.file, c.line, c.reason)).or_default() += 1;
+        }
+        let secs = now.duration_since(since).as_secs();
+        if secs >= 60 && self.written.is_none_or(|w| w.elapsed().as_secs() >= 3600) {
+            self.written = Some(now);
+            let mut v: Vec<_> = self.causes.iter().collect();
+            v.sort_by(|a, b| b.1.cmp(a.1));
+            let list: String = v.iter().take(20).map(|(k, n)| format!("  {n} × {k}\n")).collect();
+            note(&format!("Безперервні кадри без вводу: {} кадрів за {secs} с\nЗапити перемальовування:\n{list}", self.frames));
+            self.since = None;
+            self.frames = 0;
+            self.causes.clear();
+        }
+    }
+}
+
 fn append(text: &str) {
     let p = path();
     trim(&p);

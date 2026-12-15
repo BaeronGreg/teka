@@ -245,6 +245,7 @@ impl App {
             ftp_lists: Vec::new(),
             hotkey,
             tray,
+            repaint_watch: Default::default(),
             desk,
             wine: if crate::system::win_e_replaced() { crate::background::WinEHook::start(cc.egui_ctx.clone()).ok() } else { None },
             started_bg,
