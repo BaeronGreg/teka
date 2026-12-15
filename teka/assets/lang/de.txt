@@ -4338,3 +4338,5 @@ uk: {} с
 de: {} s
 uk: Відкрити вікно копіювання
 de: Kopierfenster öffnen
+uk: Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування
+de: Klicken öffnet das Fenster; Rechtsklick zum Pausieren oder Abbrechen

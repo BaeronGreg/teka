@@ -4338,3 +4338,5 @@ uk: {} с
 en: {} s
 uk: Відкрити вікно копіювання
 en: Open the copy window
+uk: Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування
+en: Click to open the window; right-click to pause or cancel

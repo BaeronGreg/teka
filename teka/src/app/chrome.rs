@@ -286,7 +286,7 @@ impl App {
                     let copy_now = crate::copier::current();
                     let copy_here = copy_now.as_ref().is_some_and(|p| !self.copy_win.shown(p, self.nav.copy_progress == 0));
                     let busy_w = if copy_here {
-                        360.0
+                        36.0 // кільце ходу копіювання
                     } else if self.jobs.busy() > 0 || msg {
                         220.0
                     } else {
@@ -317,54 +317,57 @@ impl App {
                         help_now = x_right - ui.cursor().max.x;
                         let busy = self.jobs.busy();
                         if let Some(pr) = copy_now.filter(|_| copy_here) {
-                            // власне копіювання на панелі: картка з назвою, відсотком, швидкістю й тонкою смугою
-                            // (клік — вікно ходу), праворуч кнопки «вікно», «пауза», «скасувати»
+                            // власне копіювання на панелі — кільце з відсотком (≈ 30 px): клік — вікно ходу,
+                            // наведення — підказка, права кнопка — пауза, скасування, вікно
                             use std::sync::atomic::Ordering::Relaxed;
-                            let ctx2 = ui.ctx().clone();
-                            let reopen = || ctx2.data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
-                            if ui.add(crate::menuicons::gbutton(ui, "✕").frame(false)).on_hover_text(crate::i18n::t("Скасувати")).clicked() {
-                                pr.cancel.store(true, Relaxed);
-                                pr.answer(crate::copier::Answer::Cancel, false);
-                            }
                             let paused = pr.paused.load(Relaxed);
-                            if ui.add(crate::menuicons::gbutton(ui, if paused { "▶" } else { "⏸" }).frame(false)).on_hover_text(if paused { crate::i18n::t("Продовжити") } else { crate::i18n::t("Пауза") }).clicked() {
-                                pr.paused.store(!paused, Relaxed);
-                            }
-                            if ui.add(crate::menuicons::gbutton(ui, "⛶").frame(false)).on_hover_text(crate::i18n::t("Відкрити вікно копіювання")).clicked() {
-                                reopen();
-                            }
                             let f = pr.fraction();
                             let title = if pr.mv { crate::i18n::t("Переміщення") } else { crate::i18n::t("Копіювання") };
                             let eta = pr.eta().filter(|_| !paused).map(|s| if s >= 60 { crate::tr!(" · ще {} хв {} с", s / 60, s % 60) } else { crate::tr!(" · ще {s} с", s) }).unwrap_or_default();
                             let txt = crate::tr!("{} {}/{} · {}/с{eta}", title, pr.files_done.load(Relaxed), pr.files_total.load(Relaxed), crate::model::fmt_size(pr.speed() as u64), eta);
                             let cur = pr.current.lock().unwrap().clone();
-                            let w = (ui.available_width() - used).clamp(0.0, 280.0);
-                            if w > 90.0 {
-                                let (r, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
-                                let pl = crate::theme::pal();
-                                let tint = if paused { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
-                                let p = ui.painter();
-                                p.rect(r, 6.0, if resp.hovered() { pl.hover } else { pl.list_bg }, egui::Stroke::new(1.0, pl.line), egui::StrokeKind::Inside);
-                                // тонка смуга внизу картки
-                                let bar = egui::Rect::from_min_max(egui::pos2(r.left() + 8.0, r.bottom() - 7.0), egui::pos2(r.right() - 8.0, r.bottom() - 4.0));
-                                p.rect_filled(bar, 1.5, pl.bar_bg);
-                                if f > 0.0 {
-                                    let mut fb = bar;
-                                    fb.set_width((bar.width() * f).max(3.0));
-                                    p.rect_filled(fb, 1.5, tint);
-                                }
-                                let y = r.top() + 11.0;
-                                let left = p.text(egui::pos2(r.left() + 8.0, y), egui::Align2::LEFT_CENTER, format!("{title} {:.0} %", f * 100.0), egui::FontId::proportional(12.5), pl.text);
-                                let right = if paused { crate::i18n::t("пауза").to_string() } else { format!("{}/с{eta}", crate::model::fmt_size(pr.speed() as u64)) };
-                                let g = ui.painter().layout_no_wrap(right, egui::FontId::proportional(11.0), if paused { tint } else { pl.dim });
-                                if g.size().x < r.right() - 8.0 - left.right() - 10.0 {
-                                    ui.painter().galley(egui::pos2(r.right() - 8.0 - g.size().x, y - g.size().y / 2.0), g, pl.dim);
-                                }
-                                let resp = resp.on_hover_text(format!("{txt}\n{cur}\n{}", crate::i18n::t("Клацніть, щоб відкрити вікно")));
-                                if resp.clicked() {
-                                    reopen();
-                                }
+                            let pl = crate::theme::pal();
+                            let tint = if paused { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
+                            let (r, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
+                            let p = ui.painter();
+                            if resp.hovered() {
+                                p.circle_filled(r.center(), 15.0, pl.hover);
                             }
+                            let (c, rad) = (r.center(), 11.5);
+                            p.circle_stroke(c, rad, egui::Stroke::new(3.0, pl.bar_bg));
+                            if f > 0.0 {
+                                // дуга від верху за годинниковою стрілкою
+                                let n = ((f * 48.0).ceil() as usize).max(2);
+                                let pts: Vec<egui::Pos2> = (0..=n)
+                                    .map(|i| {
+                                        let a = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * f * i as f32 / n as f32;
+                                        c + vec2(a.cos(), a.sin()) * rad
+                                    })
+                                    .collect();
+                                p.add(egui::Shape::line(pts, egui::Stroke::new(3.0, tint)));
+                            }
+                            p.text(c, egui::Align2::CENTER_CENTER, format!("{:.0}%", (f * 100.0).floor()), egui::FontId::proportional(8.5), if paused { tint } else { pl.text });
+                            let state = if paused { crate::i18n::t("пауза").to_string() } else { String::new() };
+                            let resp = resp.on_hover_text(format!("{txt}{}\n{cur}\n{}", if state.is_empty() { String::new() } else { format!(" · {state}") }, crate::i18n::t("Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування")));
+                            if resp.clicked() {
+                                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
+                            }
+                            resp.context_menu(|ui| {
+                                if ui.add(crate::menuicons::gbutton(ui, "⛶ Відкрити вікно копіювання").frame(false)).clicked() {
+                                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
+                                    ui.close();
+                                }
+                                if ui.add(crate::menuicons::gbutton(ui, if paused { "▶ Продовжити" } else { "⏸ Пауза" }).frame(false)).clicked() {
+                                    pr.paused.store(!paused, Relaxed);
+                                    ui.close();
+                                }
+                                let red = crate::menuicons::tone_color(crate::menuicons::Tone::Red);
+                                if ui.add(crate::menuicons::gbutton_c(ui, "✕ Скасувати", Some(red)).frame(false)).clicked() {
+                                    pr.cancel.store(true, Relaxed);
+                                    pr.answer(crate::copier::Answer::Cancel, false);
+                                    ui.close();
+                                }
+                            });
                             ui.ctx().request_repaint_after(Duration::from_millis(250));
                         } else if busy > 0 {
                             ui.add(egui::Spinner::new());
