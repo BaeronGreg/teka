@@ -9,6 +9,7 @@
 //!
 //! Без вікна (0.46.11, для winget і сценаріїв): `TekaSetup.exe --install --silent [--dir=ТЕКА] [--desktop]`
 //! і `Teka.exe --uninstall --silent` (налаштування лишаються). Код виходу: 0 — успіх, 1 — помилка.
+//! Без вікна UAC не запитується: без прав адміністратора нове встановлення йде в `%LOCALAPPDATA%\Programs\Teka`.
 
 use std::path::{Path, PathBuf};
 
@@ -314,7 +315,17 @@ pub fn run_silent(args: &[String]) -> i32 {
     crate::win::com_init();
     let (dir_arg, desktop_arg) = silent_opts(args);
     let old_dir = installed_dir();
-    let Some(dir) = dir_arg.or_else(|| old_dir.clone()).or_else(default_dir) else { return 1 };
+    let explicit = dir_arg.is_some() || old_dir.is_some();
+    let Some(mut dir) = dir_arg.or_else(|| old_dir.clone()).or_else(default_dir) else { return 1 };
+    // без вікна запит UAC ніхто не підтвердить, і встановлення зависло б (перевірка winget, 0.46.14):
+    // без прав адміністратора нове встановлення йде в теку користувача, а явно вказана захищена тека — помилка
+    if crate::system::protected_dir(&dir) && !crate::system::is_admin() {
+        if explicit {
+            return 1;
+        }
+        let Some(user) = std::env::var_os("LOCALAPPDATA") else { return 1 };
+        dir = PathBuf::from(user).join("Programs").join("Teka");
+    }
     if check_dir(&dir).is_err() {
         return 1;
     }
