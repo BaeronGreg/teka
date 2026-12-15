@@ -495,3 +495,30 @@ pub(super) fn seek_penalty(letter: char) -> Option<bool> {
         }
     }
 }
+
+/// Скільки файлів копіювати водночас для пари тек (0.46.16): на HDD, флешках і невідомих носіях — по одному
+/// (кілька потоків на одній механічній головці лише сповільнюють), між SSD і мережевими теками — 4.
+pub fn copy_threads_auto(src: &std::path::Path, dst: &std::path::Path) -> usize {
+    // 0 — повільний/невідомий носій, 1 — SSD, 2 — мережа
+    let medium = |p: &std::path::Path| -> u8 {
+        let s = p.to_string_lossy();
+        if s.starts_with(r"\\") {
+            return 2;
+        }
+        let b = s.as_bytes();
+        if b.len() < 2 || b[1] != b':' || !b[0].is_ascii_alphabetic() {
+            return 0;
+        }
+        let letter = (b[0] as char).to_ascii_uppercase();
+        match unsafe { GetDriveTypeW(wide(&format!("{letter}:\\")).as_ptr()) } {
+            4 => 2,                                                // DRIVE_REMOTE
+            3 if seek_penalty(letter) == Some(false) && !is_usb(letter) => 1, // DRIVE_FIXED без «штрафу» — SSD
+            _ => 0,
+        }
+    };
+    if medium(src) == 0 || medium(dst) == 0 {
+        1
+    } else {
+        4
+    }
+}

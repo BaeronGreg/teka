@@ -425,10 +425,21 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                             ui.add_space(2.0);
                         }
                         if !ghost.is_empty() {
-                            // видно поточну теку й скільки влізе сліду після неї
-                            let m = ui.min_rect();
-                            let r = Rect::from_x_y_ranges(last_left..=m.right().min(last_left + maxw * 0.4), m.y_range());
-                            ui.scroll_to_rect(r, None);
+                            // видно поточну теку й скільки влізе сліду після неї — лише коли шлях, слід
+                            // чи ширина змінилися: щокадрове прохання до місця, якого область не досягає
+                            // (зсув обмежується назад), давало безперервні кадри й ≈ 70 % ядра (0.46.16)
+                            use std::hash::{Hash, Hasher};
+                            let mut hs = std::collections::hash_map::DefaultHasher::new();
+                            segs.iter().chain(ghost.iter()).for_each(|(n, _)| n.hash(&mut hs));
+                            (maxw as i32).hash(&mut hs);
+                            let key = hs.finish();
+                            let kid = egui::Id::unique(("crumbs-scrolled", pi));
+                            if ui.ctx().data(|d| d.get_temp::<u64>(kid)) != Some(key) {
+                                ui.ctx().data_mut(|d| d.insert_temp(kid, key));
+                                let m = ui.min_rect();
+                                let r = Rect::from_x_y_ranges(last_left..=m.right().min(last_left + maxw * 0.4), m.y_range());
+                                ui.scroll_to_rect(r, None);
+                            }
                         }
                     });
                 });

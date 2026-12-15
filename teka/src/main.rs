@@ -10,6 +10,7 @@ mod backupwin;
 mod config;
 mod shellwin;
 mod copier;
+mod copywin;
 mod crashlog;
 mod ctxmenu;
 mod docview;

@@ -282,7 +282,9 @@ impl App {
                     // місце під прогрес копіювання, назву завдання чи повідомлення (жовтий текст):
                     // кнопки на цей час відступають у меню «»», а не опиняються під написом
                     let msg = self.status.as_ref().is_some_and(|(_, t)| t.elapsed() < Duration::from_secs(6));
-                    let busy_w = if crate::copier::current().is_some() {
+                    // хід копіювання на панелі — якщо так вибрано або вікно сховали
+                    let copy_here = self.nav.copy_progress == 1 || self.copy_win.hidden;
+                    let busy_w = if crate::copier::current().is_some() && copy_here {
                         330.0
                     } else if self.jobs.busy() > 0 || msg {
                         220.0
@@ -313,7 +315,7 @@ impl App {
                         let _ = hr;
                         help_now = x_right - ui.cursor().max.x;
                         let busy = self.jobs.busy();
-                        if let Some(pr) = crate::copier::current() {
+                        if let Some(pr) = crate::copier::current().filter(|_| copy_here) {
                             // власне копіювання: смуга, швидкість, пауза, скасування
                             use std::sync::atomic::Ordering::Relaxed;
                             if ui.add(crate::menuicons::gbutton(ui, "✕").frame(false)).on_hover_text(crate::i18n::t("Скасувати")).clicked() {
@@ -331,8 +333,13 @@ impl App {
                             // забирав усю ширину, і кнопки малювалися поверх нього
                             let cur = pr.current.lock().unwrap().clone();
                             let bar = (ui.available_width() - used).clamp(0.0, 160.0);
+                            let win = self.nav.copy_progress == 0;
                             if bar > 50.0 {
-                                ui.add(egui::ProgressBar::new(f).desired_width(bar).show_percentage()).on_hover_text(format!("{txt}\n{cur}"));
+                                let r = ui.add(egui::ProgressBar::new(f).desired_width(bar).show_percentage()).interact(Sense::click());
+                                let r = r.on_hover_text(if win { format!("{txt}\n{cur}\n{}", crate::i18n::t("Клацніть, щоб відкрити вікно")) } else { format!("{txt}\n{cur}") });
+                                if win && r.clicked() {
+                                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
+                                }
                             }
                             let w = (ui.available_width() - used).clamp(0.0, 260.0);
                             if w > 60.0 {

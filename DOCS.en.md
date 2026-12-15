@@ -106,6 +106,11 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.16
+- **Copy progress window.** Copying and moving now show in a separate window by default: from and to, a progress bar, files and bytes done, current and average speed, time left, a speed graph for the last minute, the files being copied and the queued jobs; Pause, Cancel and Hide buttons. A hidden window leaves the progress on the toolbar — clicking it opens the window again. Showing progress only on the toolbar can be chosen in Settings → Copying → Copy progress.
+- **Faster copying.** Between SSDs and network folders Teka copies several files at once (4 by default) — noticeably faster for many small files, especially over a network; on HDDs and flash drives still one at a time. Large files (256 MB and more) are copied without the Windows cache: they don't push everything else out of memory and copy more evenly. Both options are in Settings → Copying → Speed.
+- **Teka no longer loads the CPU while idle.** The path bar with a grey “trail” (folders from the Forward history) asked to scroll itself every frame to a place it could not reach, so the window repainted endlessly (≈ 70 % of a core, growing memory). Found thanks to the endless-frames log from 0.46.13.
+
 ### What's new in 0.46.15
 - **Teka starts on a clean Windows.** The program used to need the Visual C++ library (`VCRUNTIME140.dll`): on a computer without it an error window appeared instead of Teka, and the silent install hung. Now everything needed is built into the exe.
 
@@ -596,7 +601,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **Animations**: the pane content slides in when folders and drives are opened (deeper — from the right, back — from the left), drive usage bars “fill up”, the tree and the preview pane slide out.
 - **View modes**: List (Ctrl+3) and Tiles (Ctrl+4) in addition to Details and Thumbnails.
 - **Edit → Select by conditions** (Ctrl+Shift+A): name, size, date modified, attributes, files/folders only; you can also deselect.
-- **Its own copy engine**: on the right of the toolbar — a progress bar, speed, time left, pause, cancel. If a file already exists — a dialog: the size and date of both files (differences highlighted), “Replace”, “Keep newer”, “Rename new”, “Skip”, “Cancel all”, an “apply to all” checkbox. Moving within one drive is instant.
+- **Its own copy engine**: progress in a separate window (speed graph, files, queue) or on the right of the toolbar — a progress bar, speed, time left, pause, cancel (Settings → Copying). Several files at once between SSDs and network folders, large files without the Windows cache. If a file already exists — a dialog: the size and date of both files (differences highlighted), “Replace”, “Keep newer”, “Rename new”, “Skip”, “Cancel all”, an “apply to all” checkbox. Moving within one drive is instant.
 - **The preview pane shows documents** with Windows preview handlers, like File Explorer: PDF, Word, Excel, PowerPoint, Outlook messages and so on.
 - **Photo viewer**: animated GIF, SVG, rotation (R/L), flipping (H/V), slideshow (S, interval), “Wallpaper” (set as the desktop wallpaper). SVG files also get thumbnails. A path to a photo in the path bar opens the viewer.
 - **Tabs**: pin (navigation opens a new tab), duplicate (also to the other pane), open the parent, close tabs to the left/right, reopen a closed one; double-click the tab strip — a new tab.

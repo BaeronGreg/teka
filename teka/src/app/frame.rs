@@ -587,6 +587,16 @@ impl App {
                 self.sync_out(o);
             }
         }
+        // вікно ходу копіювання (або хід на панелі інструментів — «Налаштування → Копіювання»)
+        if let Some(pr) = crate::copier::current() {
+            if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("copywin-reopen"))).is_some() {
+                self.copy_win.hidden = false;
+            }
+            if self.nav.copy_progress == 0 {
+                let q = self.jobs.queued_titles();
+                self.copy_win.ui(ctx, &pr, &q);
+            }
+        }
         self.replace_dialog(ctx);
         if let Some(w) = &mut self.filter_win {
             match w.ui(ctx) {
@@ -648,7 +658,7 @@ impl App {
                             }
                         }
                     }
-                    crate::copier::set_prefs(s.nav.copy_conflict, s.nav.copy_clear_ro);
+                    crate::copier::set_prefs(s.nav.copy_conflict, s.nav.copy_clear_ro, s.nav.copy_unbuffered, s.nav.copy_threads);
                     if s.nav.index_on != self.nav.index_on || s.nav.index_roots != self.nav.index_roots || s.nav.index_refresh != self.nav.index_refresh {
                         crate::findex::apply_prefs(s.nav.index_on, &s.nav.index_roots, s.nav.index_refresh);
                     }

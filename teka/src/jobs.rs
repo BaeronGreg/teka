@@ -288,6 +288,11 @@ impl Jobs {
         self.st.0.lock().unwrap().list.iter().filter(|j| matches!(j.2, JobState::Queued | JobState::Running)).count()
     }
 
+    /// Назви завдань, що чекають у черзі (для вікна ходу копіювання).
+    pub fn queued_titles(&self) -> Vec<String> {
+        self.st.0.lock().unwrap().list.iter().filter(|j| j.2 == JobState::Queued).map(|j| j.1.clone()).collect()
+    }
+
     pub fn running_title(&self) -> Option<String> {
         self.st.0.lock().unwrap().list.iter().find(|j| j.2 == JobState::Running).map(|j| j.1.clone())
     }

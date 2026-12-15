@@ -4286,3 +4286,53 @@ uk: Символьне посилання
 de: Symbolische Verknüpfung
 uk: Ярлик
 de: Verknüpfung
+uk: Клацніть, щоб відкрити вікно
+de: Klicken, um das Fenster zu öffnen
+uk: Звідки:
+de: Von:
+uk: Сховати
+de: Ausblenden
+uk: У черзі: {}
+de: In der Warteschlange: {}
+uk: Хід лишиться на панелі інструментів; клік по ньому відкриє вікно
+de: Der Fortschritt bleibt in der Symbolleiste; ein Klick darauf öffnet das Fenster wieder
+uk: ще {} с
+de: noch {} s
+uk: ще {} хв {} с
+de: noch {} min {} s
+uk: … і ще {}
+de: … und {} weitere
+uk: Автоматично (кілька — між SSD і мережевими теками, по одному — на HDD і флешках)
+de: Automatisch (mehrere zwischen SSDs und Netzwerkordnern, einzeln auf HDDs und USB-Sticks)
+uk: В окремому вікні (графік швидкості, файли, черга)
+de: In einem eigenen Fenster (Geschwindigkeitsgrafik, Dateien, Warteschlange)
+uk: Великі файли (від 256 МБ) копіювати без кешу Windows
+de: Große Dateien (ab 256 MB) ohne Windows-Cache kopieren
+uk: Вікно можна сховати — тоді хід видно на панелі інструментів, а клік по ньому знову відкриває вікно.
+de: Das Fenster lässt sich ausblenden: Der Fortschritt erscheint dann in der Symbolleiste, ein Klick darauf öffnet das Fenster wieder.
+uk: Кілька файлів водночас пришвидшують копіювання багатьох дрібних файлів, особливо по мережі. На одному жорсткому диску (HDD) це сповільнює — там краще по одному.
+de: Mehrere Dateien gleichzeitig beschleunigen das Kopieren vieler kleiner Dateien, besonders im Netzwerk. Auf einer einzelnen Festplatte (HDD) bremst es — dort besser einzeln.
+uk: На панелі інструментів
+de: In der Symbolleiste
+uk: По одному файлу
+de: Eine Datei nach der anderen
+uk: Скільки файлів копіювати водночас:
+de: Wie viele Dateien gleichzeitig kopieren:
+uk: Хід копіювання
+de: Kopierfortschritt
+uk: Швидкість
+de: Geschwindigkeit
+uk: пауза
+de: pausiert
+uk: {}/с
+de: {}/s
+uk: Обсяг
+de: Größe
+uk: Середня
+de: Durchschnitt
+uk: Потоки
+de: Threads
+uk: — — середня
+de: — — Durchschnitt
+uk: {} с
+de: {} s

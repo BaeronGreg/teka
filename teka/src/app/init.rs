@@ -64,7 +64,7 @@ impl App {
         setup_style(&cc.egui_ctx);
         crate::theme::apply(&cc.egui_ctx, &cfg.theme);
         crate::copier::set_ctx(cc.egui_ctx.clone());
-        crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro);
+        crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro, cfg.nav.copy_unbuffered, cfg.nav.copy_threads);
         crate::jobs::set_log(Some(crate::config::path().with_file_name("teka-journal.csv")));
         crate::tools::set_labels(&cfg.nav.label_defs);
         crate::i18n::set(&cfg.nav.lang);
@@ -246,6 +246,7 @@ impl App {
             hotkey,
             tray,
             repaint_watch: Default::default(),
+            copy_win: Default::default(),
             desk,
             wine: if crate::system::win_e_replaced() { crate::background::WinEHook::start(cc.egui_ctx.clone()).ok() } else { None },
             started_bg,
@@ -276,7 +277,7 @@ impl App {
     /// Вікна інструментів, переглядачі й черга операцій лишаються; вкладки й другі вікна — з `cfg`.
     pub(super) fn apply_config(&mut self, ctx: &egui::Context, cfg: Config) {
         crate::theme::apply(ctx, &cfg.theme);
-        crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro);
+        crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro, cfg.nav.copy_unbuffered, cfg.nav.copy_threads);
         crate::tools::set_labels(&cfg.nav.label_defs);
         crate::i18n::set(&cfg.nav.lang);
         crate::evalcol::set_cols(&cfg.nav.custom_cols);

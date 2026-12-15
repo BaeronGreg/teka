@@ -217,6 +217,8 @@ pub struct App {
     tray: Option<crate::background::Tray>,
     /// Діагностика безперервних кадрів (`crashlog::RepaintWatch`).
     repaint_watch: crate::crashlog::RepaintWatch,
+    /// Вікно ходу копіювання (`copywin.rs`).
+    copy_win: crate::copywin::CopyWin,
     desk: Option<crate::background::DesktopHook>,
     /// Хук Win+E (коли ввімкнено «Win+E відкриває «Теку»»).
     wine: Option<crate::background::WinEHook>,
@@ -318,6 +320,25 @@ impl eframe::App for App {
         self.repaint_watch.frame(ctx);
         if cfg!(debug_assertions) && std::env::var_os("TEKA_REPAINT_TEST").is_some() {
             ctx.request_repaint(); // перевірка `RepaintWatch`: штучні безперервні кадри
+        }
+        // перевірка вікна ходу копіювання: TEKA_COPY_TEST="звідки|куди" — копіювання на старті, пауза через 15 с
+        if cfg!(debug_assertions) {
+            static ONCE: std::sync::Once = std::sync::Once::new();
+            if let Some(v) = std::env::var_os("TEKA_COPY_TEST") {
+                ONCE.call_once(|| {
+                    let v = v.to_string_lossy().into_owned();
+                    if let Some((a, b)) = v.split_once('|') {
+                        let paths: Vec<PathBuf> = std::fs::read_dir(a).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+                        self.jobs.submit("Копіювання (тест)", crate::jobs::copy_job(paths, PathBuf::from(b)));
+                        std::thread::spawn(|| {
+                            std::thread::sleep(std::time::Duration::from_millis(15000));
+                            if let Some(p) = crate::copier::current() {
+                                p.paused.store(true, std::sync::atomic::Ordering::Relaxed);
+                            }
+                        });
+                    }
+                });
+            }
         }
         if crate::system::take_closed_to_tray() {
             // вікно вже сховано в підкласі (WM_CLOSE) — записати налаштування й узгодити стан winit
