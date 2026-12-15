@@ -192,6 +192,8 @@ pub struct App {
     closed_tabs: Vec<(usize, Loc)>,
     title_themed: bool,
     cloak_frames: u8,
+    /// Місце головного вікна (`Config::window_rect`): ставиться на першому кадрі, поки вікно накрите.
+    window_rect: Option<[i32; 4]>,
     home: Option<PathBuf>,
     /// Хмарні сховища (OneDrive тощо).
     clouds: Vec<(String, PathBuf)>,
@@ -405,6 +407,10 @@ impl eframe::App for App {
             if !h.is_null() {
                 win::set_dark_titlebar(h, crate::theme::is_dark());
                 win::cloak(h, true);
+                // збережене місце й розмір — поки вікно ще накрите (без стрибка на очах)
+                if let Some(r) = self.window_rect {
+                    crate::system::restore_placement(r);
+                }
                 self.title_themed = true;
                 self.cloak_frames = 4;
             }

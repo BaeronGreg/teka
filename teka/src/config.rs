@@ -20,8 +20,11 @@ pub struct Config {
     pub tree: bool,
     pub hidden: bool,
     pub favorites: Vec<String>,
-    /// Ширина, висота (у точках), розгорнуто.
+    /// Ширина, висота (логічні пікселі Windows, без масштабу інтерфейсу), розгорнуто.
     pub window: Option<(f32, f32, bool)>,
+    /// Звичайне (не розгорнуте) місце й розмір головного вікна в пікселях екрана: ліво, верх, право, низ
+    /// (`GetWindowPlacement`; 0.46.17 — раніше місце не зберігалося зовсім).
+    pub window_rect: Option<[i32; 4]>,
     /// Формати тек (типовий + збережені).
     pub formats: crate::format::Formats,
     /// Автоматично обчислювати розміри тек.
@@ -306,6 +309,7 @@ impl Default for Config {
             hidden: false,
             favorites: Vec::new(),
             window: None,
+            window_rect: None,
             formats: Default::default(),
             folder_sizes: false,
             viewer: false,

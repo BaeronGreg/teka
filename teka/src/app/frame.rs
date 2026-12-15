@@ -790,6 +790,8 @@ impl App {
     }
 
     pub(super) fn track_window(&mut self, ctx: &egui::Context) {
+        // точки egui = логічні пікселі / масштаб інтерфейсу; вікно створюється в логічних пікселях
+        let z = ctx.zoom_factor();
         ctx.input(|i| {
             let vp = i.viewport();
             if vp.minimized == Some(true) {
@@ -800,7 +802,7 @@ impl App {
                 let w = self.window.get_or_insert((1400.0, 860.0, true));
                 w.2 = true;
             } else if let Some(r) = vp.inner_rect {
-                self.window = Some((r.width(), r.height(), false));
+                self.window = Some((r.width() * z, r.height() * z, false));
             }
         });
     }

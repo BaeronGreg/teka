@@ -159,6 +159,7 @@ impl App {
             text_focus: false,
             paste_was_down: false,
             window: cfg.window,
+            window_rect: cfg.window_rect,
             sizes: DirSizes::new(cc.egui_ctx.clone()),
             thumbs: Thumbs::new(cc.egui_ctx.clone()),
             formats: cfg.formats,
@@ -298,6 +299,7 @@ impl App {
         self.dual = cfg.dual;
         self.show_tree = cfg.tree;
         self.show_hidden = cfg.hidden;
+        self.window_rect = cfg.window_rect.or(self.window_rect);
         self.show_viewer = cfg.viewer;
         self.favorites = cfg.favorites.iter().map(PathBuf::from).collect();
         self.labels = cfg.labels;
@@ -454,6 +456,7 @@ impl App {
             hidden: self.show_hidden,
             favorites: self.favorites.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
             window: self.window,
+            window_rect: crate::system::main_placement().or(self.window_rect),
             formats: self.formats.clone(),
             folder_sizes: self.folder_sizes,
             viewer: show_viewer,

@@ -26,7 +26,7 @@ pub const GROUPS: &[Group] = &[
         key: "tabs",
         name: "Вкладки, вікна й розкладки",
         top: &[
-            "tabs", "tab_fmts", "tab_meta", "active_tab", "active", "dual", "tree", "hidden", "window", "find_open", "find_height", "find_collapsed", "split_h", "split_v",
+            "tabs", "tab_fmts", "tab_meta", "active_tab", "active", "dual", "tree", "hidden", "window", "window_rect", "find_open", "find_height", "find_collapsed", "split_h", "split_v",
             "extra_windows", "tab_groups", "layouts", "viewer", "fav_bar",
         ],
         nav: &[],
@@ -274,6 +274,7 @@ pub fn make_portable(dest: &Path, groups: &[&str]) -> Result<PathBuf, String> {
         if let Some(o) = v.as_object_mut() {
             // на іншому ПК налаштування цього вікна не підходять — розмір і місце вікна типові
             o.remove("window");
+            o.remove("window_rect");
             o.remove("extra_windows");
             o.insert("welcomed".into(), Value::Bool(true));
             // автозапуск, фоновий режим і заміна Провідника стосуються цього ПК

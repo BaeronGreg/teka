@@ -336,6 +336,50 @@ pub fn flash_main() {
     unsafe { FlashWindowEx(&fi) };
 }
 
+/// Звичайне (не розгорнуте) місце головного вікна в пікселях екрана — те, що Windows відновлює
+/// після «Відновити»; не залежить від масштабу інтерфейсу.
+pub fn main_placement() -> Option<[i32; 4]> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, WINDOWPLACEMENT};
+    let h = main_window();
+    if h.is_null() {
+        return None;
+    }
+    let mut wp: WINDOWPLACEMENT = unsafe { std::mem::zeroed() };
+    wp.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+    if unsafe { GetWindowPlacement(h as _, &mut wp) } == 0 {
+        return None;
+    }
+    let r = wp.rcNormalPosition;
+    (r.right - r.left >= 300 && r.bottom - r.top >= 200).then_some([r.left, r.top, r.right, r.bottom])
+}
+
+/// Поставити головне вікно на збережене місце (стан — розгорнуте чи ні — не змінюється; сховане
+/// лишається схованим). Місце, що не потрапляє на жоден монітор (монітор відключили), пропускається.
+pub fn restore_placement(r: [i32; 4]) {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromRect, MONITOR_DEFAULTTONULL};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, IsWindowVisible, SetWindowPlacement, SW_HIDE, WINDOWPLACEMENT};
+    let h = main_window();
+    let rect = RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] };
+    if h.is_null() || rect.right - rect.left < 300 || rect.bottom - rect.top < 200 {
+        return;
+    }
+    if unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) }.is_null() {
+        return;
+    }
+    let mut wp: WINDOWPLACEMENT = unsafe { std::mem::zeroed() };
+    wp.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+    if unsafe { GetWindowPlacement(h as _, &mut wp) } == 0 {
+        return;
+    }
+    wp.rcNormalPosition = rect;
+    wp.flags = 0;
+    if unsafe { IsWindowVisible(h as _) } == 0 {
+        wp.showCmd = SW_HIDE as u32;
+    }
+    unsafe { SetWindowPlacement(h as _, &wp) };
+}
+
 pub fn main_window() -> *mut c_void {
     use windows_sys::Win32::UI::WindowsAndMessaging::IsWindow;
     let h = MAIN.load(std::sync::atomic::Ordering::Relaxed);
