@@ -106,6 +106,9 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.15
+- **Teka starts on a clean Windows.** The program used to need the Visual C++ library (`VCRUNTIME140.dll`): on a computer without it an error window appeared instead of Teka, and the silent install hung. Now everything needed is built into the exe.
+
 ### What's new in 0.46.14
 - **Silent install never waits for UAC.** `TekaSetup.exe --install --silent` without administrator rights no longer asks for permission (nobody could confirm it, and the install hung): a new install goes to the per-user folder `%LOCALAPPDATA%\Programs\Teka`. An explicitly given protected folder (`--dir=…`) without rights exits at once with code 1. With administrator rights it still installs to `C:\Program Files\Teka`.
 

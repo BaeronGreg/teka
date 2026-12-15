@@ -1,0 +1,4 @@
+# Вшити runtime C (VCRUNTIME140.dll) в exe: на чистій Windows без Visual C++ Redistributable
+# програма інакше не запускається (перевірка winget, 0.46.15).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

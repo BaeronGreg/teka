@@ -17,6 +17,7 @@ Machine-specific notes (local tools, test scripts, this PC's drives) live in `CL
 9. Code, docs and release notes describe what a feature does; they never name other file managers as a model.
 
 ## Build and environment
+- The C runtime is linked statically (`teka/.cargo/config.toml`, `+crt-static`): without it the exe imports `VCRUNTIME140.dll`, which a clean Windows (winget validation) lacks — an error box instead of Teka. A `RUSTFLAGS` environment variable would override it.
 - The build cache is `%TEMP%\teka-target` (`build.ps1`). Windows may partly clean it (“couldn't find file …\out\private.rs”) — `cargo clean --profile dev` and build again.
 - `build.ps1` sometimes fails with “EndUpdateResource failed: 110” (an antivirus still holds the fresh exe): the exe is copied but without icon/version — run it again. The GNU-less resource step embeds the icon and version info after the build; `ProductName` must stay `Teka` (code-signing requirement), `FileDescription` is “Teka File Manager”.
 - eframe default features are off (otherwise wgpu is pulled in): only `glow`, `default_fonts`, `accesskit`, `clipboard` (without `clipboard`, Ctrl+C/V in text fields silently do nothing). Icon glyphs need `egui/monochrome_emoji_fonts`.
