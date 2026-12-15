@@ -4340,3 +4340,5 @@ uk: Відкрити вікно копіювання
 fr: Ouvrir la fenêtre de copie
 uk: Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування
 fr: Cliquez pour ouvrir la fenêtre ; clic droit pour mettre en pause ou annuler
+uk: чекає відповіді: файл уже існує
+fr: en attente de réponse : le fichier existe déjà

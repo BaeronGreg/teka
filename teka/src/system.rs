@@ -324,6 +324,18 @@ pub fn take_shown() -> bool {
     SHOWN.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Привернути увагу: блимати кнопкою головного вікна на панелі задач, доки його не відкриють
+/// (лише коли «Тека» не на передньому плані — напр. копіювання чекає на відповідь).
+pub fn flash_main() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FlashWindowEx, GetForegroundWindow, FLASHWINFO, FLASHW_TIMERNOFG, FLASHW_TRAY};
+    let h = main_window();
+    if h.is_null() || unsafe { GetForegroundWindow() } as *mut c_void == h {
+        return;
+    }
+    let fi = FLASHWINFO { cbSize: std::mem::size_of::<FLASHWINFO>() as u32, hwnd: h as _, dwFlags: FLASHW_TRAY | FLASHW_TIMERNOFG, uCount: 0, dwTimeout: 0 };
+    unsafe { FlashWindowEx(&fi) };
+}
+
 pub fn main_window() -> *mut c_void {
     use windows_sys::Win32::UI::WindowsAndMessaging::IsWindow;
     let h = MAIN.load(std::sync::atomic::Ordering::Relaxed);

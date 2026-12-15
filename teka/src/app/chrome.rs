@@ -327,7 +327,16 @@ impl App {
                             let txt = crate::tr!("{} {}/{} · {}/с{eta}", title, pr.files_done.load(Relaxed), pr.files_total.load(Relaxed), crate::model::fmt_size(pr.speed() as u64), eta);
                             let cur = pr.current.lock().unwrap().clone();
                             let pl = crate::theme::pal();
-                            let tint = if paused { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
+                            // стан: іде / пауза / чекає відповіді «файл уже існує»
+                            let asking = pr.conflict.lock().unwrap().is_some();
+                            let stopped = paused || asking;
+                            let mut tint = if stopped { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
+                            if stopped {
+                                // кільце, що зупинилося, повільно «дихає» — видно, що копіювання стоїть
+                                let t = ui.input(|i| i.time);
+                                tint = tint.gamma_multiply(0.55 + 0.45 * (0.5 + 0.5 * (t * 3.0).sin() as f32));
+                                ui.ctx().request_repaint_after(Duration::from_millis(50));
+                            }
                             let (r, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
                             let p = ui.painter();
                             if resp.hovered() {
@@ -346,12 +355,13 @@ impl App {
                                     .collect();
                                 p.add(egui::Shape::line(pts, egui::Stroke::new(3.0, tint)));
                             }
-                            // усередині — значок дії (копіювання / переміщення), на паузі — пауза; відсоток — у підказці
-                            let icon = if paused { "pause" } else if pr.mv { "move" } else { "copy" };
-                            if let Some(t) = crate::menuicons::icon_color(ui.ctx(), icon, if paused { tint } else { pl.text }) {
+                            // усередині — значок дії (копіювання / переміщення), при питанні — файл зі знаком питання;
+                            // на паузі значок той самий, але жовтий (значок паузи читався б як кнопка «поставити на паузу»)
+                            let icon = if asking { "file-question" } else if pr.mv { "move" } else { "copy" };
+                            if let Some(t) = crate::menuicons::icon_color(ui.ctx(), icon, if stopped { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.text }) {
                                 p.image(t, egui::Rect::from_center_size(c, vec2(12.0, 12.0)), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
                             }
-                            let state = if paused { crate::i18n::t("пауза").to_string() } else { String::new() };
+                            let state = if asking { crate::i18n::t("чекає відповіді: файл уже існує").to_string() } else if paused { crate::i18n::t("пауза").to_string() } else { String::new() };
                             let resp = resp.on_hover_text(format!("{:.0} % · {txt}{}\n{cur}\n{}", (f * 100.0).floor(), if state.is_empty() { String::new() } else { format!(" · {state}") }, crate::i18n::t("Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування")));
                             if resp.clicked() {
                                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));

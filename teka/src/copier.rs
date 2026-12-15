@@ -134,8 +134,13 @@ impl Progress {
     }
 
     /// Байт за секунду (без пауз).
+    /// Копіювання стоїть: пауза або питання «файл уже існує».
+    pub fn waiting(&self) -> bool {
+        self.paused.load(Ordering::Relaxed) || self.conflict.lock().unwrap().is_some()
+    }
+
     pub fn speed(&self) -> f64 {
-        if self.paused.load(Ordering::Relaxed) {
+        if self.waiting() {
             let v = f64::from_bits(self.last_speed.load(Ordering::Relaxed));
             if v > 0.0 {
                 return v;
@@ -146,7 +151,7 @@ impl Progress {
             return 0.0;
         }
         let v = self.done.load(Ordering::Relaxed) as f64 / (active as f64 / 1000.0);
-        if !self.paused.load(Ordering::Relaxed) {
+        if !self.waiting() {
             self.last_speed.store(v.to_bits(), Ordering::Relaxed);
         }
         v

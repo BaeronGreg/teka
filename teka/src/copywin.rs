@@ -27,6 +27,8 @@ pub struct CopyWin {
     pub forced: bool,
     /// Лише для перевірки в debug (`TEKA_COPY_HIDE`): сховати вікно наступної операції одразу.
     pub hide_next: bool,
+    /// Файл останнього питання «файл уже існує», про яке вже повідомили (блимання на панелі задач).
+    asked: Option<std::path::PathBuf>,
     /// Час графіка: іде лише поза паузою, тож на паузі графік стоїть, а після неї продовжується без провалу.
     vt: f64,
     /// Справжній час попереднього кадру.
@@ -67,6 +69,15 @@ impl CopyWin {
     pub fn shown(&mut self, pr: &Arc<Progress>, window_mode: bool) -> bool {
         self.sync(pr);
         !self.hidden && (window_mode || self.forced)
+    }
+
+    /// Нове питання «файл уже існує» — привернути увагу (блимання на панелі задач), один раз на питання.
+    pub fn notice_conflict(&mut self, pr: &Arc<Progress>) {
+        let dst = pr.conflict.lock().unwrap().as_ref().map(|c| c.dst.clone());
+        if dst.is_some() && dst != self.asked {
+            crate::system::flash_main();
+        }
+        self.asked = dst;
     }
 
     /// Відкрити вікно знову (кнопка або клік по ходу на панелі інструментів).

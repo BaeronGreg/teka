@@ -4340,3 +4340,5 @@ uk: Відкрити вікно копіювання
 es: Abrir la ventana de copia
 uk: Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування
 es: Haz clic para abrir la ventana; clic derecho para pausar o cancelar
+uk: чекає відповіді: файл уже існує
+es: esperando respuesta: el archivo ya existe
