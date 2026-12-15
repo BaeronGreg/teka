@@ -429,7 +429,7 @@ impl App {
         self.sync_linked();
         self.ensure_loaded();
         // вікно, з яким працюють, — туди йдуть діалоги (поки діалог відкрито, він не «перескакує»)
-        let modal = self.dialog.is_some() || self.replace_name.is_some() || crate::copier::current().is_some_and(|c| c.conflict.lock().unwrap().is_some());
+        let modal = self.dialog.is_some() || self.replace_name.is_some() || crate::copier::current().is_some_and(|c| c.conflict.lock().unwrap().is_some() || c.failure.lock().unwrap().is_some());
         if !modal && ctx.input(|i| i.viewport().focused == Some(true)) {
             self.ui_win = self.cur_win();
         }
@@ -599,6 +599,16 @@ impl App {
             }
         }
         self.replace_dialog(ctx);
+        self.error_dialog(ctx);
+        // підсумок «Не все скопійовано» — «Повторити пропущені» знову ставить їх у чергу
+        if let Some(s) = crate::copier::take_summary() {
+            self.copy_win.summary = Some(s);
+        }
+        if let Some((mv, groups)) = self.copy_win.summary_ui(ctx) {
+            for (d, ps) in groups {
+                self.run_op(if mv { FileOp::Move } else { FileOp::Copy }, ps, Some(d));
+            }
+        }
         if let Some(w) = &mut self.filter_win {
             match w.ui(ctx) {
                 Some(crate::filters::FilterOut::Save(list, close)) => {

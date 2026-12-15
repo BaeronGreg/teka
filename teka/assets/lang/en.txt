@@ -4342,3 +4342,39 @@ uk: Клацніть, щоб відкрити вікно; права кнопк�
 en: Click to open the window; right-click to pause or cancel
 uk: чекає відповіді: файл уже існує
 en: waiting for an answer: the file already exists
+uk: чекає відповіді: файл не вдалося скопіювати
+en: waiting for an answer: a file could not be copied
+uk: Не все переміщено
+en: Not everything was moved
+uk: Не все скопійовано
+en: Not everything was copied
+uk: Пропущено файлів: {}
+en: Files skipped: {}
+uk: Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».
+en: Fix the cause (close the program holding the file, free up space, reconnect the drive) and press Retry.
+uk: Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.
+en: Free up space and press Check again. Files that will be replaced also free some space.
+uk: Копіювати все одно
+en: Copy anyway
+uk: Не вдалося перемістити
+en: Could not move
+uk: Не вдалося скопіювати
+en: Could not copy
+uk: Не вистачає місця
+en: Not enough space
+uk: Не питати більше про файли з тією самою причиною
+en: Don't ask again about files with the same cause
+uk: Пропускати всі такі
+en: Skip all like this
+uk: Файли можуть не вміститися в «{}»
+en: The files may not fit in “{}”
+uk: Повторити
+en: Retry
+uk: Перевірити ще раз
+en: Check again
+uk: Повторити пропущені
+en: Retry skipped
+uk: Копіювати список
+en: Copy the list
+uk: Потрібно {}, а вільно лише {}
+en: {} needed, but only {} free

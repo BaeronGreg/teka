@@ -29,6 +29,8 @@ pub struct CopyWin {
     pub hide_next: bool,
     /// Файл останнього питання «файл уже існує», про яке вже повідомили (блимання на панелі задач).
     asked: Option<std::path::PathBuf>,
+    /// Підсумок операції з пропущеними файлами (вікно «Не все скопійовано»).
+    pub summary: Option<crate::copier::Summary>,
     /// Час графіка: іде лише поза паузою, тож на паузі графік стоїть, а після неї продовжується без провалу.
     vt: f64,
     /// Справжній час попереднього кадру.
@@ -73,11 +75,88 @@ impl CopyWin {
 
     /// Нове питання «файл уже існує» — привернути увагу (блимання на панелі задач), один раз на питання.
     pub fn notice_conflict(&mut self, pr: &Arc<Progress>) {
-        let dst = pr.conflict.lock().unwrap().as_ref().map(|c| c.dst.clone());
+        let dst = pr.conflict.lock().unwrap().as_ref().map(|c| c.dst.clone()).or_else(|| pr.failure.lock().unwrap().as_ref().map(|f| f.src.clone()));
         if dst.is_some() && dst != self.asked {
             crate::system::flash_main();
         }
         self.asked = dst;
+    }
+
+    /// Вікно «Не все скопійовано»: список пропущених файлів з причинами. Повертає (переміщення?, [(тека, файли)])
+    /// для «Повторити пропущені».
+    #[allow(clippy::type_complexity)]
+    pub fn summary_ui(&mut self, ctx: &egui::Context) -> Option<(bool, Vec<(std::path::PathBuf, Vec<std::path::PathBuf>)>)> {
+        let s = self.summary.as_ref()?;
+        let pl = crate::theme::pal();
+        let (mut close, mut retry) = (false, false);
+        let title = if s.mv { crate::i18n::t("Не все переміщено") } else { crate::i18n::t("Не все скопійовано") };
+        egui::Window::new(title)
+            .id(egui::Id::unique("copy-summary-win"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_width(540.0);
+                ui.horizontal(|ui| {
+                    if let Some(img) = crate::menuicons::gimage(ui.ctx(), "⚠", crate::menuicons::tone_color(crate::menuicons::Tone::Yellow), 24.0) {
+                        ui.add(img);
+                    }
+                    ui.label(RichText::new(crate::tr!("Пропущено файлів: {}", s.failed.len())).strong().size(15.0));
+                });
+                ui.add_space(6.0);
+                egui::Frame::new()
+                    .fill(pl.list_bg)
+                    .stroke(Stroke::new(1.0, pl.line))
+                    .corner_radius(6)
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                            for (src, _, why) in &s.failed {
+                                let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::Label::new(RichText::new(&name).strong()).truncate()).on_hover_text(src.display().to_string());
+                                    ui.add(egui::Label::new(RichText::new(why).color(pl.error)).truncate()).on_hover_text(why.as_str());
+                                });
+                            }
+                            for e in &s.other {
+                                ui.add(egui::Label::new(RichText::new(e).color(pl.error)).wrap());
+                            }
+                        });
+                    });
+                ui.add_space(8.0);
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    if ui.add(crate::menuicons::gbutton(ui, "↺ Повторити пропущені").min_size(vec2(0.0, 28.0))).clicked() {
+                        retry = true;
+                    }
+                    if ui.add(crate::menuicons::gbutton(ui, "📋 Копіювати список").min_size(vec2(0.0, 28.0))).clicked() {
+                        let t: Vec<String> = s.failed.iter().map(|(p, _, w)| format!("{}\t{}", p.display(), w)).chain(s.other.iter().cloned()).collect();
+                        ui.ctx().copy_text(t.join("\n"));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(egui::Button::new(crate::i18n::t("Закрити")).min_size(vec2(90.0, 28.0))).clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            });
+        if retry {
+            let s = self.summary.take()?;
+            // пропущені — у ту саму теку, куди мали лягти (згруповано за текою призначення)
+            let mut groups: Vec<(std::path::PathBuf, Vec<std::path::PathBuf>)> = Vec::new();
+            for (src, dst, _) in s.failed {
+                let d = dst.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+                match groups.iter_mut().find(|g| g.0 == d) {
+                    Some(g) => g.1.push(src),
+                    None => groups.push((d, vec![src])),
+                }
+            }
+            return Some((s.mv, groups));
+        }
+        if close {
+            self.summary = None;
+        }
+        None
     }
 
     /// Відкрити вікно знову (кнопка або клік по ходу на панелі інструментів).

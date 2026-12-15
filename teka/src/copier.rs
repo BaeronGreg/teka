@@ -6,6 +6,9 @@
 //! Пришвидшення (0.46.16): великі файли (від 256 МБ) — без кешу Windows (`COPY_FILE_NO_BUFFERING`),
 //! між SSD і мережевими теками — кілька файлів водночас (`Pool`, `win::copy_threads_auto`). Питання про
 //! конфлікти лишаються в потоці черги: він вирішує, куди класти файл, а копіюють потоки пулу.
+//! Помилки (0.46.16): файл, що не скопіювався, — питання «Повторити / Пропустити / Пропускати всі такі /
+//! Скасувати» (`Failure`, одне водночас — `ask_lock`; «Повторити» повторює й файли інших потоків, що впали
+//! тим часом); перед стартом — перевірка вільного місця; пропущені файли — у підсумок (`take_summary`).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -27,6 +30,40 @@ pub enum Answer {
     /// Нова копія отримає назву з `Progress::rename_to` (ручне перейменування).
     RenameTo,
     Cancel,
+}
+
+/// Що робити з файлом, який не вдалося скопіювати.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum OnError {
+    Retry,
+    Skip,
+    /// Пропускати всі файли з тією самою причиною (кодом помилки).
+    SkipAll,
+    Cancel,
+}
+
+/// Питання «не вдалося скопіювати» (`space` — перед стартом: не вистачає місця).
+#[derive(Clone)]
+pub struct Failure {
+    pub src: PathBuf,
+    pub dst: PathBuf,
+    pub msg: String,
+    pub code: i32,
+    pub space: bool,
+}
+
+/// Підсумок операції з пропущеними файлами: (звідки, куди, причина) і інші помилки.
+pub struct Summary {
+    pub mv: bool,
+    pub failed: Vec<(PathBuf, PathBuf, String)>,
+    pub other: Vec<String>,
+}
+
+static SUMMARY: Mutex<Option<Summary>> = Mutex::new(None);
+
+/// Підсумок останньої операції, якщо щось пропущено (забирається один раз — для вікна підсумку).
+pub fn take_summary() -> Option<Summary> {
+    SUMMARY.lock().unwrap().take()
 }
 
 /// Питання про конфлікт назв.
@@ -68,6 +105,19 @@ pub struct Progress {
     cv: Condvar,
     /// Власна назва для `Answer::RenameTo`.
     pub rename_to: Mutex<Option<String>>,
+    /// Питання про помилку й відповідь на нього (своя `Condvar`: одна змінна умови — один м'ютекс).
+    pub failure: Mutex<Option<Failure>>,
+    err_answer: Mutex<Option<OnError>>,
+    err_cv: Condvar,
+    /// Одне питання про помилку водночас (потоки пулу чекають черги).
+    ask_lock: Mutex<()>,
+    /// Лічильник відповідей і остання відповідь: потік, що впав, поки питали інший, повторює без питання.
+    err_gen: AtomicU64,
+    last_err: AtomicU8,
+    /// Коди помилок, які вирішено пропускати («Пропускати всі такі»).
+    skip_codes: Mutex<Vec<i32>>,
+    /// Пропущені файли: (звідки, куди, причина).
+    pub failed: Mutex<Vec<(PathBuf, PathBuf, String)>>,
 }
 
 static CURRENT: Mutex<Option<Arc<Progress>>> = Mutex::new(None);
@@ -127,6 +177,13 @@ impl Progress {
         self.answer(Answer::RenameTo, false);
     }
 
+    /// Відповісти на питання про помилку.
+    pub fn answer_error(&self, a: OnError) {
+        *self.err_answer.lock().unwrap() = Some(a);
+        *self.failure.lock().unwrap() = None;
+        self.err_cv.notify_all();
+    }
+
     pub fn answer(&self, a: Answer, all: bool) {
         *self.answer.lock().unwrap() = Some((a, all));
         *self.conflict.lock().unwrap() = None;
@@ -136,7 +193,7 @@ impl Progress {
     /// Байт за секунду (без пауз).
     /// Копіювання стоїть: пауза або питання «файл уже існує».
     pub fn waiting(&self) -> bool {
-        self.paused.load(Ordering::Relaxed) || self.conflict.lock().unwrap().is_some()
+        self.paused.load(Ordering::Relaxed) || self.conflict.lock().unwrap().is_some() || self.failure.lock().unwrap().is_some()
     }
 
     pub fn speed(&self) -> f64 {
@@ -259,6 +316,34 @@ impl Pool {
     }
 }
 
+/// Спитати, що робити з помилкою, і дочекатися відповіді (або скасування).
+fn ask_error(p: &Arc<Progress>, f: Failure) -> OnError {
+    if !f.space && p.skip_codes.lock().unwrap().contains(&f.code) {
+        return OnError::Skip;
+    }
+    let code = f.code;
+    *p.err_answer.lock().unwrap() = None;
+    *p.failure.lock().unwrap() = Some(f);
+    repaint();
+    let t = Instant::now();
+    let mut g = p.err_answer.lock().unwrap();
+    while g.is_none() && !p.cancel.load(Ordering::Relaxed) {
+        g = p.err_cv.wait_timeout(g, Duration::from_millis(200)).unwrap().0;
+    }
+    p.idle_ms.fetch_add(t.elapsed().as_millis() as u64, Ordering::Relaxed);
+    let a = g.take().unwrap_or(OnError::Cancel);
+    drop(g);
+    *p.failure.lock().unwrap() = None;
+    match a {
+        OnError::SkipAll => p.skip_codes.lock().unwrap().push(code),
+        OnError::Cancel => p.cancel.store(true, Ordering::Relaxed),
+        _ => {}
+    }
+    p.last_err.store(a as u8, Ordering::Relaxed);
+    p.err_gen.fetch_add(1, Ordering::Relaxed);
+    a
+}
+
 impl Run {
     fn ask(&mut self, src: &Path, dst: &Path) -> Answer {
         if let Some(a) = self.all {
@@ -363,12 +448,37 @@ fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path) -> Option<String> {
     };
     // великі файли — без кешу Windows (COPY_FILE_NO_BUFFERING): не витісняють з пам'яті все інше й ідуть рівніше
     let big = UNBUFFERED.load(Ordering::Relaxed) && size >= BIG;
-    let (mut ok, mut err, mut counted) = attempt(if big { 0x1000 } else { 0 });
-    if !ok && big && !p.cancel.load(Ordering::Relaxed) {
-        // деякі файлові системи й мережеві теки не вміють без кешу — ще раз звичайно
+    let undo = |counted: u64| {
         p.done.fetch_sub(counted.min(p.done.load(Ordering::Relaxed)), Ordering::Relaxed);
-        (ok, err, counted) = attempt(0);
-    }
+    };
+    let (ok, err, counted) = loop {
+        let (mut ok, mut err, mut counted) = attempt(if big { 0x1000 } else { 0 });
+        if !ok && big && !p.cancel.load(Ordering::Relaxed) {
+            // деякі файлові системи й мережеві теки не вміють без кешу — ще раз звичайно
+            undo(counted);
+            (ok, err, counted) = attempt(0);
+        }
+        if ok || p.cancel.load(Ordering::Relaxed) {
+            break (ok, err, counted);
+        }
+        // не вдалося: спитати (одне питання водночас); якщо тим часом на іншу помилку відповіли
+        // «Повторити» (напр. звільнили місце), повторити й цей файл без нового питання
+        let code = err.raw_os_error().unwrap_or(0);
+        let g0 = p.err_gen.load(Ordering::Relaxed);
+        let a = {
+            let _one = p.ask_lock.lock().unwrap_or_else(|e| e.into_inner());
+            if p.err_gen.load(Ordering::Relaxed) != g0 && p.last_err.load(Ordering::Relaxed) == OnError::Retry as u8 {
+                OnError::Retry
+            } else {
+                ask_error(p, Failure { src: src.to_path_buf(), dst: dst.to_path_buf(), msg: crate::model::io_err(&err), code, space: false })
+            }
+        };
+        if a == OnError::Retry {
+            undo(counted);
+            continue;
+        }
+        break (ok, err, counted);
+    };
     p.done.fetch_add(size.saturating_sub(counted), Ordering::Relaxed);
     p.files_done.fetch_add(1, Ordering::Relaxed);
     {
@@ -393,6 +503,7 @@ fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path) -> Option<String> {
     } else if p.cancel.load(Ordering::Relaxed) {
         Some(String::new())
     } else {
+        p.failed.lock().unwrap().push((src.to_path_buf(), dst.to_path_buf(), crate::model::io_err(&err)));
         Some(format!("«{}»: {}", src.display(), crate::model::io_err(&err)))
     }
 }
@@ -515,6 +626,14 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
         answer: Mutex::new(None),
         rename_to: Mutex::new(None),
         cv: Condvar::new(),
+        failure: Mutex::new(None),
+        err_answer: Mutex::new(None),
+        err_cv: Condvar::new(),
+        ask_lock: Mutex::new(()),
+        err_gen: AtomicU64::new(0),
+        last_err: AtomicU8::new(0),
+        skip_codes: Mutex::new(Vec::new()),
+        failed: Mutex::new(Vec::new()),
     });
     *CURRENT.lock().unwrap() = Some(p.clone());
     repaint();
@@ -528,6 +647,25 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
     }
     p.files_total.store(files, Ordering::Relaxed);
     p.total.store(bytes, Ordering::Relaxed);
+    // вільне місце — до початку, а не на 90 % (заміна наявних файлів звільнить трохи, тож це лише попередження)
+    if bytes > 0 {
+        loop {
+            let Some(free) = crate::win::free_bytes(&dest) else { break };
+            if bytes <= free {
+                break;
+            }
+            let f = Failure {
+                src: paths.first().cloned().unwrap_or_default(),
+                dst: dest.clone(),
+                msg: crate::tr!("Потрібно {}, а вільно лише {}", crate::model::fmt_size(bytes), crate::model::fmt_size(free)),
+                code: 112,
+                space: true,
+            };
+            if ask_error(&p, f) != OnError::Retry {
+                break; // «Копіювати все одно» або скасування
+            }
+        }
+    }
     let n = match THREADS.load(Ordering::Relaxed) {
         0 => paths.first().map_or(1, |s| crate::win::copy_threads_auto(s, &dest)),
         k => k as usize,
@@ -600,6 +738,13 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
         }
     }
     *CURRENT.lock().unwrap() = None;
+    // підсумок для вікна «Не все скопійовано» (після скасування — ні: користувач сам зупинив)
+    let failed = std::mem::take(&mut *p.failed.lock().unwrap());
+    if !p.cancel.load(Ordering::Relaxed) && !failed.is_empty() {
+        let shown: Vec<String> = failed.iter().map(|(s, _, e)| format!("«{}»: {}", s.display(), e)).collect();
+        let other = run.errors.iter().filter(|e| !shown.contains(e)).cloned().collect();
+        *SUMMARY.lock().unwrap() = Some(Summary { mv, failed, other });
+    }
     repaint();
     if p.cancel.load(Ordering::Relaxed) && run.errors.is_empty() {
         run.errors.push("Скасовано".into());
@@ -667,6 +812,53 @@ mod tests {
         let u = run(vec![a.join("тека")], b.join("sub"), true).unwrap();
         assert!(!a.join("тека").exists() && b.join("sub").join("тека").join("глибше").join("2.txt").exists());
         assert!(matches!(u, Some(Undo::MoveBack(_))));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn locked_file_asks_retry_and_skip() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!("teka-copier-err-{}", std::process::id()));
+        let (a, b) = (base.join("a"), base.join("b"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let f = a.join("busy.txt");
+        std::fs::write(&f, "дані").unwrap();
+        // відповідач: чекає питання про помилку й відповідає по черзі
+        let wait_failure = || {
+            for _ in 0..200 {
+                if let Some(p) = current() {
+                    if p.failure.lock().unwrap().is_some() {
+                        return p;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            panic!("немає питання про помилку");
+        };
+        // 1) файл зайнятий (без спільного доступу) → питання → звільнили → «Повторити» → скопійовано
+        let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&f).unwrap();
+        let (f2, b2) = (f.clone(), b.clone());
+        let h = std::thread::spawn(move || run(vec![f2], b2, false));
+        let p = wait_failure();
+        assert!(!p.failure.lock().unwrap().as_ref().unwrap().msg.is_empty());
+        drop(lock);
+        p.answer_error(OnError::Retry);
+        h.join().unwrap().unwrap();
+        assert_eq!(std::fs::read_to_string(b.join("busy.txt")).unwrap(), "дані");
+        assert!(take_summary().is_none());
+        // 2) знову зайнятий → «Пропустити» → помилка й підсумок з цим файлом
+        std::fs::remove_file(b.join("busy.txt")).unwrap();
+        let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&f).unwrap();
+        let (f2, b2) = (f.clone(), b.clone());
+        let h = std::thread::spawn(move || run(vec![f2], b2, false));
+        wait_failure().answer_error(OnError::Skip);
+        assert!(h.join().unwrap().is_err());
+        let s = take_summary().expect("підсумок");
+        assert_eq!(s.failed.len(), 1);
+        assert_eq!(s.failed[0].0, f);
+        drop(lock);
         std::fs::remove_dir_all(&base).unwrap();
     }
 

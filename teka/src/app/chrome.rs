@@ -328,7 +328,8 @@ impl App {
                             let cur = pr.current.lock().unwrap().clone();
                             let pl = crate::theme::pal();
                             // стан: іде / пауза / чекає відповіді «файл уже існує»
-                            let asking = pr.conflict.lock().unwrap().is_some();
+                            let failing = pr.failure.lock().unwrap().is_some();
+                            let asking = pr.conflict.lock().unwrap().is_some() || failing;
                             let stopped = paused || asking;
                             let mut tint = if stopped { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
                             if stopped {
@@ -357,11 +358,11 @@ impl App {
                             }
                             // усередині — значок дії (копіювання / переміщення), при питанні — файл зі знаком питання;
                             // на паузі значок той самий, але жовтий (значок паузи читався б як кнопка «поставити на паузу»)
-                            let icon = if asking { "file-question" } else if pr.mv { "move" } else { "copy" };
+                            let icon = if failing { "triangle-alert" } else if asking { "file-question" } else if pr.mv { "move" } else { "copy" };
                             if let Some(t) = crate::menuicons::icon_color(ui.ctx(), icon, if stopped { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.text }) {
                                 p.image(t, egui::Rect::from_center_size(c, vec2(12.0, 12.0)), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
                             }
-                            let state = if asking { crate::i18n::t("чекає відповіді: файл уже існує").to_string() } else if paused { crate::i18n::t("пауза").to_string() } else { String::new() };
+                            let state = if failing { crate::i18n::t("чекає відповіді: файл не вдалося скопіювати").to_string() } else if asking { crate::i18n::t("чекає відповіді: файл уже існує").to_string() } else if paused { crate::i18n::t("пауза").to_string() } else { String::new() };
                             let resp = resp.on_hover_text(format!("{:.0} % · {txt}{}\n{cur}\n{}", (f * 100.0).floor(), if state.is_empty() { String::new() } else { format!(" · {state}") }, crate::i18n::t("Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування")));
                             if resp.clicked() {
                                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));

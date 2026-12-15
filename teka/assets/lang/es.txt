@@ -4342,3 +4342,39 @@ uk: Клацніть, щоб відкрити вікно; права кнопк�
 es: Haz clic para abrir la ventana; clic derecho para pausar o cancelar
 uk: чекає відповіді: файл уже існує
 es: esperando respuesta: el archivo ya existe
+uk: чекає відповіді: файл не вдалося скопіювати
+es: esperando respuesta: no se pudo copiar un archivo
+uk: Не все переміщено
+es: No se movió todo
+uk: Не все скопійовано
+es: No se copió todo
+uk: Пропущено файлів: {}
+es: Archivos omitidos: {}
+uk: Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».
+es: Corrige la causa (cierra el programa que bloquea el archivo, libera espacio, conecta la unidad) y pulsa «Reintentar».
+uk: Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.
+es: Libera espacio y pulsa «Comprobar de nuevo». Los archivos que se sustituirán también liberan algo de espacio.
+uk: Копіювати все одно
+es: Copiar de todos modos
+uk: Не вдалося перемістити
+es: No se pudo mover
+uk: Не вдалося скопіювати
+es: No se pudo copiar
+uk: Не вистачає місця
+es: No hay espacio suficiente
+uk: Не питати більше про файли з тією самою причиною
+es: No volver a preguntar por archivos con la misma causa
+uk: Пропускати всі такі
+es: Omitir todos así
+uk: Файли можуть не вміститися в «{}»
+es: Puede que los archivos no quepan en «{}»
+uk: Повторити
+es: Reintentar
+uk: Перевірити ще раз
+es: Comprobar de nuevo
+uk: Повторити пропущені
+es: Reintentar omitidos
+uk: Копіювати список
+es: Copiar la lista
+uk: Потрібно {}, а вільно лише {}
+es: Se necesitan {}, pero solo hay {} libres

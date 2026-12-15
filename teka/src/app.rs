@@ -333,6 +333,15 @@ impl eframe::App for App {
                         if std::env::var_os("TEKA_COPY_HIDE").is_some() {
                             self.copy_win.hide_next = true;
                         }
+                        if std::env::var_os("TEKA_COPY_SKIP").is_some() {
+                            // перевірка діалогу помилки й підсумку: через 4 с відповісти «Пропустити»
+                            std::thread::spawn(|| {
+                                std::thread::sleep(std::time::Duration::from_millis(4000));
+                                if let Some(p) = crate::copier::current() {
+                                    p.answer_error(crate::copier::OnError::Skip);
+                                }
+                            });
+                        }
                         std::thread::spawn(|| {
                             std::thread::sleep(std::time::Duration::from_millis(15000));
                             if let Some(p) = crate::copier::current() {

@@ -4342,3 +4342,39 @@ uk: Клацніть, щоб відкрити вікно; права кнопк�
 pl: Kliknij, aby otworzyć okno; prawy przycisk — wstrzymanie lub anulowanie
 uk: чекає відповіді: файл уже існує
 pl: czeka na odpowiedź: plik już istnieje
+uk: чекає відповіді: файл не вдалося скопіювати
+pl: czeka na odpowiedź: nie udało się skopiować pliku
+uk: Не все переміщено
+pl: Nie wszystko przeniesiono
+uk: Не все скопійовано
+pl: Nie wszystko skopiowano
+uk: Пропущено файлів: {}
+pl: Pominięte pliki: {}
+uk: Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».
+pl: Usuń przyczynę (zamknij program blokujący plik, zwolnij miejsce, podłącz dysk) i naciśnij „Ponów”.
+uk: Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.
+pl: Zwolnij miejsce i naciśnij „Sprawdź ponownie”. Zastępowane pliki również zwolnią trochę miejsca.
+uk: Копіювати все одно
+pl: Kopiuj mimo to
+uk: Не вдалося перемістити
+pl: Nie udało się przenieść
+uk: Не вдалося скопіювати
+pl: Nie udało się skopiować
+uk: Не вистачає місця
+pl: Za mało miejsca
+uk: Не питати більше про файли з тією самою причиною
+pl: Nie pytaj więcej o pliki z tą samą przyczyną
+uk: Пропускати всі такі
+pl: Pomijaj wszystkie takie
+uk: Файли можуть не вміститися в «{}»
+pl: Pliki mogą się nie zmieścić w „{}”
+uk: Повторити
+pl: Ponów
+uk: Перевірити ще раз
+pl: Sprawdź ponownie
+uk: Повторити пропущені
+pl: Ponów pominięte
+uk: Копіювати список
+pl: Kopiuj listę
+uk: Потрібно {}, а вільно лише {}
+pl: Potrzeba {}, a wolne jest tylko {}

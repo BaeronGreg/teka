@@ -77,6 +77,13 @@ pub(super) struct DriveData {
     seek: Option<bool>,
 }
 
+/// Вільне місце (для користувача) на томі, де лежить `path` (тека; підходить і мережевий шлях).
+pub fn free_bytes(path: &std::path::Path) -> Option<u64> {
+    let w = wide(path);
+    let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
+    (unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut avail, &mut total, &mut free) } != 0).then_some(avail)
+}
+
 pub(super) fn drive_data(root: &str) -> DriveData {
     let w = wide(root);
     let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);

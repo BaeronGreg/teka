@@ -4342,3 +4342,39 @@ uk: Клацніть, щоб відкрити вікно; права кнопк�
 de: Klicken öffnet das Fenster; Rechtsklick zum Pausieren oder Abbrechen
 uk: чекає відповіді: файл уже існує
 de: wartet auf Antwort: Datei existiert bereits
+uk: чекає відповіді: файл не вдалося скопіювати
+de: wartet auf Antwort: eine Datei konnte nicht kopiert werden
+uk: Не все переміщено
+de: Nicht alles wurde verschoben
+uk: Не все скопійовано
+de: Nicht alles wurde kopiert
+uk: Пропущено файлів: {}
+de: Übersprungene Dateien: {}
+uk: Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».
+de: Beheben Sie die Ursache (Programm schließen, das die Datei blockiert, Platz schaffen, Laufwerk verbinden) und drücken Sie „Wiederholen“.
+uk: Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.
+de: Schaffen Sie Platz und drücken Sie „Erneut prüfen“. Zu ersetzende Dateien geben ebenfalls etwas Platz frei.
+uk: Копіювати все одно
+de: Trotzdem kopieren
+uk: Не вдалося перемістити
+de: Verschieben fehlgeschlagen
+uk: Не вдалося скопіювати
+de: Kopieren fehlgeschlagen
+uk: Не вистачає місця
+de: Nicht genügend Speicherplatz
+uk: Не питати більше про файли з тією самою причиною
+de: Nicht mehr nach Dateien mit derselben Ursache fragen
+uk: Пропускати всі такі
+de: Alle solchen überspringen
+uk: Файли можуть не вміститися в «{}»
+de: Die Dateien passen eventuell nicht in „{}“
+uk: Повторити
+de: Wiederholen
+uk: Перевірити ще раз
+de: Erneut prüfen
+uk: Повторити пропущені
+de: Übersprungene wiederholen
+uk: Копіювати список
+de: Liste kopieren
+uk: Потрібно {}, а вільно лише {}
+de: {} benötigt, aber nur {} frei

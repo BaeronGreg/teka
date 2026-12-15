@@ -5,6 +5,87 @@ use super::*;
 
 impl App {
     /// Діалог «Файл уже існує» для поточного копіювання.
+    /// Питання «не вдалося скопіювати» (або «не вистачає місця» перед стартом) — 0.46.16.
+    pub(super) fn error_dialog(&mut self, ctx: &egui::Context) {
+        let Some(p) = crate::copier::current() else { return };
+        let Some(f) = p.failure.lock().unwrap().clone() else { return };
+        use crate::copier::OnError;
+        let pl = crate::theme::pal();
+        let mut pick: Option<OnError> = None;
+        let fname = f.src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| f.src.display().to_string());
+        let title = if f.space { crate::i18n::t("Не вистачає місця") } else if p.mv { crate::i18n::t("Не вдалося перемістити") } else { crate::i18n::t("Не вдалося скопіювати") };
+        egui::Window::new(title)
+            .id(egui::Id::unique("copy-error-dialog"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_width(520.0);
+                ui.horizontal(|ui| {
+                    let (icon, tone) = if f.space { ("hard-drive", crate::menuicons::Tone::Yellow) } else { ("triangle-alert", crate::menuicons::Tone::Red) };
+                    if let Some(t) = crate::menuicons::icon(ui.ctx(), icon, tone) {
+                        ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(26.0, 26.0))));
+                    }
+                    ui.vertical(|ui| {
+                        let head = if f.space { crate::tr!("Файли можуть не вміститися в «{}»", f.dst.display()) } else { format!("«{fname}»") };
+                        ui.add(egui::Label::new(RichText::new(head).strong().size(15.5)).wrap());
+                        if !f.space {
+                            ui.add(egui::Label::new(RichText::new(f.src.display().to_string()).small().color(pl.dim)).truncate()).on_hover_text(f.src.display().to_string());
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+                egui::Frame::new()
+                    .fill(pl.list_bg)
+                    .stroke(egui::Stroke::new(1.0, pl.line))
+                    .corner_radius(6)
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add(egui::Label::new(RichText::new(&f.msg).color(if f.space { pl.text } else { pl.error })).wrap());
+                    });
+                ui.add_space(6.0);
+                let hint = if f.space {
+                    crate::i18n::t("Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.")
+                } else {
+                    crate::i18n::t("Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».")
+                };
+                ui.add(egui::Label::new(RichText::new(hint).color(pl.dim)).wrap());
+                ui.add_space(8.0);
+                ui.separator();
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let sz = vec2(0.0, 28.0);
+                    if f.space {
+                        if ui.add(crate::menuicons::gbutton(ui, "↺ Перевірити ще раз").min_size(sz)).clicked() {
+                            pick = Some(OnError::Retry);
+                        }
+                        if ui.add(egui::Button::new(crate::i18n::t("Копіювати все одно")).min_size(sz)).clicked() {
+                            pick = Some(OnError::Skip);
+                        }
+                    } else {
+                        if ui.add(crate::menuicons::gbutton(ui, "↺ Повторити").min_size(sz)).clicked() {
+                            pick = Some(OnError::Retry);
+                        }
+                        if ui.add(egui::Button::new(crate::i18n::t("Пропустити")).min_size(sz)).clicked() {
+                            pick = Some(OnError::Skip);
+                        }
+                        if ui.add(egui::Button::new(crate::i18n::t("Пропускати всі такі")).min_size(sz)).on_hover_text(crate::i18n::t("Не питати більше про файли з тією самою причиною")).clicked() {
+                            pick = Some(OnError::SkipAll);
+                        }
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
+                        if ui.add(egui::Button::new(crate::i18n::t("Скасувати все")).min_size(sz)).clicked() {
+                            pick = Some(OnError::Cancel);
+                        }
+                    });
+                });
+            });
+        if let Some(a) = pick {
+            p.answer_error(a);
+        }
+    }
+
     pub(super) fn replace_dialog(&mut self, ctx: &egui::Context) {
         let Some(p) = crate::copier::current() else { return };
         let Some(c) = p.conflict.lock().unwrap().clone() else { return };
