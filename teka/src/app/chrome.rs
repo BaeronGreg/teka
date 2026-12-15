@@ -346,9 +346,13 @@ impl App {
                                     .collect();
                                 p.add(egui::Shape::line(pts, egui::Stroke::new(3.0, tint)));
                             }
-                            p.text(c, egui::Align2::CENTER_CENTER, format!("{:.0}%", (f * 100.0).floor()), egui::FontId::proportional(8.5), if paused { tint } else { pl.text });
+                            // усередині — значок дії (копіювання / переміщення), на паузі — пауза; відсоток — у підказці
+                            let icon = if paused { "pause" } else if pr.mv { "move" } else { "copy" };
+                            if let Some(t) = crate::menuicons::icon_color(ui.ctx(), icon, if paused { tint } else { pl.text }) {
+                                p.image(t, egui::Rect::from_center_size(c, vec2(12.0, 12.0)), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                            }
                             let state = if paused { crate::i18n::t("пауза").to_string() } else { String::new() };
-                            let resp = resp.on_hover_text(format!("{txt}{}\n{cur}\n{}", if state.is_empty() { String::new() } else { format!(" · {state}") }, crate::i18n::t("Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування")));
+                            let resp = resp.on_hover_text(format!("{:.0} % · {txt}{}\n{cur}\n{}", (f * 100.0).floor(), if state.is_empty() { String::new() } else { format!(" · {state}") }, crate::i18n::t("Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування")));
                             if resp.clicked() {
                                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
                             }
