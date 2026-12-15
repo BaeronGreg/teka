@@ -283,9 +283,10 @@ impl App {
                     // кнопки на цей час відступають у меню «»», а не опиняються під написом
                     let msg = self.status.as_ref().is_some_and(|(_, t)| t.elapsed() < Duration::from_secs(6));
                     // хід копіювання на панелі — якщо так вибрано або вікно сховали
-                    let copy_here = self.nav.copy_progress == 1 || self.copy_win.hidden;
-                    let busy_w = if crate::copier::current().is_some() && copy_here {
-                        330.0
+                    let copy_now = crate::copier::current();
+                    let copy_here = copy_now.as_ref().is_some_and(|p| !self.copy_win.shown(p, self.nav.copy_progress == 0));
+                    let busy_w = if copy_here {
+                        360.0
                     } else if self.jobs.busy() > 0 || msg {
                         220.0
                     } else {
@@ -315,9 +316,12 @@ impl App {
                         let _ = hr;
                         help_now = x_right - ui.cursor().max.x;
                         let busy = self.jobs.busy();
-                        if let Some(pr) = crate::copier::current().filter(|_| copy_here) {
-                            // власне копіювання: смуга, швидкість, пауза, скасування
+                        if let Some(pr) = copy_now.filter(|_| copy_here) {
+                            // власне копіювання на панелі: картка з назвою, відсотком, швидкістю й тонкою смугою
+                            // (клік — вікно ходу), праворуч кнопки «вікно», «пауза», «скасувати»
                             use std::sync::atomic::Ordering::Relaxed;
+                            let ctx2 = ui.ctx().clone();
+                            let reopen = || ctx2.data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
                             if ui.add(crate::menuicons::gbutton(ui, "✕").frame(false)).on_hover_text(crate::i18n::t("Скасувати")).clicked() {
                                 pr.cancel.store(true, Relaxed);
                                 pr.answer(crate::copier::Answer::Cancel, false);
@@ -326,28 +330,40 @@ impl App {
                             if ui.add(crate::menuicons::gbutton(ui, if paused { "▶" } else { "⏸" }).frame(false)).on_hover_text(if paused { crate::i18n::t("Продовжити") } else { crate::i18n::t("Пауза") }).clicked() {
                                 pr.paused.store(!paused, Relaxed);
                             }
-                            let f = pr.fraction();
-                            let eta = pr.eta().map(|s| if s >= 60 { crate::tr!(" · ще {} хв {} с", s / 60, s % 60) } else { crate::tr!(" · ще {s} с", s) }).unwrap_or_default();
-                            let txt = crate::tr!("{} {}/{} · {}/с{eta}", if pr.mv { crate::i18n::t("Переміщення") } else { crate::i18n::t("Копіювання") }, pr.files_done.load(Relaxed), pr.files_total.load(Relaxed), crate::model::fmt_size(pr.speed() as u64), eta);
-                            // смуга й напис беруть лише місце, що лишилося після кнопок: напис без межі
-                            // забирав усю ширину, і кнопки малювалися поверх нього
-                            let cur = pr.current.lock().unwrap().clone();
-                            let bar = (ui.available_width() - used).clamp(0.0, 160.0);
-                            let win = self.nav.copy_progress == 0;
-                            if bar > 50.0 {
-                                let r = ui.add(egui::ProgressBar::new(f).desired_width(bar).show_percentage()).interact(Sense::click());
-                                let r = r.on_hover_text(if win { format!("{txt}\n{cur}\n{}", crate::i18n::t("Клацніть, щоб відкрити вікно")) } else { format!("{txt}\n{cur}") });
-                                if win && r.clicked() {
-                                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
-                                }
+                            if ui.add(crate::menuicons::gbutton(ui, "⛶").frame(false)).on_hover_text(crate::i18n::t("Відкрити вікно копіювання")).clicked() {
+                                reopen();
                             }
-                            let w = (ui.available_width() - used).clamp(0.0, 260.0);
-                            if w > 60.0 {
-                                ui.allocate_ui(vec2(w, 20.0), |ui| {
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        ui.add(Label::new(RichText::new(txt).small()).truncate()).on_hover_text(cur);
-                                    });
-                                });
+                            let f = pr.fraction();
+                            let title = if pr.mv { crate::i18n::t("Переміщення") } else { crate::i18n::t("Копіювання") };
+                            let eta = pr.eta().filter(|_| !paused).map(|s| if s >= 60 { crate::tr!(" · ще {} хв {} с", s / 60, s % 60) } else { crate::tr!(" · ще {s} с", s) }).unwrap_or_default();
+                            let txt = crate::tr!("{} {}/{} · {}/с{eta}", title, pr.files_done.load(Relaxed), pr.files_total.load(Relaxed), crate::model::fmt_size(pr.speed() as u64), eta);
+                            let cur = pr.current.lock().unwrap().clone();
+                            let w = (ui.available_width() - used).clamp(0.0, 280.0);
+                            if w > 90.0 {
+                                let (r, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+                                let pl = crate::theme::pal();
+                                let tint = if paused { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
+                                let p = ui.painter();
+                                p.rect(r, 6.0, if resp.hovered() { pl.hover } else { pl.list_bg }, egui::Stroke::new(1.0, pl.line), egui::StrokeKind::Inside);
+                                // тонка смуга внизу картки
+                                let bar = egui::Rect::from_min_max(egui::pos2(r.left() + 8.0, r.bottom() - 7.0), egui::pos2(r.right() - 8.0, r.bottom() - 4.0));
+                                p.rect_filled(bar, 1.5, pl.bar_bg);
+                                if f > 0.0 {
+                                    let mut fb = bar;
+                                    fb.set_width((bar.width() * f).max(3.0));
+                                    p.rect_filled(fb, 1.5, tint);
+                                }
+                                let y = r.top() + 11.0;
+                                let left = p.text(egui::pos2(r.left() + 8.0, y), egui::Align2::LEFT_CENTER, format!("{title} {:.0} %", f * 100.0), egui::FontId::proportional(12.5), pl.text);
+                                let right = if paused { crate::i18n::t("пауза").to_string() } else { format!("{}/с{eta}", crate::model::fmt_size(pr.speed() as u64)) };
+                                let g = ui.painter().layout_no_wrap(right, egui::FontId::proportional(11.0), if paused { tint } else { pl.dim });
+                                if g.size().x < r.right() - 8.0 - left.right() - 10.0 {
+                                    ui.painter().galley(egui::pos2(r.right() - 8.0 - g.size().x, y - g.size().y / 2.0), g, pl.dim);
+                                }
+                                let resp = resp.on_hover_text(format!("{txt}\n{cur}\n{}", crate::i18n::t("Клацніть, щоб відкрити вікно")));
+                                if resp.clicked() {
+                                    reopen();
+                                }
                             }
                             ui.ctx().request_repaint_after(Duration::from_millis(250));
                         } else if busy > 0 {

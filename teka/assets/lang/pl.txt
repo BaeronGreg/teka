@@ -4336,3 +4336,5 @@ uk: — — середня
 pl: — — średnia
 uk: {} с
 pl: {} s
+uk: Відкрити вікно копіювання
+pl: Otwórz okno kopiowania

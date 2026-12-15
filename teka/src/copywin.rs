@@ -23,6 +23,10 @@ pub struct CopyWin {
     key: usize,
     /// Користувач сховав вікно для цієї операції.
     pub hidden: bool,
+    /// Вікно відкрито кнопкою з панелі, хоч у налаштуваннях вибрано «на панелі інструментів».
+    pub forced: bool,
+    /// Лише для перевірки в debug (`TEKA_COPY_HIDE`): сховати вікно наступної операції одразу.
+    pub hide_next: bool,
     /// Час графіка: іде лише поза паузою, тож на паузі графік стоїть, а після неї продовжується без провалу.
     vt: f64,
     /// Справжній час попереднього кадру.
@@ -45,6 +49,11 @@ impl CopyWin {
             self.key = k;
             self.hist.clear();
             self.hidden = false;
+            self.forced = false;
+            if self.hide_next {
+                self.hide_next = false;
+                self.hidden = true;
+            }
             self.vt = 0.0;
             self.last_real = 0.0;
             self.top = 0.0;
@@ -52,6 +61,18 @@ impl CopyWin {
             self.bot = 0.0;
             self.head = 0.0;
         }
+    }
+
+    /// Чи видно вікно для цієї операції (`window_mode` — у налаштуваннях вибрано окреме вікно).
+    pub fn shown(&mut self, pr: &Arc<Progress>, window_mode: bool) -> bool {
+        self.sync(pr);
+        !self.hidden && (window_mode || self.forced)
+    }
+
+    /// Відкрити вікно знову (кнопка або клік по ходу на панелі інструментів).
+    pub fn reopen(&mut self) {
+        self.hidden = false;
+        self.forced = true;
     }
 
     /// Швидкість за останні ~2 с, байт/с.
@@ -324,6 +345,7 @@ impl CopyWin {
             });
         if hide {
             self.hidden = true;
+            self.forced = false;
         }
         // під час копіювання — плавно (≈ 30 кадрів/с), на паузі — рідко
         ctx.request_repaint_after(std::time::Duration::from_millis(if paused { 250 } else { 33 }));

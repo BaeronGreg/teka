@@ -330,6 +330,9 @@ impl eframe::App for App {
                     if let Some((a, b)) = v.split_once('|') {
                         let paths: Vec<PathBuf> = std::fs::read_dir(a).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
                         self.jobs.submit("Копіювання (тест)", crate::jobs::copy_job(paths, PathBuf::from(b)));
+                        if std::env::var_os("TEKA_COPY_HIDE").is_some() {
+                            self.copy_win.hide_next = true;
+                        }
                         std::thread::spawn(|| {
                             std::thread::sleep(std::time::Duration::from_millis(15000));
                             if let Some(p) = crate::copier::current() {

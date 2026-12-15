@@ -4336,3 +4336,5 @@ uk: — — середня
 en: — — average
 uk: {} с
 en: {} s
+uk: Відкрити вікно копіювання
+en: Open the copy window

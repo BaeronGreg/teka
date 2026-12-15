@@ -590,9 +590,9 @@ impl App {
         // вікно ходу копіювання (або хід на панелі інструментів — «Налаштування → Копіювання»)
         if let Some(pr) = crate::copier::current() {
             if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("copywin-reopen"))).is_some() {
-                self.copy_win.hidden = false;
+                self.copy_win.reopen();
             }
-            if self.nav.copy_progress == 0 {
+            if self.copy_win.shown(&pr, self.nav.copy_progress == 0) {
                 let q = self.jobs.queued_titles();
                 self.copy_win.ui(ctx, &pr, &q);
             }
