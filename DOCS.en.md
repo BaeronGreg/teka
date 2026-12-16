@@ -106,6 +106,9 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.23
+- **Dragging files to a server.** Files dragged into an FTP, SFTP or WebDAV pane, or onto a folder in it, are now uploaded. Before, nothing happened; only F5 and the Copy button worked. Holding files over a server folder opens it, as with local folders.
+
 ### What's new in 0.46.22
 - **Accurate colours for photos with a colour profile.** The photo viewer now applies the ICC profile stored in the file (Display P3 from iPhones, Adobe RGB from cameras, CMYK) and converts the colours to sRGB. Before, such photos were shown with inaccurate colours. Photos without a profile or with an sRGB profile look the same as before.
 

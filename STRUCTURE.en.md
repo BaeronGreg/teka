@@ -127,7 +127,7 @@ All `app/*.rs` files are `use super::*; impl App { … }`: the fields of `App` a
 `path_bar` (breadcrumbs / path input with everything selected) · `crumbs` · `crumb_menu` · `tabs_bar` · `status_line` · `drives_view` (This PC).
 
 ## list.rs
-`Ev` (frame events) · `row_view_index` · `cursor_row` · `list_view(…, dir, search)` (choosing Details/Thumbnails; `search` — a results tab: no dropping of files, its own background menu) ·
+`Ev` (frame events) · `row_view_index` · `cursor_row` · `list_view(…, dir, search, drop_to)` (choosing Details/Thumbnails; `search` — a virtual tab: its own background menu, files can be dropped only into `drop_to` — a server folder) ·
 `details` (TableBuilder, groups, inline rename, column widths) · `select_stem` · `header_cell` (click — sort, right-click — the header menu, edge — width) ·
 `cell` (**the content of a column by SortKey**) · `header_menu` / `columns_menus` ·
 `thumbs_grid` (a manual grid, Ctrl+wheel) · `item_events` · `finish` (selection/opening/dragging, background menu) ·

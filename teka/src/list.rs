@@ -144,7 +144,8 @@ fn cursor_row(tab: &Tab) -> Option<usize> {
 }
 
 /// `search` — вкладка результатів пошуку: без скидання файлів у неї, з пунктом «Відкрити теку з файлом».
-pub fn list_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, search: bool) {
+/// `drop_to` — куди кидати файли у віртуальній панелі (тека на сервері); без нього кидання вимкнено.
+pub fn list_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, search: bool, drop_to: Option<&Path>) {
     // порожнє місце: клік — зняти виділення, перетягування — виділення рамкою
     let bg = ui.interact(ui.max_rect(), Id::unique(("bg", pi)), Sense::click_and_drag());
     let mut ev = Ev { manual: tab.fmt.sort == SortKey::Manual && !search, ..Default::default() };
@@ -155,7 +156,7 @@ pub fn list_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path,
         ViewMode::Details => details(ui, pi, tab, cx, &mut ev),
         ViewMode::Thumbs | ViewMode::List | ViewMode::Tiles => thumbs_grid(ui, pi, tab, cx, &mut ev),
     }
-    finish(ui, pi, tab, cx, dir, ev, bg, search);
+    finish(ui, pi, tab, cx, dir, ev, bg, search, drop_to);
 }
 
 // ---------------------------------------------------------------- Деталі
@@ -1256,7 +1257,7 @@ fn item_events(r: &Response, vi: usize, e: &Entry, ev: &mut Ev, dragging: bool, 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev, bg: Response, search: bool) {
+fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev, bg: Response, search: bool, drop_to: Option<&Path>) {
     let ctx = ui.ctx().clone();
     let mods = ctx.input(|i| i.modifiers);
     if let Some((vi, secondary)) = ev.click {
@@ -1300,11 +1301,14 @@ fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev
     if dragging && !ctx.input(|i| i.pointer.any_released()) {
         if let Some(d) = &ev.drop_dir {
             if crate::app::spring_hover(&ctx, crate::app::spring_key(("list", pi, d))) {
-                cx.actions.push(Action::Navigate(pi, Loc::Dir(d.clone())));
+                // тека на сервері — не локальна: відкривати як подвійним клацанням
+                cx.actions.push(if crate::ftp::is_ftp_path(d) { Action::Open(pi, d.clone(), true) } else { Action::Navigate(pi, Loc::Dir(d.clone())) });
             }
         }
     }
-    if !search && dragging && ctx.input(|i| i.pointer.any_released()) && ui.rect_contains_pointer(ui.max_rect()) {
+    // панель сервера FTP/SFTP/WebDAV — віртуальна, але файли в неї кидати можна (вивантаження)
+    let drop_root = if search { drop_to } else { Some(dir) };
+    if let Some(root) = drop_root.filter(|_| dragging && ctx.input(|i| i.pointer.any_released()) && ui.rect_contains_pointer(ui.max_rect())) {
         if let Some(pl) = DragAndDrop::take_payload::<DragFiles>(&ctx) {
             // ручне сортування в тій самій вкладці — змінити порядок, а не копіювати
             if let (true, Some((vi, after))) = (pl.from == pi, ev.reorder) {
@@ -1314,7 +1318,7 @@ fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev
                 cx.actions.push(Action::SaveManualOrder(dir.to_path_buf(), tab.manual.clone()));
                 return;
             }
-            let target = ev.drop_dir.clone().unwrap_or_else(|| dir.to_path_buf());
+            let target = ev.drop_dir.clone().unwrap_or_else(|| root.to_path_buf());
             if !pl.paths.contains(&target) && (pl.from != pi || ev.drop_dir.is_some()) {
                 cx.actions.push(Action::Transfer { paths: pl.paths.clone(), dest: target, mv: mods.shift });
             }

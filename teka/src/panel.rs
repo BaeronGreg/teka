@@ -125,11 +125,11 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
             Loc::ThisPc => drives_view(ui, pi, tab, cx),
             Loc::Search(s, _) => {
                 cx.in_coll = false;
-                crate::list::list_view(ui, pi, tab, cx, &s.root, true)
+                crate::list::list_view(ui, pi, tab, cx, &s.root, true, None)
             }
             Loc::Collection(_) => {
                 cx.in_coll = true;
-                crate::list::list_view(ui, pi, tab, cx, Path::new(""), true);
+                crate::list::list_view(ui, pi, tab, cx, Path::new(""), true, None);
                 cx.in_coll = false;
             }
             Loc::Archive(z, _) => {
@@ -147,7 +147,7 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                         }
                     });
                 } else {
-                    crate::list::list_view(ui, pi, tab, cx, z.parent().unwrap_or(Path::new("")), true)
+                    crate::list::list_view(ui, pi, tab, cx, z.parent().unwrap_or(Path::new("")), true, None)
                 }
             }
             Loc::Ftp(..) | Loc::Recycle | Loc::Network(_) => {
@@ -165,7 +165,13 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                             }
                         });
                     }
-                    None => crate::list::list_view(ui, pi, tab, cx, Path::new(""), true),
+                    None => {
+                        let srv = match &tab.loc {
+                            Loc::Ftp(b, path) => Some(PathBuf::from(format!("{b}{path}"))),
+                            _ => None,
+                        };
+                        crate::list::list_view(ui, pi, tab, cx, Path::new(""), true, srv.as_deref())
+                    }
                 }
             }
             Loc::Dir(dir) => {
@@ -181,7 +187,7 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                         }
                     });
                 } else {
-                    crate::list::list_view(ui, pi, tab, cx, &dir, false);
+                    crate::list::list_view(ui, pi, tab, cx, &dir, false, None);
                 }
             }
         }
