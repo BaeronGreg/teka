@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.22
+- **Accurate colours for photos with a colour profile.** The photo viewer now applies the ICC profile stored in the file (Display P3 from iPhones, Adobe RGB from cameras, CMYK) and converts the colours to sRGB. Before, such photos were shown with inaccurate colours. Photos without a profile or with an sRGB profile look the same as before.
+
 ### What's new in 0.46.21
 - **A binary file with a text extension is shown as hex.** If, for example, a `.csv` file does not actually contain text, the viewer passed it to the Windows preview handler (Excel), which drew nothing, and the window stayed white. Such a file is now shown in the hex view.
 - The “Text” column header in the hex view is now translated.

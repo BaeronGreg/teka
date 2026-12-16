@@ -74,6 +74,45 @@ fn orientation(frame: &IWICBitmapFrameDecode) -> WICBitmapTransformOptions {
     }
 }
 
+/// Колірний профіль кадру (ICC: Display P3, Adobe RGB, CMYK…) → sRGB (0.46.22). Без цього пікселі
+/// показувалися «як є», і фото з широким охопленням (iPhone, камери в Adobe RGB) мали неточні кольори.
+/// None — профілю немає, це sRGB або перетворення не вдалося (тоді пікселі як раніше).
+unsafe fn to_srgb(f: &IWICImagingFactory, frame: &IWICBitmapFrameDecode, src: &IWICBitmapSource) -> Option<IWICBitmapSource> {
+    unsafe {
+        let mut n = 0u32;
+        frame.GetColorContexts(&mut [], &mut n).ok()?;
+        if n == 0 {
+            return None;
+        }
+        let mut ctx: Vec<Option<IWICColorContext>> = Vec::new();
+        for _ in 0..n.min(8) {
+            ctx.push(Some(f.CreateColorContext().ok()?));
+        }
+        frame.GetColorContexts(&mut ctx, &mut n).ok()?;
+        let c = ctx.into_iter().flatten().find(|c| c.GetType().ok() == Some(WICColorContextProfile))?;
+        // запит розміру з порожнім буфером WIC вважає помилкою, але розмір повертає
+        let mut len = 0u32;
+        let _ = c.GetProfileBytes(&mut [], &mut len);
+        if len > 0 {
+            let mut b = vec![0u8; len as usize];
+            if c.GetProfileBytes(&mut b, &mut len).is_ok() && is_srgb_profile(&b) {
+                return None;
+            }
+        }
+        let dst = f.CreateColorContext().ok()?;
+        dst.InitializeFromExifColorSpace(1).ok()?; // 1 — sRGB
+        let t = f.CreateColorTransformer().ok()?;
+        t.Initialize(src, &c, &dst, &GUID_WICPixelFormat32bppBGRA).ok()?;
+        t.cast().ok()
+    }
+}
+
+/// Профіль, що описує sRGB (назва в тегу опису): перетворювати нічого.
+fn is_srgb_profile(b: &[u8]) -> bool {
+    let has = |pat: &[u8]| b.windows(pat.len()).any(|w| w == pat);
+    has(b"sRGB") || has(&[0, b's', 0, b'R', 0, b'G', 0, b'B'])
+}
+
 /// Спільна частина: перший кадр → (поворот) → (зменшення до `max`) → RGBA.
 fn read(f: &IWICImagingFactory, dec: IWICBitmapDecoder, max: Option<u32>) -> Result<Image, String> {
     unsafe {
@@ -92,6 +131,10 @@ fn read(f: &IWICImagingFactory, dec: IWICBitmapDecoder, max: Option<u32>) -> Res
             sc.Initialize(&src, nw, nh, WICBitmapInterpolationModeFant).map_err(err)?;
             src = sc.cast().map_err(err)?;
             (w, h) = (nw, nh);
+        }
+        // кольори з профілю фото → sRGB (до повороту: перетворення попіксельне)
+        if let Some(c) = to_srgb(f, &frame, &src) {
+            src = c;
         }
         let rot = orientation(&frame);
         let mut orig = orig_wh;
@@ -524,6 +567,94 @@ impl WideZ for std::ffi::OsStr {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Найпростіший профіль ICC v2 (RGB, монітор): основні кольори sRGB, але лінійна крива (гамма 1,0).
+    fn linear_icc() -> Vec<u8> {
+        fn s15(v: f64) -> [u8; 4] {
+            ((v * 65536.0).round() as i32).to_be_bytes()
+        }
+        fn xyz(x: f64, y: f64, z: f64) -> Vec<u8> {
+            [b"XYZ ".as_slice(), &[0; 4], &s15(x), &s15(y), &s15(z)].concat()
+        }
+        let mut desc = [b"desc".as_slice(), &[0; 4], &12u32.to_be_bytes(), b"Linear test\0"].concat();
+        desc.extend_from_slice(&[0; 4 + 4 + 2 + 1 + 67]);
+        let curv = [b"curv".as_slice(), &[0; 4], &0u32.to_be_bytes()].concat(); // 0 точок — пряма лінія
+        let text = [b"text".as_slice(), &[0; 4], b"none\0"].concat();
+        let tags: Vec<(&[u8; 4], Vec<u8>)> = vec![
+            (b"desc", desc),
+            (b"wtpt", xyz(0.9642, 1.0, 0.8249)),
+            (b"rXYZ", xyz(0.4361, 0.2225, 0.0139)),
+            (b"gXYZ", xyz(0.3851, 0.7169, 0.0971)),
+            (b"bXYZ", xyz(0.1431, 0.0606, 0.7141)),
+            (b"rTRC", curv.clone()),
+            (b"gTRC", curv.clone()),
+            (b"bTRC", curv),
+            (b"cprt", text),
+        ];
+        let mut off = 128 + 4 + 12 * tags.len();
+        let (mut table, mut data) = (Vec::new(), Vec::new());
+        table.extend_from_slice(&(tags.len() as u32).to_be_bytes());
+        for (sig, body) in &tags {
+            table.extend_from_slice(*sig);
+            table.extend_from_slice(&(off as u32).to_be_bytes());
+            table.extend_from_slice(&(body.len() as u32).to_be_bytes());
+            let mut b = body.clone();
+            while b.len() % 4 != 0 {
+                b.push(0);
+            }
+            off += b.len();
+            data.extend(b);
+        }
+        let total = 128 + table.len() + data.len();
+        let mut h = vec![0u8; 128];
+        h[0..4].copy_from_slice(&(total as u32).to_be_bytes());
+        h[8..12].copy_from_slice(&0x0210_0000u32.to_be_bytes());
+        h[12..16].copy_from_slice(b"mntr");
+        h[16..20].copy_from_slice(b"RGB ");
+        h[20..24].copy_from_slice(b"XYZ ");
+        h[36..40].copy_from_slice(b"acsp");
+        h[68..72].copy_from_slice(&s15(0.9642));
+        h[72..76].copy_from_slice(&s15(1.0));
+        h[76..80].copy_from_slice(&s15(0.8249));
+        [h, table, data].concat()
+    }
+
+    #[test]
+    fn icc_profile_to_srgb() {
+        // сірий 128 у лінійному профілі — це світліший сірий у sRGB (≈ 188); без профілю лишається 128
+        crate::win::com_init();
+        let f = factory().unwrap();
+        let p = std::env::temp_dir().join("teka-icc-test.png");
+        let (w, h) = (4u32, 4u32);
+        let px = vec![128u8; (w * h * 3) as usize];
+        unsafe {
+            let enc = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null()).unwrap();
+            let stream = f.CreateStream().unwrap();
+            let ow: Vec<u16> = p.as_os_str().encode_wide_z();
+            stream.InitializeFromFilename(PCWSTR(ow.as_ptr()), 0x4000_0000).unwrap();
+            enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
+            let mut fe: Option<IWICBitmapFrameEncode> = None;
+            let mut bag = None;
+            enc.CreateNewFrame(&mut fe, &mut bag).unwrap();
+            let fe = fe.unwrap();
+            fe.Initialize(bag.as_ref()).unwrap();
+            fe.SetSize(w, h).unwrap();
+            let mut pf = GUID_WICPixelFormat24bppBGR;
+            fe.SetPixelFormat(&mut pf).unwrap();
+            let c = f.CreateColorContext().unwrap();
+            c.InitializeFromMemory(&linear_icc()).unwrap();
+            fe.SetColorContexts(&[Some(c)]).unwrap();
+            fe.WritePixels(h, w * 3, &px).unwrap();
+            fe.Commit().unwrap();
+            enc.Commit().unwrap();
+        }
+        let img = decode_file(&p, None).unwrap();
+        let v = img.rgba[0];
+        let _ = std::fs::remove_file(&p);
+        assert!((180..=196).contains(&v), "сірий після перетворення: {v}");
+        assert!(is_srgb_profile(b"..desc....sRGB IEC61966-2.1"));
+        assert!(!is_srgb_profile(b"..desc....Display P3"));
+    }
 
     #[test]
     fn transform_and_crop() {
