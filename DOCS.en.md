@@ -106,6 +106,9 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.28
+- **The photo viewer no longer gets stuck when the wheel is spun back and forth.** When several photos finished loading at once, the current one could be dropped from memory before it was shown; the previous photo stayed on screen, and the wheel and arrow keys waited for it forever. Now the current and neighbouring photos stay in memory, and a missing current photo is loaded again.
+
 ### What's new in 0.46.27
 - **Folder icons no longer disappear after a restart.** If Windows did not return the folder icon right after Teka restarted (for example, after an update), folders stayed without icons until Teka was closed and opened again. Now Teka shows the standard folder icon and tries again in 2 seconds.
 

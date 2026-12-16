@@ -265,6 +265,15 @@ impl ImgView {
         });
     }
 
+    /// Поточне й сусідні файли — їх із кешу не викидати.
+    fn near(&self) -> Vec<PathBuf> {
+        let n = self.files.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        [self.idx, (self.idx + 1) % n, (self.idx + n - 1) % n].iter().filter_map(|&i| self.files.get(i).cloned()).collect()
+    }
+
     /// Поточне й сусідні (наперед).
     fn request_around(&mut self) {
         let n = self.files.len();
@@ -343,8 +352,19 @@ impl ImgView {
             match l.img {
                 Ok(img) => {
                     self.cache.push_back((l.path, img, l.bytes, l.ms));
+                    // викидати найстаріше, але не поточне й не сусідні: коли швидко гортати туди-назад,
+                    // за кадр приходить кілька фото, і поточне витіснялося ще до показу — на екрані
+                    // лишалося попереднє, а колесо й стрілки чекали його без кінця
+                    let near = self.near();
                     while self.cache.len() > CACHE {
-                        self.cache.pop_front();
+                        match self.cache.iter().position(|c| !near.contains(&c.0)) {
+                            Some(i) => {
+                                self.cache.remove(i);
+                            }
+                            None => {
+                                self.cache.pop_front();
+                            }
+                        }
                     }
                 }
                 Err(e) => {
@@ -357,6 +377,10 @@ impl ImgView {
         let Some(cur) = self.current().cloned() else { return };
         if self.tex.as_ref().is_some_and(|t| t.0 == cur) {
             return;
+        }
+        // поточного немає ні в кеші, ні в черзі (витіснили) — попросити знову
+        if self.error.is_none() && crate::imaging::is_image(&cur) && !self.cache.iter().any(|c| c.0 == cur) && !self.requested.contains(&cur) {
+            self.request(cur.clone());
         }
         if let Some((_, img, bytes, ms)) = self.cache.iter().find(|c| c.0 == cur).cloned() {
             let ci = egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &img.rgba);
