@@ -350,7 +350,7 @@ impl eframe::App for App {
                     let v = v.to_string_lossy().into_owned();
                     if let Some((a, b)) = v.split_once('|') {
                         let paths: Vec<PathBuf> = std::fs::read_dir(a).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
-                        self.jobs.submit("Копіювання (тест)", crate::jobs::copy_job(paths, PathBuf::from(b)));
+                        self.jobs.submit(crate::i18n::t("Копіювання"), crate::jobs::copy_job(paths, PathBuf::from(b)));
                         if std::env::var_os("TEKA_COPY_HIDE").is_some() {
                             self.copy_win.hide_next = true;
                         }

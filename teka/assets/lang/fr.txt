@@ -2105,10 +2105,10 @@ uk: Скасовано
 fr: Annulé
 uk: Немає перегляду для цього типу файлів
 fr: Pas d’aperçu pour ce type de fichier
-uk: {:<w$}  {cols} Текст
-fr: {:<w$}  {cols} Texte
 uk: Зміщення
 fr: Décalage
+uk: Текст
+fr: Texte
 uk: обробник перегляду Windows
 fr: Gestionnaire d’aperçu Windows
 uk: обробник перегляду Windows (запуск…)

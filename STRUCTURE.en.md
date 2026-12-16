@@ -218,7 +218,7 @@ All `app/*.rs` files are `use super::*; impl App { … }`: the fields of `App` a
 - `sync.rs`: `SyncWin.docked/table_h`, `body`, `panel`, `SyncOut::Dock`.
 - `imaging.rs`: `transform_crop`, `save_fmt`, `save_rgba`; `win.rs`: `clipboard_set_image` (CF_DIB).
 - `imgview.rs`: selection (`sel`, `sel_drag`, `sel_mode`, `sel_px`), `rendered`, `copy`, `crop_save`, `note`; hex — `hex`, `load_doc`, `toggle_hex`.
-- `docview.rs`: `DocView::Hex`, `HexSrc`, `hex`, `hex_line`, `hex_read` (64 KB pieces); binary files without a handler → hex.
+- `docview.rs`: `DocView::Hex`, `HexSrc`, `hex`, `hex_line`, `hex_read` (64 KB pieces); binary files without a handler → hex; a file with a text extension that does not decode as text → hex too (the Windows handler, e.g. Excel for `.csv`, draws nothing for it).
 
 ### Added in 0.26
 - `background.rs` — see the file table. `App` fields `tray`, `desk`, `started_bg`, `hide_frames`, `welcome`; `apply_background` (tray/hook/autostart by `NavPrefs`), `finish_welcome`; at the end of `ui` — `take_shown` → `Visible(true)`, closing with `tray` → `CancelClose` + `Visible(false)`.

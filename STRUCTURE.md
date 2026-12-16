@@ -212,7 +212,7 @@ poll_ops (готові завдання черги → журнал, перез�
 - `sync.rs`: `SyncWin.docked/table_h`, `body`, `panel`, `SyncOut::Dock`.
 - `imaging.rs`: `transform_crop`, `save_fmt`, `save_rgba`; `win.rs`: `clipboard_set_image` (CF_DIB).
 - `imgview.rs`: виділення (`sel`, `sel_drag`, `sel_mode`, `sel_px`), `rendered`, `copy`, `crop_save`, `note`; hex — `hex`, `load_doc`, `toggle_hex`; панель інструментів переноситься (`horizontal_wrapped`).
-- `docview.rs`: `DocView::Hex`, `HexSrc`, `hex`, `hex_line`, `hex_read` (шматки по 64 КБ); двійкові файли без обробника → hex.
+- `docview.rs`: `DocView::Hex`, `HexSrc`, `hex`, `hex_line`, `hex_read` (шматки по 64 КБ); двійкові файли без обробника → hex; файл з текстовим розширенням, що не декодується як текст, → теж hex (обробник Windows, напр. Excel для `.csv`, такого не малює).
 
 ### Додано в 0.26
 - `background.rs` — див. таблицю файлів. `app.rs`: поля `tray`, `desk`, `started_bg`, `hide_frames`, `welcome`; `apply_background` (трей/хук/автозапуск за `NavPrefs`), `finish_welcome`; у кінці `ui` — `take_shown` → `Visible(true)`, закриття при `tray` → `CancelClose` + `Visible(false)`.

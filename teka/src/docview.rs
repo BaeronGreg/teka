@@ -261,7 +261,8 @@ fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
         let cp = if matches!(ext.as_str(), "bat" | "cmd") { 1 } else { 0 };
         return match decode_text_cp(cut, cp) {
             Some(t) => DocView::Text { lines: t.lines().count(), markdown: is_md(path), text: t },
-            None if has_handler => DocView::Host { file: real, host: None, error: None },
+            // текстове розширення з двійковим вмістом — шістнадцятково: обробник Windows (Excel для .csv)
+            // такого файла не малює, і вікно лишалося білим
             None => hex(path),
         };
     }
@@ -324,7 +325,7 @@ impl DocView {
                     let mut head = LayoutJob::default();
                     let (o, h, _) = hex_line(0, &[]);
                     let cols: String = (0..16).map(|i| if i == 8 { format!(" {i:02X} ") } else { format!("{i:02X} ") }).collect();
-                    head.append(&format!("{:<w$}  {cols} Текст", crate::i18n::t("Зміщення"), w = o.len()), 0.0, TextFormat::simple(font.clone(), pl.accent));
+                    head.append(&format!("{:<w$}  {cols} {}", crate::i18n::t("Зміщення"), crate::i18n::t("Текст"), w = o.len()), 0.0, TextFormat::simple(font.clone(), pl.accent));
                     let _ = h;
                     ui.add(egui::Label::new(head).selectable(false).extend());
                     ui.separator();
@@ -586,6 +587,17 @@ mod tests {
         nav.ext_windows = "jpg".into();
         assert_eq!(forced(&nav, Path::new("x.JPG")), Some(false));
         assert!(!open_in_teka(&nav, Path::new("run.cmd")));
+    }
+
+    #[test]
+    fn binary_text_file_is_hex() {
+        // .csv з нулями (двійковий вміст): не обробнику Windows, а шістнадцятковий перегляд
+        let p = std::env::temp_dir().join("teka-binary-test.csv");
+        std::fs::write(&p, [0u8; 2048]).unwrap();
+        assert!(matches!(open(&p), DocView::Hex { .. }));
+        std::fs::write(&p, b"a;b\n1;2\n").unwrap();
+        assert!(matches!(open(&p), DocView::Text { .. }));
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]

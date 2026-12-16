@@ -2105,10 +2105,10 @@ uk: Скасовано
 pl: Anulowano
 uk: Немає перегляду для цього типу файлів
 pl: Brak podglądu dla tego typu pliku
-uk: {:<w$}  {cols} Текст
-pl: {:<w$}  {cols} Tekst
 uk: Зміщення
 pl: Przesunięcie
+uk: Текст
+pl: Tekst
 uk: обробник перегляду Windows
 pl: Obsługa podglądu Windows
 uk: обробник перегляду Windows (запуск…)

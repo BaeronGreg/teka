@@ -2105,10 +2105,10 @@ uk: Скасовано
 es: Cancelado
 uk: Немає перегляду для цього типу файлів
 es: No hay vista previa para este tipo de archivo
-uk: {:<w$}  {cols} Текст
-es: {:<w$}  {cols} Texto
 uk: Зміщення
 es: Desplazamiento
+uk: Текст
+es: Texto
 uk: обробник перегляду Windows
 es: Controlador de vista previa de Windows
 uk: обробник перегляду Windows (запуск…)

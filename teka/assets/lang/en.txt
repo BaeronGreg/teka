@@ -2105,10 +2105,10 @@ uk: Скасовано
 en: Cancelled
 uk: Немає перегляду для цього типу файлів
 en: No preview for this file type
-uk: {:<w$}  {cols} Текст
-en: {:<w$}  {cols} Text
 uk: Зміщення
 en: Offset
+uk: Текст
+en: Text
 uk: обробник перегляду Windows
 en: Windows preview handler
 uk: обробник перегляду Windows (запуск…)
