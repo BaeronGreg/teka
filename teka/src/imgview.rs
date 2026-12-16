@@ -962,7 +962,11 @@ impl ImgView {
             if (zd - 1.0).abs() > 0.001 {
                 self.zoom_by(zd);
             } else if !ctrl && raw.abs() > 0.5 {
-                self.step(if raw > 0.0 { -1 } else { 1 });
+                // як і стрілки: далі — лише коли поточне фото вже на екрані, інакше швидке колесо
+                // проскакує файли, що не встигли завантажитися
+                if self.current_shown() {
+                    self.step(if raw > 0.0 { -1 } else { 1 });
+                }
                 return;
             }
         }

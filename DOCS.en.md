@@ -106,6 +106,10 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.26
+- **Mouse wheel in the photo viewer no longer skips photos.** Spinning the wheel fast used to jump over photos that had not loaded yet. Now the wheel waits until the current photo is on screen (the arrow keys already worked this way).
+- **Folder size under the cursor appears without moving the mouse.** After moving the cursor from one folder to another and holding it still, the “…” sign did not appear and the size was not counted; it showed only after the cursor was moved away. Now counting starts on its own.
+
 ### What's new in 0.46.25
 - **“Show in folder” after Explorer restarts.** When the Explorer process (taskbar, desktop) restarted, Teka lost the registration of its windows. “Show in folder” from browsers and other apps then only opened the folder without selecting the file, and Teka came to the front several times in a row. Now it notices this within 3 seconds and registers again.
 

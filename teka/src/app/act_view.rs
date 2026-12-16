@@ -110,6 +110,9 @@ impl App {
                     self.sizes.forget([&p]);
                     self.hover_size = Some(p);
                     self.sizes_dirty = true;
+                    // дії йдуть у кінці кадру, а набір тек задається на початку наступного — без нового кадру
+                    // (курсор стоїть) підрахунок не починався й «…» не з'являлося
+                    ctx.request_repaint();
                 }
             }
             Action::ToggleFolderSizes => {
