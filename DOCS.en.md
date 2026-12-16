@@ -106,6 +106,9 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.18
+- **The crash log no longer records pauses nobody sees.** When Teka starts in the background right after signing in to Windows, its first frames (while the window is still hidden in the tray) can take a few seconds because the computer is busy starting programs. Such pauses up to 10 s are no longer logged and no longer shown as a “crash”; a visible window that stops responding for more than 2 s is still logged.
+
 ### What's new in 0.46.17
 - **The window opens where you left it.** Teka now remembers the window position as well as its size (and restores it before the window is shown, without a jump). If the monitor it was on is disconnected, Windows places it.
 - **The window no longer shrinks after every restart.** With an interface scale other than 100 %, the size was stored in interface units, so after an update or restart the window got smaller (by 5 % at 105 %).

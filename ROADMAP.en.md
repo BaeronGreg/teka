@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.46.17** (2026-12-15). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.46.18** (2026-12-16). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -53,6 +53,7 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 - 0.46.9: holding an arrow key in the photo viewer flips through photos.
 - 0.46.10: the folder tree expands, scrolls to and highlights the active panel's folder.
 - 0.46.11: installing and uninstalling without a window (`--silent`) — for winget.
+- 0.46.18: crash log — a hidden window's pause is logged only beyond 10 s (`crashlog::watch_hangs`).
 - 0.46.17: window position remembered (`window_rect`), size no longer shrinks with the interface scale.
 - 0.46.16: copy progress window (default), several files at once between SSDs/network, large files without cache; endless frames from the path bar fixed.
 - 0.46.15: the C runtime is built into the exe (`teka/.cargo/config.toml`, crt-static) — runs without the Visual C++ Redistributable.

@@ -313,6 +313,19 @@ impl eframe::App for App {
     /// Перед кожним `ui`, а для згорнутого, схованого чи перекритого вікна — замість нього (eframe тоді
     /// `ui` не викликає). Тут усе, що має спрацювати за будь-якого стану вікна: вихід, закриття, оновлення.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // перевірка журналу зависань у debug-збірці: TEKA_HANG_TEST=<мс> — потік вікна раз «засинає»
+        // через 3 с після запуску (сховане вікно в журнал не потрапляє, якщо пауза коротша за 10 с)
+        if cfg!(debug_assertions) {
+            static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            let t = *START.get_or_init(std::time::Instant::now);
+            if let Some(ms) = std::env::var("TEKA_HANG_TEST").ok().and_then(|v| v.parse::<u64>().ok()) {
+                if t.elapsed().as_secs() >= 3 && !DONE.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                }
+                ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            }
+        }
         if crate::system::take_admin_started() {
             self.save_config();
             crate::config::flush();

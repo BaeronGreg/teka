@@ -94,6 +94,10 @@ fn responds(h: usize, ms: u32) -> bool {
     }
 }
 
+fn visible(h: usize) -> bool {
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(h as _) != 0 }
+}
+
 /// Стежити за головним вікном: не відповідає понад 2 с — запис у журнал, понад ≈ 10 с — ще й позначка
 /// для наступного запуску (таку програму зазвичай закриває Windows або користувач).
 pub fn watch_hangs() {
@@ -105,6 +109,21 @@ pub fn watch_hangs() {
         // перевірка тривала значно довше за свій тайм-аут — спав увесь комп'ютер, а не вікно
         if h == 0 || responds(h, 2000) || t.elapsed() > Duration::from_secs(4) {
             continue;
+        }
+        // сховане вікно (фоновий режим, перші кадри після автозапуску, поки комп'ютер ще завантажується):
+        // користувач паузи не бачить — у журнал лише якщо вона довша за 10 с (0.46.18)
+        if !visible(h) {
+            let mut back = false;
+            while t.elapsed() < Duration::from_secs(10) {
+                if responds(h, 500) {
+                    back = true;
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            if back {
+                continue;
+            }
         }
         // окремо від запису: потік вікна не тримає цей замок довше, ніж пише рядок
         let what = DOING.try_lock().map(|g| g.clone()).unwrap_or_default();
