@@ -106,6 +106,9 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.19
+- **No pauses because of file-type icons.** A file type's icon (for example, photos opened by a Microsoft Store app) is now read in the background: right after the PC starts, Windows takes a while to load such apps' resources, and Teka stopped responding for 2–3 s. Until the icon is ready, a plain document icon is shown; icons of common types are prepared right after start.
+
 ### What's new in 0.46.18
 - **The crash log no longer records pauses nobody sees.** When Teka starts in the background right after signing in to Windows, its first frames (while the window is still hidden in the tray) can take a few seconds because the computer is busy starting programs. Such pauses up to 10 s are no longer logged and no longer shown as a “crash”; a visible window that stops responding for more than 2 s is still logged.
 

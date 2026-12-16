@@ -27,18 +27,26 @@ pub struct Icons {
 type Pixels = Option<(usize, usize, Vec<u8>)>;
 
 struct Reader {
-    tx: std::sync::mpsc::Sender<(String, std::path::PathBuf, bool)>,
+    /// (ключ, шлях або запит, великий, атрибути для запиту за типом — `Some` для «file.ext»)
+    tx: std::sync::mpsc::Sender<(String, std::path::PathBuf, bool, Option<u32>)>,
     rx: std::sync::mpsc::Receiver<(String, Pixels)>,
     pending: std::collections::HashSet<String>,
 }
 
 impl Reader {
     fn start(ctx: Context) -> Reader {
-        let (tx, jobs) = std::sync::mpsc::channel::<(String, std::path::PathBuf, bool)>();
+        let (tx, jobs) = std::sync::mpsc::channel::<(String, std::path::PathBuf, bool, Option<u32>)>();
         let (out, rx) = std::sync::mpsc::channel();
         let _ = std::thread::Builder::new().name("icons".into()).spawn(move || {
             win::com_init();
-            for (key, path, large) in jobs {
+            for (key, path, large, by_type) in jobs {
+                if let Some(attrs) = by_type {
+                    if out.send((key, win::icon_rgba(&path.to_string_lossy(), attrs, true, large))).is_err() {
+                        return;
+                    }
+                    ctx.request_repaint();
+                    continue;
+                }
                 let cloud = win::cloud_icon_resource(&path).and_then(|spec| win::icon_from_resource(&spec, large));
                 let px = cloud.or_else(|| win::icon_rgba(&path.to_string_lossy(), 0, false, large));
                 if out.send((key, px)).is_err() {
@@ -143,8 +151,32 @@ impl Icons {
                 return Some(t);
             }
         }
+        // значок типу — у фоні: для типу, пов'язаного з програмою з Microsoft Store, Windows читає її
+        // ресурси (mrmcorer), і одразу після ввімкнення ПК це тривало 2,3 с у потоці вікна (0.46.19).
+        // Поки читається — звичайний значок документа.
         let q = if e.ext.is_empty() { "file".to_string() } else { format!("file.{}", e.ext) };
-        self.load(ctx, format!(".{}{sfx}", e.ext), &q, 0x80, true, large)
+        self.by_type(ctx, format!(".{}{sfx}", e.ext), q, large).or_else(|| self.stock_sized(ctx, 0, !large))
+    }
+
+    /// Значок типу файлу («file.ext») з фонового потоку; `None` — ще читається.
+    fn by_type(&mut self, ctx: &Context, key: String, query: String, large: bool) -> Option<TextureId> {
+        if let Some(v) = self.map.get(&key) {
+            return *v;
+        }
+        let r = self.reader.get_or_insert_with(|| Reader::start(ctx.clone()));
+        if !r.pending.contains(&key) {
+            let _ = r.tx.send((key.clone(), std::path::PathBuf::from(query), large, Some(0x80)));
+            r.pending.insert(key);
+        }
+        None
+    }
+
+    /// Заздалегідь прочитати у фоні значки поширених типів (після запуску): перша відкрита тека
+    /// показує їх одразу, без підміни звичайним значком документа.
+    pub fn prewarm(&mut self, ctx: &Context) {
+        for ext in ["txt", "pdf", "jpg", "png", "zip", "exe", "mp4", "mp3", "docx", "xlsx", "html", "json", "lnk", "ini", "log", "7z", "rar", "gif", "webp", "md"] {
+            self.by_type(ctx, format!(".{ext}"), format!("file.{ext}"), false);
+        }
     }
 
     /// Значок із самого файлу; `None` — ще читається або його немає (тоді — звичайний для типу).
@@ -155,7 +187,7 @@ impl Icons {
         let r = self.reader.get_or_insert_with(|| Reader::start(ctx.clone()));
         let old = self.prev.get(&key).copied().flatten();
         if !r.pending.contains(&key) {
-            let _ = r.tx.send((key.clone(), path.to_path_buf(), large));
+            let _ = r.tx.send((key.clone(), path.to_path_buf(), large, None));
             r.pending.insert(key);
         }
         old

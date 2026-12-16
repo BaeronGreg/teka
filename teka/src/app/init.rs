@@ -134,7 +134,7 @@ impl App {
             show_hidden: cfg.hidden,
             favorites: cfg.favorites.iter().map(PathBuf::from).collect(),
             known,
-            icons: Icons::default(),
+            icons: { let mut i = Icons::default(); i.prewarm(&cc.egui_ctx); i },
             types: TypeNames::default(),
             drives: win::drives(),
             tree: Tree::default(),
