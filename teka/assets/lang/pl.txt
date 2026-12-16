@@ -353,6 +353,8 @@ uk: Часто відвідувані
 pl: Często odwiedzane
 uk: Прибрати з обраного
 pl: Usuń z ulubionych
+uk: Інші обрані теки
+pl: Więcej ulubionych folderów
 uk: Панель обраного. Перетягніть сюди теки або додайте через правий клік → «Додати в обране».
 pl: Pasek ulubionych. Przeciągnij tu foldery lub dodaj je prawym przyciskiem → „Dodaj do ulubionych”.
 uk: Відкрити в новій вкладці

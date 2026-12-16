@@ -353,6 +353,8 @@ uk: Часто відвідувані
 en: Frequently visited
 uk: Прибрати з обраного
 en: Remove from favorites
+uk: Інші обрані теки
+en: More favorite folders
 uk: Панель обраного. Перетягніть сюди теки або додайте через правий клік → «Додати в обране».
 en: Favorites bar. Drag folders here or add them with right-click → “Add to favorites”.
 uk: Відкрити в новій вкладці

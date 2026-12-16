@@ -353,6 +353,8 @@ uk: Часто відвідувані
 de: Häufig besucht
 uk: Прибрати з обраного
 de: Aus Favoriten entfernen
+uk: Інші обрані теки
+de: Weitere Lieblingsordner
 uk: Панель обраного. Перетягніть сюди теки або додайте через правий клік → «Додати в обране».
 de: Favoritenleiste. Ordner hierher ziehen oder per Rechtsklick → „Zu Favoriten hinzufügen“ hinzufügen.
 uk: Відкрити в новій вкладці

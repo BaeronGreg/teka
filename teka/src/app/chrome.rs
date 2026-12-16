@@ -509,7 +509,21 @@ impl App {
                                         .truncate(),
                                     );
                                 }
-                                for f in &favs {
+                                // відступ між теками; ті, що не вміщуються, — у меню «»» в кінці
+                                ui.spacing_mut().item_spacing.x = 10.0;
+                                let font = egui::TextStyle::Button.resolve(ui.style());
+                                let pad = ui.spacing().button_padding.x * 2.0 + ui.spacing().icon_spacing + 16.0;
+                                let gap = ui.spacing().item_spacing.x;
+                                let widths: Vec<f32> = favs.iter().map(|f| ctx.fonts_mut(|t| t.layout_no_wrap(Loc::Dir(f.clone()).title(), font.clone(), egui::Color32::WHITE).size().x) + pad).collect();
+                                let avail = ui.available_width();
+                                let total: f32 = widths.iter().map(|w| w + gap).sum();
+                                let shown = if total <= avail {
+                                    favs.len()
+                                } else {
+                                    let mut used = 0.0;
+                                    widths.iter().take_while(|w| { used += *w + gap; used <= avail - 32.0 }).count()
+                                };
+                                for f in &favs[..shown] {
                                     let name = Loc::Dir(f.clone()).title();
                                     let r = ui.add(Button::image_and_text(img(folder), name).frame(false)).on_hover_text(f.display().to_string());
                                     if r.clicked() {
@@ -528,6 +542,15 @@ impl App {
                                             ui.close();
                                         }
                                     });
+                                }
+                                if shown < favs.len() {
+                                    crate::menuicons::gmenu(ui, "»", |ui| {
+                                        for f in &favs[shown..] {
+                                            mii(ui, a, folder, &Loc::Dir(f.clone()).title(), "", Action::Navigate(p, Loc::Dir(f.clone())));
+                                        }
+                                    })
+                                    .response
+                                    .on_hover_text(crate::i18n::t("Інші обрані теки"));
                                 }
                             });
                         });

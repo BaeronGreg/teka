@@ -353,6 +353,8 @@ uk: Часто відвідувані
 es: Visitadas con frecuencia
 uk: Прибрати з обраного
 es: Quitar de favoritos
+uk: Інші обрані теки
+es: Más carpetas favoritas
 uk: Панель обраного. Перетягніть сюди теки або додайте через правий клік → «Додати в обране».
 es: Barra de favoritos. Arrastre carpetas aquí o añádalas con clic derecho → «Añadir a favoritos».
 uk: Відкрити в новій вкладці

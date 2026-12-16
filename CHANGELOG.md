@@ -2,6 +2,10 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.24
+- **Favorites bar: spacing and folders that don't fit.** Favorite folders now have visible spacing between them. Folders that don't fit the window width appear in a “»” menu at the end of the bar (before, they were simply cut off).
+- **Fewer false entries in the crash log.** The “continuous frames without input” entry now appears only when the window redraws at least 10 times a second. Slow redraws (for example, while another program takes screenshots of the window) are no longer logged.
+
 ### What's new in 0.46.23
 - **Dragging files to a server.** Files dragged into an FTP, SFTP or WebDAV pane, or onto a folder in it, are now uploaded. Before, nothing happened; only F5 and the Copy button worked. Holding files over a server folder opens it, as with local folders.
 

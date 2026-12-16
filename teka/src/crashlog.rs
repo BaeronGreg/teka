@@ -226,6 +226,7 @@ pub fn note(body: &str) {
 /// (≈ 70 % ядра) і росло в пам'яті, а відтворити це не вдавалося. Якщо кадри йдуть хвилину поспіль
 /// без жодного вводу, у журнал (не частіше ніж раз на годину) пишуться місця коду, що просили
 /// перемалювати (`Context::repaint_causes` — файл і рядок кожного `request_repaint`).
+/// Повільні кадри (менше `MIN_FPS` на секунду: таймери, знімки вікна іншою програмою) не записуються (0.46.24).
 #[derive(Default)]
 pub struct RepaintWatch {
     last: Option<std::time::Instant>,
@@ -236,6 +237,9 @@ pub struct RepaintWatch {
 }
 
 impl RepaintWatch {
+    /// Нижче цієї частоти безперервні кадри — не проблема (справжні випадки — сотні кадрів на секунду).
+    const MIN_FPS: u64 = 10;
+
     /// Викликати раз на кадр головного вікна.
     pub fn frame(&mut self, ctx: &egui::Context) {
         let now = std::time::Instant::now();
@@ -254,6 +258,12 @@ impl RepaintWatch {
             *self.causes.entry(format!("{}:{} {}", c.file, c.line, c.reason)).or_default() += 1;
         }
         let secs = now.duration_since(since).as_secs();
+        if secs >= 60 && (self.frames as u64) < Self::MIN_FPS * secs {
+            self.since = None;
+            self.frames = 0;
+            self.causes.clear();
+            return;
+        }
         if secs >= 60 && self.written.is_none_or(|w| w.elapsed().as_secs() >= 3600) {
             self.written = Some(now);
             let mut v: Vec<_> = self.causes.iter().collect();
