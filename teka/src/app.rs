@@ -339,7 +339,13 @@ impl eframe::App for App {
         // перевірка вікна ходу копіювання: TEKA_COPY_TEST="звідки|куди" — копіювання на старті, пауза через 15 с
         if cfg!(debug_assertions) {
             static ONCE: std::sync::Once = std::sync::Once::new();
-            if let Some(v) = std::env::var_os("TEKA_COPY_TEST") {
+            // TEKA_COPY_DELAY=<мс> — почати не на першому кадрі, а згодом (знімки для README)
+            static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            let t0 = *T0.get_or_init(std::time::Instant::now);
+            let delay = std::env::var("TEKA_COPY_DELAY").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+            if delay > 0 && t0.elapsed().as_millis() < delay as u128 {
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            } else if let Some(v) = std::env::var_os("TEKA_COPY_TEST") {
                 ONCE.call_once(|| {
                     let v = v.to_string_lossy().into_owned();
                     if let Some((a, b)) = v.split_once('|') {

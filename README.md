@@ -30,6 +30,10 @@ Menu icons come from [Lucide](https://lucide.dev) (ISC license, see `teka/assets
 
 ## In action
 
+**Copying** — 10,000 small files (39 MB) from one SSD to another, Teka and Windows Explorer side by side (measured on one PC; the Explorer dialog is in the Windows display language):
+
+![Copying 10,000 small files: Teka done in 2.4 s, Windows Explorer in 16.2 s](docs/teka-copy-race-en.gif)
+
 **Two panes** — select photos and drag them into the other pane to copy:
 
 ![Selecting three photos and dragging them into the other pane](docs/teka-panes.gif)

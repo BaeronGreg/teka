@@ -43,6 +43,9 @@ pub struct CopyWin {
     bot: f64,
     /// «Жива» голова кривої: щокадру плавно тягнеться до останньої швидкості, тож кінець графіка не стрибає.
     head: f64,
+    /// Скільки рядків «що копіюється зараз» уже бувало в цій операції: блок не меншає назад, і вікно
+    /// не смикається, коли потоків з файлами то 1, то 4 (дрібні файли).
+    rows: usize,
 }
 
 impl CopyWin {
@@ -62,6 +65,7 @@ impl CopyWin {
             self.last_real = 0.0;
             self.top = 0.0;
             self.avg_shown = 0.0;
+            self.rows = 0;
             self.bot = 0.0;
             self.head = 0.0;
         }
@@ -384,7 +388,9 @@ impl CopyWin {
                 let active = pr.active.lock().unwrap().clone();
                 let cur: Vec<String> = if active.is_empty() { vec![pr.current.lock().unwrap().clone()] } else { active };
                 let cur: Vec<&String> = cur.iter().filter(|n| !n.is_empty()).collect();
-                if !cur.is_empty() {
+                self.rows = self.rows.max(cur.len().min(4) + usize::from(cur.len() > 4));
+                let rows = self.rows;
+                if rows > 0 {
                     card(ui, &mut |ui| {
                         ui.spacing_mut().item_spacing.y = 3.0;
                         for n in cur.iter().take(4) {
@@ -397,6 +403,15 @@ impl CopyWin {
                         }
                         if cur.len() > 4 {
                             ui.label(RichText::new(crate::tr!("… і ще {}", cur.len() - 4)).small().color(pl.dim));
+                        }
+                        // порожні рядки до найбільшої кількості, що вже бувала (сталий розмір вікна)
+                        for _ in cur.len().min(4) + usize::from(cur.len() > 4)..rows {
+                            ui.horizontal(|ui| {
+                                if let Some(img) = crate::menuicons::gimage(ui.ctx(), "📄", egui::Color32::TRANSPARENT, 14.0) {
+                                    ui.add(img);
+                                }
+                                ui.label(" ");
+                            });
                         }
                     });
                 }

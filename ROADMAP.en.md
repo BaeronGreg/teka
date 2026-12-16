@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.46.19** (2026-12-16). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.46.20** (2026-12-16). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -53,6 +53,7 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 - 0.46.9: holding an arrow key in the photo viewer flips through photos.
 - 0.46.10: the folder tree expands, scrolls to and highlights the active panel's folder.
 - 0.46.11: installing and uninstalling without a window (`--silent`) — for winget.
+- 0.46.20: copy window keeps a steady height (`CopyWin::rows`); benchmark `copier::tests::bench_copy`, `TEKA_COPY_DELAY`.
 - 0.46.19: file-type icons read in the background thread (`Icons::by_type`, `prewarm`).
 - 0.46.18: crash log — a hidden window's pause is logged only beyond 10 s (`crashlog::watch_hangs`).
 - 0.46.17: window position remembered (`window_rect`), size no longer shrinks with the interface scale.

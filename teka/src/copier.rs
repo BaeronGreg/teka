@@ -895,4 +895,18 @@ mod tests {
         std::fs::set_permissions(&ro, pm).unwrap();
         std::fs::remove_dir_all(&base).unwrap();
     }
+
+    /// Замір швидкості (не входить у звичайні тести): TEKA_BENCH_SRC=<тека> TEKA_BENCH_DST=<тека>
+    /// cargo test --release bench_copy -- --ignored --nocapture. Копіює вміст SRC у DST (типові налаштування).
+    #[test]
+    #[ignore]
+    fn bench_copy() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (Some(src), Some(dst)) = (std::env::var_os("TEKA_BENCH_SRC"), std::env::var_os("TEKA_BENCH_DST")) else { return };
+        let paths: Vec<PathBuf> = std::fs::read_dir(&src).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).collect();
+        std::fs::create_dir_all(&dst).unwrap();
+        let t = std::time::Instant::now();
+        run(paths, PathBuf::from(&dst), false).unwrap();
+        println!("TEKA_BENCH {:.3} s", t.elapsed().as_secs_f64());
+    }
 }
