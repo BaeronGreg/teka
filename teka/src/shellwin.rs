@@ -398,6 +398,19 @@ struct State {
 thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
     static CHECK: Cell<Option<(Instant, bool)>> = const { Cell::new(None) };
+    static PING: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Чи жива реєстрація (раз на 3 с). Список вікон тримає процес Провідника (оболонки): коли він
+/// перезапускається, усі реєстрації зникають, а старий `IShellWindows` відповідає помилкою.
+/// Тоді «Показати в теці» не знаходило «Теку» і лише відкривало теку без виділення (0.46.25).
+fn shell_alive(sw: &IShellWindows) -> bool {
+    let now = Instant::now();
+    if PING.get().is_some_and(|t| now.duration_since(t) < Duration::from_secs(3)) {
+        return true;
+    }
+    PING.set(Some(now));
+    unsafe { sw.Count() }.is_ok()
 }
 
 /// Чи реєструватися: «Тека» замінює Провідник (перевірка реєстру раз на 3 с). Для ручних тестів
@@ -482,6 +495,17 @@ pub fn sync(ctx: &egui::Context, inbox: &Inbox, folders: [Option<PathBuf>; 2]) {
                 }
             }
             return;
+        }
+        if let Some(s) = st.as_mut().filter(|s| !shell_alive(&s.sw)) {
+            // Провідник перезапустився: старі реєстрації пропали разом з ним — зареєструватися заново
+            // (вікно для правої панелі лишається те саме)
+            match unsafe { CoCreateInstance::<_, IShellWindows>(&ShellWindows, None, CLSCTX_ALL) } {
+                Ok(sw) => {
+                    s.sw = sw;
+                    s.regs.clear();
+                }
+                Err(_) => return,
+            }
         }
         if st.is_none() {
             crate::win::com_init();
