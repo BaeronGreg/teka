@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.27
+- **Folder icons no longer disappear after a restart.** If Windows did not return the folder icon right after Teka restarted (for example, after an update), folders stayed without icons until Teka was closed and opened again. Now Teka shows the standard folder icon and tries again in 2 seconds.
+
 ### What's new in 0.46.26
 - **Mouse wheel in the photo viewer no longer skips photos.** Spinning the wheel fast used to jump over photos that had not loaded yet. Now the wheel waits until the current photo is on screen (the arrow keys already worked this way).
 - **Folder size under the cursor appears without moving the mouse.** After moving the cursor from one folder to another and holding it still, the “…” sign did not appear and the size was not counted; it showed only after the cursor was moved away. Now counting starts on its own.

@@ -22,6 +22,10 @@ pub struct Icons {
     reader: Option<Reader>,
     /// Попередні значки після «Оновити» — показуються, поки читаються нові.
     prev: HashMap<String, Option<TextureId>>,
+    /// Значки, які Windows не віддала (одразу після перезапуску «Теки» під час оновлення оболонка
+    /// інколи повертає порожньо, 0.46.27): коли спробувати знову. Без цього порожній результат
+    /// запам'ятовувався на весь сеанс — тек без значків, доки «Теку» не перезапустити.
+    retry: HashMap<String, std::time::Instant>,
 }
 
 type Pixels = Option<(usize, usize, Vec<u8>)>;
@@ -294,28 +298,43 @@ impl Icons {
         if let Some(v) = self.map.get(&key) {
             return *v;
         }
-        let r = win::stock_icon_sized(siid, small).map(|(w, h, rgba)| {
-            let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
-            let id = t.id();
-            self.textures.push(t);
-            id
-        });
-        self.map.insert(key, r);
-        r
+        if self.retry.get(&key).is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2)) {
+            return None;
+        }
+        // невдачу не запам'ятовувати назавжди — спробувати знову за 2 с (як у `load`)
+        let Some((w, h, rgba)) = win::stock_icon_sized(siid, small) else {
+            self.retry.insert(key, std::time::Instant::now());
+            ctx.request_repaint_after(std::time::Duration::from_secs(2));
+            return None;
+        };
+        self.retry.remove(&key);
+        let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
+        let id = t.id();
+        self.textures.push(t);
+        self.map.insert(key, Some(id));
+        Some(id)
     }
 
     fn load(&mut self, ctx: &Context, key: String, query: &str, attrs: u32, use_attrs: bool, large: bool) -> Option<TextureId> {
         if let Some(v) = self.map.get(&key) {
             return *v;
         }
-        let r = win::icon_rgba(query, attrs, use_attrs, large).map(|(w, h, rgba)| {
-            let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
-            let id = t.id();
-            self.textures.push(t);
-            id
-        });
-        self.map.insert(key, r);
-        r
+        // тека: поки Windows не віддає значок — стоковий (SIID_FOLDER), спроба знову за 2 с
+        let fallback = |me: &mut Self| if attrs & 0x10 != 0 { me.stock_sized(ctx, 3, !large) } else { None };
+        if self.retry.get(&key).is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2)) {
+            return fallback(self);
+        }
+        let Some((w, h, rgba)) = win::icon_rgba(query, attrs, use_attrs, large) else {
+            self.retry.insert(key, std::time::Instant::now());
+            ctx.request_repaint_after(std::time::Duration::from_secs(2));
+            return fallback(self);
+        };
+        self.retry.remove(&key);
+        let t = ctx.load_texture(&key, ColorImage::from_rgba_unmultiplied([w, h], &rgba), TextureOptions::LINEAR);
+        let id = t.id();
+        self.textures.push(t);
+        self.map.insert(key, Some(id));
+        Some(id)
     }
 
     /// Скинути кеш файлових іконок (після зміни .exe/.lnk).
