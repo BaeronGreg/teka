@@ -213,6 +213,8 @@ pub struct NavPrefs {
     pub file_types: Vec<crate::filetypes::FileType>,
     /// Смуга вкладок над списком (інакше — під ним, як типово).
     pub tabs_top: bool,
+    /// Стоси вкладок у два рівні (0.46.30): стос — одна вкладка в смузі, його вкладки — другим рядком.
+    pub tab_stacks: bool,
     /// Власні стовпці з виразами (0.28).
     pub custom_cols: Vec<crate::evalcol::CustomCol>,
     /// Власні панелі інструментів і меню (0.29).
@@ -251,7 +253,7 @@ pub struct NavPrefs {
 
 impl Default for NavPrefs {
     fn default() -> Self {
-        NavPrefs { home: 0, home_path: String::new(), startup: 0, new_tab: 0, archives_as_folders: true, archive_app: String::new(), confirm_recycle: true, animations: true, anim_ms: 180, view_docs: true, doc_windows: Vec::new(), ext_teka: String::new(), ext_windows: String::new(), vertical: false, info_tips: true, hover_size: true, checkboxes: false, label_style: 0, ui_scale: 1.0, lang: String::new(), slow_rename: true, tree_follow: true, tree_collapse_pc: true, menu_full: false, label_ads: true, copy_conflict: 0, copy_clear_ro: false, copy_unbuffered: true, copy_threads: 0, copy_progress: 0, sizes_local: false, list_font: 100, list_mono: false, label_defs: Vec::new(), viewer_bg: 0, viewer_top: false, viewer_info: false, power_select: false, drive_buttons: false, aliases: Vec::new(), hide_patterns: String::new(), background: false, autostart: false, desktop_dbl: false, explorer_except_on: false, explorer_except: Vec::new(), file_types: Vec::new(), tabs_top: false, custom_cols: Vec::new(), user_bars: Vec::new(), restore_windows: true, menu_hidden: Vec::new(), menu_order: Default::default(), menu_place: Default::default(), events_on: false, ev_start: String::new(), ev_enter: String::new(), ev_select: String::new(), ev_op: String::new(), ev_tab: String::new(), ev_new: String::new(), ctx_hidden: Vec::new(), ctx_order: Default::default(), ext_decoders: Vec::new(), visits: Default::default(), cloud_gdrive: String::new(), cloud_gdrive_secret: String::new(), cloud_onedrive: String::new(), cloud_dropbox: String::new(), index_on: false, index_roots: Vec::new(), index_refresh: true, update_check: true, backup_auto: true, backup_keep: 10, backup_dir: String::new(), update_skip: String::new(), fmt_carry: true }
+        NavPrefs { home: 0, home_path: String::new(), startup: 0, new_tab: 0, archives_as_folders: true, archive_app: String::new(), confirm_recycle: true, animations: true, anim_ms: 180, view_docs: true, doc_windows: Vec::new(), ext_teka: String::new(), ext_windows: String::new(), vertical: false, info_tips: true, hover_size: true, checkboxes: false, label_style: 0, ui_scale: 1.0, lang: String::new(), slow_rename: true, tree_follow: true, tree_collapse_pc: true, menu_full: false, label_ads: true, copy_conflict: 0, copy_clear_ro: false, copy_unbuffered: true, copy_threads: 0, copy_progress: 0, sizes_local: false, list_font: 100, list_mono: false, label_defs: Vec::new(), viewer_bg: 0, viewer_top: false, viewer_info: false, power_select: false, drive_buttons: false, aliases: Vec::new(), hide_patterns: String::new(), background: false, autostart: false, desktop_dbl: false, explorer_except_on: false, explorer_except: Vec::new(), file_types: Vec::new(), tabs_top: false, tab_stacks: false, custom_cols: Vec::new(), user_bars: Vec::new(), restore_windows: true, menu_hidden: Vec::new(), menu_order: Default::default(), menu_place: Default::default(), events_on: false, ev_start: String::new(), ev_enter: String::new(), ev_select: String::new(), ev_op: String::new(), ev_tab: String::new(), ev_new: String::new(), ctx_hidden: Vec::new(), ctx_order: Default::default(), ext_decoders: Vec::new(), visits: Default::default(), cloud_gdrive: String::new(), cloud_gdrive_secret: String::new(), cloud_onedrive: String::new(), cloud_dropbox: String::new(), index_on: false, index_roots: Vec::new(), index_refresh: true, update_check: true, backup_auto: true, backup_keep: 10, backup_dir: String::new(), update_skip: String::new(), fmt_carry: true }
     }
 }
 
@@ -271,6 +273,8 @@ pub struct TabMeta {
     /// 0 — без кольору, інакше номер у `tools::LABELS` + 1.
     pub color: u8,
     pub locked: bool,
+    /// Номер стосу вкладок (0.46.30): 0 — поза стосом; вкладки з однаковим номером стоять поруч.
+    pub stack: u32,
 }
 
 /// Розкладка: набір вкладок обох панелей і видимих частин вікна.

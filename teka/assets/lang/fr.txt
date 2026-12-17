@@ -2851,8 +2851,8 @@ uk: Інтерфейс
 fr: Interface
 uk: Анімації й розташування
 fr: Animations et disposition
-uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга
-fr: animation durée l’un au-dessus de l’autre vertical onglets haut bas barre
+uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні
+fr: animation durée l’un au-dessus de l’autre vertical onglets haut bas barre pile piles deux niveaux
 uk: Скидання й резервна копія
 fr: Réinitialisation et sauvegarde
 uk: скинути заводські типові резервна копія експорт імпорт відновити
@@ -4380,3 +4380,11 @@ uk: Копіювати список
 fr: Copier la liste
 uk: Потрібно {}, а вільно лише {}
 fr: {} nécessaires, mais seulement {} libres
+uk: Прибрати зі стосу
+fr: Retirer de la pile
+uk: Розібрати стос
+fr: Défaire la pile
+uk: Стоси вкладок у два рівні: кинута на середину іншої вкладка складає з нею стос
+fr: Piles d'onglets à deux niveaux : déposez un onglet au milieu d'un autre pour les empiler
+uk: Додати до стосу
+fr: Ajouter à la pile

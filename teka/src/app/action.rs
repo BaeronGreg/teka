@@ -76,6 +76,14 @@ pub enum Action {
     EditFormat(usize),
     /// Перенести вкладку: (панель, номер) → (панель, позиція вставки).
     MoveTab { from: (usize, usize), to: (usize, usize) },
+    /// Перенести цілий стос вкладок, у якому вкладка `from` (0.46.30).
+    MoveStack { from: (usize, usize), to: (usize, usize) },
+    /// Покласти вкладку `from` у стос до вкладки `onto` (стос створюється, якщо його немає).
+    StackTab { from: (usize, usize), onto: (usize, usize) },
+    /// Вийняти вкладку зі стосу (стає за стосом).
+    UnstackTab(usize, usize),
+    /// Розібрати стос, у якому вкладка.
+    DissolveStack(usize, usize),
     /// Копіювати (false) / перемістити (true) з фільтром в іншу панель.
     StartCopyFilter(bool),
     ToggleCheckboxes,

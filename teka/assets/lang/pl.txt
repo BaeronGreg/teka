@@ -2851,8 +2851,8 @@ uk: Інтерфейс
 pl: Interfejs
 uk: Анімації й розташування
 pl: Animacje i układ
-uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга
-pl: animacja czas trwania jeden nad drugim pionowo karty góra dół pasek
+uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні
+pl: animacja czas trwania jeden nad drugim pionowo karty góra dół pasek stos stosy dwa poziomy
 uk: Скидання й резервна копія
 pl: Reset i kopia zapasowa
 uk: скинути заводські типові резервна копія експорт імпорт відновити
@@ -4380,3 +4380,11 @@ uk: Копіювати список
 pl: Kopiuj listę
 uk: Потрібно {}, а вільно лише {}
 pl: Potrzeba {}, a wolne jest tylko {}
+uk: Прибрати зі стосу
+pl: Usuń ze stosu
+uk: Розібрати стос
+pl: Rozłóż stos
+uk: Стоси вкладок у два рівні: кинута на середину іншої вкладка складає з нею стос
+pl: Dwupoziomowe stosy kart: upuść kartę na środek innej, aby połączyć je w stos
+uk: Додати до стосу
+pl: Dodaj do stosu

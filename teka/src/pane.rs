@@ -177,6 +177,8 @@ pub struct Tab {
     pub label: String,
     /// Колір вкладки: 0 — без кольору, інакше номер у `tools::LABELS` + 1.
     pub color: u8,
+    /// Стос вкладок (0.46.30): 0 — поза стосом. Вкладки стосу стоять поруч (`Pane::normalize_stacks`).
+    pub stack: u32,
     /// Повільний подвійний клік: (файл, коли клацнули) — через паузу почнеться перейменування.
     pub slow_rename: Option<(PathBuf, std::time::Instant)>,
     pub back: Vec<Loc>,
@@ -233,6 +235,7 @@ impl Tab {
             locked: false,
             label: String::new(),
             color: 0,
+            stack: 0,
             slow_rename: None,
             back: Vec::new(),
             fwd: Vec::new(),
@@ -267,13 +270,14 @@ impl Tab {
     }
 
     pub fn meta(&self) -> crate::config::TabMeta {
-        crate::config::TabMeta { label: self.label.clone(), color: self.color, locked: self.locked }
+        crate::config::TabMeta { label: self.label.clone(), color: self.color, locked: self.locked, stack: self.stack }
     }
 
     pub fn set_meta(&mut self, m: &crate::config::TabMeta) {
         self.label = m.label.clone();
         self.color = m.color;
         self.locked = m.locked;
+        self.stack = m.stack;
     }
 
     fn reset(&mut self) {
@@ -648,11 +652,88 @@ impl Pane {
     pub fn tab_mut(&mut self) -> &mut Tab {
         &mut self.tabs[self.active]
     }
+
+    /// Стоси вкладок (0.46.30): після будь-якої зміни порядку вкладки стосу збираються за першою
+    /// з них (порядок решти не змінюється), стос з однієї вкладки розпускається. Активна — та сама вкладка.
+    pub fn normalize_stacks(&mut self) {
+        if self.tabs.iter().all(|t| t.stack == 0) {
+            return;
+        }
+        let uid = self.tabs.get(self.active).map(|t| t.uid);
+        let mut rest: Vec<Option<Tab>> = std::mem::take(&mut self.tabs).into_iter().map(Some).collect();
+        let mut out: Vec<Tab> = Vec::with_capacity(rest.len());
+        let mut placed: Vec<u32> = Vec::new();
+        for i in 0..rest.len() {
+            let Some(t) = rest[i].take() else { continue };
+            let s = t.stack;
+            out.push(t);
+            if s != 0 && !placed.contains(&s) {
+                placed.push(s);
+                for j in i + 1..rest.len() {
+                    if rest[j].as_ref().is_some_and(|x| x.stack == s) {
+                        out.extend(rest[j].take());
+                    }
+                }
+            }
+        }
+        for k in 0..out.len() {
+            let s = out[k].stack;
+            if s != 0 && out.iter().filter(|t| t.stack == s).count() < 2 {
+                out[k].stack = 0;
+            }
+        }
+        self.tabs = out;
+        if let Some(i) = uid.and_then(|u| self.tabs.iter().position(|t| t.uid == u)) {
+            self.active = i;
+        }
+    }
+
+    /// Межі стосу, у якому вкладка `i` (лише якщо вона в стосі).
+    pub fn stack_range(&self, i: usize) -> Option<std::ops::Range<usize>> {
+        let s = self.tabs.get(i)?.stack;
+        if s == 0 {
+            return None;
+        }
+        let mut a = i;
+        while a > 0 && self.tabs[a - 1].stack == s {
+            a -= 1;
+        }
+        let mut b = i + 1;
+        while b < self.tabs.len() && self.tabs[b].stack == s {
+            b += 1;
+        }
+        Some(a..b)
+    }
+
+    /// Номер для нового стосу в цій панелі.
+    pub fn new_stack_id(&self) -> u32 {
+        self.tabs.iter().map(|t| t.stack).max().unwrap_or(0) + 1
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stacks_stay_together() {
+        let mk = |s: u32| {
+            let mut t = Tab::new(Loc::ThisPc, FolderFormat::default());
+            t.stack = s;
+            t
+        };
+        // стос 1 розірвано звичайною вкладкою, стос 2 — з однієї вкладки
+        let mut p = Pane { tabs: vec![mk(1), mk(0), mk(1), mk(2), mk(0)], active: 2 };
+        let active_uid = p.tabs[2].uid;
+        let plain = p.tabs[1].uid;
+        p.normalize_stacks();
+        assert_eq!(p.tabs.iter().map(|t| t.stack).collect::<Vec<_>>(), vec![1, 1, 0, 0, 0]);
+        assert_eq!(p.tabs[p.active].uid, active_uid);
+        assert_eq!(p.tabs[2].uid, plain);
+        assert_eq!(p.stack_range(1), Some(0..2));
+        assert_eq!(p.stack_range(2), None);
+        assert_eq!(p.new_stack_id(), 2);
+    }
 
     #[test]
     fn manual_order() {

@@ -349,15 +349,24 @@ impl App {
                     let pane = &mut self.panes[fp];
                     let t = pane.tabs.remove(fi);
                     let to = if ti > fi { ti - 1 } else { ti };
-                    pane.tabs.insert(to.min(pane.tabs.len()), t);
+                    let s = t.stack;
+                    let to = to.min(pane.tabs.len());
+                    pane.tabs.insert(to, t);
+                    // у стосі лишається, лише якщо стала поруч з іншою вкладкою того ж стосу
+                    if s != 0 && ![to.wrapping_sub(1), to + 1].iter().any(|&k| pane.tabs.get(k).is_some_and(|x| x.stack == s)) {
+                        pane.tabs[to].stack = 0;
+                    }
                     pane.active = to.min(pane.tabs.len() - 1);
+                    pane.normalize_stacks();
                 } else {
                     if self.panes[fp].tabs.len() == 1 {
                         self.status(crate::i18n::t("Остання вкладка панелі — щоб перенести, спершу відкрийте ще одну"));
                         return None;
                     }
                     let src = &mut self.panes[fp];
-                    let t = src.tabs.remove(fi);
+                    let mut t = src.tabs.remove(fi);
+                    // номери стосів — свої в кожній панелі
+                    t.stack = 0;
                     if src.active > fi || src.active >= src.tabs.len() {
                         src.active = src.active.saturating_sub(1);
                     }
@@ -369,6 +378,97 @@ impl App {
                 }
                 self.active = tp;
                 self.save_config();
+            }
+            Action::MoveStack { from: (fp, fi), to: (tp, ti) } => {
+                let Some(r) = self.panes.get(fp).and_then(|p| p.stack_range(fi)) else {
+                    self.apply(Action::MoveTab { from: (fp, fi), to: (tp, ti) }, ctx);
+                    return None;
+                };
+                if fp == tp && ti >= r.start && ti <= r.end {
+                    return None;
+                }
+                if fp != tp && r.len() == self.panes[fp].tabs.len() {
+                    self.status(crate::i18n::t("Остання вкладка панелі — щоб перенести, спершу відкрийте ще одну"));
+                    return None;
+                }
+                let shown = self.panes[fp].tabs[fi].uid;
+                let src_active = self.panes[fp].tab().uid;
+                let mut moved: Vec<Tab> = self.panes[fp].tabs.drain(r.clone()).collect();
+                if fp == tp {
+                    let pane = &mut self.panes[fp];
+                    let to = if ti > r.start { ti - r.len() } else { ti }.min(pane.tabs.len());
+                    for (k, t) in moved.into_iter().enumerate() {
+                        pane.tabs.insert(to + k, t);
+                    }
+                    pane.active = pane.tabs.iter().position(|t| t.uid == shown).unwrap_or(0);
+                } else {
+                    let src = &mut self.panes[fp];
+                    src.active = src.tabs.iter().position(|t| t.uid == src_active).unwrap_or(r.start.min(src.tabs.len() - 1));
+                    let dst = &mut self.panes[tp];
+                    let id = dst.new_stack_id();
+                    let to = ti.min(dst.tabs.len());
+                    for (k, mut t) in moved.drain(..).enumerate() {
+                        t.stack = id;
+                        dst.tabs.insert(to + k, t);
+                    }
+                    dst.active = dst.tabs.iter().position(|t| t.uid == shown).unwrap_or(to);
+                    self.dual = true;
+                }
+                self.active = tp;
+                self.save_config();
+            }
+            Action::StackTab { from: (fp, fi), onto: (tp, ti) } => {
+                if (fp == tp && fi == ti) || fi >= self.panes[fp].tabs.len() || ti >= self.panes[tp].tabs.len() {
+                    return None;
+                }
+                if fp != tp && self.panes[fp].tabs.len() == 1 {
+                    self.status(crate::i18n::t("Остання вкладка панелі — щоб перенести, спершу відкрийте ще одну"));
+                    return None;
+                }
+                let target = self.panes[tp].tabs[ti].uid;
+                let id = match self.panes[tp].tabs[ti].stack {
+                    0 => self.panes[tp].new_stack_id(),
+                    s => s,
+                };
+                self.panes[tp].tabs[ti].stack = id;
+                let mut t = self.panes[fp].tabs.remove(fi);
+                if fp != tp {
+                    let src = &mut self.panes[fp];
+                    if src.active > fi || src.active >= src.tabs.len() {
+                        src.active = src.active.saturating_sub(1);
+                    }
+                    self.dual = true;
+                }
+                t.stack = id;
+                let pane = &mut self.panes[tp];
+                let at = pane.tabs.iter().position(|x| x.uid == target).unwrap_or(0);
+                let end = pane.stack_range(at).map_or(at + 1, |r| r.end);
+                pane.tabs.insert(end, t);
+                pane.active = end;
+                pane.normalize_stacks();
+                self.active = tp;
+                self.save_config();
+            }
+            Action::UnstackTab(i, t) => {
+                let pane = &mut self.panes[i];
+                if let Some(r) = pane.stack_range(t) {
+                    let mut tab = pane.tabs.remove(t);
+                    tab.stack = 0;
+                    let to = r.end - 1;
+                    pane.tabs.insert(to, tab);
+                    pane.active = to;
+                    pane.normalize_stacks();
+                    self.save_config();
+                }
+            }
+            Action::DissolveStack(i, t) => {
+                let pane = &mut self.panes[i];
+                if let Some(r) = pane.stack_range(t) {
+                    for k in r {
+                        pane.tabs[k].stack = 0;
+                    }
+                    self.save_config();
+                }
             }
             Action::RestoreTab => match self.closed_tabs.pop() {
                 Some((i, loc)) => self.apply(Action::NewTab(i, loc), ctx),

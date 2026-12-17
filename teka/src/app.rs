@@ -460,6 +460,10 @@ impl eframe::App for App {
         self.drop_hover_sizes(ctx);
         crate::cjk::apply(ctx);
         self.poll_changes(ctx);
+        // вкладки стосу — поруч (після відкриття, закриття й перенесення вкладок)
+        for pn in all_panes!(self) {
+            pn.normalize_stacks();
+        }
         self.request_sizes();
         self.apply_sizes();
         self.thumbs.poll(ctx);

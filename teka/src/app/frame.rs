@@ -151,6 +151,7 @@ impl App {
             drive_buttons: self.nav.drive_buttons,
             file_types: &self.nav.file_types,
             tabs_top: self.nav.tabs_top,
+            tab_stacks: self.nav.tab_stacks,
             tab_groups: &group_names,
         };
         let panes = &mut self.panes;

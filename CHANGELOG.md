@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.30
+- **Two-level tab stacks** (optional, Settings → Interface → Animations and layout). Drop a tab onto the middle of another tab, or use “Add to stack ▸” in the tab's menu, and they form a stack. In the tab strip a stack takes the place of one tab, “name (N)”; when it is selected, a second row below shows the tabs of the stack. Tabs can be reordered inside the stack, dragging the stack moves all of it (to the other pane too), and the tab menu has “Remove from stack” and “Unstack all”. With the setting off you get the usual single row; stacks are remembered.
+
 ### What's new in 0.46.29
 - **Teka no longer hangs when it starts with Windows.** If Teka started at sign-in at the same moment Windows was creating the taskbar, its window could hang forever: Teka did not appear, and launching it again opened a second copy. The cause was in the window library Teka uses (winit); Teka now ships a fixed copy of it.
 

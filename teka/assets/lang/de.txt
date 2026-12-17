@@ -2851,8 +2851,8 @@ uk: Інтерфейс
 de: Oberfläche
 uk: Анімації й розташування
 de: Animationen und Layout
-uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга
-de: Animation Dauer übereinander vertikal Tabs oben unten Leiste
+uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні
+de: Animation Dauer übereinander vertikal Tabs oben unten Leiste Stapel zwei Ebenen
 uk: Скидання й резервна копія
 de: Zurücksetzen und Sicherung
 uk: скинути заводські типові резервна копія експорт імпорт відновити
@@ -4380,3 +4380,11 @@ uk: Копіювати список
 de: Liste kopieren
 uk: Потрібно {}, а вільно лише {}
 de: {} benötigt, aber nur {} frei
+uk: Прибрати зі стосу
+de: Aus dem Stapel entfernen
+uk: Розібрати стос
+de: Stapel auflösen
+uk: Стоси вкладок у два рівні: кинута на середину іншої вкладка складає з нею стос
+de: Zweistufige Tab-Stapel: einen Tab auf die Mitte eines anderen ziehen, um sie zu stapeln
+uk: Додати до стосу
+de: Zum Stapel hinzufügen

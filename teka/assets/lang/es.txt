@@ -2851,8 +2851,8 @@ uk: Інтерфейс
 es: Interfaz
 uk: Анімації й розташування
 es: Animaciones y diseño
-uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга
-es: animación duración uno encima del otro vertical pestañas arriba abajo barra
+uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні
+es: animación duración uno encima del otro vertical pestañas arriba abajo barra pila pilas dos niveles
 uk: Скидання й резервна копія
 es: Restablecer y copia de seguridad
 uk: скинути заводські типові резервна копія експорт імпорт відновити
@@ -4380,3 +4380,11 @@ uk: Копіювати список
 es: Copiar la lista
 uk: Потрібно {}, а вільно лише {}
 es: Se necesitan {}, pero solo hay {} libres
+uk: Прибрати зі стосу
+es: Quitar de la pila
+uk: Розібрати стос
+es: Deshacer la pila
+uk: Стоси вкладок у два рівні: кинута на середину іншої вкладка складає з нею стос
+es: Pilas de pestañas en dos niveles: suelta una pestaña en el centro de otra para apilarlas
+uk: Додати до стосу
+es: Añadir a la pila

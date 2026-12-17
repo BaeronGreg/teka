@@ -57,6 +57,8 @@ pub struct Cx<'a> {
     pub file_types: &'a [crate::filetypes::FileType],
     /// Смуга вкладок над списком.
     pub tabs_top: bool,
+    /// Стоси вкладок у два рівні (0.46.30).
+    pub tab_stacks: bool,
     /// Назви збережених груп вкладок (меню вкладки).
     pub tab_groups: &'a [String],
 }
@@ -607,10 +609,11 @@ fn crumb_menu(ui: &mut Ui, pi: usize, loc: &Loc, cx: &mut Cx) {
     });
 }
 
-/// Вкладка, яку перетягують (панель, номер).
+/// Вкладка, яку перетягують (панель, номер); `whole` — цілий стос, у якому вона (0.46.30).
 pub struct DragTab {
     pub pane: usize,
     pub idx: usize,
+    pub whole: bool,
 }
 
 /// Підменю «Групи вкладок»: відкрити (замінити вкладки панелі) / додати / видалити, зберегти поточні.
@@ -730,17 +733,55 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
         ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         let x0 = ui.max_rect().left();
-        for (i, t) in pane.tabs.iter().enumerate() {
-            let label = tab_label(t);
+        // стоси (0.46.30): у смузі стос — одна вкладка; показана — вибрана в ньому або вибрана востаннє
+        let stacks = cx.tab_stacks;
+        let shown_id = |s: u32| egui::Id::unique(("stack-shown", pi, s));
+        if stacks && pane.tab().stack != 0 {
+            let (s, u) = (pane.tab().stack, pane.tab().uid);
+            ui.ctx().data_mut(|d| d.insert_temp(shown_id(s), u));
+        }
+        let mut items: Vec<(usize, Option<std::ops::Range<usize>>)> = Vec::new();
+        let mut k = 0;
+        while k < n {
+            match pane.stack_range(k).filter(|_| stacks) {
+                Some(r) => {
+                    let shown = if r.contains(&pane.active) {
+                        pane.active
+                    } else {
+                        let mem: Option<u64> = ui.ctx().data(|d| d.get_temp(shown_id(pane.tabs[k].stack)));
+                        mem.and_then(|u| r.clone().find(|&j| pane.tabs[j].uid == u)).unwrap_or(r.start)
+                    };
+                    k = r.end;
+                    items.push((shown, Some(r)));
+                }
+                None => {
+                    items.push((k, None));
+                    k += 1;
+                }
+            }
+        }
+        for (i, range) in items {
+            let t = &pane.tabs[i];
+            let span = range.clone().unwrap_or(i..i + 1);
+            let selected = span.contains(&pane.active);
+            let label = match &range {
+                Some(r) => format!("{}  ({})", tab_label(t), r.len()),
+                None => tab_label(t),
+            };
             let col = crate::tools::label_color(t.color);
-            let tint = col.filter(|_| i != pane.active);
-            let r = crate::menuicons::gtab(ui, &label, i == pane.active, |s| match tint {
+            let tint = col.filter(|_| !selected);
+            let r = crate::menuicons::gtab(ui, &label, selected, |s| match tint {
                 Some(c) => RichText::new(s).color(c),
                 None => RichText::new(s),
             })
             .interact(egui::Sense::click_and_drag());
-            if i == pane.active {
+            if selected {
                 active_x = Some((r.rect.left() - x0, r.rect.right() - x0));
+            }
+            // стос — риска згори: «тут кілька вкладок»
+            if range.is_some() {
+                let rr = r.rect;
+                ui.painter().line_segment([egui::pos2(rr.left() + 4.0, rr.top() + 1.0), egui::pos2(rr.right() - 4.0, rr.top() + 1.0)], Stroke::new(2.0_f32, accent()));
             }
             // колір вкладки — смужка знизу
             if let Some(c) = col {
@@ -748,19 +789,34 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 ui.painter().line_segment([egui::pos2(rr.left() + 3.0, rr.bottom() - 1.0), egui::pos2(rr.right() - 3.0, rr.bottom() - 1.0)], Stroke::new(3.0_f32, c));
             }
             let ctx = ui.ctx().clone();
-            // перетягування самої вкладки: інше місце в смузі або інша панель
+            // перетягування самої вкладки (стосу — цілого): інше місце в смузі, інша панель, інший стос
             if r.dragged() && ctx.input(|i| i.pointer.is_decidedly_dragging()) && !egui::DragAndDrop::has_any_payload(&ctx) {
-                egui::DragAndDrop::set_payload(&ctx, DragTab { pane: pi, idx: i });
+                egui::DragAndDrop::set_payload(&ctx, DragTab { pane: pi, idx: i, whole: range.is_some() });
             }
             if let Some(pl) = egui::DragAndDrop::payload::<DragTab>(&ctx) {
                 ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-                if r.contains_pointer() && !(pl.pane == pi && pl.idx == i) {
-                    let after = ctx.pointer_hover_pos().is_some_and(|p| p.x > r.rect.center().x);
-                    let x = if after { r.rect.right() + 1.0 } else { r.rect.left() - 1.0 };
-                    ui.painter().vline(x, r.rect.y_range(), Stroke::new(2.5_f32, accent()));
+                if r.contains_pointer() && !(pl.pane == pi && span.contains(&pl.idx)) {
+                    let x = ctx.pointer_hover_pos().map_or(r.rect.center().x, |p| p.x);
+                    let rel = (x - r.rect.left()) / r.rect.width().max(1.0);
+                    // середина вкладки — скласти стос, краї — поставити перед/за
+                    let mid = stacks && !pl.whole && (0.25..0.75).contains(&rel);
+                    let after = rel > 0.5;
+                    if mid {
+                        ui.painter().rect_stroke(r.rect, 3.0, Stroke::new(2.0_f32, accent()), egui::StrokeKind::Inside);
+                    } else {
+                        let lx = if after { r.rect.right() + 1.0 } else { r.rect.left() - 1.0 };
+                        ui.painter().vline(lx, r.rect.y_range(), Stroke::new(2.5_f32, accent()));
+                    }
                     if ctx.input(|i| i.pointer.any_released()) {
                         if let Some(pl) = egui::DragAndDrop::take_payload::<DragTab>(&ctx) {
-                            cx.actions.push(Action::MoveTab { from: (pl.pane, pl.idx), to: (pi, i + after as usize) });
+                            let to = (pi, if after { span.end } else { span.start });
+                            cx.actions.push(if mid {
+                                Action::StackTab { from: (pl.pane, pl.idx), onto: (pi, i) }
+                            } else if pl.whole {
+                                Action::MoveStack { from: (pl.pane, pl.idx), to }
+                            } else {
+                                Action::MoveTab { from: (pl.pane, pl.idx), to }
+                            });
                         }
                     }
                 }
@@ -773,7 +829,7 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 cx.actions.push(Action::CloseTab(pi, i));
             }
             // «пружинна» вкладка (будь-яка): затримати над нею файли — перемкнутися на неї
-            if i != pane.active && r.contains_pointer() && egui::DragAndDrop::has_payload_of_type::<crate::app::DragFiles>(&ctx) {
+            if !selected && r.contains_pointer() && egui::DragAndDrop::has_payload_of_type::<crate::app::DragFiles>(&ctx) {
                 if crate::app::spring_hover(&ctx, crate::app::spring_key(("tab", pi, i))) {
                     cx.actions.push(Action::SelectTab(pi, i));
                 }
@@ -804,6 +860,32 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 ui.separator();
                 mi(ui, a, &crate::app::check(t.locked, crate::i18n::t("Закріпити вкладку 🔒")), "", Action::ToggleLockTab(pi, i));
                 mi(ui, a, crate::i18n::t("Перейменувати вкладку…"), "", Action::StartTabLabel(pi, i));
+                if stacks && range.is_some() {
+                    mi(ui, a, crate::i18n::t("Прибрати зі стосу"), "", Action::UnstackTab(pi, i));
+                    mi(ui, a, crate::i18n::t("Розібрати стос"), "", Action::DissolveStack(pi, i));
+                }
+                // без перетягування: до якої вкладки (чи стосу) покласти цю
+                if stacks && n > 1 {
+                    crate::menuicons::submenu(ui, crate::i18n::t("Додати до стосу"), |ui| {
+                        let mut seen: Vec<u32> = Vec::new();
+                        for (j, o) in pane.tabs.iter().enumerate() {
+                            if span.contains(&j) || (o.stack != 0 && seen.contains(&o.stack)) {
+                                continue;
+                            }
+                            let name = match pane.stack_range(j) {
+                                Some(r) => {
+                                    seen.push(o.stack);
+                                    format!("{}  ({})", tab_label(o), r.len())
+                                }
+                                None => tab_label(o),
+                            };
+                            if ui.button(name).clicked() {
+                                a.push(Action::StackTab { from: (pi, i), onto: (pi, j) });
+                                ui.close();
+                            }
+                        }
+                    });
+                }
                 tab_groups_menu(ui, pi, cx.tab_groups, a);
                 crate::menuicons::submenu(ui, crate::i18n::t("Колір вкладки"), |ui| {
                     for (k, (n, c)) in crate::tools::labels().iter().enumerate() {
@@ -846,7 +928,7 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
             ui.painter().vline(rest.rect.left() + 1.0, rest.rect.y_range(), Stroke::new(2.5_f32, accent()));
             if ctx.input(|i| i.pointer.any_released()) {
                 if let Some(pl) = egui::DragAndDrop::take_payload::<DragTab>(&ctx) {
-                    cx.actions.push(Action::MoveTab { from: (pl.pane, pl.idx), to: (pi, n) });
+                    cx.actions.push(if pl.whole { Action::MoveStack { from: (pl.pane, pl.idx), to: (pi, n) } } else { Action::MoveTab { from: (pl.pane, pl.idx), to: (pi, n) } });
                 }
             }
         }
@@ -877,6 +959,74 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
         }
         ctx.data_mut(|d| d.insert_temp(sid, (target, pane.active, n, new_overflow, new_max)));
     });
+    stack_row(ui, pi, pane, cx);
+}
+
+/// Другий рядок смуги: вкладки стосу, у якому вибрана вкладка (0.46.30).
+fn stack_row(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
+    let Some(range) = pane.stack_range(pane.active).filter(|_| cx.tab_stacks) else { return };
+    let ctx = ui.ctx().clone();
+    egui::ScrollArea::horizontal()
+        .id_salt(("stack-row", pi))
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                // відступ і стрілка — видно, що це вкладки стосу з рядка вище
+                ui.add_space(10.0);
+                ui.label(RichText::new("↳").color(crate::theme::pal().dim));
+                for j in range.clone() {
+                    let t = &pane.tabs[j];
+                    let col = crate::tools::label_color(t.color);
+                    let tint = col.filter(|_| j != pane.active);
+                    let r = crate::menuicons::gtab(ui, &tab_label(t), j == pane.active, |s| match tint {
+                        Some(c) => RichText::new(s).color(c),
+                        None => RichText::new(s),
+                    })
+                    .interact(egui::Sense::click_and_drag());
+                    if let Some(c) = col {
+                        let rr = r.rect;
+                        ui.painter().line_segment([egui::pos2(rr.left() + 3.0, rr.bottom() - 1.0), egui::pos2(rr.right() - 3.0, rr.bottom() - 1.0)], Stroke::new(3.0_f32, c));
+                    }
+                    if r.dragged() && ctx.input(|i| i.pointer.is_decidedly_dragging()) && !egui::DragAndDrop::has_any_payload(&ctx) {
+                        egui::DragAndDrop::set_payload(&ctx, DragTab { pane: pi, idx: j, whole: false });
+                    }
+                    if let Some(pl) = egui::DragAndDrop::payload::<DragTab>(&ctx) {
+                        ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                        if r.contains_pointer() && !pl.whole && !(pl.pane == pi && pl.idx == j) {
+                            let after = ctx.pointer_hover_pos().is_some_and(|p| p.x > r.rect.center().x);
+                            let x = if after { r.rect.right() + 1.0 } else { r.rect.left() - 1.0 };
+                            ui.painter().vline(x, r.rect.y_range(), Stroke::new(2.5_f32, accent()));
+                            if ctx.input(|i| i.pointer.any_released()) {
+                                if let Some(pl) = egui::DragAndDrop::take_payload::<DragTab>(&ctx) {
+                                    // своя вкладка — інше місце в стосі, чужа — у цей стос
+                                    cx.actions.push(if pl.pane == pi && range.contains(&pl.idx) {
+                                        Action::MoveTab { from: (pl.pane, pl.idx), to: (pi, j + after as usize) }
+                                    } else {
+                                        Action::StackTab { from: (pl.pane, pl.idx), onto: (pi, j) }
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    let r = r.on_hover_text(t.loc.full());
+                    if r.clicked() {
+                        cx.actions.push(Action::SelectTab(pi, j));
+                    }
+                    if r.middle_clicked() {
+                        cx.actions.push(Action::CloseTab(pi, j));
+                    }
+                    r.context_menu(|ui| {
+                        let a = &mut *cx.actions;
+                        mi(ui, a, crate::i18n::t("Прибрати зі стосу"), "", Action::UnstackTab(pi, j));
+                        mi(ui, a, crate::i18n::t("Розібрати стос"), "", Action::DissolveStack(pi, j));
+                        ui.separator();
+                        mi(ui, a, crate::i18n::t("Закрити вкладку"), "Ctrl+W", Action::CloseTab(pi, j));
+                    });
+                }
+            });
+        });
 }
 
 fn status_line(ui: &mut Ui, tab: &Tab, cx: &Cx) {

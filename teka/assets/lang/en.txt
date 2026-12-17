@@ -2851,8 +2851,8 @@ uk: Інтерфейс
 en: Interface
 uk: Анімації й розташування
 en: Animations and layout
-uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга
-en: animation duration one above the other vertical tabs top bottom bar
+uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні
+en: animation duration one above the other vertical tabs top bottom bar stack stacks two levels
 uk: Скидання й резервна копія
 en: Reset and backup
 uk: скинути заводські типові резервна копія експорт імпорт відновити
@@ -4380,3 +4380,11 @@ uk: Копіювати список
 en: Copy the list
 uk: Потрібно {}, а вільно лише {}
 en: {} needed, but only {} free
+uk: Прибрати зі стосу
+en: Remove from stack
+uk: Розібрати стос
+en: Unstack all
+uk: Стоси вкладок у два рівні: кинута на середину іншої вкладка складає з нею стос
+en: Two-level tab stacks: drop a tab onto the middle of another to stack them
+uk: Додати до стосу
+en: Add to stack
