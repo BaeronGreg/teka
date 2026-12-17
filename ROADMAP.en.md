@@ -39,6 +39,7 @@ Everything from the original plan (columns, filters, synchronization, duplicates
 | File index: reading the MFT/USN journal | H | Only if the normal walk turns out to be too slow; needs administrator rights |
 | Cloud: testing with the real services | M | 0.37 was tested only on a mock server; needs client IDs |
 | Cloud: exporting Google documents ✅ 0.44.19 (checked on a mock server); left: Google shared drives, SharePoint | M | Optional |
+| **Two-level tab stacks** (like tab stacks in web browsers): tabs can be stacked; in the tab strip a stack is one tab, with a second row below it holding the tabs of the selected stack. Dropping a tab onto another makes a stack, dragging it out returns it to the strip. A setting turns it on (off by default); without it there is the usual single row | M | Tie it to the existing tab groups (0.27): a stack can be a way to show them. Save in `Config.tab_meta`/`LayoutSave`; a new `NavPrefs` option → a group in `backups::GROUPS` |
 
 Limitation: of the cloud services, only Google Drive, OneDrive, Dropbox and Nextcloud are supported (the owner's decision).
 
