@@ -239,6 +239,8 @@ pub enum ConfirmThen {
     RecyclePurge(Vec<PathBuf>),
     /// Очистити весь Кошик.
     EmptyBin,
+    /// Копіювання чи переміщення, про яке спитали (`NavPrefs::confirm_ops`).
+    Op(FileOp, Vec<PathBuf>, PathBuf),
 }
 
 pub enum Dialog {

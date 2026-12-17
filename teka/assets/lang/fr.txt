@@ -2815,8 +2815,8 @@ uk: копіювання переміщення заміна конфлікт і
 fr: copier déplacer remplacer conflit existe écraser ignorer lecture seule attribut
 uk: Видалення й архіви
 fr: Suppression et archives
-uk: кошик видалення підтвердження архіви zip 7z
-fr: corbeille supprimer confirmer archives zip 7z
+uk: кошик видалення підтвердження архіви zip 7z копіювання переміщення питати
+fr: corbeille suppression confirmation archives zip 7z copier déplacer demander
 uk: Переглядач
 fr: Visionneuse
 uk: Зовнішні декодери
@@ -4388,3 +4388,17 @@ uk: Стоси вкладок у два рівні: кинута на серед
 fr: Piles d'onglets à deux niveaux : déposez un onglet au milieu d'un autre pour les empiler
 uk: Додати до стосу
 fr: Ajouter à la pile
+uk: Копіювати {what}{to}?
+fr: Copier {what}{to} ?
+uk: Перемістити {what}{to}?
+fr: Déplacer {what}{to} ?
+uk: Копіювання й переміщення
+fr: Copie et déplacement
+uk: Не питати
+fr: Ne pas demander
+uk: Питати перед переміщенням
+fr: Demander avant de déplacer
+uk: Питати перед копіюванням і переміщенням
+fr: Demander avant de copier et de déplacer
+uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
+fr: S’applique aux boutons, menus, Ctrl+V et au glisser-déposer. L’extraction d’une archive et les transferts vers un serveur ne demandent pas.

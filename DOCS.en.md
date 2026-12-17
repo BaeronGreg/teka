@@ -106,6 +106,10 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.31
+- **Ask before copying or moving** (Settings → File operations → Deletion and archives): don't ask (default), ask before moving, or ask before copying and moving. The question — “Move 3 objects → «dst»?” — comes before the job is queued, from buttons, menus, Ctrl+V and drag and drop alike; Enter is Yes, Esc is No. Unpacking from an archive and transfers to a server don't ask.
+- The “Name” column header lines up with the file icons instead of touching the pane edge.
+
 ### What's new in 0.46.30
 - **Two-level tab stacks** (optional, Settings → Interface → Animations and layout). Drop a tab onto the middle of another tab, or use “Add to stack ▸” in the tab's menu, and they form a stack. In the tab strip a stack takes the place of one tab, “name (N)”; when it is selected, a second row below shows the tabs of the stack. Tabs can be reordered inside the stack, dragging the stack moves all of it (to the other pane too), and the tab menu has “Remove from stack” and “Unstack all”. With the setting off you get the usual single row; stacks are remembered.
 

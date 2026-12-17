@@ -2815,8 +2815,8 @@ uk: копіювання переміщення заміна конфлікт і
 es: copiar mover reemplazar conflicto existe sobrescribir omitir solo lectura atributo
 uk: Видалення й архіви
 es: Eliminación y archivos comprimidos
-uk: кошик видалення підтвердження архіви zip 7z
-es: papelera eliminar confirmar archivos comprimidos zip 7z
+uk: кошик видалення підтвердження архіви zip 7z копіювання переміщення питати
+es: papelera eliminación confirmación archivos zip 7z copiar mover preguntar
 uk: Переглядач
 es: Visor
 uk: Зовнішні декодери
@@ -4388,3 +4388,17 @@ uk: Стоси вкладок у два рівні: кинута на серед
 es: Pilas de pestañas en dos niveles: suelta una pestaña en el centro de otra para apilarlas
 uk: Додати до стосу
 es: Añadir a la pila
+uk: Копіювати {what}{to}?
+es: ¿Copiar {what}{to}?
+uk: Перемістити {what}{to}?
+es: ¿Mover {what}{to}?
+uk: Копіювання й переміщення
+es: Copiar y mover
+uk: Не питати
+es: No preguntar
+uk: Питати перед переміщенням
+es: Preguntar antes de mover
+uk: Питати перед копіюванням і переміщенням
+es: Preguntar antes de copiar y mover
+uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
+es: Se aplica a botones, menús, Ctrl+V y arrastrar y soltar. Extraer de un archivo comprimido y las transferencias a un servidor no preguntan.

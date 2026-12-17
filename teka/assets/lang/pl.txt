@@ -2815,8 +2815,8 @@ uk: копіювання переміщення заміна конфлікт і
 pl: kopiuj przenieś zastąp konflikt istnieje nadpisz pomiń tylko do odczytu atrybut
 uk: Видалення й архіви
 pl: Usuwanie i archiwa
-uk: кошик видалення підтвердження архіви zip 7z
-pl: kosz usuń potwierdź archiwa zip 7z
+uk: кошик видалення підтвердження архіви zip 7z копіювання переміщення питати
+pl: kosz usuwanie potwierdzenie archiwa zip 7z kopiowanie przenoszenie pytaj
 uk: Переглядач
 pl: Przeglądarka
 uk: Зовнішні декодери
@@ -4388,3 +4388,17 @@ uk: Стоси вкладок у два рівні: кинута на серед
 pl: Dwupoziomowe stosy kart: upuść kartę na środek innej, aby połączyć je w stos
 uk: Додати до стосу
 pl: Dodaj do stosu
+uk: Копіювати {what}{to}?
+pl: Skopiować {what}{to}?
+uk: Перемістити {what}{to}?
+pl: Przenieść {what}{to}?
+uk: Копіювання й переміщення
+pl: Kopiowanie i przenoszenie
+uk: Не питати
+pl: Nie pytaj
+uk: Питати перед переміщенням
+pl: Pytaj przed przeniesieniem
+uk: Питати перед копіюванням і переміщенням
+pl: Pytaj przed kopiowaniem i przenoszeniem
+uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
+pl: Dotyczy przycisków, menu, Ctrl+V i przeciągania. Rozpakowywanie z archiwum i przesyłanie na serwer nie pytają.

@@ -568,6 +568,10 @@ pub(crate) fn header_cell(
             }
         }
     }
+    if k == SortKey::Name {
+        // на одному рівні зі значками файлів (у рядку перед значком 2 + 12)
+        ui.add_space(14.0);
+    }
     ui.add(Label::new(txt).selectable(false));
     let r = r.on_hover_text(crate::i18n::t("Клік — сортувати; правий клік — стовпці, сортування, групування"));
     // тонкий роздільник лише в заголовку

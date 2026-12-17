@@ -115,6 +115,28 @@ impl App {
                 return;
             }
         }
+        if let Some(d) = dest.as_ref().filter(|_| matches!(op, FileOp::Copy | FileOp::Move)) {
+            let ask = match self.nav.confirm_ops {
+                1 => op == FileOp::Move,
+                2 => true,
+                _ => false,
+            };
+            if ask {
+                let (what, to) = op_words(&paths, d);
+                let (title, text) = if op == FileOp::Move {
+                    (crate::i18n::t("Переміщення"), crate::tr!("Перемістити {what}{to}?", what, to))
+                } else {
+                    (crate::i18n::t("Копіювання"), crate::tr!("Копіювати {what}{to}?", what, to))
+                };
+                self.dialog = Some(Dialog::Confirm { title: title.into(), text, danger: false, then: ConfirmThen::Op(op, paths, d.clone()) });
+                return;
+            }
+        }
+        self.submit_op(op, paths, dest);
+    }
+
+    /// Ставить операцію в чергу — без перевірок і без запитання (їх робить `run_op`).
+    pub(super) fn submit_op(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
         let what = if paths.len() == 1 {
             format!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
         } else {
@@ -432,4 +454,15 @@ impl App {
     }
 
     // ------------------------------------------------------------ інтерфейс
+}
+
+/// «назва» або «N об'єктів» і « → «тека»» для запитання перед копіюванням/переміщенням.
+fn op_words(paths: &[PathBuf], d: &Path) -> (String, String) {
+    let what = if paths.len() == 1 {
+        format!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| paths[0].display().to_string()))
+    } else {
+        plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))
+    };
+    let to = format!(" → «{}»", d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| d.display().to_string()));
+    (what, to)
 }

@@ -2815,8 +2815,8 @@ uk: копіювання переміщення заміна конфлікт і
 de: kopieren verschieben ersetzen Konflikt vorhanden überschreiben überspringen schreibgeschützt Attribut
 uk: Видалення й архіви
 de: Löschen und Archive
-uk: кошик видалення підтвердження архіви zip 7z
-de: Papierkorb löschen bestätigen Archive zip 7z
+uk: кошик видалення підтвердження архіви zip 7z копіювання переміщення питати
+de: Papierkorb Löschen Bestätigung Archive zip 7z kopieren verschieben fragen
 uk: Переглядач
 de: Betrachter
 uk: Зовнішні декодери
@@ -4388,3 +4388,17 @@ uk: Стоси вкладок у два рівні: кинута на серед
 de: Zweistufige Tab-Stapel: einen Tab auf die Mitte eines anderen ziehen, um sie zu stapeln
 uk: Додати до стосу
 de: Zum Stapel hinzufügen
+uk: Копіювати {what}{to}?
+de: {what}{to} kopieren?
+uk: Перемістити {what}{to}?
+de: {what}{to} verschieben?
+uk: Копіювання й переміщення
+de: Kopieren und Verschieben
+uk: Не питати
+de: Nicht fragen
+uk: Питати перед переміщенням
+de: Vor dem Verschieben fragen
+uk: Питати перед копіюванням і переміщенням
+de: Vor dem Kopieren und Verschieben fragen
+uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
+de: Gilt für Schaltflächen, Menüs, Strg+V und Ziehen und Ablegen. Entpacken aus einem Archiv und Übertragungen zu einem Server fragen nicht.

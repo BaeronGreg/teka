@@ -277,6 +277,7 @@ impl App {
                 let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
                 self.jobs.submit(crate::tr!("Видалення з Кошика: {what}", what), move || crate::recycle::purge(&paths).map(|_| None));
             }
+            (ConfirmThen::Op(op, paths, d), true) => self.submit_op(op, paths, Some(d)),
             (ConfirmThen::EmptyBin, true) => {
                 self.jobs.submit(crate::i18n::t("Очищення Кошика"), || crate::recycle::empty().map(|_| None));
             }
@@ -876,7 +877,7 @@ impl App {
                     }
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.46.30" } else { "Teka 0.46.30" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.46.31" } else { "Teka 0.46.31" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));

@@ -2815,8 +2815,8 @@ uk: копіювання переміщення заміна конфлікт і
 en: copy move replace conflict exists overwrite skip read-only attribute
 uk: Видалення й архіви
 en: Deleting and archives
-uk: кошик видалення підтвердження архіви zip 7z
-en: recycle bin delete confirm archives zip 7z
+uk: кошик видалення підтвердження архіви zip 7z копіювання переміщення питати
+en: recycle bin deletion confirmation archives zip 7z copy move ask
 uk: Переглядач
 en: Viewer
 uk: Зовнішні декодери
@@ -4388,3 +4388,17 @@ uk: Стоси вкладок у два рівні: кинута на серед
 en: Two-level tab stacks: drop a tab onto the middle of another to stack them
 uk: Додати до стосу
 en: Add to stack
+uk: Копіювати {what}{to}?
+en: Copy {what}{to}?
+uk: Перемістити {what}{to}?
+en: Move {what}{to}?
+uk: Копіювання й переміщення
+en: Copying and moving
+uk: Не питати
+en: Don't ask
+uk: Питати перед переміщенням
+en: Ask before moving
+uk: Питати перед копіюванням і переміщенням
+en: Ask before copying and moving
+uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
+en: Applies to buttons, menus, Ctrl+V and drag and drop. Unpacking from an archive and transfers to a server don't ask.
