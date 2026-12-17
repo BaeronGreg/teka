@@ -106,6 +106,9 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.29
+- **Teka no longer hangs when it starts with Windows.** If Teka started at sign-in at the same moment Windows was creating the taskbar, its window could hang forever: Teka did not appear, and launching it again opened a second copy. The cause was in the window library Teka uses (winit); Teka now ships a fixed copy of it.
+
 ### What's new in 0.46.28
 - **The photo viewer no longer gets stuck when the wheel is spun back and forth.** When several photos finished loading at once, the current one could be dropped from memory before it was shown; the previous photo stayed on screen, and the wheel and arrow keys waited for it forever. Now the current and neighbouring photos stay in memory, and a missing current photo is loaded again.
 

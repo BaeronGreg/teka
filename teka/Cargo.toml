@@ -1,6 +1,6 @@
 [package]
 name = "teka"
-version = "0.46.28"
+version = "0.46.29"
 edition = "2021"
 description = "Тека — двопанельний файловий менеджер українською"
 
@@ -70,3 +70,8 @@ opt-level = 3
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# winit 0.30.13 з латкою: обробник TaskbarCreated тримав замок стану вікна під час виклику
+# ITaskbarList і зависав під час автозапуску (0.46.29) — див. vendor/winit/TEKA-PATCH.md
+[patch.crates-io]
+winit = { path = "vendor/winit" }

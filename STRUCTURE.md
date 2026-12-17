@@ -267,6 +267,7 @@ poll_ops (готові завдання черги → журнал, перез�
 - WebDAV: `webdav.rs`; `ftp::Site.dav` (0/1 — http/2 — https), `ftp::SCHEMES` (ftp/sftp/dav/davs з типовими портами), `scheme_of`, `strip_scheme` (підписи вкладок, рядка шляху, адресної книги); диспетчер у `ftp::list/download/upload/delete/mkdir/rename`. Діалог підключення: `Dialog::FtpConnect.proto` (0 FTP, 1 SFTP, 2 dav, 3 davs).
 - Власні кнопки в меню дерева/дисків: `Action::RunCustomOn(i, шлях)`, `ctxmenu::with_custom(…, on)`, `App.rhai_target` (вузол замість виділення в `run_rhai_with`); @сценарій — обгортка `Step::Item(шлях)` … `Step::Item("")`.
 - Підменю: `menubar::msub` будує «насухо» будь-яке закрите меню/підменю (`MENU_DRY.replace`), `neighbour` — наступна група в порядку меню на будь-якому рівні.
+- Латана копія winit 0.30.13 — `teka/vendor/winit` (`[patch.crates-io]` у `teka/Cargo.toml`, опис — `TEKA-PATCH.md`): обробник `TaskbarCreated` відпускає замок стану вікна до виклику ITaskbarList (зависання під час автозапуску, 0.46.29). Під час оновлення winit — перенести латку або прибрати, якщо виправлено.
 - CI: `.github/workflows/ci.yml` (windows-latest: `cargo test --release --locked`, `build.ps1`, артефакт; ubuntu: реліз `vX.Y.Z`, якщо його ще немає, опис — «### Нове в X.Y» з DOCS.md). `build.ps1` бере версію з `teka/Cargo.toml` і поважає заданий `CARGO_TARGET_DIR`.
 
 ### Додано в 0.36

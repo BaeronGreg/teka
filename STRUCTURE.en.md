@@ -273,6 +273,7 @@ All `app/*.rs` files are `use super::*; impl App { … }`: the fields of `App` a
 - WebDAV: `webdav.rs`; `ftp::Site.dav` (0/1 — http/2 — https), `ftp::SCHEMES` (ftp/sftp/dav/davs with default ports), `scheme_of`, `strip_scheme`; the dispatcher in `ftp::list/download/upload/delete/mkdir/rename`. The connection dialog: `Dialog::FtpConnect.proto` (0 FTP, 1 SFTP, 2 dav, 3 davs).
 - Custom buttons in the tree/drive menus: `Action::RunCustomOn(i, path)`, `ctxmenu::with_custom(…, on)`, `App.rhai_target`; an @script is wrapped in `Step::Item(path)` … `Step::Item("")`.
 - Submenus: `menubar::msub` builds any closed menu/submenu “dry” (`MENU_DRY.replace`), `neighbour` — the next group in menu order at any level.
+- Patched winit 0.30.13 — `teka/vendor/winit` (`[patch.crates-io]` in `teka/Cargo.toml`, see `TEKA-PATCH.md`): the `TaskbarCreated` handler releases the window-state lock before calling ITaskbarList (hang at autostart, 0.46.29). On a winit upgrade re-apply the patch or drop it if fixed upstream.
 - CI: `.github/workflows/ci.yml` (windows-latest: `cargo test --release --locked`, `build.ps1`, an artifact; a release `vX.Y.Z` if there is none yet, notes from CHANGELOG.md and DOCS.md). `build.ps1` takes the version from `teka/Cargo.toml` and honors a set `CARGO_TARGET_DIR`.
 
 ### Added in 0.36
