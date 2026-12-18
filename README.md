@@ -1,18 +1,35 @@
+<div align="center">
+
+<img src="docs/teka-icon.png" width="112" alt="Teka icon">
+
 # Teka File Manager
 
-**English** · [Українська](README.uk.md)
+**A fast two-pane file manager for Windows.**
 
-<a href="https://buymeacoffee.com/baeronsogif"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="40"></a>
+An alternative to File Explorer with tabs, folder sizes, archives that open as folders and a built-in photo viewer.<br>
+A native app written in Rust. One file, free and open source, no account.
 
-**Teka** is a fast two-pane file manager for Windows and an alternative to File Explorer, written in Rust ([egui](https://github.com/emilk/egui)).
-The interface is available in **English, Ukrainian, Polish, German, Spanish and French**. By default it follows the Windows display language (any other language falls back to English); it can be changed in Settings → Interface → Language and scale.
-It is a single file: the portable `Teka.exe` (settings are kept in `teka.json` next to it) or the installer `TekaSetup.exe`.
+[![Release](https://img.shields.io/github/v/release/BaeronGreg/teka?label=release&color=ffb900)](https://github.com/BaeronGreg/teka/releases/latest)
+[![CI](https://github.com/BaeronGreg/teka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BaeronGreg/teka/actions/workflows/ci.yml)
+[![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](#download)
+[![Rust + egui](https://img.shields.io/badge/Rust-egui-b7410e?logo=rust)](#building-from-source)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 
-![Teka: thumbnails in the left pane, details in the right one](docs/teka-en.png)
+### [⬇ Download the installer](https://github.com/BaeronGreg/teka/releases/latest/download/TekaSetup.exe) · [Portable version](https://github.com/BaeronGreg/teka/releases/latest/download/Teka.exe)
 
-**Video tour (78 s; full-quality [MP4](docs/teka-demo.mp4))** — two panes and folder sizes, thumbnails and the photo viewer, archives as folders, the copy engine, tab stacks, themes:
+[Features](#features-at-a-glance) · [What's new](CHANGELOG.md) · [User guide](DOCS.en.md) · [Plans](ROADMAP.en.md) · [Contributing](CONTRIBUTING.md) · [Українська](README.uk.md)
 
 [![Teka video tour](docs/teka-demo.gif)](docs/teka-demo.mp4)
+
+<sub>Video tour: two panes and folder sizes, the photo viewer, archives, copying, tab stacks, themes. [Full-quality MP4](docs/teka-demo.mp4)</sub>
+
+</div>
+
+The interface is available in **English, Ukrainian, Polish, German, Spanish and French**. By default it follows the Windows display language (any other language falls back to English); it can be changed in Settings → Interface → Language and scale.
+
+The portable `Teka.exe` keeps its settings in `teka.json` next to it; the installer is `TekaSetup.exe`. The interface is built with [egui](https://github.com/emilk/egui).
+
+![Teka: thumbnails in the left pane, details in the right one](docs/teka-en.png)
 
 ## Features at a glance
 - Two panes with tabs, a folder tree, This PC with drive groups and usage bars.

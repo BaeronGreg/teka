@@ -1,17 +1,35 @@
-# Тека — файловий менеджер (Teka File Manager)
+<div align="center">
 
-[English](README.md) · **Українська**
+<img src="docs/teka-icon.png" width="112" alt="Значок «Теки»">
 
-<a href="https://buymeacoffee.com/baeronsogif"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="40"></a>
+# Тека
 
-**Тека** — швидкий двопанельний файловий менеджер для Windows, заміна Провідника. Інтерфейс — **українською, англійською, польською, німецькою, іспанською й французькою**. Типово мова — як у Windows (для інших мов Windows — англійська); змінити: Налаштування → Інтерфейс → Мова й масштаб.
-Написаний на Rust ([egui](https://github.com/emilk/egui)). Один файл: портативний `Teka.exe` (налаштування — `teka.json` поруч із ним) або установник `TekaSetup.exe`.
+**Швидкий двопанельний файловий менеджер для Windows.**
 
-![«Тека»: мініатюри в лівій панелі, таблиця в правій](docs/teka-uk.png)
+Заміна Провідника: вкладки, розміри тек, архіви, що відкриваються як теки, і вбудований переглядач фото.<br>
+Написана на Rust. Один файл, безкоштовна, з відкритим кодом, без облікового запису.
 
-**Відеоогляд (78 с, інтерфейс англійською; у повній якості — [MP4](docs/teka-demo.mp4))** — дві панелі й розміри тек, мініатюри й переглядач фото, архіви як теки, копіювання, стоси вкладок, теми:
+[![Версія](https://img.shields.io/github/v/release/BaeronGreg/teka?label=%D0%B2%D0%B5%D1%80%D1%81%D1%96%D1%8F&color=ffb900)](https://github.com/BaeronGreg/teka/releases/latest)
+[![CI](https://github.com/BaeronGreg/teka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BaeronGreg/teka/actions/workflows/ci.yml)
+[![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](#завантаження)
+[![Rust + egui](https://img.shields.io/badge/Rust-egui-b7410e?logo=rust)](#збирання-з-коду)
+[![Ліцензія: MIT](https://img.shields.io/badge/%D0%BB%D1%96%D1%86%D0%B5%D0%BD%D0%B7%D1%96%D1%8F-MIT-2ea44f)](LICENSE)
+
+### [⬇ Завантажити установник](https://github.com/BaeronGreg/teka/releases/latest/download/TekaSetup.exe) · [Портативна версія](https://github.com/BaeronGreg/teka/releases/latest/download/Teka.exe)
+
+[Можливості](#можливості-коротко) · [Довідник](DOCS.md) · [Плани](ROADMAP.md) · [Як долучитися](CONTRIBUTING.md) · [English](README.md)
 
 [![Відеоогляд «Теки»](docs/teka-demo.gif)](docs/teka-demo.mp4)
+
+<sub>Відеоогляд, інтерфейс англійською: дві панелі й розміри тек, переглядач фото, архіви, копіювання, стоси вкладок, теми. [MP4 у повній якості](docs/teka-demo.mp4)</sub>
+
+</div>
+
+Інтерфейс — **українською, англійською, польською, німецькою, іспанською й французькою**. Типово мова — як у Windows (для інших мов Windows — англійська); змінити: Налаштування → Інтерфейс → Мова й масштаб.
+
+Портативний `Teka.exe` тримає налаштування в `teka.json` поруч із собою; установник — `TekaSetup.exe`. Інтерфейс побудовано на [egui](https://github.com/emilk/egui).
+
+![«Тека»: мініатюри в лівій панелі, таблиця в правій](docs/teka-uk.png)
 
 ## Можливості (коротко)
 - Дві панелі з вкладками, дерево тек, «Цей ПК» з групами дисків і смугами заповнення.
