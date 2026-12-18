@@ -61,6 +61,7 @@ impl App {
                         follow: self.nav.tree_follow,
                         collapse_pc: self.nav.tree_collapse_pc,
                         icon_expand: self.nav.tree_icon_expand,
+                        net_in_servers: self.nav.tree_net_servers,
                         layout: &self.nav.tree_layout,
                     };
                     self.tree.ui(ui, &mut cx);

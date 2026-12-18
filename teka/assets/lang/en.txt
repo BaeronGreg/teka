@@ -4436,3 +4436,9 @@ uk: Щоб змінити порядок, перетягніть розділ з
 en: To change the order, drag a section by the handle on the left, or click it and press “Up” or “Down” below the list.
 uk: Перетягніть, щоб змінити порядок
 en: Drag to change the order
+uk: не підключено
+en: not connected
+uk: Мережеві диски — у «Серверах», а не під «Цим ПК»
+en: Network drives under “Servers” instead of “This PC”
+uk: Сервер не прийняв ім'я користувача або пароль
+en: The server did not accept the user name or password

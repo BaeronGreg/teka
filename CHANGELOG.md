@@ -2,6 +2,10 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.47.1
+- **Network drives in the folder tree are under “This PC” again**, next to the other drives. To keep them under “Servers”, turn on Settings → Startup and navigation → Folder tree → “Network drives under ‘Servers’ instead of ‘This PC’”.
+- **Saved network drives are shown even when they are not connected** (the server was asleep when you signed in to Windows, or Teka runs as administrator): they are marked “not connected”. Open the drive and Teka connects it with the sign-in saved in Windows; if that fails, it shows why.
+
 ### What's new in 0.47
 - **Opening several folders at once** (for example, a few selected folders or quick clicks in a row while Teka replaces File Explorer): every folder now reliably opens in the running Teka. Before, some of the launches could decide that Teka was not running and open a second one.
 

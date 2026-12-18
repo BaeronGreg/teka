@@ -331,6 +331,7 @@ impl SettingsWin {
                 n.tree_follow = dn.tree_follow;
                 n.tree_collapse_pc = dn.tree_collapse_pc;
                 n.tree_icon_expand = dn.tree_icon_expand;
+                n.tree_net_servers = dn.tree_net_servers;
                 n.tree_layout = dn.tree_layout.clone();
             }
             10 => {
@@ -972,6 +973,7 @@ impl SettingsWin {
                 check(ui, &mut n.tree_collapse_pc, crate::i18n::t("Перехід у «Цей ПК» (кнопка «Додому») згортає всі гілки дерева"));
                 check(ui, &mut n.tree_icon_expand, crate::i18n::t("Клік по значку теки розгортає чи згортає її гілку (клік по назві — перейти в теку)"));
                 note(ui, crate::i18n::t("Дерево з клавіатури: клацніть теку в дереві — далі стрілки, +/−/*, Enter, F2. «⊟» у заголовку — згорнути все, крім шляху."));
+                check(ui, &mut n.tree_net_servers, crate::i18n::t("Мережеві диски — у «Серверах», а не під «Цим ПК»"));
                 tree_sections(ui, &mut n.tree_layout);
             }
             10 => {

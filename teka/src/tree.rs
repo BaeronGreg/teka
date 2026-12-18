@@ -143,6 +143,8 @@ pub struct TreeCx<'a> {
     pub collapse_pc: bool,
     /// Клік по значку вузла розгортає/згортає гілку замість переходу.
     pub icon_expand: bool,
+    /// Мережеві диски — у «Серверах», а не під «Цим ПК».
+    pub net_in_servers: bool,
     /// Розділи з налаштувань (`NavPrefs::tree_layout`); порожньо — як типово.
     pub layout: &'a [TreeSection],
 }
@@ -154,6 +156,14 @@ const SI_NETWORK: i32 = 17;
 const SI_RECYCLER: i32 = 31;
 const SI_STACK: i32 = 55;
 const SI_PC: i32 = 94;
+
+/// Назва диска; біля недоступного мережевого — чому він недоступний.
+fn drive_label(d: &crate::win::DriveInfo) -> String {
+    match (d.kind == crate::win::DriveKind::Network).then(|| crate::win::net_drive_state(&d.root)).flatten() {
+        Some(st) => format!("{}  · {st}", d.name),
+        None => d.name.clone(),
+    }
+}
 
 impl Tree {
     pub fn clear(&mut self) {
@@ -416,10 +426,10 @@ impl Tree {
                     })
                     .body(|ui| {
                         self.in_drives = true;
-                        // мережеві диски — у «Серверах» нижче (0.44.14)
-                        for d in cx.drives.iter().filter(|d| d.kind != crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
+                        // мережеві диски — тут (0.47.1) або, якщо так вибрано, у «Серверах» нижче
+                        for d in cx.drives.iter().filter(|d| !cx.net_in_servers || d.kind != crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
                             let ic = cx.icons.real(&ctx, &d.root);
-                            self.node(ui, cx, &d.root, &d.name, ic, false, false);
+                            self.node(ui, cx, &d.root, &drive_label(&d), ic, false, false);
                         }
                         self.in_drives = false;
                     });
@@ -492,10 +502,9 @@ impl Tree {
                 group(ui, force, ic, crate::i18n::t("Сервери"), "ftp", open, |ui| {
                     // тека іншого комп'ютера, підключена як диск
                     self.in_drives = true;
-                    for d in cx.drives.iter().filter(|d| d.kind == crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
+                    for d in cx.drives.iter().filter(|d| cx.net_in_servers && d.kind == crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
                         let ic = cx.icons.real(&ctx, &d.root);
-                        let label = if crate::win::net_drive_offline(&d.root) { format!("{}  · {}", d.name, crate::i18n::t("не в мережі")) } else { d.name.clone() };
-                        self.node(ui, cx, &d.root, &label, ic, false, false);
+                        self.node(ui, cx, &d.root, &drive_label(&d), ic, false, false);
                     }
                     self.in_drives = false;
                     for s in cx.sites.to_vec() {

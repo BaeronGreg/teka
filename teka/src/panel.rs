@@ -1163,7 +1163,11 @@ fn drive_text(k: SortKey, d: &DriveInfo) -> String {
         SortKey::Size => "—".into(),
         SortKey::DriveFree if d.total > 0 => fmt_size(d.free),
         SortKey::DriveUsed if d.total > 0 => format!("{}%", (100.0 * drive_used(d)).round()),
-        SortKey::Type => d.kind.type_name().into(),
+        SortKey::Type => match (d.kind == DriveKind::Network).then(|| crate::win::net_drive_state(&d.root)).flatten() {
+            // тип видно з назви групи, а разом вони у стовпець не вміщаються
+            Some(st) => st.into(),
+            None => d.kind.type_name().into(),
+        },
         SortKey::FileSys => d.fs.clone(),
         _ => String::new(),
     }

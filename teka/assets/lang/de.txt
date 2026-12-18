@@ -4436,3 +4436,9 @@ uk: Щоб змінити порядок, перетягніть розділ з
 de: Für die Reihenfolge einen Abschnitt am Griff links ziehen oder anklicken und unter der Liste „Nach oben“ oder „Nach unten“ drücken.
 uk: Перетягніть, щоб змінити порядок
 de: Ziehen, um die Reihenfolge zu ändern
+uk: не підключено
+de: nicht verbunden
+uk: Мережеві диски — у «Серверах», а не під «Цим ПК»
+de: Netzlaufwerke unter „Server“ statt unter „Dieser PC“
+uk: Сервер не прийняв ім'я користувача або пароль
+de: Der Server hat den Benutzernamen oder das Kennwort nicht akzeptiert

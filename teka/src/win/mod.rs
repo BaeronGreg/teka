@@ -125,6 +125,9 @@ mod tests {
         assert_eq!(net_root(Path::new(r"\\srv\share\a\b")), Some(PathBuf::from(r"\\srv\share\")));
         assert!(net_root(Path::new(r"C:\Windows")).is_none());
         assert!(!is_net_root(Path::new(r"C:\")));
+        // збережений, але не підключений диск (0.47.1)
+        assert_eq!(drives::remote_name('Z', r"\\nas\photos"), r"photos (\\nas) (Z:)");
+        assert_eq!(drives::remote_name('Z', r"\\nas"), r"\\nas (Z:)");
         assert!(!is_net_root(Path::new(r"C:\Windows")));
         assert!(dir_available(Path::new(r"C:\Windows")));
         assert!(!dir_available(Path::new(r"C:\немає такої")));

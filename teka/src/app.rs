@@ -405,7 +405,7 @@ impl eframe::App for App {
             // комп'ютер знову в мережі — відкрити теки, які не вдалося прочитати
             for t in crate::app::wins::all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
                 let dead = t.error.as_deref().is_some_and(|e| e != crate::ftp::LOADING);
-                if dead && matches!(&t.loc, Loc::Dir(d) if win::is_net_path(d) && !win::net_drive_offline(d)) {
+                if dead && matches!(&t.loc, Loc::Dir(d) if win::is_net_path(d) && win::net_drive_state(d).is_none()) {
                     t.loaded = false;
                 }
             }

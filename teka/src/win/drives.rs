@@ -268,6 +268,76 @@ pub fn net_drive_offline(root: &Path) -> bool {
     NET_DRIVES.lock().unwrap().get(&l).is_some_and(|d| d.checked.is_some() && d.data.total == 0)
 }
 
+/// Збережені мережеві диски, яких у цьому сеансі немає (0.47.1): сервер не відповідав під час входу в Windows
+/// або «Теку» запущено від адміністратора (у такого процесу свої підключення). Літера → «\\сервер\ресурс».
+static UNCONNECTED: std::sync::Mutex<std::collections::BTreeMap<char, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Куди веде збережений диск `letter` (HKCU\Network; без звертання до мережі).
+fn remembered(letter: char) -> Option<String> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let mut buf = [0u16; 1024];
+    let mut len = std::mem::size_of_val(&buf) as u32;
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, wide(&format!("Network\\{letter}")).as_ptr(), wide("RemotePath").as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr() as *mut c_void, &mut len) };
+    let s = from_wide(&buf);
+    (r == 0 && !s.is_empty()).then_some(s)
+}
+
+/// Чи `letter` — мережевий диск: підключений або лише збережений.
+fn is_net_letter(letter: char) -> bool {
+    match unsafe { GetDriveTypeW(wide(&format!("{letter}:\\")).as_ptr()) } {
+        4 => true,
+        1 => UNCONNECTED.lock().unwrap().contains_key(&letter.to_ascii_uppercase()),
+        _ => false,
+    }
+}
+
+/// Чому мережевий диск недоступний — для показу поруч із назвою; `None` — з ним усе гаразд.
+pub fn net_drive_state(root: &Path) -> Option<&'static str> {
+    let l = root.to_string_lossy().chars().next()?;
+    if UNCONNECTED.lock().unwrap().contains_key(&l) {
+        return Some(crate::i18n::t("не підключено"));
+    }
+    net_drive_offline(root).then(|| crate::i18n::t("не в мережі"))
+}
+
+/// Підключити збережений диск, якщо шлях веде на нього, з обліковими даними, які пам'ятає Windows. Чекає на
+/// мережу — лише у фоні й лише коли теку відкриває користувач: повторні спроби з хибним паролем
+/// могли б заблокувати його обліковий запис.
+pub fn connect_net_drive(p: &Path) -> std::io::Result<()> {
+    use windows_sys::Win32::NetworkManagement::WNet::{WNetAddConnection2W, NETRESOURCEW, RESOURCETYPE_DISK};
+    use std::path::{Component, Prefix};
+    let Some(Component::Prefix(pre)) = p.components().next() else { return Ok(()) };
+    let Prefix::Disk(l) = pre.kind() else { return Ok(()) };
+    let l = l.to_ascii_uppercase() as char;
+    let Some(remote) = UNCONNECTED.lock().unwrap().get(&l).cloned() else { return Ok(()) };
+    let (mut local, mut remote) = (wide(&format!("{l}:")), wide(&remote));
+    let mut nr: NETRESOURCEW = unsafe { std::mem::zeroed() };
+    nr.dwType = RESOURCETYPE_DISK;
+    nr.lpLocalName = local.as_mut_ptr();
+    nr.lpRemoteName = remote.as_mut_ptr();
+    let r = unsafe { WNetAddConnection2W(&nr, null(), null(), 0) };
+    // 85 (ERROR_ALREADY_ASSIGNED), 1202 (ERROR_DEVICE_ALREADY_REMEMBERED) — диск тим часом уже підключено
+    if r != 0 && !matches!(r, 85 | 1202) {
+        return Err(std::io::Error::from_raw_os_error(r as i32));
+    }
+    UNCONNECTED.lock().unwrap().remove(&l);
+    // назву й розмір прочитати заново
+    if let Some(d) = NET_DRIVES.lock().unwrap().get_mut(&l) {
+        d.checked = None;
+    }
+    NET_CHANGED.store(true, std::sync::atomic::Ordering::Relaxed);
+    wake();
+    Ok(())
+}
+
+/// Назва ще не підключеного диска, як у Провіднику: «ресурс (\\сервер) (Z:)».
+pub(super) fn remote_name(letter: char, remote: &str) -> String {
+    match remote.trim_end_matches('\\').rsplit_once('\\') {
+        Some((srv, share)) if srv.len() > 2 && !share.is_empty() => format!("{share} ({srv}) ({letter}:)"),
+        _ => format!("{remote} ({letter}:)"),
+    }
+}
+
 /// Корінь мережевого шляху: «M:\» для мережевого диска, «\\сервер\ресурс\» для UNC; `None` — шлях локальний.
 pub(super) fn net_root(p: &Path) -> Option<PathBuf> {
     use std::path::{Component, Prefix};
@@ -275,7 +345,7 @@ pub(super) fn net_root(p: &Path) -> Option<PathBuf> {
     let root = PathBuf::from(format!("{}\\", pre.as_os_str().to_string_lossy()));
     match pre.kind() {
         Prefix::UNC(..) | Prefix::VerbatimUNC(..) => Some(root),
-        Prefix::Disk(_) if unsafe { GetDriveTypeW(wide(&root).as_ptr()) } == 4 => Some(root),
+        Prefix::Disk(l) if is_net_letter(l as char) => Some(root),
         _ => None,
     }
 }
@@ -381,7 +451,7 @@ pub(super) fn check_net_dirs() {
 pub fn is_net_root(p: &Path) -> bool {
     let s = p.to_string_lossy();
     let b = s.as_bytes();
-    (b.len() == 2 || (b.len() == 3 && b[2] == b'\\')) && b[1] == b':' && unsafe { GetDriveTypeW(wide(&format!("{}:\\", b[0] as char)).as_ptr()) } == 4
+    (b.len() == 2 || (b.len() == 3 && b[2] == b'\\')) && b[1] == b':' && is_net_letter(b[0] as char)
 }
 
 /// Усі диски, впорядковані за групою, потім за літерою, зі свіжими відомостями. Не чекає на мережу,
@@ -398,18 +468,25 @@ pub fn drives_known() -> Vec<DriveInfo> {
 
 pub(super) fn drives_with(every: Option<std::time::Duration>) -> Vec<DriveInfo> {
     let mask = unsafe { GetLogicalDrives() };
+    // збережені мережеві диски, яких у сеансі немає, теж показати (Провідник показує їх з хрестиком)
+    let gone: std::collections::BTreeMap<char, String> =
+        (0..26u32).filter(|i| mask & (1 << i) == 0).map(|i| (b'A' + i as u8) as char).filter_map(|l| remembered(l).map(|r| (l, r))).collect();
+    *UNCONNECTED.lock().unwrap() = gone.clone();
     let found: Vec<(char, String, u32)> = (0..26u32)
-        .filter(|i| mask & (1 << i) != 0)
-        .map(|i| {
-            let letter = (b'A' + i as u8) as char;
+        .map(|i| (i, (b'A' + i as u8) as char))
+        .filter(|(i, l)| mask & (1 << i) != 0 || gone.contains_key(l))
+        .map(|(_, letter)| {
             let root = format!("{letter}:\\");
+            if gone.contains_key(&letter) {
+                return (letter, root, 4);
+            }
             let dt = unsafe { GetDriveTypeW(wide(&root).as_ptr()) };
             (letter, root, dt)
         })
         .collect();
     // усі диски питати одночасно, чекати — лише на ті, що почали щойно
     let mut wait: Vec<char> = Vec::new();
-    for (l, _, dt) in &found {
+    for (l, _, dt) in found.iter().filter(|f| !gone.contains_key(&f.0)) {
         let (_, started) = poll_drive(*l, *dt == 4, if *dt == 4 { NET_EVERY } else { every.unwrap_or(std::time::Duration::MAX) });
         if started && *dt != 4 {
             wait.push(*l);
@@ -419,7 +496,10 @@ pub(super) fn drives_with(every: Option<std::time::Duration>) -> Vec<DriveInfo> 
     let (known, _) = DRIVE_READY.wait_timeout_while(known, DISK_WAIT, |m| wait.iter().any(|l| m.get(l).is_some_and(|d| d.busy))).unwrap();
     let mut v = Vec::new();
     for (letter, root, dt) in found {
-        let data = known.get(&letter).map(|d| d.data.clone()).unwrap_or_default();
+        let mut data = known.get(&letter).map(|d| d.data.clone()).unwrap_or_default();
+        if let Some(r) = gone.get(&letter) {
+            data = DriveData { name: Some(remote_name(letter, r)), ..Default::default() };
+        }
         let kind = match dt {
             2 => DriveKind::Removable,
             3 => match data.seek {
