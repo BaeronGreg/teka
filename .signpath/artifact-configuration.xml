@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Копія конфігурації артефакту з SignPath (Project → Artifact configurations). SignPath цей файл
+     не читає: після змін тут оновіть її і в SignPath. Параметр version передає ci.yml (0.X.Y.0). -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="Teka.exe" product-name="Teka" product-version="${version}" file-version="${version}">
+      <authenticode-sign description="Teka" description-url="https://github.com/BaeronGreg/teka" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

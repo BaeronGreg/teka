@@ -84,16 +84,18 @@ jobs:
       # Підпис (SignPath Foundation). Вмикається, коли в налаштуваннях репозиторію задано змінні
       # SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG і секрет SIGNPATH_API_TOKEN;
       # без них реліз іде без підпису, як раніше. Кожен запит підтверджується вручну на signpath.io.
+      # Лише для релізу (push): PR і ручний запуск не чекають на підтвердження. Конфігурація артефакту
+      # для SignPath — .signpath/artifact-configuration.xml (version — як у властивостях exe).
       - uses: actions/upload-artifact@v6
         id: unsigned
-        if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: github.event_name == 'push' && steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
         with:
           name: Teka-unsigned-${{ steps.ver.outputs.version }}
           path: Teka.exe
           if-no-files-found: error
 
       - name: Підпис (SignPath)
-        if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: github.event_name == 'push' && steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: SignPath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -104,9 +106,11 @@ jobs:
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signed
+          parameters: |
+            version: "${{ steps.ver.outputs.version }}.0"
 
       - name: Підписаний Teka.exe
-        if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: github.event_name == 'push' && steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
         run: |
           $f = Get-ChildItem signed -Recurse -Filter Teka.exe | Select-Object -First 1
           if (-not $f) { throw 'SignPath не повернув Teka.exe' }
