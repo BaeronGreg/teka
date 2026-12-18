@@ -19,7 +19,7 @@ A native app written in Rust. One file, free and open source, no account.
 
 [Features](#features-at-a-glance) · [What's new](CHANGELOG.md) · [User guide](DOCS.en.md) · [Plans](ROADMAP.en.md) · [Contributing](CONTRIBUTING.md) · [Українська](README.uk.md)
 
-[![Teka video tour](docs/teka-demo.gif)](docs/teka-demo.mp4)
+[![Teka video tour](docs/teka-demo.webp)](docs/teka-demo.mp4)
 
 <sub>Video tour: two panes and folder sizes, the photo viewer, archives, copying, tab stacks, themes. [Full-quality MP4](docs/teka-demo.mp4)</sub>
 
@@ -53,19 +53,19 @@ Menu icons come from [Lucide](https://lucide.dev) (ISC license, see `teka/assets
 
 **Copying** — 10,000 small files (39 MB) from one SSD to another, Teka and Windows Explorer side by side (measured on one PC; the Explorer dialog is in the Windows display language):
 
-![Copying 10,000 small files: Teka done in 2.4 s, Windows Explorer in 16.2 s](docs/teka-copy-race-en.gif)
+![Copying 10,000 small files: Teka done in 2.4 s, Windows Explorer in 16.2 s](docs/teka-copy-race-en.webp)
 
 **Two panes** — select photos and drag them into the other pane to copy:
 
-![Selecting three photos and dragging them into the other pane](docs/teka-panes.gif)
+![Selecting three photos and dragging them into the other pane](docs/teka-panes.webp)
 
 **Search** — the search panel looks in the active pane's folder, also inside archives:
 
-![Searching for “png” in a folder and inside a ZIP archive](docs/teka-search.gif)
+![Searching for “png” in a folder and inside a ZIP archive](docs/teka-search.webp)
 
 **Photo viewer** — opens with a double-click, arrows go to the next photo:
 
-![The photo viewer window going through photos](docs/teka-viewer.gif)
+![The photo viewer window going through photos](docs/teka-viewer.webp)
 
 ## Download
 Ready-made files are in **Releases** (built automatically by GitHub Actions for every new version in `main`):
