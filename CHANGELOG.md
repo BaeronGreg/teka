@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.47
+- **Opening several folders at once** (for example, a few selected folders or quick clicks in a row while Teka replaces File Explorer): every folder now reliably opens in the running Teka. Before, some of the launches could decide that Teka was not running and open a second one.
+
 ### What's new in 0.46.35
 - **Simpler reordering in lists.** Instead of two arrows next to every row, click an item and press “Up” or “Down” below the list, or drag it by the handle on the left. This applies to the toolbar buttons, context menu items, folder tree sections and the columns in “Folder format”. Your own toolbars have “Left” and “Right” below the buttons.
 - **Long context menu lists sit in a box with its own scrollbar**, so the buttons below it are always at hand.

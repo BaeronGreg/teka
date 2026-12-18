@@ -39,19 +39,31 @@ const ACK: u8 = 0x06;
 /// Процес «Теки», що завис на виході (лишився один потік, вікна вже немає), тримає канал: раніше
 /// повідомлення йшло йому, новий запуск завершувався — і «Теки» не було зовсім (так зникала «Тека» після
 /// кнопки «Адмін»). Тепер без відповіді за 3 с канал вважається мертвим; завислий примірник каналу
-/// «з'їдає» лише одне з'єднання, тому спроб кілька.
+/// «з'їдає» лише одне з'єднання, тому спроб кілька. Зайнятий канал (багато запусків водночас) спробою
+/// не рахується: на вільний чекаємо до 4 с (0.47).
 pub fn send_to_running(msg: &str) -> bool {
     if msg == "--quit" {
         legacy_quit();
     }
-    for _ in 0..8 {
+    let t0 = std::time::Instant::now();
+    let mut tries = 0;
+    while tries < 8 {
         match send_once(msg) {
-            Some(true) => return true,
-            Some(false) => continue, // з'єдналися, але відповіді немає — спробувати інший примірник каналу
-            None => return false,    // каналу немає — «Тека» не працює
+            Sent::Yes => return true,
+            Sent::NoReply => tries += 1, // з'єдналися, але відповіді немає — спробувати інший примірник каналу
+            Sent::Busy if t0.elapsed() < std::time::Duration::from_secs(4) => {}
+            Sent::Busy | Sent::NoPipe => return false, // усі примірники зависли або каналу немає — «Тека» не працює
         }
     }
     false
+}
+
+/// Чим скінчилася одна спроба передати повідомлення.
+enum Sent {
+    Yes,
+    NoReply,
+    Busy,
+    NoPipe,
 }
 
 /// «--quit» старій «Теці» (до 0.44.8) за старим протоколом — без відповіді.
@@ -68,8 +80,8 @@ fn legacy_quit() {
     }
 }
 
-/// Одна спроба: None — каналу немає, Some(відповіла?).
-fn send_once(msg: &str) -> Option<bool> {
+/// Одна спроба передати повідомлення.
+fn send_once(msg: &str) -> Sent {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{CreateFileW, ReadFile, WriteFile, OPEN_EXISTING};
     use windows_sys::Win32::System::Pipes::PeekNamedPipe;
@@ -80,13 +92,13 @@ fn send_once(msg: &str) -> Option<bool> {
         if h == INVALID_HANDLE_VALUE {
             return match windows_sys::Win32::Foundation::GetLastError() {
                 // примірник каналу старої версії (лише для запису) — можливо, завислий процес; спробувати інший
-                5 => Some(false),
+                5 => Sent::NoReply,
                 // усі примірники зайняті — зачекати на вільний
                 231 => {
                     windows_sys::Win32::System::Pipes::WaitNamedPipeW(name.as_ptr(), 500);
-                    Some(false)
+                    Sent::Busy
                 }
-                _ => None,
+                _ => Sent::NoPipe,
             };
         }
         // дозволити «Теці», що вже працює (зокрема з правами адміністратора), вийти на передній план
@@ -112,7 +124,7 @@ fn send_once(msg: &str) -> Option<bool> {
             }
         }
         CloseHandle(h);
-        Some(ok)
+        if ok { Sent::Yes } else { Sent::NoReply }
     }
 }
 
@@ -177,13 +189,16 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
                 bInheritHandle: 0,
             };
             let sa_ptr = if sd.is_some() { &sa as *const _ } else { null() };
-            loop {
             let name = wide(&pipe_name());
             // PIPE_ACCESS_DUPLEX (відповідь `ACK`), PIPE_TYPE_BYTE|PIPE_WAIT, PIPE_UNLIMITED_INSTANCES
-            let h = unsafe { CreateNamedPipeW(name.as_ptr(), 3, 0, 255, 64, 8192, 0, sa_ptr) };
-            if h.is_null() || h as isize == -1 {
-                return;
-            }
+            let create = || {
+                let h = unsafe { CreateNamedPipeW(name.as_ptr(), 3, 0, 255, 64, 8192, 0, sa_ptr) };
+                (!h.is_null() && h as isize != -1).then_some(h)
+            };
+            // Новий примірник каналу — до закриття попереднього (0.47): інакше між ними каналу на мить
+            // немає, і запуск, що трапився саме тоді, вважав «Теку» незапущеною й відкривав другу.
+            let mut next = create();
+            while let Some(h) = next.or_else(&create) {
             unsafe {
                 let ok = ConnectNamedPipe(h, null_mut()) != 0 || std::io::Error::last_os_error().raw_os_error() == Some(535);
                 if ok {
@@ -201,12 +216,8 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
                         let s = String::from_utf8_lossy(msg).into_owned();
                         // «--background» (автозапуск, коли «Тека» вже працює) — нічого не показувати
                         if s == "--background" {
-                            DisconnectNamedPipe(h);
-                            CloseHandle(h);
-                            continue;
-                        }
                         // «--quit» (видалення програми): завершитися остаточно, а не сховатися у фон
-                        if s == "--quit" {
+                        } else if s == "--quit" {
                             crate::background::request_quit();
                             ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
                             ctx.request_repaint();
@@ -215,14 +226,13 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
                             if !w.is_null() {
                                 windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(w as _, 0x0010, 0, 0); // WM_CLOSE
                             }
-                            DisconnectNamedPipe(h);
-                            CloseHandle(h);
-                            continue;
+                        } else {
+                            inbox.lock().unwrap().push(s);
+                            show_async(&ctx);
                         }
-                        inbox.lock().unwrap().push(s);
-                        show_async(&ctx);
                     }
                 }
+                next = create();
                 DisconnectNamedPipe(h);
                 CloseHandle(h);
             }
@@ -1019,6 +1029,23 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert_eq!(inbox.lock().unwrap().first().map(String::as_str), Some(r"C:\тест"));
+
+        // багато запусків водночас (виділено кілька тек і натиснуто Enter): кожен шлях доходить рівно
+        // один раз, і жоден запуск не вважає, що «Тека» не працює
+        inbox.lock().unwrap().clear();
+        let (threads, each) = (4, 25);
+        let lost: Vec<String> = std::thread::scope(|sc| {
+            let hs: Vec<_> = (0..threads)
+                .map(|t| sc.spawn(move || (0..each).map(|i| format!(r"C:\{t}\{i}")).filter(|m| !send_to_running(m)).collect::<Vec<_>>()))
+                .collect();
+            hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        });
+        assert!(lost.is_empty(), "не передано {} з {}: {:?}", lost.len(), threads * each, &lost[..lost.len().min(5)]);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let mut got = inbox.lock().unwrap().clone();
+        got.sort();
+        got.dedup();
+        assert_eq!((got.len(), inbox.lock().unwrap().len()), (threads * each, threads * each));
     }
 }
 
