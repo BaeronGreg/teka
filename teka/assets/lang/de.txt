@@ -4444,3 +4444,57 @@ uk: Сервер не прийняв ім'я користувача або па�
 de: Der Server hat den Benutzernamen oder das Kennwort nicht akzeptiert
 uk: Увійти на сервер…
 de: Am Server anmelden…
+uk: Підключити мережевий диск…
+de: Netzlaufwerk verbinden…
+uk: Відключити мережевий диск…
+de: Netzlaufwerk trennen…
+uk: Підключити мережевий диск
+de: Netzlaufwerk verbinden
+uk: Відключити мережевий диск
+de: Netzlaufwerk trennen
+uk: Підключити як диск…
+de: Als Laufwerk verbinden…
+uk: Прибрати мережевий диск
+de: Netzlaufwerk entfernen
+uk: Підключено мережевий диск {}:
+de: Netzlaufwerk {}: verbunden
+uk: Відключити мережеві диски
+de: Netzlaufwerke trennen
+uk: Комп'ютерів у мережі не знайдено. Введіть адресу самі, напр. \\\\192.168.0.10\\Фото
+de: Keine Computer im Netzwerk gefunden. Geben Sie die Adresse selbst ein, z. B. \\\\192.168.0.10\\Fotos
+uk: Вкажіть сервер і теку: \\\\сервер\\тека
+de: Geben Sie Server und Ordner an: \\\\Server\\Ordner
+uk: \\\\сервер\\тека
+de: \\\\Server\\Ordner
+uk: Вільних літер дисків немає.
+de: Es sind keine Laufwerkbuchstaben frei.
+uk: Літера диска:
+de: Laufwerkbuchstabe:
+uk: Спільні теки сервера з поля; якщо поле порожнє — комп'ютери в мережі
+de: Freigegebene Ordner des Servers im Feld; ist das Feld leer, Computer im Netzwerk
+uk: Пошук у мережі…
+de: Netzwerk wird durchsucht…
+uk: Підключати під час входу у Windows
+de: Bei der Windows-Anmeldung verbinden
+uk: Увійти під іншим іменем
+de: Als anderer Benutzer anmelden
+uk: Ім'я й пароль спитає Windows
+de: Windows fragt nach Benutzername und Kennwort
+uk:    Підключити   
+de:    Verbinden   
+uk: Підключення…
+de: Verbindung wird hergestellt…
+uk: До цього сервера вже є підключення під іншим іменем. Відключіть його диски й спробуйте знову.
+de: Zu diesem Server besteht bereits eine Verbindung unter einem anderen Namen. Trennen Sie dessen Laufwerke und versuchen Sie es erneut.
+uk: Ця літера вже зайнята
+de: Dieser Buchstabe ist bereits belegt
+uk: на диску відкриті файли
+de: auf dem Laufwerk sind Dateien geöffnet
+uk: Мережевих дисків немає.
+de: Es gibt keine Netzlaufwerke.
+uk: Закрийте файли або відключіть диск усе одно — незбережені зміни в них буде втрачено.
+de: Schließen Sie die Dateien oder trennen Sie das Laufwerk trotzdem – nicht gespeicherte Änderungen gehen verloren.
+uk:    Відключити все одно   
+de:    Trotzdem trennen   
+uk:    Відключити   
+de:    Trennen   

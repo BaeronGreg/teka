@@ -1,4 +1,4 @@
-//! Пакетне перейменування (з 0.46.7 — на зразок Directory Opus): режими «шаблон з * і ?», «знайти й
+//! Пакетне перейменування (перероблене в 0.46.7): режими «шаблон з * і ?», «знайти й
 //! замінити», «регулярний вираз»; стара й нова назва; регістр і нумерація; параметри (застосовувати й без
 //! збігу, нумерувати однакові назви, ховати незмінні, файли в підтеках, однакові назви з різним
 //! розширенням — як одна); перегляд із прапорцями; набори (готові й свої); «Застосувати» без закриття
@@ -675,7 +675,7 @@ fn fill_wild(new: &str, c: &regex::Captures) -> String {
     out
 }
 
-/// «\1» у заміні — як «${1}» (так пишуть у Directory Opus і редакторах).
+/// «\1» у заміні — як «${1}» (так пишуть у багатьох редакторах).
 fn regex_repl(s: &str) -> String {
     let mut out = String::new();
     let mut it = s.chars().peekable();
@@ -843,7 +843,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "A");
 
         let names = |br: &BatchRename| br.plan().iter().map(|(_, t)| fname(t)).collect::<Vec<_>>();
-        // як на знімку Directory Opus: «*» → «Argentina_[#]», нумерація з 0001
+        // «*» → «Argentina_[#]», нумерація з 0001
         let mut br = BatchRename::new(vec![a.clone(), b.clone()], None, Vec::new());
         br.p.new = "Argentina_[#]".into();
         br.p.num_on = true;

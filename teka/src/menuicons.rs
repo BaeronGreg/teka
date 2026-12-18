@@ -76,6 +76,10 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Пакетне перейменування", "text-cursor-input", Blue),
     // Сервери
     ("Підключитися", "plug", Green),
+    ("Підключити мережевий диск", "hard-drive", Green),
+    ("Підключити як диск", "hard-drive", Green),
+    ("Відключити мережевий диск", "unplug", Red),
+    ("Прибрати мережевий диск", "unplug", Red),
     ("Адресна книга", "book-open", Blue),
     ("Додати до адресної книги", "bookmark-plus", Green),
     // Інструменти

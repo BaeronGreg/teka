@@ -218,12 +218,12 @@ fn selection_items_full(pi: usize, tab: &Tab, colls: &[String]) -> Vec<MI> {
         ];
     }
     if let Loc::Network(_) = &tab.loc {
-        return vec![
-            item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(sel.first().cloned().unwrap_or_default()))),
-            item("Копіювати шлях", "", Action::CopyPath),
-            MI::Sep,
-            item("Відкрити «Мережу» в Провіднику", "", Action::OpenShell("shell:NetworkPlacesFolder".into())),
-        ];
+        let mut v = vec![item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(sel.first().cloned().unwrap_or_default()))), item("Копіювати шлях", "", Action::CopyPath), MI::Sep];
+        if let Some(p) = sel.first().filter(|p| sel.len() == 1 && crate::network::share_server(p).is_some()) {
+            v.push(item("Підключити як диск…", "", Action::NetMap(Some(p.clone()))));
+        }
+        v.push(item("Відкрити «Мережу» в Провіднику", "", Action::OpenShell("shell:NetworkPlacesFolder".into())));
+        return v;
     }
     if let Loc::Ftp(..) = &tab.loc {
         return vec![
@@ -329,6 +329,7 @@ pub fn background_items(pi: usize, tab: &Tab, dir: Option<&Path>) -> Vec<MI> {
         v.push(item("Відкрити Кошик у Провіднику", "", Action::OpenShell("shell:RecycleBinFolder".into())));
     }
     if let Loc::Network(_) = &tab.loc {
+        v.push(item("Підключити мережевий диск…", "", Action::NetMap(None)));
         v.push(item("Відкрити «Мережу» в Провіднику", "", Action::OpenShell("shell:NetworkPlacesFolder".into())));
     }
     v.push(MI::Sub("Список".into(), list));
@@ -346,18 +347,27 @@ pub fn drive_items(pi: usize, root: &Path, full: bool) -> Vec<MI> {
     if full {
         return all;
     }
-    compact(all, vec![item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(root.to_path_buf())))])
+    let mut top = vec![item("Відкрити в новій вкладці", "", Action::NewTab(pi, Loc::Dir(root.to_path_buf())))];
+    top.extend(forget_drive(root));
+    compact(all, top)
+}
+
+/// Для збереженого, але не підключеного мережевого диска: підключений відключає пункт меню Windows.
+fn forget_drive(root: &Path) -> Option<MI> {
+    crate::win::is_unconnected(root).then(|| item("Прибрати мережевий диск", "", Action::NetUnmap(Some(root.to_path_buf()))))
 }
 
 fn drive_items_full(pi: usize, root: &Path) -> Vec<MI> {
     let l = Loc::Dir(root.to_path_buf());
-    vec![
+    let mut v = vec![
         item("Відкрити в новій вкладці", "", Action::NewTab(pi, l.clone())),
         item("Відкрити в іншій панелі", "", Action::Navigate(1 - pi, l)),
         item("Знайти дублікати на диску…", "", Action::OpenDupesAt(root.to_path_buf())),
         MI::Sep,
         item("Додати в обране", "", Action::AddFavorite(root.to_path_buf())),
-    ]
+    ];
+    v.extend(forget_drive(root));
+    v
 }
 
 pub fn tree_items(pi: usize, path: &Path, fav: bool, full: bool) -> Vec<MI> {
@@ -415,8 +425,14 @@ pub fn place_items(pi: usize, loc: &Loc) -> Vec<MI> {
             v.push(MI::Sep);
             v.push(item("Відкрити Кошик у Провіднику", "", shell("shell:RecycleBinFolder")));
         }
-        Loc::Network(_) => v.push(item("Відкрити «Мережу» в Провіднику", "", shell("shell:NetworkPlacesFolder"))),
-        _ => v.push(item("Відкрити в Провіднику", "", shell("shell:MyComputerFolder"))),
+        Loc::Network(_) => {
+            v.push(item("Підключити мережевий диск…", "", Action::NetMap(None)));
+            v.push(item("Відкрити «Мережу» в Провіднику", "", shell("shell:NetworkPlacesFolder")));
+        }
+        _ => {
+            v.push(item("Підключити мережевий диск…", "", Action::NetMap(None)));
+            v.push(item("Відкрити в Провіднику", "", shell("shell:MyComputerFolder")));
+        }
     }
     v
 }

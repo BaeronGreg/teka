@@ -127,6 +127,22 @@ pub fn set_drives_waker(ctx: eframe::egui::Context) {
     let _ = NET_WAKER.set(ctx);
 }
 
+/// Стежити, чи з'явилася або зникла літера диска (флешка, мережевий диск, підключений деінде або відключений
+/// у вікні Windows): `GetLogicalDrives` лише читає маску й дисків не будить. Викликати раз.
+pub fn watch_drives() {
+    let _ = std::thread::Builder::new().name("drive-letters".into()).spawn(|| {
+        let mut old = unsafe { GetLogicalDrives() };
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let new = unsafe { GetLogicalDrives() };
+            if new != old {
+                old = new;
+                net_changed();
+            }
+        }
+    });
+}
+
 /// Чи змінилися відомості про диски від минулого разу (тоді перечитати `drives`).
 pub fn take_drives_changed() -> bool {
     NET_CHANGED.swap(false, std::sync::atomic::Ordering::Relaxed)
@@ -437,6 +453,60 @@ fn sign_in(root: &Path, owner: isize) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Вільні літери дисків, від Z: назад; A: і B: — в кінці. Літери збережених дисків теж зайняті.
+pub fn free_letters() -> Vec<char> {
+    let mask = unsafe { GetLogicalDrives() };
+    let saved = UNCONNECTED.lock().unwrap();
+    ('A'..='Z').rev().filter(|l| mask & (1 << (*l as u8 - b'A')) == 0 && !saved.contains_key(l)).collect()
+}
+
+/// Підключити спільну теку як диск `letter`. `keep` — підключати й під час входу у Windows, `other` — спершу спитати
+/// ім'я й пароль. Пароль питає Windows у своєму вікні; помилка 1223 — користувач передумав. Чекає — лише у фоні.
+pub fn map_drive(letter: char, share: &str, keep: bool, other: bool, owner: isize) -> std::io::Result<()> {
+    use windows_sys::Win32::NetworkManagement::WNet::{WNetAddConnection3W, CONNECT_INTERACTIVE, CONNECT_PROMPT, CONNECT_TEMPORARY, CONNECT_UPDATE_PROFILE, NETRESOURCEW, RESOURCETYPE_DISK};
+    let (mut local, mut remote) = (wide(&format!("{letter}:")), wide(share));
+    let mut nr: NETRESOURCEW = unsafe { std::mem::zeroed() };
+    nr.dwType = RESOURCETYPE_DISK;
+    nr.lpLocalName = local.as_mut_ptr();
+    nr.lpRemoteName = remote.as_mut_ptr();
+    let flags = CONNECT_INTERACTIVE | if other { CONNECT_PROMPT } else { 0 } | if keep { CONNECT_UPDATE_PROFILE } else { CONNECT_TEMPORARY };
+    match unsafe { WNetAddConnection3W(owner as _, &nr, null(), null(), flags) } {
+        0 => {
+            connected(letter);
+            Ok(())
+        }
+        r => Err(std::io::Error::from_raw_os_error(r as i32)),
+    }
+}
+
+/// Відключити мережевий диск і забути його. `force` — навіть з відкритими файлами. Чекає — лише у фоні.
+pub fn unmap_drive(root: &Path, force: bool) -> std::io::Result<()> {
+    use windows_sys::Win32::NetworkManagement::WNet::{WNetCancelConnection2W, CONNECT_UPDATE_PROFILE};
+    let name = wide(root.to_string_lossy().trim_end_matches('\\'));
+    let mut tries = 0;
+    let r = loop {
+        let r = unsafe { WNetCancelConnection2W(name.as_ptr(), CONNECT_UPDATE_PROFILE, force as i32) };
+        // «Тека» щойно вийшла з диска, але стеження за текою й читання ще закінчуються
+        if r == 0 || tries == 5 || !drive_in_use(&std::io::Error::from_raw_os_error(r as i32)) {
+            break r;
+        }
+        tries += 1;
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    };
+    net_changed();
+    if r == 0 { Ok(()) } else { Err(std::io::Error::from_raw_os_error(r as i32)) }
+}
+
+/// Диск не відключено, бо на ньому відкриті файли (ERROR_OPEN_FILES, ERROR_DEVICE_IN_USE).
+pub fn drive_in_use(e: &std::io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(2401 | 2404))
+}
+
+/// Чи це збережений мережевий диск, не підключений у цьому сеансі.
+pub fn is_unconnected(root: &Path) -> bool {
+    root.to_string_lossy().chars().next().is_some_and(|l| UNCONNECTED.lock().unwrap().contains_key(&l.to_ascii_uppercase()))
+}
+
 /// Назва ще не підключеного диска, як у Провіднику: «ресурс (\\сервер) (Z:)».
 pub(super) fn remote_name(letter: char, remote: &str) -> String {
     match remote.trim_end_matches('\\').rsplit_once('\\') {
@@ -720,4 +790,40 @@ pub fn copy_threads_auto(src: &std::path::Path, dst: &std::path::Path) -> usize 
 /// Активне вікно цього потоку — власник вікон Windows, які відкриває «Тека».
 pub fn active_window() -> isize {
     unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow() as isize }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Наживо: збережений диск T: (запис HKCU\Network\T, RemotePath), підключення й відключення вільної літери.
+    /// Запуск: TEKA_NET_LIVE=<спільна тека> `cargo test net_drives_live -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn net_drives_live() {
+        let Some(share) = std::env::var("TEKA_NET_LIVE").ok() else { return };
+        let t = Path::new("T:\\");
+        let has = |root: &Path| crate::ctxmenu::drive_items(0, root, true).iter().any(|m| crate::ctxmenu::label_of(m) == Some("Прибрати мережевий диск"));
+        assert!(drives_known().iter().any(|d| d.root == t), "T: немає в списку");
+        assert!(is_unconnected(t) && has(t) && !has(Path::new("C:\\")) && !free_letters().contains(&'T'));
+        unmap_drive(t, false).unwrap();
+        drives_known();
+        assert!(!is_unconnected(t) && !has(t), "T: лишився");
+        for keep in [true, false] {
+            let l = free_letters()[0];
+            let root = PathBuf::from(format!("{l}:\\"));
+            map_drive(l, &share, keep, false, 0).unwrap();
+            assert!(std::fs::read_dir(&root).is_ok() && remembered(l).is_some() == keep);
+            assert_eq!(map_drive(l, &share, false, false, 0).unwrap_err().raw_os_error(), Some(85));
+            // відкритий на диску файл: без `force` — відмова
+            let f = std::fs::read_dir(&root).unwrap().flatten().find_map(|e| e.file_type().is_ok_and(|t| t.is_file()).then(|| std::fs::File::open(e.path()).ok()).flatten());
+            if let Some(f) = f {
+                let e = unmap_drive(&root, false).unwrap_err();
+                assert!(drive_in_use(&e), "{e:?}");
+                drop(f);
+            }
+            unmap_drive(&root, false).unwrap();
+            assert!(std::fs::read_dir(&root).is_err() && remembered(l).is_none());
+        }
+    }
 }

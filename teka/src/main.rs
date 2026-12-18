@@ -18,6 +18,7 @@ mod dupes;
 mod evalcol;
 mod format;
 mod ftp;
+mod netmap;
 mod network;
 mod rarlist;
 mod ziplist;

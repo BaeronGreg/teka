@@ -50,6 +50,8 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("restore_tab", "Відновити закриту вкладку", "Ctrl+Shift+T"),
     ("ftp_connect", "FTP: підключитися", "Ctrl+Q"),
     ("address_book", "FTP: адресна книга", "Ctrl+Shift+Q"),
+    ("net_map", "Підключити мережевий диск", ""),
+    ("net_unmap", "Відключити мережевий диск", ""),
     ("slideshow", "Слайд-шоу (переглядач фото)", ""),
     ("home", "Домашня тека", "Alt+Home"),
     ("invert_selection", "Інвертувати виділення", "Ctrl+I"),

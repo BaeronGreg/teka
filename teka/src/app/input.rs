@@ -196,6 +196,8 @@ impl App {
             "restore_tab" => Action::RestoreTab,
             "ftp_connect" => Action::FtpConnect,
             "address_book" => Action::AddressBook,
+            "net_map" => Action::NetMap(None),
+            "net_unmap" => Action::NetUnmap(None),
             "slideshow" => Action::Slideshow,
             "home" => Action::Home(p),
             "invert_selection" => Action::InvertSelection,

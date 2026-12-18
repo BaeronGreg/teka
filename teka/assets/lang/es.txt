@@ -4444,3 +4444,57 @@ uk: Сервер не прийняв ім'я користувача або па�
 es: El servidor no aceptó el nombre de usuario o la contraseña
 uk: Увійти на сервер…
 es: Iniciar sesión en el servidor…
+uk: Підключити мережевий диск…
+es: Conectar unidad de red…
+uk: Відключити мережевий диск…
+es: Desconectar unidad de red…
+uk: Підключити мережевий диск
+es: Conectar unidad de red
+uk: Відключити мережевий диск
+es: Desconectar unidad de red
+uk: Підключити як диск…
+es: Conectar como unidad…
+uk: Прибрати мережевий диск
+es: Quitar unidad de red
+uk: Підключено мережевий диск {}:
+es: Unidad de red {}: conectada
+uk: Відключити мережеві диски
+es: Desconectar unidades de red
+uk: Комп'ютерів у мережі не знайдено. Введіть адресу самі, напр. \\\\192.168.0.10\\Фото
+es: No se encontraron equipos en la red. Escriba la dirección, p. ej. \\\\192.168.0.10\\Fotos
+uk: Вкажіть сервер і теку: \\\\сервер\\тека
+es: Indique el servidor y la carpeta: \\\\servidor\\carpeta
+uk: \\\\сервер\\тека
+es: \\\\servidor\\carpeta
+uk: Вільних літер дисків немає.
+es: No hay letras de unidad libres.
+uk: Літера диска:
+es: Letra de unidad:
+uk: Спільні теки сервера з поля; якщо поле порожнє — комп'ютери в мережі
+es: Carpetas compartidas del servidor del campo; si está vacío, los equipos de la red
+uk: Пошук у мережі…
+es: Buscando en la red…
+uk: Підключати під час входу у Windows
+es: Conectar al iniciar sesión en Windows
+uk: Увійти під іншим іменем
+es: Iniciar sesión con otro usuario
+uk: Ім'я й пароль спитає Windows
+es: Windows pedirá el usuario y la contraseña
+uk:    Підключити   
+es:    Conectar   
+uk: Підключення…
+es: Conectando…
+uk: До цього сервера вже є підключення під іншим іменем. Відключіть його диски й спробуйте знову.
+es: Ya hay una conexión a este servidor con otro nombre. Desconecte sus unidades e inténtelo de nuevo.
+uk: Ця літера вже зайнята
+es: Esta letra ya está en uso
+uk: на диску відкриті файли
+es: hay archivos abiertos en la unidad
+uk: Мережевих дисків немає.
+es: No hay unidades de red.
+uk: Закрийте файли або відключіть диск усе одно — незбережені зміни в них буде втрачено.
+es: Cierre los archivos o desconecte la unidad de todos modos: se perderán los cambios sin guardar.
+uk:    Відключити все одно   
+es:    Desconectar de todos modos   
+uk:    Відключити   
+es:    Desconectar   

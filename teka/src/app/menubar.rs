@@ -528,6 +528,9 @@ impl App {
                     mii(ui, a, i_world, "Підключитися…", "Ctrl+Q", Action::FtpConnect);
                     mii(ui, a, i_book, "Адресна книга…", "Ctrl+Shift+Q", Action::AddressBook);
                     miie(ui, a, in_ftp, None, "Додати до адресної книги", "", Action::AddToAddressBook);
+                    msep(ui);
+                    mii(ui, a, None, "Підключити мережевий диск…", "", Action::NetMap(None));
+                    mii(ui, a, None, "Відключити мережевий диск…", "", Action::NetUnmap(None));
                     if !sites.is_empty() {
                         msep(ui);
                         // ширина меню — за пунктами вище (не за доступним місцем: right_to_left на всю

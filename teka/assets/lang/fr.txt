@@ -4444,3 +4444,57 @@ uk: Сервер не прийняв ім'я користувача або па�
 fr: Le serveur n’a pas accepté le nom d’utilisateur ou le mot de passe
 uk: Увійти на сервер…
 fr: Se connecter au serveur…
+uk: Підключити мережевий диск…
+fr: Connecter un lecteur réseau…
+uk: Відключити мережевий диск…
+fr: Déconnecter un lecteur réseau…
+uk: Підключити мережевий диск
+fr: Connecter un lecteur réseau
+uk: Відключити мережевий диск
+fr: Déconnecter un lecteur réseau
+uk: Підключити як диск…
+fr: Connecter en tant que lecteur…
+uk: Прибрати мережевий диск
+fr: Supprimer le lecteur réseau
+uk: Підключено мережевий диск {}:
+fr: Lecteur réseau {}: connecté
+uk: Відключити мережеві диски
+fr: Déconnecter les lecteurs réseau
+uk: Комп'ютерів у мережі не знайдено. Введіть адресу самі, напр. \\\\192.168.0.10\\Фото
+fr: Aucun ordinateur trouvé sur le réseau. Saisissez l'adresse, p. ex. \\\\192.168.0.10\\Photos
+uk: Вкажіть сервер і теку: \\\\сервер\\тека
+fr: Indiquez le serveur et le dossier : \\\\serveur\\dossier
+uk: \\\\сервер\\тека
+fr: \\\\serveur\\dossier
+uk: Вільних літер дисків немає.
+fr: Aucune lettre de lecteur n'est libre.
+uk: Літера диска:
+fr: Lettre de lecteur :
+uk: Спільні теки сервера з поля; якщо поле порожнє — комп'ютери в мережі
+fr: Dossiers partagés du serveur indiqué ; si le champ est vide, les ordinateurs du réseau
+uk: Пошук у мережі…
+fr: Recherche sur le réseau…
+uk: Підключати під час входу у Windows
+fr: Reconnecter à l'ouverture de session Windows
+uk: Увійти під іншим іменем
+fr: Se connecter avec un autre compte
+uk: Ім'я й пароль спитає Windows
+fr: Windows demandera le nom et le mot de passe
+uk:    Підключити   
+fr:    Connecter   
+uk: Підключення…
+fr: Connexion…
+uk: До цього сервера вже є підключення під іншим іменем. Відключіть його диски й спробуйте знову.
+fr: Une connexion à ce serveur existe déjà sous un autre nom. Déconnectez ses lecteurs et réessayez.
+uk: Ця літера вже зайнята
+fr: Cette lettre est déjà utilisée
+uk: на диску відкриті файли
+fr: des fichiers du lecteur sont ouverts
+uk: Мережевих дисків немає.
+fr: Il n'y a pas de lecteurs réseau.
+uk: Закрийте файли або відключіть диск усе одно — незбережені зміни в них буде втрачено.
+fr: Fermez les fichiers ou déconnectez quand même le lecteur : les modifications non enregistrées seront perdues.
+uk:    Відключити все одно   
+fr:    Déconnecter quand même   
+uk:    Відключити   
+fr:    Déconnecter   

@@ -2,6 +2,12 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.48
+- **Map and disconnect network drives from Teka.** “Servers → Map network drive…”: choose the letter, type the address (`\\server\folder`, `smb://…` and `/` work too) or find it with “Browse…”, and choose whether to reconnect when signing in to Windows and whether to sign in as a different user. Windows itself asks for the password. “Disconnect network drive…” shows your network drives with check boxes; if files on a drive are open, Teka says so before disconnecting it. The first command is also in the right-click menu of This PC and Network in the folder tree. Both can be put on your own toolbar or given a key.
+- **“Map as a drive…”** in the right-click menu of a shared folder of a computer in Network: the address is already filled in.
+- **Drives appear and disappear in This PC by themselves** when you plug in a USB stick or a network drive is connected or disconnected elsewhere; before, the open view had to be refreshed.
+- **“Remove network drive”** in the right-click menu of a drive marked “not connected” that you no longer need.
+
 ### What's new in 0.47.1
 - **Network drives in the folder tree are under “This PC” again**, next to the other drives. To keep them under “Servers”, turn on Settings → Startup and navigation → Folder tree → “Network drives under ‘Servers’ instead of ‘This PC’”.
 - **Saved network drives are shown even when they are not connected** (the server was asleep when you signed in to Windows, or Teka runs as administrator): they are marked “not connected”. Open the drive and Teka connects it with the sign-in saved in Windows; if that fails, it shows why.
@@ -122,7 +128,7 @@ English release notes. The release description on GitHub is taken from the “Wh
 - **“This PC” no longer freezes for 2–3 s**: drive and folder icons are read in the background (a plain drive icon is shown meanwhile).
 
 ### What's new in 0.46.7
-- **Batch rename, redone after Directory Opus.** Modes “Wildcards * and ?”, “Find and replace” and “Regular expression”; old and new name; capitalization and numbering (“from 0001, step 1”, the number goes where `[#]` is); options: apply actions even without a match, number clashing names, hide unchanged items, rename files in subfolders, treat the same names with different extensions as one. The preview has a checkbox per file; presets on the left (ready-made and your own, with search); “Apply” keeps the window open and “Undo” returns the names; the clipboard menu copies the old or new names and pastes a list of new names.
+- **Batch rename, redone.** Modes “Wildcards * and ?”, “Find and replace” and “Regular expression”; old and new name; capitalization and numbering (“from 0001, step 1”, the number goes where `[#]` is); options: apply actions even without a match, number clashing names, hide unchanged items, rename files in subfolders, treat the same names with different extensions as one. The preview has a checkbox per file; presets on the left (ready-made and your own, with search); “Apply” keeps the window open and “Undo” returns the names; the clipboard menu copies the old or new names and pastes a list of new names.
 - **Your own format for a folder.** Right-click the column headers → “Save format for this folder” (or “for folder and subfolders”): sorting, columns and widths stay with that folder. New page “Settings → File list → Folder formats”: the list of saved folders, and what a folder without its own format uses — the previous folder's format (as before) or the default one.
 - **Japanese, Chinese and Korean names** are shown instead of squares: Teka loads the Windows font only when such a name appears.
 - **Links work.** “Help → Where to find what”, “Report on GitHub” and the links in cloud settings did nothing — they now open in the browser.

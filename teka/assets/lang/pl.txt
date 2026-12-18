@@ -4444,3 +4444,57 @@ uk: Сервер не прийняв ім'я користувача або па�
 pl: Serwer nie przyjął nazwy użytkownika lub hasła
 uk: Увійти на сервер…
 pl: Zaloguj się na serwerze…
+uk: Підключити мережевий диск…
+pl: Mapuj dysk sieciowy…
+uk: Відключити мережевий диск…
+pl: Odłącz dysk sieciowy…
+uk: Підключити мережевий диск
+pl: Mapuj dysk sieciowy
+uk: Відключити мережевий диск
+pl: Odłącz dysk sieciowy
+uk: Підключити як диск…
+pl: Mapuj jako dysk…
+uk: Прибрати мережевий диск
+pl: Usuń dysk sieciowy
+uk: Підключено мережевий диск {}:
+pl: Podłączono dysk sieciowy {}:
+uk: Відключити мережеві диски
+pl: Odłącz dyski sieciowe
+uk: Комп'ютерів у мережі не знайдено. Введіть адресу самі, напр. \\\\192.168.0.10\\Фото
+pl: Nie znaleziono komputerów w sieci. Wpisz adres samodzielnie, np. \\\\192.168.0.10\\Zdjęcia
+uk: Вкажіть сервер і теку: \\\\сервер\\тека
+pl: Podaj serwer i folder: \\\\serwer\\folder
+uk: \\\\сервер\\тека
+pl: \\\\serwer\\folder
+uk: Вільних літер дисків немає.
+pl: Brak wolnych liter dysków.
+uk: Літера диска:
+pl: Litera dysku:
+uk: Спільні теки сервера з поля; якщо поле порожнє — комп'ютери в мережі
+pl: Foldery udostępnione serwera z pola; gdy pole jest puste — komputery w sieci
+uk: Пошук у мережі…
+pl: Przeszukiwanie sieci…
+uk: Підключати під час входу у Windows
+pl: Łącz przy logowaniu do Windows
+uk: Увійти під іншим іменем
+pl: Zaloguj się jako inny użytkownik
+uk: Ім'я й пароль спитає Windows
+pl: O nazwę i hasło zapyta Windows
+uk:    Підключити   
+pl:    Połącz   
+uk: Підключення…
+pl: Łączenie…
+uk: До цього сервера вже є підключення під іншим іменем. Відключіть його диски й спробуйте знову.
+pl: Istnieje już połączenie z tym serwerem pod inną nazwą. Odłącz jego dyski i spróbuj ponownie.
+uk: Ця літера вже зайнята
+pl: Ta litera jest już zajęta
+uk: на диску відкриті файли
+pl: na dysku są otwarte pliki
+uk: Мережевих дисків немає.
+pl: Brak dysków sieciowych.
+uk: Закрийте файли або відключіть диск усе одно — незбережені зміни в них буде втрачено.
+pl: Zamknij pliki lub mimo to odłącz dysk — niezapisane w nich zmiany zostaną utracone.
+uk:    Відключити все одно   
+pl:    Odłącz mimo to   
+uk:    Відключити   
+pl:    Odłącz   

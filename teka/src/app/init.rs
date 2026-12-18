@@ -90,6 +90,7 @@ impl App {
         crate::system::refresh_explorer_commands();
         let hotkey = if cfg.hotkey { crate::system::Hotkey::start(cc.egui_ctx.clone()).ok() } else { None };
         crate::system::remember_main();
+        win::watch_drives();
         crate::crashlog::watch_hangs();
         crate::shellmenu::warm_up(cc.egui_ctx.clone());
         let started_bg = std::env::args().any(|a| a == "--background");

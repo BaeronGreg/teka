@@ -111,6 +111,15 @@ impl App {
                 self.active = i;
                 self.tab_mut(i).go_up();
             }
+            Action::NetMap(share) => self.dialog = Some(Dialog::NetMap(Box::new(crate::netmap::MapDlg::new(share.as_deref())))),
+            Action::NetUnmap(None) => self.dialog = Some(Dialog::NetUnmap(Box::new(crate::netmap::UnmapDlg::new()))),
+            Action::NetUnmap(Some(root)) => {
+                std::thread::spawn(move || {
+                    if let Err(e) = win::unmap_drive(&root, false) {
+                        win::push_open_error(crate::model::io_err(&e));
+                    }
+                });
+            }
             Action::NetLogin(i) => {
                 if let Loc::Dir(d) = self.tab(i).loc.clone() {
                     let owner = win::active_window();

@@ -321,6 +321,8 @@ impl App {
             Dialog::FtpConnect { edit: Some(_), .. } => crate::i18n::t("Змінити підключення"),
             Dialog::FtpConnect { .. } => crate::i18n::t("Підключитися до сервера"),
             Dialog::AddressBook => crate::i18n::t("Адресна книга серверів"),
+            Dialog::NetMap(_) => crate::i18n::t("Підключити мережевий диск"),
+            Dialog::NetUnmap(_) => crate::i18n::t("Відключити мережеві диски"),
             Dialog::SelectAdvanced(_) => crate::i18n::t("Виділити за умовами"),
             Dialog::Convert(..) => crate::i18n::t("Перетворити зображення"),
             Dialog::Format(..) => crate::i18n::t("Формат теки"),
@@ -332,6 +334,7 @@ impl App {
         };
         let mut attr_out = None;
         let mut split_out = None;
+        let mut net_out = None;
         let mut pick_type: Option<String> = None;
         let mut batch: Option<Outcome> = None;
         let mut cfg_dirty = false;
@@ -375,6 +378,8 @@ impl App {
                 }
                 Dialog::Attrs(d) => attr_out = d.ui(ui),
                 Dialog::Split(d) => split_out = d.ui(ui),
+                Dialog::NetMap(d) => net_out = d.ui(ui),
+                Dialog::NetUnmap(d) => net_out = d.ui(ui),
                 Dialog::TypeSummary(rows) => {
                     pick_type = crate::tools::summary_ui(ui, rows);
                     ui.add_space(6.0);
@@ -877,7 +882,7 @@ impl App {
                     }
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.47.1" } else { "Teka 0.47.1" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.48" } else { "Teka 0.48" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));
@@ -898,6 +903,21 @@ impl App {
                 return;
             }
             Some(DlgOut::Cancel) => close = true,
+            None => {}
+        }
+        match net_out {
+            Some(crate::netmap::Out::Close) => close = true,
+            Some(crate::netmap::Out::Unmap(roots, force)) => {
+                // вкладки на цих дисках — до «Цього ПК»: відкрита тека й стеження за нею тримали б диск
+                for tab in crate::app::wins::all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
+                    if matches!(&tab.loc, Loc::Dir(d) if roots.iter().any(|r| d.starts_with(r))) {
+                        tab.navigate(Loc::ThisPc);
+                    }
+                }
+                if let Some(Dialog::NetUnmap(d)) = &mut self.dialog {
+                    d.start(roots, force);
+                }
+            }
             None => {}
         }
         match split_out {

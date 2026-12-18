@@ -17,7 +17,7 @@ Difficulty: **E** easy · **M** medium · **H** hard.
 | **Columns (0.15)** | width only in the header; the header menu (quick columns, “Columns ▸” with 11 categories, “Sort by ▸” with reverse order, “Group by ▸” with group order and “expand/collapse all”); the “Folder format…” dialog; new columns: name without extension, full path, date accessed, 41 Windows properties (photo dimensions and EXIF, duration, music, documents, program versions…), CRC32/MD5/SHA-1/SHA-256 checksums — in the background, sortable |
 | Search and filters | filter, global filters (0.13), the search panel (0.14): linked to the pane, several folders, exclusions, archives, diacritics, date/time/size, presets, refining, output to a tab/pane/collection; a filter library with AND/OR conditions (0.19–0.20); Everything; a built-in file index (0.38, off by default) |
 | Operations | own copy engine with progress, pause and a replace dialog (0.12), queue and log, Ctrl+Z, copying with a filter (0.14), batch rename, links, attributes and dates, splitting/joining |
-| Archives and network | ZIP built in, 7z/RAR/ISO… through 7-Zip/NanaZip, photos in archives without extracting; FTP and SFTP with an address book and resuming (0.27), WebDAV and Nextcloud (0.35–0.36), Google Drive, OneDrive, Dropbox (0.37) |
+| Archives and network | ZIP built in, 7z/RAR/ISO… through 7-Zip/NanaZip, photos in archives without extracting; FTP and SFTP with an address book and resuming (0.27), mapping network drives (0.48), WebDAV and Nextcloud (0.35–0.36), Google Drive, OneDrive, Dropbox (0.37) |
 | Viewers | a separate photo window (zoom, rotation, slideshow, wallpaper, GIF, SVG), Office/PDF/Markdown documents through Windows preview handlers, text and code |
 | Tools | folder synchronization, duplicates, labels, collections, metadata (reading and writing), image conversion, file type summary, CSV export |
 | Settings | a window with categories and search, themes and accent color, keyboard shortcuts, toolbar button order (0.14), custom toolbars and menus (0.29), editing the built-in and context menus (0.30–0.35), file types (0.27), settings backups (0.23), dark Windows menus |
@@ -48,6 +48,14 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 ---
 
 ## History of completed plans
+- 0.48: mapping and disconnecting network drives from Teka (`win::map_drive`, `win::unmap_drive`).
+- 0.47.1: network drives are under “This PC” in the tree again, unconnected drives are shown, “Sign in to the server…”.
+- 0.47: several folders opened at once always reach the running Teka (the single-instance pipe).
+- 0.46.35: reordering in lists with buttons below the list or by dragging the handle.
+- 0.46.34: own order of the tree sections, “✕” on tabs and “+” right after the last one (optional).
+- 0.46.33: drives expand in place in This PC, percentages on the usage bars (optional).
+- 0.46.32: a click on an icon expands a tree branch or a folder in Details (optional).
+- 0.46.31: asking before copying or moving (optional).
 - 0.46.30: two-level tab stacks (optional, in Settings).
 - 0.44.2: more compact path bar without “This PC” at the start, OneDrive icon, garbled names.
 - 0.46.2: exact rectangle selection, “Show in folder” scrolls to the file, large folders at once, cache of files from archives.
@@ -69,7 +77,7 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 - 0.46.13: the close button in background mode reliably hides the window to the tray; frequent folders are not checked every frame.
 - 0.46.12: shortcut properties show the target, arguments and start-in folder; symbolic links and junctions; aligned cards.
 - 0.46.8: “Open with ▸” with a list of apps and “Choose another app” (also sets the default app), “This PC” no longer freezes, EXIF-rotated photos open at once, compact crash log with “Report on GitHub”, sorting by name without an arrow, the scrollbar no longer flickers, narrow “Servers” menu.
-- 0.46.7: batch rename after Directory Opus, own format per folder, Japanese and Chinese names, working links, editing a saved server, small fixes.
+- 0.46.7: batch rename redone, own format per folder, Japanese and Chinese names, working links, editing a saved server, small fixes.
 - 0.46.6: drive properties panels do not overlap, “Change…” opens Default apps.
 - 0.46.5: drive properties in Teka's window, working “Open with…” in properties and in the right-click menu.
 - 0.46.4: the image viewer does not freeze on a slow drive, “Report on GitHub” fills in the issue.

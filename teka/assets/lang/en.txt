@@ -4444,3 +4444,57 @@ uk: Сервер не прийняв ім'я користувача або па�
 en: The server did not accept the user name or password
 uk: Увійти на сервер…
 en: Sign in to the server…
+uk: Підключити мережевий диск…
+en: Map network drive…
+uk: Відключити мережевий диск…
+en: Disconnect network drive…
+uk: Підключити мережевий диск
+en: Map network drive
+uk: Відключити мережевий диск
+en: Disconnect network drive
+uk: Підключити як диск…
+en: Map as a drive…
+uk: Прибрати мережевий диск
+en: Remove network drive
+uk: Підключено мережевий диск {}:
+en: Network drive {}: connected
+uk: Відключити мережеві диски
+en: Disconnect network drives
+uk: Комп'ютерів у мережі не знайдено. Введіть адресу самі, напр. \\\\192.168.0.10\\Фото
+en: No computers found on the network. Type the address yourself, e.g. \\\\192.168.0.10\\Photos
+uk: Вкажіть сервер і теку: \\\\сервер\\тека
+en: Enter the server and the folder: \\\\server\\folder
+uk: \\\\сервер\\тека
+en: \\\\server\\folder
+uk: Вільних літер дисків немає.
+en: There are no free drive letters.
+uk: Літера диска:
+en: Drive letter:
+uk: Спільні теки сервера з поля; якщо поле порожнє — комп'ютери в мережі
+en: Shared folders of the server in the field; if the field is empty, computers on the network
+uk: Пошук у мережі…
+en: Searching the network…
+uk: Підключати під час входу у Windows
+en: Reconnect when signing in to Windows
+uk: Увійти під іншим іменем
+en: Sign in as a different user
+uk: Ім'я й пароль спитає Windows
+en: Windows asks for the user name and password
+uk:    Підключити   
+en:    Connect   
+uk: Підключення…
+en: Connecting…
+uk: До цього сервера вже є підключення під іншим іменем. Відключіть його диски й спробуйте знову.
+en: There is already a connection to this server under a different name. Disconnect its drives and try again.
+uk: Ця літера вже зайнята
+en: This letter is already in use
+uk: на диску відкриті файли
+en: files on the drive are open
+uk: Мережевих дисків немає.
+en: There are no network drives.
+uk: Закрийте файли або відключіть диск усе одно — незбережені зміни в них буде втрачено.
+en: Close the files or disconnect the drive anyway — unsaved changes in them will be lost.
+uk:    Відключити все одно   
+en:    Disconnect anyway   
+uk:    Відключити   
+en:    Disconnect   

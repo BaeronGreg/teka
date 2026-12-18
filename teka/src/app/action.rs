@@ -130,6 +130,10 @@ pub enum Action {
     /// Переглядач для фото поточної вкладки (з курсора або з першого).
     Slideshow,
     RestoreTab,
+    /// Вікно «Підключити мережевий диск» (спільна тека, якщо вже відома).
+    NetMap(Option<PathBuf>),
+    /// Прибрати збережений диск; `None` — вікно «Відключити мережеві диски».
+    NetUnmap(Option<PathBuf>),
     FtpConnect,
     AddressBook,
     AddToAddressBook,
@@ -258,6 +262,8 @@ pub enum Dialog {
     /// `edit` — змінити запис адресної книги з цим номером (0.46.7) замість нового підключення.
     FtpConnect { proto: u8, host: String, port: String, user: String, pass: String, path: String, save: bool, book: bool, first: bool, edit: Option<usize> },
     AddressBook,
+    NetMap(Box<crate::netmap::MapDlg>),
+    NetUnmap(Box<crate::netmap::UnmapDlg>),
     /// Виділення за умовами: шаблон, розмір від/до (МБ), змінено за N днів (0 — будь-коли), старше за N днів,
     /// атрибути (приховані, лише читання, системні, архівний), що (0 — усе, 1 — файли, 2 — теки), зняти виділення.
     SelectAdvanced(Box<SelCond>),
