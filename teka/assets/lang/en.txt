@@ -4412,3 +4412,21 @@ uk: Питати перед копіюванням і переміщенням
 en: Ask before copying and moving
 uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
 en: Applies to buttons, menus, Ctrl+V and drag and drop. Unpacking from an archive and transfers to a server don't ask.
+uk: Закрити вкладку (Ctrl+W)
+en: Close tab (Ctrl+W)
+uk: Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)
+en: A “✕” button on every tab (except locked tabs and the only one)
+uk: Кнопка «+» одразу після останньої вкладки (інакше — біля краю панелі)
+en: “+” button right after the last tab (otherwise at the edge of the pane)
+uk: Розділи дерева
+en: Tree sections
+uk: Розділ
+en: Section
+uk: Розгорнуто на старті
+en: Expanded on start
+uk: Типовий вигляд
+en: Default layout
+uk: Бібліотеки першими
+en: Libraries first
+uk: Розгорнуті лише бібліотеки, «Цей ПК» і сервери
+en: Only Libraries, This PC and Servers are expanded

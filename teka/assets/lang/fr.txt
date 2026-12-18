@@ -4412,3 +4412,21 @@ uk: Питати перед копіюванням і переміщенням
 fr: Demander avant de copier et de déplacer
 uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
 fr: S’applique aux boutons, menus, Ctrl+V et au glisser-déposer. L’extraction d’une archive et les transferts vers un serveur ne demandent pas.
+uk: Закрити вкладку (Ctrl+W)
+fr: Fermer l'onglet (Ctrl+W)
+uk: Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)
+fr: Bouton « ✕ » sur chaque onglet (sauf les onglets épinglés et l'onglet unique)
+uk: Кнопка «+» одразу після останньої вкладки (інакше — біля краю панелі)
+fr: Bouton « + » juste après le dernier onglet (sinon au bord du panneau)
+uk: Розділи дерева
+fr: Sections de l'arborescence
+uk: Розділ
+fr: Section
+uk: Розгорнуто на старті
+fr: Développée au démarrage
+uk: Типовий вигляд
+fr: Disposition par défaut
+uk: Бібліотеки першими
+fr: Bibliothèques en premier
+uk: Розгорнуті лише бібліотеки, «Цей ПК» і сервери
+fr: Seuls les bibliothèques, « Ce PC » et les serveurs sont développés

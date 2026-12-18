@@ -218,7 +218,7 @@ const CATS: &[(&str, &str, &str, u8)] = &[
     ("Інтерфейс", "Теми й акцент", "тема темна світла акцент колір кольори", 0),
     ("Інтерфейс", "Мова й масштаб", "мова language масштаб розмір шрифт збільшити зменшити", 6),
     ("Інтерфейс", "Шрифт списку", "шрифт розмір моноширинний список текст", 13),
-    ("Інтерфейс", "Анімації й розташування", "анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні", 12),
+    ("Інтерфейс", "Анімації й розташування", "анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні закрити хрестик плюс нова", 12),
     ("Список файлів", "Відображення", "power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути цей пк диски відсотки глобальні фільтри приховати контекстне меню правий клік", 7),
     ("Список файлів", "Розміри тек", "розмір розміри тек обчислювати автоматично мережа флешка", 15),
     ("Список файлів", "Формати тек", "формат сортування стовпці ширини закріпити зберегти теку тека запам'ятати вигляд", 27),
@@ -228,7 +228,7 @@ const CATS: &[(&str, &str, &str, u8)] = &[
     ("Список файлів", "Мітки", "мітка мітки колір назви кружечок фільтр", 8),
     ("Список файлів", "Визначення міток", "мітка мітки назва колір свої власні визначення", 14),
     ("Запуск і навігація", "Додому, запуск, вкладки", "додому домашня кнопка запуск старт нова вкладка", 4),
-    ("Запуск і навігація", "Дерево тек", "дерево розгортати шлях згортати цей пк значок клік гілка", 9),
+    ("Запуск і навігація", "Дерево тек", "дерево розгортати шлях згортати цей пк значок клік гілка розділи порядок сховати бібліотеки", 9),
     ("Запуск і навігація", "Псевдоніми тек", "псевдонім псевдоніми alias коротка назва тека шлях", 18),
     ("Запуск і навігація", "Індекс файлів для пошуку", "індекс індексація індексувати пошук миттєвий швидкий everything диски назви файлів", 26),
     ("Запуск і навігація", "Хмарні сховища", "хмара хмарні google drive onedrive dropbox oauth ідентифікатор клієнта вхід", 25),
@@ -330,6 +330,7 @@ impl SettingsWin {
                 n.tree_follow = dn.tree_follow;
                 n.tree_collapse_pc = dn.tree_collapse_pc;
                 n.tree_icon_expand = dn.tree_icon_expand;
+                n.tree_layout = dn.tree_layout.clone();
             }
             10 => {
                 n.confirm_recycle = dn.confirm_recycle;
@@ -353,6 +354,8 @@ impl SettingsWin {
                 n.vertical = dn.vertical;
                 n.tabs_top = dn.tabs_top;
                 n.tab_stacks = dn.tab_stacks;
+                n.tab_close_btn = dn.tab_close_btn;
+                n.tab_plus_near = dn.tab_plus_near;
             }
             13 => {
                 n.list_font = dn.list_font;
@@ -985,6 +988,7 @@ impl SettingsWin {
                 check(ui, &mut n.tree_collapse_pc, crate::i18n::t("Перехід у «Цей ПК» (кнопка «Додому») згортає всі гілки дерева"));
                 check(ui, &mut n.tree_icon_expand, crate::i18n::t("Клік по значку теки розгортає чи згортає її гілку (клік по назві — перейти в теку)"));
                 note(ui, crate::i18n::t("Дерево з клавіатури: клацніть теку в дереві — далі стрілки, +/−/*, Enter, F2. «⊟» у заголовку — згорнути все, крім шляху."));
+                tree_sections(ui, &mut n.tree_layout);
             }
             10 => {
                 head(ui, crate::i18n::t("Видалення"));
@@ -1087,6 +1091,8 @@ impl SettingsWin {
                 check(ui, &mut n.vertical, crate::i18n::t("Дві панелі одна над одною (інакше — поруч; Ctrl+F6)"));
                 check(ui, &mut n.tabs_top, crate::i18n::t("Смуга вкладок над списком файлів (інакше — під ним)"));
                 check(ui, &mut n.tab_stacks, crate::i18n::t("Стоси вкладок у два рівні: кинута на середину іншої вкладка складає з нею стос"));
+                check(ui, &mut n.tab_close_btn, crate::i18n::t("Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)"));
+                check(ui, &mut n.tab_plus_near, crate::i18n::t("Кнопка «+» одразу після останньої вкладки (інакше — біля краю панелі)"));
             }
             13 => {
                 head(ui, crate::i18n::t("Шрифт списку файлів"));
@@ -1312,5 +1318,62 @@ mod tests {
         assert_eq!(w.s.toolbar_size, 1);
         assert!(!w.s.folder_sizes && !w.s.hotkey);
         assert_eq!(w.s.custom.len(), 1, "власні кнопки лишаються");
+    }
+}
+
+/// Редактор розділів дерева: порядок, видимість, розгорнуто на старті (0.46.34).
+fn tree_sections(ui: &mut egui::Ui, saved: &mut Vec<crate::tree::TreeSection>) {
+    use crate::tree::{layout, layout_libs_first, SECTIONS};
+    head(ui, crate::i18n::t("Розділи дерева"));
+    let mut l = layout(saved);
+    let before = l.clone();
+    let mut swap = None;
+    egui::Grid::new("tree-sections").num_columns(4).spacing([14.0, 4.0]).show(ui, |ui| {
+        ui.label("");
+        ui.weak(crate::i18n::t("Розділ"));
+        ui.weak(crate::i18n::t("Показувати"));
+        ui.weak(crate::i18n::t("Розгорнуто на старті"));
+        ui.end_row();
+        let n = l.len();
+        for (i, s) in l.iter_mut().enumerate() {
+            let Some((_, name, open)) = SECTIONS.iter().find(|d| d.0 == s.id) else { continue };
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 3.0;
+                if ui.add_enabled(i > 0, crate::menuicons::gbutton(ui, "⏶").small()).on_hover_text(crate::i18n::t("Вище")).clicked() {
+                    swap = Some((i, i - 1));
+                }
+                if ui.add_enabled(i + 1 < n, crate::menuicons::gbutton(ui, "⏷").small()).on_hover_text(crate::i18n::t("Нижче")).clicked() {
+                    swap = Some((i, i + 1));
+                }
+            });
+            let name = crate::i18n::t(name);
+            if s.visible {
+                ui.label(name);
+            } else {
+                ui.weak(name);
+            }
+            check(ui, &mut s.visible, "");
+            if open.is_some() {
+                ui.add_enabled_ui(s.visible, |ui| check(ui, &mut s.open, ""));
+            } else {
+                ui.label("");
+            }
+            ui.end_row();
+        }
+    });
+    if let Some((a, b)) = swap {
+        l.swap(a, b);
+    }
+    ui.horizontal(|ui| {
+        if ui.button(crate::i18n::t("Типовий вигляд")).clicked() {
+            l = layout(&[]);
+        }
+        if ui.button(crate::i18n::t("Бібліотеки першими")).on_hover_text(crate::i18n::t("Розгорнуті лише бібліотеки, «Цей ПК» і сервери")).clicked() {
+            l = layout_libs_first();
+        }
+    });
+    if l != before {
+        // типовий вигляд не записується — нові розділи наступних версій стануть на свої місця
+        *saved = if l == layout(&[]) { Vec::new() } else { l };
     }
 }

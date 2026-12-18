@@ -61,6 +61,7 @@ impl App {
                         follow: self.nav.tree_follow,
                         collapse_pc: self.nav.tree_collapse_pc,
                         icon_expand: self.nav.tree_icon_expand,
+                        layout: &self.nav.tree_layout,
                     };
                     self.tree.ui(ui, &mut cx);
                 });
@@ -157,6 +158,8 @@ impl App {
             file_types: &self.nav.file_types,
             tabs_top: self.nav.tabs_top,
             tab_stacks: self.nav.tab_stacks,
+            tab_close_btn: self.nav.tab_close_btn,
+            tab_plus_near: self.nav.tab_plus_near,
             tab_groups: &group_names,
         };
         let panes = &mut self.panes;

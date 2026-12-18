@@ -12,6 +12,62 @@ use crate::model::list_subdirs;
 use crate::pane::Loc;
 use crate::win::DriveInfo;
 
+/// Розділ верхнього рівня дерева в налаштуваннях (0.46.34); `id` — сталий, не залежить від мови.
+#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct TreeSection {
+    pub id: String,
+    pub visible: bool,
+    /// Розгорнутий на старті.
+    pub open: bool,
+}
+
+impl Default for TreeSection {
+    fn default() -> Self {
+        TreeSection { id: String::new(), visible: true, open: true }
+    }
+}
+
+/// Розділи в типовому порядку: (id, назва, розгорнутий на старті; `None` — не розгортається).
+pub const SECTIONS: &[(&str, &str, Option<bool>)] = &[
+    ("home", "Головна", Some(false)),
+    ("fav", "Обране", Some(true)),
+    ("desktop", "Робочий стіл", Some(true)),
+    ("thispc", "Цей ПК", Some(true)),
+    ("network", "Мережа", None),
+    ("recycle", "Кошик", None),
+    ("clouds", "Хмарні сховища", Some(true)),
+    ("colls", "Колекції", Some(true)),
+    ("libs", "Бібліотеки", Some(true)),
+    ("servers", "Сервери", Some(true)),
+];
+
+/// Повний список розділів: невідомі й повторені id пропускаються, а відсутні (старі налаштування)
+/// стають після свого сусіда з типового порядку.
+pub fn layout(saved: &[TreeSection]) -> Vec<TreeSection> {
+    let mut out: Vec<TreeSection> = Vec::new();
+    for s in saved {
+        if SECTIONS.iter().any(|d| d.0 == s.id) && !out.iter().any(|o| o.id == s.id) {
+            out.push(s.clone());
+        }
+    }
+    for (i, (id, _, open)) in SECTIONS.iter().enumerate() {
+        if !out.iter().any(|o| o.id == *id) {
+            let at = i.checked_sub(1).and_then(|p| out.iter().position(|o| o.id == SECTIONS[p].0)).map_or(0, |p| p + 1);
+            out.insert(at, TreeSection { id: id.to_string(), visible: true, open: open.unwrap_or(false) });
+        }
+    }
+    out
+}
+
+/// Готовий вигляд «Бібліотеки першими»: розгорнуті лише бібліотеки, «Цей ПК» і сервери.
+pub fn layout_libs_first() -> Vec<TreeSection> {
+    ["libs", "desktop", "thispc", "network", "recycle", "clouds", "servers", "home", "fav", "colls"]
+        .iter()
+        .map(|id| TreeSection { id: id.to_string(), visible: true, open: matches!(*id, "libs" | "thispc" | "servers") })
+        .collect()
+}
+
 #[derive(Default)]
 pub struct Tree {
     cache: HashMap<PathBuf, Vec<(String, PathBuf)>>,
@@ -52,6 +108,8 @@ pub struct Tree {
     collapse_all: bool,
     /// Згортання всього — у цьому кадрі (для `node`).
     closing: bool,
+    /// «Розгорнуто на старті» розділів у минулому кадрі (зміну в налаштуваннях видно одразу).
+    layout_open: Vec<(String, bool)>,
     /// Куди прокрутити дерево (рядок і вирівнювання). Прокручує зовнішня вертикальна область у
     /// `frame.rs`: дерево вкладене ще й у горизонтальну, а вона в egui 0.37 забирає ціль прокрутки
     /// для обох осей — `scroll_to_me` із вузла дерево не прокручував (0.46.10).
@@ -85,6 +143,8 @@ pub struct TreeCx<'a> {
     pub collapse_pc: bool,
     /// Клік по значку вузла розгортає/згортає гілку замість переходу.
     pub icon_expand: bool,
+    /// Розділи з налаштувань (`NavPrefs::tree_layout`); порожньо — як типово.
+    pub layout: &'a [TreeSection],
 }
 
 // стокові значки Windows (SHSTOCKICONID)
@@ -246,7 +306,9 @@ impl Tree {
         self.cur_lc = cur_dir.as_deref().map(lc);
         // перехід у «Цей ПК» (кнопка «Додому» тощо): згорнути всі теки й прокрутити до «Цей ПК»
         let is_pc = cx.current == Some(&Loc::ThisPc);
-        if is_pc && !self.was_pc && cx.collapse_pc {
+        // (свій вигляд дерева на старті лишається таким, як у налаштуваннях)
+        let start = self.layout_open.is_empty() && !cx.layout.is_empty();
+        if is_pc && !self.was_pc && cx.collapse_pc && !start {
             self.collapse_except(ui.ctx(), None);
             self.scroll_pc = 20;
         }
@@ -256,144 +318,38 @@ impl Tree {
         self.poll_fresh();
         self.closing = std::mem::take(&mut self.collapse_all);
         let closing = self.closing;
-        let ctx = ui.ctx().clone();
-        let gap = |ui: &mut Ui| ui.add_space(9.0);
-
-        if let Some(h) = cx.home {
-            let ic = cx.icons.real(&ctx, h);
-            self.node(ui, cx, h, crate::i18n::t("Головна"), ic, false, false);
+        // порядок, видимість і початковий стан розділів — з налаштувань (0.46.34)
+        let layout = layout(cx.layout);
+        if !layout.iter().any(|s| s.visible && s.id == "thispc") {
+            self.scroll_pc = 0;
         }
-        // Обране
-        let ic = cx.icons.stock(&ctx, SI_FOLDER);
-        group(ui, closing, ic, crate::i18n::t("Обране"), "fav", true, |ui| {
-            if cx.favorites.is_empty() {
-                ui.label(RichText::new(crate::i18n::t("Правий клік на теці → «Додати в обране»")).small().weak());
+        let mut last = None;
+        for s in &layout {
+            // «розгорнуто на старті» змінили в налаштуваннях — показати одразу
+            let changed = self.layout_open.iter().any(|(id, o)| *id == s.id && *o != s.open);
+            let force = if closing { Some(false) } else { changed.then_some(s.open) };
+            let empty = match s.id.as_str() {
+                "home" => cx.home.is_none(),
+                "desktop" => cx.known.is_empty(),
+                "clouds" => cx.clouds.is_empty(),
+                _ => false,
+            };
+            if !s.visible || empty {
+                continue;
             }
-            for p in cx.favorites.to_vec() {
-                let label = Loc::Dir(p.clone()).title();
-                let ic = cx.icons.for_dir(&ctx, &p);
-                self.node(ui, cx, &p, &label, ic, true, false);
+            // проміжок — між блоками; «Головна» з «Обраним» і «Робочий стіл» … «Кошик» стоять разом
+            let block = match s.id.as_str() {
+                "home" | "fav" => "home",
+                "desktop" | "thispc" | "network" | "recycle" => "pc",
+                x => x,
+            };
+            if last.is_some_and(|l| l != block) {
+                ui.add_space(9.0);
             }
-        });
-        gap(ui);
-
-        // Робочий стіл (розгорнутий), Цей ПК, Мережа, Кошик
-        if let Some((n, p)) = cx.known.first().cloned() {
-            let ic = cx.icons.real(&ctx, &p);
-            self.node(ui, cx, &p, &n, ic, false, true);
+            last = Some(block);
+            self.section(ui, cx, &s.id, s.open, force);
         }
-        let id = ui.make_persistent_id("tree-thispc");
-        let cur = cx.current == Some(&Loc::ThisPc);
-        let scroll_pc = self.scroll_pc > 0;
-        if scroll_pc {
-            self.scroll_pc -= 1;
-            ctx.request_repaint();
-        }
-        if self.reveal.is_some() || scroll_pc || closing {
-            let mut st = CollapsingState::load_with_default_open(&ctx, id, true);
-            st.set_open(!closing);
-            st.store(&ctx);
-        }
-        let ic = cx.icons.stock(&ctx, SI_PC);
-        CollapsingState::load_with_default_open(&ctx, id, true)
-            .show_header(ui, |ui| {
-                let r = item(ui, ic, crate::i18n::t("Цей ПК"), cur);
-                if scroll_pc {
-                    self.scroll_req = Some((r.rect, Some(egui::Align::Min)));
-                }
-                place(&r, cx, Loc::ThisPc);
-            })
-            .body(|ui| {
-                self.in_drives = true;
-                // мережеві диски — у «Серверах» нижче (0.44.14)
-                for d in cx.drives.iter().filter(|d| d.kind != crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
-                    let ic = cx.icons.real(&ctx, &d.root);
-                    self.node(ui, cx, &d.root, &d.name, ic, false, false);
-                }
-                self.in_drives = false;
-            });
-        let ic = cx.icons.stock(&ctx, SI_NETWORK);
-        let r = leaf(ui, ic, crate::i18n::t("Мережа"), matches!(cx.current, Some(Loc::Network(_))));
-        if r.hovered() {
-            crate::network::prefetch();
-        }
-        place(&r, cx, Loc::Network(None));
-        let ic = cx.icons.stock(&ctx, SI_RECYCLER);
-        let r = leaf(ui, ic, crate::i18n::t("Кошик"), cx.current == Some(&Loc::Recycle));
-        place(&r, cx, Loc::Recycle);
-
-        if !cx.clouds.is_empty() {
-            gap(ui);
-            let ic = cx.clouds.first().and_then(|(_, p)| cx.icons.real(&ctx, p));
-            group(ui, closing, ic, crate::i18n::t("Хмарні сховища"), "clouds", true, |ui| {
-                for (n, p) in cx.clouds.to_vec() {
-                    let ic = cx.icons.real(&ctx, &p);
-                    self.node(ui, cx, &p, &n, ic, false, false);
-                }
-            });
-        }
-
-        gap(ui);
-        let ic = cx.icons.stock(&ctx, SI_STACK);
-        group(ui, closing, ic, crate::i18n::t("Колекції"), "colls", true, |ui| {
-            for n in cx.collections.to_vec() {
-                let loc = Loc::Collection(n.clone());
-                let r = item(ui, crate::menuicons::icon(ui.ctx(), "library", crate::menuicons::Tone::Text), &n, cx.current == Some(&loc));
-                if r.clicked() {
-                    cx.actions.push(Action::Navigate(cx.pane, loc.clone()));
-                }
-                r.context_menu(|ui| {
-                    if ui.button(crate::i18n::t("Відкрити в новій вкладці")).clicked() {
-                        cx.actions.push(Action::NewTab(cx.pane, loc.clone()));
-                        ui.close();
-                    }
-                    if ui.button(crate::i18n::t("Перейменувати…")).clicked() {
-                        cx.actions.push(Action::RenameCollection(n.clone()));
-                        ui.close();
-                    }
-                    if ui.button(crate::i18n::t("Видалити колекцію (файли не чіпаються)")).clicked() {
-                        cx.actions.push(Action::DeleteCollection(n.clone()));
-                        ui.close();
-                    }
-                });
-            }
-            if item(ui, crate::menuicons::icon(ui.ctx(), "plus", crate::menuicons::Tone::Text), crate::i18n::t("Нова колекція…"), false).clicked() {
-                cx.actions.push(Action::NewCollection(false));
-            }
-        });
-
-        gap(ui);
-        let ic = cx.icons.stock(&ctx, SI_FOLDER);
-        group(ui, closing, ic, crate::i18n::t("Бібліотеки"), "libs", true, |ui| {
-            for (n, p) in cx.known.iter().skip(1).cloned().collect::<Vec<_>>() {
-                let ic = cx.icons.real(&ctx, &p);
-                self.node(ui, cx, &p, &n, ic, false, false);
-            }
-        });
-
-        gap(ui);
-        let ic = cx.icons.stock(&ctx, SI_WORLD);
-        // сервери з адресної книги: FTP, SFTP, WebDAV — тип у підказці й сірим після назви (0.36)
-        group(ui, closing, ic, crate::i18n::t("Сервери"), "ftp", true, |ui| {
-            // тека іншого комп'ютера, підключена як диск
-            self.in_drives = true;
-            for d in cx.drives.iter().filter(|d| d.kind == crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
-                let ic = cx.icons.real(&ctx, &d.root);
-                let label = if crate::win::net_drive_offline(&d.root) { format!("{}  · {}", d.name, crate::i18n::t("не в мережі")) } else { d.name.clone() };
-                self.node(ui, cx, &d.root, &label, ic, false, false);
-            }
-            self.in_drives = false;
-            for s in cx.sites.to_vec() {
-                let cur = matches!(cx.current, Some(Loc::Ftp(b, p)) if format!("{b}{p}") == s.url);
-                let kind = crate::ftp::kind_label(&s.url);
-                if item(ui, ic, &format!("{}  · {kind}", s.name), cur).on_hover_text(&s.url).clicked() {
-                    cx.actions.push(Action::GoPath(cx.pane, s.url.clone()));
-                }
-            }
-            if item(ui, crate::menuicons::icon(ui.ctx(), "plus", crate::menuicons::Tone::Text), crate::i18n::t("Підключитися…"), false).clicked() {
-                cx.actions.push(Action::FtpConnect);
-            }
-        });
+        self.layout_open = layout.iter().map(|s| (s.id.clone(), s.open)).collect();
         // гілку показано — більше не розгортати силоміць (користувач може згорнути)
         if self.reveal.is_some() {
             if self.reveal_until.is_some_and(|t| std::time::Instant::now() < t) {
@@ -401,6 +357,160 @@ impl Tree {
             } else {
                 self.reveal = None;
             }
+        }
+    }
+
+    /// Один розділ дерева; `open` — чи розгорнутий спершу, `force` — змінити стан зараз.
+    fn section(&mut self, ui: &mut Ui, cx: &mut TreeCx, key: &str, open: bool, force: Option<bool>) {
+        let ctx = ui.ctx().clone();
+        match key {
+            "home" => {
+                if let Some(h) = cx.home {
+                    let ic = cx.icons.real(&ctx, h);
+                    force_node(ui, h, force);
+                    self.node(ui, cx, h, crate::i18n::t("Головна"), ic, false, open);
+                }
+            }
+            "fav" => {
+                // Обране
+                let ic = cx.icons.stock(&ctx, SI_FOLDER);
+                group(ui, force, ic, crate::i18n::t("Обране"), "fav", open, |ui| {
+                    if cx.favorites.is_empty() {
+                        ui.label(RichText::new(crate::i18n::t("Правий клік на теці → «Додати в обране»")).small().weak());
+                    }
+                    for p in cx.favorites.to_vec() {
+                        let label = Loc::Dir(p.clone()).title();
+                        let ic = cx.icons.for_dir(&ctx, &p);
+                        self.node(ui, cx, &p, &label, ic, true, false);
+                    }
+                });
+            }
+            "desktop" => {
+                if let Some((n, p)) = cx.known.first().cloned() {
+                    let ic = cx.icons.real(&ctx, &p);
+                    force_node(ui, &p, force);
+                    self.node(ui, cx, &p, &n, ic, false, open);
+                }
+            }
+            "thispc" => {
+                let id = ui.make_persistent_id("tree-thispc");
+                let cur = cx.current == Some(&Loc::ThisPc);
+                let scroll_pc = self.scroll_pc > 0;
+                if scroll_pc {
+                    self.scroll_pc -= 1;
+                    ctx.request_repaint();
+                }
+                if self.reveal.is_some() || scroll_pc || force.is_some() {
+                    let mut st = CollapsingState::load_with_default_open(&ctx, id, open);
+                    st.set_open(if self.closing { false } else { self.reveal.is_some() || scroll_pc || force == Some(true) });
+                    st.store(&ctx);
+                }
+                let ic = cx.icons.stock(&ctx, SI_PC);
+                CollapsingState::load_with_default_open(&ctx, id, open)
+                    .show_header(ui, |ui| {
+                        let r = item(ui, ic, crate::i18n::t("Цей ПК"), cur);
+                        if scroll_pc {
+                            self.scroll_req = Some((r.rect, Some(egui::Align::Min)));
+                        }
+                        place(&r, cx, Loc::ThisPc);
+                    })
+                    .body(|ui| {
+                        self.in_drives = true;
+                        // мережеві диски — у «Серверах» нижче (0.44.14)
+                        for d in cx.drives.iter().filter(|d| d.kind != crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
+                            let ic = cx.icons.real(&ctx, &d.root);
+                            self.node(ui, cx, &d.root, &d.name, ic, false, false);
+                        }
+                        self.in_drives = false;
+                    });
+            }
+            "network" => {
+                let ic = cx.icons.stock(&ctx, SI_NETWORK);
+                let r = leaf(ui, ic, crate::i18n::t("Мережа"), matches!(cx.current, Some(Loc::Network(_))));
+                if r.hovered() {
+                    crate::network::prefetch();
+                }
+                place(&r, cx, Loc::Network(None));
+            }
+            "recycle" => {
+                let ic = cx.icons.stock(&ctx, SI_RECYCLER);
+                let r = leaf(ui, ic, crate::i18n::t("Кошик"), cx.current == Some(&Loc::Recycle));
+                place(&r, cx, Loc::Recycle);
+            }
+            "clouds" => {
+                if !cx.clouds.is_empty() {
+                        let ic = cx.clouds.first().and_then(|(_, p)| cx.icons.real(&ctx, p));
+                    group(ui, force, ic, crate::i18n::t("Хмарні сховища"), "clouds", open, |ui| {
+                        for (n, p) in cx.clouds.to_vec() {
+                            let ic = cx.icons.real(&ctx, &p);
+                            self.node(ui, cx, &p, &n, ic, false, false);
+                        }
+                    });
+                }
+            }
+            "colls" => {
+                let ic = cx.icons.stock(&ctx, SI_STACK);
+                group(ui, force, ic, crate::i18n::t("Колекції"), "colls", open, |ui| {
+                    for n in cx.collections.to_vec() {
+                        let loc = Loc::Collection(n.clone());
+                        let r = item(ui, crate::menuicons::icon(ui.ctx(), "library", crate::menuicons::Tone::Text), &n, cx.current == Some(&loc));
+                        if r.clicked() {
+                            cx.actions.push(Action::Navigate(cx.pane, loc.clone()));
+                        }
+                        r.context_menu(|ui| {
+                            if ui.button(crate::i18n::t("Відкрити в новій вкладці")).clicked() {
+                                cx.actions.push(Action::NewTab(cx.pane, loc.clone()));
+                                ui.close();
+                            }
+                            if ui.button(crate::i18n::t("Перейменувати…")).clicked() {
+                                cx.actions.push(Action::RenameCollection(n.clone()));
+                                ui.close();
+                            }
+                            if ui.button(crate::i18n::t("Видалити колекцію (файли не чіпаються)")).clicked() {
+                                cx.actions.push(Action::DeleteCollection(n.clone()));
+                                ui.close();
+                            }
+                        });
+                    }
+                    if item(ui, crate::menuicons::icon(ui.ctx(), "plus", crate::menuicons::Tone::Text), crate::i18n::t("Нова колекція…"), false).clicked() {
+                        cx.actions.push(Action::NewCollection(false));
+                    }
+                });
+            }
+            "libs" => {
+                let ic = cx.icons.stock(&ctx, SI_FOLDER);
+                group(ui, force, ic, crate::i18n::t("Бібліотеки"), "libs", open, |ui| {
+                    for (n, p) in cx.known.iter().skip(1).cloned().collect::<Vec<_>>() {
+                        let ic = cx.icons.real(&ctx, &p);
+                        self.node(ui, cx, &p, &n, ic, false, false);
+                    }
+                });
+            }
+            "servers" => {
+                let ic = cx.icons.stock(&ctx, SI_WORLD);
+                // сервери з адресної книги: FTP, SFTP, WebDAV — тип у підказці й сірим після назви (0.36)
+                group(ui, force, ic, crate::i18n::t("Сервери"), "ftp", open, |ui| {
+                    // тека іншого комп'ютера, підключена як диск
+                    self.in_drives = true;
+                    for d in cx.drives.iter().filter(|d| d.kind == crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
+                        let ic = cx.icons.real(&ctx, &d.root);
+                        let label = if crate::win::net_drive_offline(&d.root) { format!("{}  · {}", d.name, crate::i18n::t("не в мережі")) } else { d.name.clone() };
+                        self.node(ui, cx, &d.root, &label, ic, false, false);
+                    }
+                    self.in_drives = false;
+                    for s in cx.sites.to_vec() {
+                        let cur = matches!(cx.current, Some(Loc::Ftp(b, p)) if format!("{b}{p}") == s.url);
+                        let kind = crate::ftp::kind_label(&s.url);
+                        if item(ui, ic, &format!("{}  · {kind}", s.name), cur).on_hover_text(&s.url).clicked() {
+                            cx.actions.push(Action::GoPath(cx.pane, s.url.clone()));
+                        }
+                    }
+                    if item(ui, crate::menuicons::icon(ui.ctx(), "plus", crate::menuicons::Tone::Text), crate::i18n::t("Підключитися…"), false).clicked() {
+                        cx.actions.push(Action::FtpConnect);
+                    }
+                });
+            }
+            _ => {}
         }
     }
 
@@ -548,12 +658,22 @@ fn lc(p: &Path) -> PathBuf {
     PathBuf::from(p.to_string_lossy().to_lowercase())
 }
 
+/// Розгорнути чи згорнути вузол-теку верхнього рівня (до його малювання).
+fn force_node(ui: &mut Ui, path: &Path, force: Option<bool>) {
+    if let Some(on) = force {
+        let id = ui.make_persistent_id(("tree", path, false));
+        let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, on);
+        st.set_open(on);
+        st.store(ui.ctx());
+    }
+}
+
 /// Група дерева (Обране, Колекції, Бібліотеки…): клік по назві згортає/розгортає.
-fn group(ui: &mut Ui, closing: bool, ic: Option<TextureId>, title: &str, key: &str, open: bool, add: impl FnOnce(&mut Ui)) {
+fn group(ui: &mut Ui, force: Option<bool>, ic: Option<TextureId>, title: &str, key: &str, open: bool, add: impl FnOnce(&mut Ui)) {
     let id = ui.make_persistent_id(("section", key));
-    if closing {
+    if let Some(on) = force {
         let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
-        st.set_open(false);
+        st.set_open(on);
         st.store(ui.ctx());
     }
     let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
@@ -608,4 +728,28 @@ fn item(ui: &mut Ui, ic: Option<TextureId>, label: &str, current: bool) -> egui:
         ui.painter().set(bg, egui::Shape::rect_filled(r.rect.expand(1.0), egui::CornerRadius::same(2), c));
     }
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(l: &[TreeSection]) -> Vec<&str> {
+        l.iter().map(|s| s.id.as_str()).collect()
+    }
+
+    #[test]
+    fn layout_fills_gaps() {
+        let def = layout(&[]);
+        assert_eq!(ids(&def), SECTIONS.iter().map(|s| s.0).collect::<Vec<_>>());
+        let sec = |id: &str| TreeSection { id: id.into(), visible: false, open: false };
+        // невідомий і повторений — пропущено, решта — біля своїх сусідів
+        let l = layout(&[sec("libs"), sec("new-one"), sec("thispc"), sec("libs")]);
+        assert_eq!(ids(&l), ["home", "fav", "desktop", "libs", "servers", "thispc", "network", "recycle", "clouds", "colls"]);
+        assert!(!l[3].visible && l[4].visible);
+        assert_eq!(layout(&def), def);
+        assert_eq!(layout(&layout_libs_first()), layout_libs_first());
+        let one: TreeSection = serde_json::from_str(r#"{"id":"fav"}"#).unwrap();
+        assert!(one.visible);
+    }
 }

@@ -69,6 +69,9 @@ pub struct Cx<'a> {
     pub tabs_top: bool,
     /// Стоси вкладок у два рівні (0.46.30).
     pub tab_stacks: bool,
+    /// «✕» на вкладках і «+» одразу після останньої (`NavPrefs::tab_close_btn`, `tab_plus_near`).
+    pub tab_close_btn: bool,
+    pub tab_plus_near: bool,
     /// Назви збережених груп вкладок (меню вкладки).
     pub tab_groups: &'a [String],
 }
@@ -709,7 +712,9 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
         let (mut target, last_active, last_n, overflow, max_off): (f32, usize, usize, bool, f32) =
             ctx.data(|d| d.get_temp(sid)).unwrap_or((0.0, usize::MAX, 0, false, 0.0));
         let reveal = last_active != pane.active || last_n != n;
-        let btn_w = if overflow { 26.0 + 2.0 * 22.0 } else { 26.0 };
+        // «+» після останньої вкладки; коли вкладки не вміщуються, він стоїть біля краю, щоб не прокручувався геть
+        let plus_near = cx.tab_plus_near && !overflow;
+        let btn_w = if overflow { 26.0 + 2.0 * 22.0 } else if plus_near { 0.0 } else { 26.0 };
         let strip_w = (ui.available_width() - btn_w).max(60.0);
         let step = (strip_w * 0.7).max(60.0);
         let at_start = target <= 0.5;
@@ -778,6 +783,9 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 Some(r) => format!("{}  ({})", tab_label(t), r.len()),
                 None => tab_label(t),
             };
+            // закріплена чи єдина вкладка — без «✕»
+            let closable = cx.tab_close_btn && n > 1 && !t.locked;
+            let label = if closable { label + CLOSE_PAD } else { label };
             let col = crate::tools::label_color(t.color);
             let tint = col.filter(|_| !selected);
             let r = crate::menuicons::gtab(ui, &label, selected, |s| match tint {
@@ -830,6 +838,9 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                         }
                     }
                 }
+            }
+            if closable && tab_close(ui, &r, ("tab-close", pi, i)) {
+                cx.actions.push(Action::CloseTab(pi, i));
             }
             let r = r.on_hover_text(t.loc.full());
             if r.clicked() {
@@ -927,6 +938,10 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
             });
         }
         tabs_w = ui.min_rect().width();
+        if plus_near {
+            let r = plus_btn(ui, pi, cx.actions);
+            tabs_w += r.width() + 2.0;
+        }
         // подвійний клік по порожньому місцю смуги — нова вкладка
         let rest = ui.allocate_response(egui::vec2((strip_w - tabs_w - 4.0).max(24.0), 18.0), egui::Sense::click());
         if rest.double_clicked() {
@@ -960,16 +975,46 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
         if new_overflow != overflow {
             ctx.request_repaint();
         }
-        if ui.small_button("+").on_hover_text(crate::i18n::t("Нова вкладка (Ctrl+T; або подвійний клік по смузі вкладок)")).clicked() {
-            cx.actions.push(Action::NewTabDefault(pi));
+        if !plus_near {
+            plus_btn(ui, pi, cx.actions);
         }
         // «»» (як на панелі інструментів): клік — гортати праворуч (з кінця — знову на початок)
         if overflow && tab_scroll_btn(ui, "chevrons-right", "Клік — гортати вкладки праворуч, утримання — список усіх вкладок", true, pi, pane, cx.actions) {
             target = if at_end { 0.0 } else { (target + step).min(new_max) };
         }
-        ctx.data_mut(|d| d.insert_temp(sid, (target, pane.active, n, new_overflow, new_max)));
+        // з'явилися «««/»»» — смуга звузилась: довести вибрану вкладку у видиму частину ще раз
+        let seen = if new_overflow != overflow { usize::MAX } else { pane.active };
+        ctx.data_mut(|d| d.insert_temp(sid, (target, seen, n, new_overflow, new_max)));
     });
     stack_row(ui, pi, pane, cx);
+}
+
+/// Місце під «✕» у кінці підпису вкладки (нерозривні пробіли: звичайні в кінці рядка не рахуються).
+const CLOSE_PAD: &str = "\u{a0}\u{a0}\u{a0}\u{a0}\u{a0}";
+
+/// «+» — нова вкладка.
+fn plus_btn(ui: &mut Ui, pi: usize, actions: &mut Vec<Action>) -> egui::Rect {
+    let r = ui.small_button("+").on_hover_text(crate::i18n::t("Нова вкладка (Ctrl+T; або подвійний клік по смузі вкладок)"));
+    if r.clicked() {
+        actions.push(Action::NewTabDefault(pi));
+    }
+    r.rect
+}
+
+/// «✕» біля правого краю вкладки (0.46.34); `true` — вкладку закривають цим кліком.
+fn tab_close(ui: &mut Ui, r: &egui::Response, key: (&str, usize, usize)) -> bool {
+    let rect = egui::Rect::from_center_size(egui::pos2(r.rect.right() - 11.0, r.rect.center().y), egui::vec2(16.0, 16.0));
+    let x = ui.interact(rect, Id::unique(key), egui::Sense::click()).on_hover_text(crate::i18n::t("Закрити вкладку (Ctrl+W)"));
+    let pal = crate::theme::pal();
+    if x.hovered() {
+        ui.painter().rect_filled(rect, 3.0, pal.dim.gamma_multiply(0.35));
+    }
+    let col = if x.hovered() { ui.visuals().strong_text_color() } else { pal.dim };
+    let c = rect.center();
+    for (a, b) in [((-3.5, -3.5), (3.5, 3.5)), ((-3.5, 3.5), (3.5, -3.5))] {
+        ui.painter().line_segment([c + egui::vec2(a.0, a.1), c + egui::vec2(b.0, b.1)], Stroke::new(1.3_f32, col));
+    }
+    x.clicked() || x.middle_clicked()
 }
 
 /// Другий рядок смуги: вкладки стосу, у якому вибрана вкладка (0.46.30).
@@ -990,7 +1035,9 @@ fn stack_row(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                     let t = &pane.tabs[j];
                     let col = crate::tools::label_color(t.color);
                     let tint = col.filter(|_| j != pane.active);
-                    let r = crate::menuicons::gtab(ui, &tab_label(t), j == pane.active, |s| match tint {
+                    let closable = cx.tab_close_btn && !t.locked;
+                    let label = if closable { tab_label(t) + CLOSE_PAD } else { tab_label(t) };
+                    let r = crate::menuicons::gtab(ui, &label, j == pane.active, |s| match tint {
                         Some(c) => RichText::new(s).color(c),
                         None => RichText::new(s),
                     })
@@ -1019,6 +1066,9 @@ fn stack_row(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                                 }
                             }
                         }
+                    }
+                    if closable && tab_close(ui, &r, ("stack-close", pi, j)) {
+                        cx.actions.push(Action::CloseTab(pi, j));
                     }
                     let r = r.on_hover_text(t.loc.full());
                     if r.clicked() {

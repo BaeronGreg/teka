@@ -4412,3 +4412,21 @@ uk: Питати перед копіюванням і переміщенням
 de: Vor dem Kopieren und Verschieben fragen
 uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
 de: Gilt für Schaltflächen, Menüs, Strg+V und Ziehen und Ablegen. Entpacken aus einem Archiv und Übertragungen zu einem Server fragen nicht.
+uk: Закрити вкладку (Ctrl+W)
+de: Tab schließen (Strg+W)
+uk: Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)
+de: „✕“-Schaltfläche auf jedem Tab (außer auf fixierten und dem einzigen)
+uk: Кнопка «+» одразу після останньої вкладки (інакше — біля краю панелі)
+de: „+“-Schaltfläche direkt nach dem letzten Tab (sonst am Rand des Bereichs)
+uk: Розділи дерева
+de: Abschnitte des Baums
+uk: Розділ
+de: Abschnitt
+uk: Розгорнуто на старті
+de: Beim Start aufgeklappt
+uk: Типовий вигляд
+de: Standardansicht
+uk: Бібліотеки першими
+de: Bibliotheken zuerst
+uk: Розгорнуті лише бібліотеки, «Цей ПК» і сервери
+de: Nur Bibliotheken, „Dieser PC“ und Server sind aufgeklappt

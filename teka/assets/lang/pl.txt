@@ -4412,3 +4412,21 @@ uk: Питати перед копіюванням і переміщенням
 pl: Pytaj przed kopiowaniem i przenoszeniem
 uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
 pl: Dotyczy przycisków, menu, Ctrl+V i przeciągania. Rozpakowywanie z archiwum i przesyłanie na serwer nie pytają.
+uk: Закрити вкладку (Ctrl+W)
+pl: Zamknij kartę (Ctrl+W)
+uk: Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)
+pl: Przycisk „✕” na każdej karcie (oprócz przypiętych i jedynej)
+uk: Кнопка «+» одразу після останньої вкладки (інакше — біля краю панелі)
+pl: Przycisk „+” tuż za ostatnią kartą (w przeciwnym razie przy krawędzi panelu)
+uk: Розділи дерева
+pl: Sekcje drzewa
+uk: Розділ
+pl: Sekcja
+uk: Розгорнуто на старті
+pl: Rozwinięta przy starcie
+uk: Типовий вигляд
+pl: Układ domyślny
+uk: Бібліотеки першими
+pl: Biblioteki na początku
+uk: Розгорнуті лише бібліотеки, «Цей ПК» і сервери
+pl: Rozwinięte są tylko biblioteki, „Ten komputer” i serwery

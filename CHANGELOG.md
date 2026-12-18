@@ -2,6 +2,12 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.34
+- **Arrange the folder tree sections** (Settings → Startup and navigation → Folder tree → Tree sections). Libraries, Desktop, This PC, Network, Recycle Bin, cloud storage, Servers, Collections, Home and Favorites can be moved up and down, hidden, and set to start expanded or collapsed. “Libraries first” is a ready layout with only Libraries, This PC and Servers expanded; “Default layout” brings back the usual view. Nothing changes until you edit the list.
+- **A “✕” on every tab** (optional, Settings → Interface → Animations and layout), in the second row of a tab stack too. Locked tabs and the only tab of a pane have no “✕”. Off by default.
+- **“+” right after the last tab** (optional, same page); when the tabs don't fit, it stays at the edge of the pane so it is always in view. Off by default.
+- When the tabs don't fit, the selected tab is fully scrolled into view right after start.
+
 ### What's new in 0.46.33
 - **Expand drives in place in This PC** (optional, Settings → File list → Display → This PC). A drive gets ⏵; it or a click on the drive icon shows the drive's folders and files as rows under it, and folders expand further. Folders are read in the background, so a slow drive does not hold up the window. Hover over a folder to see its size, and the usage bar then shows its share of the drive. Click selects, double click opens, right click opens the menu. Off by default.
 - **Percentages on the drive usage bars** in This PC (optional, same page), e.g. “69.3 %”. Off by default.
