@@ -83,6 +83,8 @@ pub struct TreeCx<'a> {
     pub follow: bool,
     /// Згортати дерево при переході в «Цей ПК».
     pub collapse_pc: bool,
+    /// Клік по значку вузла розгортає/згортає гілку замість переходу.
+    pub icon_expand: bool,
 }
 
 // стокові значки Windows (SHSTOCKICONID)
@@ -441,9 +443,21 @@ impl Tree {
                 ui.ctx().request_repaint();
             }
         }
+        let mut toggle = false;
         CollapsingState::load_with_default_open(ui.ctx(), id, open)
             .show_header(ui, |ui| {
                 let r = item(ui, ic, label, cur);
+                // клік по значку — розгорнути/згорнути гілку (стан міняється після заголовка, інакше перезапишеться)
+                let on_icon = cx.icon_expand
+                    && ic.is_some()
+                    && r.hover_pos().or(r.interact_pointer_pos()).is_some_and(|p| icon_rect(&r).expand(2.0).contains(p));
+                if on_icon && !egui::DragAndDrop::has_any_payload(ui.ctx()) {
+                    ui.painter().rect_stroke(icon_rect(&r).expand(2.0), 3.0, egui::Stroke::new(1.0_f32, crate::theme::pal().dim), egui::StrokeKind::Inside);
+                }
+                let icon_click = on_icon && r.clicked();
+                if icon_click {
+                    toggle = true;
+                }
                 if kbd {
                     ui.painter().rect_stroke(r.rect.expand(1.0), 2.0, egui::Stroke::new(1.0_f32, crate::app::accent()), egui::StrokeKind::Inside);
                     self.scroll_req = Some((r.rect, None));
@@ -477,7 +491,7 @@ impl Tree {
                         }
                     }
                 }
-                if r.clicked() {
+                if r.clicked() && !icon_click {
                     cx.actions.push(Action::Navigate(cx.pane, Loc::Dir(path.to_path_buf())));
                 }
                 if r.middle_clicked() {
@@ -516,7 +530,17 @@ impl Tree {
             self.expand_next = Some(path.to_path_buf());
             ui.ctx().request_repaint();
         }
+        if toggle {
+            let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
+            st.toggle(ui);
+            st.store(ui.ctx());
+        }
     }
+}
+
+/// Значок 16×16 на початку рядка `item` (по вертикалі — посередині).
+fn icon_rect(r: &egui::Response) -> egui::Rect {
+    egui::Rect::from_min_size(egui::pos2(r.rect.left(), r.rect.center().y - 8.0), egui::vec2(16.0, 16.0))
 }
 
 /// Шлях малими літерами: Windows не розрізняє регістр («E:\downloads» і «E:\Downloads» — та сама тека).

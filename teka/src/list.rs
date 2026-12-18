@@ -310,6 +310,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                         let mut cb_rect = Rect::NOTHING;
                         // правий край тексту назви: перетягування правіше — рамка, а не перенесення файлів
                         let mut text_right = f32::INFINITY;
+                        let mut icon_r: Option<Rect> = None;
                         if checkboxes {
                             let on = tab.selected.contains(&e.path);
                             row.col(|ui| {
@@ -368,6 +369,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                 if let Some(id) = ic {
                                     ui.painter().image(id, ir, crate::app::uv(), Color32::WHITE);
                                 }
+                                icon_r = Some(ir);
                                 if let Some(c) = crate::tools::label_color(e.label).filter(|_| cx.label_style != 0) {
                                     let (r, _) = ui.allocate_exact_size(egui::vec2(9.0, 9.0), Sense::hover());
                                     ui.painter().circle_filled(r.center(), 4.0, c);
@@ -419,6 +421,29 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                             }
                         } else {
                             item_events(&r, vi, e, ev, dragging, &ctx);
+                            // клік по значку: теку розгорнути на місці (у віртуальних — відкрити), файл відкрити
+                            if cx.icon_click && !dragging && rename.as_ref().is_none_or(|rn| rn.path != e.path) {
+                                if let Some(ir) = icon_r.map(|ir| ir.expand(2.0)) {
+                                    let on = r.hover_pos().or(r.interact_pointer_pos()).is_some_and(|p| ir.contains(p));
+                                    if on && r.hovered() {
+                                        ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("icon-hl"))).rect_stroke(ir, 3.0, Stroke::new(1.0_f32, dim()), StrokeKind::Inside);
+                                    }
+                                    if on && ctx.input(|i| i.modifiers.is_none()) {
+                                        if r.double_clicked() {
+                                            // перший клік уже розгорнув теку чи відкрив файл — другий нічого не додає
+                                            if !(e.is_dir && !virt) {
+                                                ev.dbl = None;
+                                            }
+                                        } else if r.clicked() {
+                                            if e.is_dir && !virt {
+                                                cx.actions.push(Action::ToggleExpand(pi, e.path.clone()));
+                                            } else {
+                                                ev.dbl = Some(vi);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if lasso_here {
                             ev.drag_start = None;

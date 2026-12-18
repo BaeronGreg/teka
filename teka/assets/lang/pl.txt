@@ -2781,8 +2781,8 @@ uk: Список файлів
 pl: Lista plików
 uk: Відображення
 pl: Wyświetlanie
-uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування глобальні фільтри приховати контекстне меню правий клік
-pl: power zaznaczenie przyciski dysków pola wyboru podpowiedzi wolne kliknięcie zmiana nazwy filtry globalne ukryj menu kontekstowe prawy przycisk
+uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути глобальні фільтри приховати контекстне меню правий клік
+pl: power zaznaczenie przyciski dysków pola wyboru podpowiedzi wolne kliknięcie zmiana nazwy filtry globalne ukryj menu kontekstowe prawy przycisk ikona kliknięcie otwórz rozwiń
 uk: Мітки
 pl: Etykiety
 uk: мітка мітки колір назви кружечок фільтр
@@ -2807,8 +2807,8 @@ uk: власні стовпці вираз формула evaluator regex обч
 pl: własne kolumny wyrażenie formuła regex obliczenie kolumna
 uk: Поведінка дерева
 pl: Zachowanie drzewa
-uk: дерево розгортати шлях згортати цей пк
-pl: drzewo rozwiń ścieżka zwiń ten komputer
+uk: дерево розгортати шлях згортати цей пк значок клік гілка
+pl: drzewo rozwiń ścieżka zwiń ten komputer ikona kliknięcie gałąź
 uk: Операції з файлами
 pl: Operacje na plikach
 uk: копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут
@@ -3009,6 +3009,8 @@ uk: Підказки при наведенні на файл (тип, розмі
 pl: Podpowiedzi po najechaniu na plik (typ, rozmiar, daty, miniatura zdjęcia)
 uk: Повільний подвійний клік по назві — перейменувати
 pl: Wolny dwuklik na nazwie — zmiana nazwy
+uk: Клік по значку в таблиці: теку розгорнути на місці, файл відкрити
+pl: Kliknięcie ikony w tabeli: rozwiń folder w miejscu, otwórz plik
 uk: Режим Power: клік і стрілки не скидають виділення (виділяють клік, пробіл, Insert)
 pl: Tryb Power: kliknięcia i strzałki zachowują zaznaczenie (kliknięcie, Spacja, Insert zaznaczają)
 uk: Кнопки дисків над списком (C: D: … зі смужкою заповнення)
@@ -3045,6 +3047,8 @@ uk: Розгортати в дереві шлях до теки активної
 pl: Rozwiń w drzewie ścieżkę do folderu aktywnego panelu i przewiń do niego
 uk: Перехід у «Цей ПК» (кнопка «Додому») згортає всі гілки дерева
 pl: Przejście do Ten komputer (przycisk Folder domowy) zwija wszystkie gałęzie drzewa
+uk: Клік по значку теки розгортає чи згортає її гілку (клік по назві — перейти в теку)
+pl: Kliknięcie ikony folderu rozwija lub zwija jego gałąź (kliknięcie nazwy otwiera folder)
 uk: Дерево з клавіатури: клацніть теку в дереві — далі стрілки, +/−/*, Enter, F2. «⊟» у заголовку — згорнути все, крім шляху.
 pl: Drzewo z klawiatury: kliknij folder w drzewie, a potem używaj strzałek, +/−/*, Enter, F2. „⊟” w nagłówku zwija wszystko oprócz ścieżki.
 uk: Видалення

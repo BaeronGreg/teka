@@ -46,6 +46,8 @@ pub struct Cx<'a> {
     /// Як показувати мітки (див. NavPrefs::label_style).
     pub label_style: u8,
     pub slow_rename: bool,
+    /// Клік по значку: теку розгорнути на місці, файл відкрити (`NavPrefs::list_icon_click`).
+    pub icon_click: bool,
     /// Шрифт списку: розмір (%) і моноширинний.
     pub list_font: u32,
     pub list_mono: bool,

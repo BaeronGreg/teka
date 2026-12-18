@@ -2781,8 +2781,8 @@ uk: Список файлів
 de: Dateiliste
 uk: Відображення
 de: Anzeige
-uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування глобальні фільтри приховати контекстне меню правий клік
-de: Power Auswahl Laufwerksschaltflächen Kontrollkästchen Tooltips langsamer Klick umbenennen globale Filter ausblenden Kontextmenü Rechtsklick
+uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути глобальні фільтри приховати контекстне меню правий клік
+de: Power Auswahl Laufwerksschaltflächen Kontrollkästchen Tooltips langsamer Klick umbenennen globale Filter ausblenden Kontextmenü Rechtsklick Symbol Klick öffnen aufklappen
 uk: Мітки
 de: Labels
 uk: мітка мітки колір назви кружечок фільтр
@@ -2807,8 +2807,8 @@ uk: власні стовпці вираз формула evaluator regex обч
 de: eigene Spalten Ausdruck Formel Auswertung Regex Berechnung Spalte
 uk: Поведінка дерева
 de: Baumverhalten
-uk: дерево розгортати шлях згортати цей пк
-de: Baum aufklappen Pfad zuklappen dieser PC
+uk: дерево розгортати шлях згортати цей пк значок клік гілка
+de: Baum aufklappen Pfad zuklappen dieser PC Symbol Klick Zweig
 uk: Операції з файлами
 de: Dateivorgänge
 uk: копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут
@@ -3009,6 +3009,8 @@ uk: Підказки при наведенні на файл (тип, розмі
 de: Tooltips beim Zeigen auf eine Datei (Typ, Größe, Daten, Fotominiatur)
 uk: Повільний подвійний клік по назві — перейменувати
 de: Langsamer Doppelklick auf einen Namen — umbenennen
+uk: Клік по значку в таблиці: теку розгорнути на місці, файл відкрити
+de: Klick auf ein Symbol in der Tabelle: Ordner an Ort und Stelle aufklappen, Datei öffnen
 uk: Режим Power: клік і стрілки не скидають виділення (виділяють клік, пробіл, Insert)
 de: Power-Modus: Klicks und Pfeiltasten behalten die Auswahl (Klick, Leertaste, Einfg wählen aus)
 uk: Кнопки дисків над списком (C: D: … зі смужкою заповнення)
@@ -3045,6 +3047,8 @@ uk: Розгортати в дереві шлях до теки активної
 de: Pfad zum Ordner des aktiven Bereichs im Baum aufklappen und dorthin scrollen
 uk: Перехід у «Цей ПК» (кнопка «Додому») згортає всі гілки дерева
 de: Der Wechsel zu Dieser PC (Startschaltfläche) klappt alle Zweige des Baums zu
+uk: Клік по значку теки розгортає чи згортає її гілку (клік по назві — перейти в теку)
+de: Klick auf ein Ordnersymbol klappt seinen Zweig auf oder zu (Klick auf den Namen öffnet den Ordner)
 uk: Дерево з клавіатури: клацніть теку в дереві — далі стрілки, +/−/*, Enter, F2. «⊟» у заголовку — згорнути все, крім шляху.
 de: Baum per Tastatur: auf einen Ordner im Baum klicken, dann Pfeiltasten, +/−/*, Enter, F2 verwenden. „⊟“ in der Kopfzeile klappt alles außer dem Pfad zu.
 uk: Видалення

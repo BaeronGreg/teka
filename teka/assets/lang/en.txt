@@ -2781,8 +2781,8 @@ uk: Список файлів
 en: File list
 uk: Відображення
 en: Display
-uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування глобальні фільтри приховати контекстне меню правий клік
-en: power selection drive buttons checkboxes tips slow click rename global filters hide context menu right click
+uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути глобальні фільтри приховати контекстне меню правий клік
+en: power selection drive buttons checkboxes tips slow click rename global filters hide context menu right click icon click open expand
 uk: Мітки
 en: Labels
 uk: мітка мітки колір назви кружечок фільтр
@@ -2807,8 +2807,8 @@ uk: власні стовпці вираз формула evaluator regex обч
 en: custom columns expression formula evaluator regex calculation column
 uk: Поведінка дерева
 en: Tree behavior
-uk: дерево розгортати шлях згортати цей пк
-en: tree expand path collapse this pc
+uk: дерево розгортати шлях згортати цей пк значок клік гілка
+en: tree expand path collapse this pc icon click branch
 uk: Операції з файлами
 en: File operations
 uk: копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут
@@ -3009,6 +3009,8 @@ uk: Підказки при наведенні на файл (тип, розмі
 en: Tooltips when hovering a file (type, size, dates, photo thumbnail)
 uk: Повільний подвійний клік по назві — перейменувати
 en: Slow double-click on a name — rename
+uk: Клік по значку в таблиці: теку розгорнути на місці, файл відкрити
+en: Click on an icon in the table: expand a folder in place, open a file
 uk: Режим Power: клік і стрілки не скидають виділення (виділяють клік, пробіл, Insert)
 en: Power mode: clicks and arrows keep the selection (click, Space, Insert select)
 uk: Кнопки дисків над списком (C: D: … зі смужкою заповнення)
@@ -3045,6 +3047,8 @@ uk: Розгортати в дереві шлях до теки активної
 en: Expand the path to the active pane’s folder in the tree and scroll to it
 uk: Перехід у «Цей ПК» (кнопка «Додому») згортає всі гілки дерева
 en: Going to This PC (the Home button) collapses all tree branches
+uk: Клік по значку теки розгортає чи згортає її гілку (клік по назві — перейти в теку)
+en: Clicking a folder icon expands or collapses its branch (clicking the name opens the folder)
 uk: Дерево з клавіатури: клацніть теку в дереві — далі стрілки, +/−/*, Enter, F2. «⊟» у заголовку — згорнути все, крім шляху.
 en: Tree from the keyboard: click a folder in the tree, then use the arrows, +/−/*, Enter, F2. “⊟” in the header collapses all except the path.
 uk: Видалення

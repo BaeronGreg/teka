@@ -2781,8 +2781,8 @@ uk: Список файлів
 fr: Liste des fichiers
 uk: Відображення
 fr: Affichage
-uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування глобальні фільтри приховати контекстне меню правий клік
-fr: power sélection boutons lecteurs cases à cocher info-bulles clic lent renommer filtres globaux masquer menu contextuel clic droit
+uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути глобальні фільтри приховати контекстне меню правий клік
+fr: power sélection boutons lecteurs cases à cocher info-bulles clic lent renommer filtres globaux masquer menu contextuel clic droit icône clic ouvrir déplier
 uk: Мітки
 fr: Étiquettes
 uk: мітка мітки колір назви кружечок фільтр
@@ -2807,8 +2807,8 @@ uk: власні стовпці вираз формула evaluator regex обч
 fr: colonnes personnalisées expression formule évaluateur regex calcul colonne
 uk: Поведінка дерева
 fr: Comportement de l’arborescence
-uk: дерево розгортати шлях згортати цей пк
-fr: arborescence développer chemin réduire ce pc
+uk: дерево розгортати шлях згортати цей пк значок клік гілка
+fr: arborescence développer chemin réduire ce pc icône clic branche
 uk: Операції з файлами
 fr: Opérations sur les fichiers
 uk: копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут
@@ -3009,6 +3009,8 @@ uk: Підказки при наведенні на файл (тип, розмі
 fr: Info-bulles au survol d’un fichier (type, taille, dates, miniature de la photo)
 uk: Повільний подвійний клік по назві — перейменувати
 fr: Double-clic lent sur un nom — renommer
+uk: Клік по значку в таблиці: теку розгорнути на місці, файл відкрити
+fr: Clic sur une icône du tableau : déplier le dossier sur place, ouvrir le fichier
 uk: Режим Power: клік і стрілки не скидають виділення (виділяють клік, пробіл, Insert)
 fr: Mode Power : les clics et les flèches conservent la sélection (clic, Espace, Inser sélectionnent)
 uk: Кнопки дисків над списком (C: D: … зі смужкою заповнення)
@@ -3045,6 +3047,8 @@ uk: Розгортати в дереві шлях до теки активної
 fr: Développer dans l’arborescence le chemin du dossier du volet actif et y faire défiler
 uk: Перехід у «Цей ПК» (кнопка «Додому») згортає всі гілки дерева
 fr: Aller dans Ce PC (bouton Accueil) réduit toutes les branches de l’arborescence
+uk: Клік по значку теки розгортає чи згортає її гілку (клік по назві — перейти в теку)
+fr: Un clic sur l'icône d'un dossier déplie ou replie sa branche (un clic sur le nom ouvre le dossier)
 uk: Дерево з клавіатури: клацніть теку в дереві — далі стрілки, +/−/*, Enter, F2. «⊟» у заголовку — згорнути все, крім шляху.
 fr: Arborescence au clavier : cliquez sur un dossier de l’arborescence, puis utilisez les flèches, +/−/*, Entrée, F2. « ⊟ » dans l’en-tête réduit tout sauf le chemin.
 uk: Видалення

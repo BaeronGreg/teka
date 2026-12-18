@@ -2,6 +2,10 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.46.32
+- **Click an icon in the folder tree to expand or collapse its branch** (optional, Settings → Startup and navigation → Folder tree). A click on the folder's name still opens it in the pane; the icon gets an outline under the pointer. Off by default.
+- **Click an icon in the Details table** (optional, Settings → File list → Display): a folder expands in place, a file opens, a folder inside an archive or search results opens. A click on the name or the rest of the row only selects, as before; Ctrl/Shift+click keeps the usual selection. Off by default.
+
 ### What's new in 0.46.31
 - **Ask before copying or moving** (Settings → File operations → Deletion and archives): don't ask (default), ask before moving, or ask before copying and moving. The question — “Move 3 objects → «dst»?” — comes before the job is queued, from buttons, menus, Ctrl+V and drag and drop alike; Enter is Yes, Esc is No. Unpacking from an archive and transfers to a server don't ask.
 - The “Name” column header lines up with the file icons instead of touching the pane edge.

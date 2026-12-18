@@ -60,6 +60,7 @@ impl App {
                         collections: &colls,
                         follow: self.nav.tree_follow,
                         collapse_pc: self.nav.tree_collapse_pc,
+                        icon_expand: self.nav.tree_icon_expand,
                     };
                     self.tree.ui(ui, &mut cx);
                 });
@@ -147,6 +148,7 @@ impl App {
             list_font: self.nav.list_font,
             list_mono: self.nav.list_mono,
             slow_rename: self.nav.slow_rename,
+            icon_click: self.nav.list_icon_click,
             power: self.nav.power_select,
             drive_buttons: self.nav.drive_buttons,
             file_types: &self.nav.file_types,
