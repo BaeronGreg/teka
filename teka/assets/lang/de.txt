@@ -163,8 +163,8 @@ uk: Про програму
 de: Über
 uk: ✎ Редагування меню
 de: ✎ Menüs bearbeiten
-uk: Відкрийте меню: позначка — показувати пункт, ▲▼ — порядок; крайній пункт ▲▼ переходить у сусідню групу, підменю чи меню
-de: Menü öffnen: Das Kontrollkästchen blendet einen Eintrag ein oder aus, ▲▼ ändern die Reihenfolge; ▲▼ beim ersten oder letzten Eintrag verschiebt ihn in die benachbarte Gruppe, das Untermenü oder Menü
+uk: Відкрийте меню: позначка — показувати пункт; щоб пересунути пункт, клацніть його й натискайте «Вище» чи «Нижче» внизу меню (крайній переходить у сусідню групу, підменю чи меню)
+de: Menü öffnen: Das Kontrollkästchen blendet einen Eintrag ein oder aus; zum Verschieben den Eintrag anklicken und unten im Menü „Nach oben“ oder „Nach unten“ drücken (der erste oder letzte wechselt in die benachbarte Gruppe, das Untermenü oder Menü)
 uk: ✔ Готово
 de: ✔ Fertig
 uk: ↺ Типові
@@ -2903,8 +2903,8 @@ uk: Компактні
 de: Kompakt
 uk: Звичайні
 de: Normal
-uk: Кнопки панелі інструментів — галочка показує кнопку; порядок змінюється перетягуванням за ☰ або стрілками:
-de: Symbolleisten-Schaltflächen — das Kontrollkästchen zeigt eine Schaltfläche an; Reihenfolge durch Ziehen an ☰ oder mit den Pfeilen ändern:
+uk: Кнопки панелі інструментів — галочка показує кнопку; порядок змінюється перетягуванням за ☰ або кнопками під списком (спершу клацніть пункт):
+de: Symbolleisten-Schaltflächen — das Kontrollkästchen zeigt eine Schaltfläche an; Reihenfolge durch Ziehen an ☰ oder mit den Schaltflächen unter der Liste ändern (zuerst den Eintrag anklicken):
 uk: ▶ {l}  (власна)
 de: ▶ {l}  (eigene)
 uk: Типовий порядок
@@ -3285,8 +3285,8 @@ uk: // у «Завантаженнях» — лише нові архіви й �
 de: // in Downloads — nur neue Archive und Installer\nif file_name(dir()) == \"Downloads\" {\n    filter(\"*.zip;*.7z;*.exe;*.msi\");\n}
 uk: Пункти «Теки» в контекстному меню
 de: Teka-Einträge im Kontextmenü
-uk: Зніміть позначку, щоб сховати пункт; ▲▼ — порядок (діє в межах групи між роздільниками). Деякі пункти з'являються лише для певного виділення (тека, архів, фото). Компактне чи повне меню — «Список файлів → Відображення».
-de: Eintrag abwählen, um ihn auszublenden; ▲▼ ändern die Reihenfolge (innerhalb einer Gruppe zwischen Trennlinien). Manche Einträge erscheinen nur bei einer bestimmten Auswahl (Ordner, Archiv, Foto). Kompaktes oder vollständiges Menü — „Dateiliste → Anzeige“.
+uk: Зніміть позначку, щоб сховати пункт. Щоб змінити порядок, перетягніть пункт за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком (діє в межах групи між роздільниками). Деякі пункти з'являються лише для певного виділення (тека, архів, фото). Компактне чи повне меню — «Список файлів → Відображення».
+de: Eintrag abwählen, um ihn auszublenden. Für die Reihenfolge einen Eintrag am Griff links ziehen oder anklicken und unter der Liste „Nach oben“ oder „Nach unten“ drücken (innerhalb einer Gruppe zwischen Trennlinien). Manche Einträge erscheinen nur bei einer bestimmten Auswahl (Ordner, Archiv, Foto). Kompaktes oder vollständiges Menü — „Dateiliste → Anzeige“.
 uk: ↺ Показати всі пункти в типовому порядку
 de: ↺ Alle Einträge in Standardreihenfolge anzeigen
 uk: Програми, що перетворюють файл на PNG для мініатюр і переглядача: ImageMagick, ffmpeg (кадр з відео), Inkscape… У «Аргументах» {in} — файл, {out} — PNG, який має з'явитися, {size} — потрібний розмір. Програма запускається без вікна, найдовше 30 с. Вбудовані PSD/TGA мають перевагу.
@@ -4430,3 +4430,9 @@ uk: Бібліотеки першими
 de: Bibliotheken zuerst
 uk: Розгорнуті лише бібліотеки, «Цей ПК» і сервери
 de: Nur Bibliotheken, „Dieser PC“ und Server sind aufgeklappt
+uk: Клацніть пункт у списку, щоб пересунути його
+de: Einen Eintrag in der Liste anklicken, um ihn zu verschieben
+uk: Щоб змінити порядок, перетягніть розділ за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком.
+de: Für die Reihenfolge einen Abschnitt am Griff links ziehen oder anklicken und unter der Liste „Nach oben“ oder „Nach unten“ drücken.
+uk: Перетягніть, щоб змінити порядок
+de: Ziehen, um die Reihenfolge zu ändern

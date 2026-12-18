@@ -9,6 +9,7 @@ use crate::theme::{Theme, ThemeKind, ACCENTS};
 mod basic;
 mod extra;
 mod look;
+pub mod reorder;
 
 use look::{check, head, note, radio, sub};
 
@@ -632,31 +633,20 @@ impl SettingsWin {
                     radio(ui, &mut self.s.toolbar_size, 2, crate::i18n::t("Великі"));
                 });
                 ui.add_space(8.0);
-                ui.add(egui::Label::new(crate::i18n::t("Кнопки панелі інструментів — галочка показує кнопку; порядок змінюється перетягуванням за ☰ або стрілками:")).selectable(false));
+                ui.add(egui::Label::new(crate::i18n::t("Кнопки панелі інструментів — галочка показує кнопку; порядок змінюється перетягуванням за ☰ або кнопками під списком (спершу клацніть пункт):")).selectable(false));
                 ui.add_space(4.0);
                 let mut items = toolbar_items(&self.s.toolbar_order, &self.s.custom);
-                let mut moved: Option<(usize, usize)> = None;
-                let n = items.len();
                 for (i, id) in items.iter().enumerate() {
                     let label = match id.strip_prefix("c:") {
                         Some(l) => crate::tr!("▶ {l}  (власна)", l),
                         None => TOOLBAR.iter().find(|t| t.0 == id).map(|t| crate::i18n::t(t.1).to_string()).unwrap_or_default(),
                     };
                     let row = ui.horizontal(|ui| {
-                        let h = ui.dnd_drag_source(ui.scope_id().with(("tb-item", i)), i, |ui| {
-                            if let Some(im) = crate::menuicons::gimage(ui.ctx(), "☰", crate::theme::pal().dim, 14.0) {
-                                ui.add(im);
-                            }
-                        });
-                        h.response.on_hover_cursor(egui::CursorIcon::Grab);
-                        if ui.add_enabled(i > 0, crate::menuicons::gbutton(ui, "⏶").small()).clicked() {
-                            moved = Some((i, i - 1));
-                        }
-                        if ui.add_enabled(i + 1 < n, crate::menuicons::gbutton(ui, "⏷").small()).clicked() {
-                            moved = Some((i, i + 2));
-                        }
+                        reorder::grip(ui, "toolbar", i, id);
                         let mut on = !self.s.toolbar_hidden.iter().any(|h| h == id);
-                        let ch = check(ui, &mut on, label);
+                        let ch = check(ui, &mut on, "").on_hover_text(crate::i18n::t("Показувати на панелі інструментів"));
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        reorder::row(ui, PREFS, "toolbar", id, shown_text(&label, on), true);
                         if ch.changed() {
                             if on {
                                 self.s.toolbar_hidden.retain(|h| h != id);
@@ -665,26 +655,20 @@ impl SettingsWin {
                             }
                         }
                     });
-                    let r = row.response;
-                    if let Some(from) = r.dnd_hover_payload::<usize>() {
-                        if *from != i {
-                            let y = if *from < i { r.rect.bottom() } else { r.rect.top() };
-                            ui.painter().hline(r.rect.x_range(), y, egui::Stroke::new(2.0_f32, crate::theme::pal().accent));
-                        }
-                    }
-                    if let Some(from) = r.dnd_release_payload::<usize>() {
-                        moved = Some((*from, if *from < i { i + 1 } else { i }));
-                    }
+                    reorder::target(ui, PREFS, "toolbar", i, row.response.rect.y_range());
                 }
-                if let Some((from, to)) = moved {
-                    let it = items.remove(from);
-                    let to = if to > from { to - 1 } else { to };
-                    items.insert(to.min(items.len()), it);
+                if let Some(m) = reorder::moved(ui, PREFS, "toolbar", &items, 0) {
+                    reorder::shift(&mut items, m);
                     self.s.toolbar_order = items;
                 }
-                if ui.button(crate::i18n::t("Типовий порядок")).clicked() {
-                    self.s.toolbar_order.clear();
-                }
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    reorder::buttons(ui, PREFS, "toolbar", false);
+                    ui.add_space(10.0);
+                    if ui.button(crate::i18n::t("Типовий порядок")).clicked() {
+                        self.s.toolbar_order.clear();
+                    }
+                });
             }
             2 => {
                 ui.label(crate::i18n::t("Кнопки, що запускають програми. У аргументах можна писати:"));
@@ -1321,37 +1305,33 @@ mod tests {
     }
 }
 
+/// Вікно налаштувань у `reorder`.
+const PREFS: &str = "prefs";
+
+/// Назва пункту списку; схований — блідий і закреслений.
+fn shown_text(s: &str, on: bool) -> RichText {
+    let t = RichText::new(s);
+    if on { t } else { t.color(crate::theme::pal().dim).strikethrough() }
+}
+
 /// Редактор розділів дерева: порядок, видимість, розгорнуто на старті (0.46.34).
 fn tree_sections(ui: &mut egui::Ui, saved: &mut Vec<crate::tree::TreeSection>) {
     use crate::tree::{layout, layout_libs_first, SECTIONS};
     head(ui, crate::i18n::t("Розділи дерева"));
+    note(ui, crate::i18n::t("Щоб змінити порядок, перетягніть розділ за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком."));
     let mut l = layout(saved);
     let before = l.clone();
-    let mut swap = None;
-    egui::Grid::new("tree-sections").num_columns(4).spacing([14.0, 4.0]).show(ui, |ui| {
+    egui::Grid::new("tree-sections").num_columns(4).min_col_width(0.0).spacing([10.0, 4.0]).show(ui, |ui| {
         ui.label("");
         ui.weak(crate::i18n::t("Розділ"));
         ui.weak(crate::i18n::t("Показувати"));
         ui.weak(crate::i18n::t("Розгорнуто на старті"));
         ui.end_row();
-        let n = l.len();
         for (i, s) in l.iter_mut().enumerate() {
             let Some((_, name, open)) = SECTIONS.iter().find(|d| d.0 == s.id) else { continue };
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 3.0;
-                if ui.add_enabled(i > 0, crate::menuicons::gbutton(ui, "⏶").small()).on_hover_text(crate::i18n::t("Вище")).clicked() {
-                    swap = Some((i, i - 1));
-                }
-                if ui.add_enabled(i + 1 < n, crate::menuicons::gbutton(ui, "⏷").small()).on_hover_text(crate::i18n::t("Нижче")).clicked() {
-                    swap = Some((i, i + 1));
-                }
-            });
-            let name = crate::i18n::t(name);
-            if s.visible {
-                ui.label(name);
-            } else {
-                ui.weak(name);
-            }
+            reorder::grip(ui, "tree", i, &s.id);
+            let r = reorder::row(ui, PREFS, "tree", &s.id, shown_text(crate::i18n::t(name), s.visible), false);
+            reorder::target(ui, PREFS, "tree", i, r.rect.y_range());
             check(ui, &mut s.visible, "");
             if open.is_some() {
                 ui.add_enabled_ui(s.visible, |ui| check(ui, &mut s.open, ""));
@@ -1361,10 +1341,14 @@ fn tree_sections(ui: &mut egui::Ui, saved: &mut Vec<crate::tree::TreeSection>) {
             ui.end_row();
         }
     });
-    if let Some((a, b)) = swap {
-        l.swap(a, b);
+    let keys: Vec<String> = l.iter().map(|s| s.id.clone()).collect();
+    if let Some(m) = reorder::moved(ui, PREFS, "tree", &keys, 0) {
+        reorder::shift(&mut l, m);
     }
+    ui.add_space(4.0);
     ui.horizontal(|ui| {
+        reorder::buttons(ui, PREFS, "tree", false);
+        ui.add_space(10.0);
         if ui.button(crate::i18n::t("Типовий вигляд")).clicked() {
             l = layout(&[]);
         }

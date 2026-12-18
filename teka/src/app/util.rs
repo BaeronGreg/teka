@@ -1,6 +1,7 @@
 //! Дрібниці: значки й кнопки, `HOTKEYS` (текст довідки), шпалери, часто відвідувані теки, стиль egui, діалог формату теки,
 //! формати й підписи вкладок, «пружинні» цілі (винесено з app.rs, 0.34).
 
+use crate::settings::reorder;
 use super::*;
 
 pub fn uv() -> Rect {
@@ -193,46 +194,48 @@ pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool>
     });
     ui.separator();
     ui.label(RichText::new(crate::i18n::t("Стовпці (у порядку показу)")).strong());
-    let mut action: Option<(usize, i32)> = None;
-    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-        egui::Grid::new("fmt-cols").num_columns(4).spacing([8.0, 3.0]).show(ui, |ui| {
+    let mut remove: Option<usize> = None;
+    let mv = egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+        egui::Grid::new("fmt-cols").num_columns(5).min_col_width(0.0).spacing([8.0, 3.0]).show(ui, |ui| {
             let n = f.cols.len();
             for i in 0..n {
                 let k = f.cols[i];
-                ui.label(k.title());
                 if k == SortKey::Name {
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        ui.add_space(6.0);
+                        ui.label(k.title());
+                    });
                     ui.label(RichText::new(crate::i18n::t("решта ширини")).small().color(dim()));
                     ui.label("");
-                    ui.label("");
                 } else {
+                    let key = format!("{k:?}");
+                    reorder::grip(ui, "cols", i, &key);
+                    let r = reorder::row(ui, "fmt", "cols", &key, RichText::new(k.title()), false);
+                    reorder::target(ui, "fmt", "cols", i, r.rect.y_range());
                     let mut w = f.width_of(k);
                     if ui.add(egui::DragValue::new(&mut w).range(36.0..=1200.0).suffix(" pt")).changed() {
                         f.set_width(k, w);
                     }
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(i > 1, crate::menuicons::gbutton(ui, "⏶").small()).clicked() {
-                            action = Some((i, -1));
-                        }
-                        if ui.add_enabled(i + 1 < n, crate::menuicons::gbutton(ui, "⏷").small()).clicked() {
-                            action = Some((i, 1));
-                        }
-                    });
                     if ui.small_button("✕").on_hover_text(crate::i18n::t("Прибрати стовпець")).clicked() {
-                        action = Some((i, 0));
+                        remove = Some(i);
                     }
                 }
                 ui.end_row();
             }
         });
-    });
-    match action {
-        Some((i, 0)) => {
-            f.cols.remove(i);
-        }
-        Some((i, d)) => f.cols.swap(i, (i as i32 + d) as usize),
-        None => {}
+        let keys: Vec<String> = f.cols.iter().map(|k| format!("{k:?}")).collect();
+        reorder::moved(ui, "fmt", "cols", &keys, 1)
+    })
+    .inner;
+    if let Some(m) = mv {
+        reorder::shift(&mut f.cols, m);
+    } else if let Some(i) = remove {
+        f.cols.remove(i);
     }
     ui.horizontal(|ui| {
+        reorder::buttons(ui, "fmt", "cols", false);
+        ui.separator();
         ui.menu_button(crate::i18n::t("+ Додати стовпець ▾"), |ui| {
             for (ci, cat) in crate::columns::CATS.iter().enumerate() {
                 ui.menu_button(crate::i18n::t(cat), |ui| {

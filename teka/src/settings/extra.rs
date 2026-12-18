@@ -102,7 +102,7 @@ impl SettingsWin {
             }
             24 => {
                 head(ui, crate::i18n::t("Пункти «Теки» в контекстному меню"));
-                note(ui, crate::i18n::t("Зніміть позначку, щоб сховати пункт; ▲▼ — порядок (діє в межах групи між роздільниками). Деякі пункти з'являються лише для певного виділення (тека, архів, фото). Компактне чи повне меню — «Список файлів → Відображення»."));
+                note(ui, crate::i18n::t("Зніміть позначку, щоб сховати пункт. Щоб змінити порядок, перетягніть пункт за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком (діє в межах групи між роздільниками). Деякі пункти з'являються лише для певного виділення (тека, архів, фото). Компактне чи повне меню — «Список файлів → Відображення»."));
                 ui.add_space(4.0);
                 for (kind, title) in crate::ctxmenu::KINDS {
                     egui::CollapsingHeader::new(crate::i18n::t(title)).id_salt(("ctxmenu", *kind)).default_open(*kind == "sel").show(ui, |ui| {
@@ -116,9 +116,13 @@ impl SettingsWin {
                             .collect();
                         list.sort_by_key(|x| (x.0, x.1));
                         let list: Vec<String> = list.into_iter().map(|x| x.2).collect();
-                        let mut mv = None;
+                        // довгий список — у боксі зі своєю смугою прокрутки; кнопки порядку — під ним
+                        let long = list.len() > 12;
+                        let mv = egui::Frame::group(ui.style()).show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt(("ctx-box", *kind)).max_height(if long { 300.0 } else { f32::INFINITY }).auto_shrink([false, true]).show(ui, |ui| {
                         for (i, l) in list.iter().enumerate() {
-                            ui.horizontal(|ui| {
+                            let row = ui.horizontal(|ui| {
+                                reorder::grip(ui, kind, i, l);
                                 let key = crate::ctxmenu::hide_key(kind, l);
                                 let pos = n.ctx_hidden.iter().position(|h| *h == key);
                                 let mut on = pos.is_none();
@@ -130,18 +134,18 @@ impl SettingsWin {
                                         None => n.ctx_hidden.push(key),
                                     }
                                 }
-                                if ui.add_enabled(i > 0, egui::Button::new("▲").small()).on_hover_text(crate::i18n::t("Вище")).clicked() {
-                                    mv = Some((i, i - 1));
-                                }
-                                if ui.add_enabled(i + 1 < list.len(), egui::Button::new("▼").small()).on_hover_text(crate::i18n::t("Нижче")).clicked() {
-                                    mv = Some((i, i + 1));
-                                }
-                                ui.label(if on { RichText::new(crate::i18n::t(l)) } else { RichText::new(crate::i18n::t(l)).weak().strikethrough() });
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                reorder::row(ui, PREFS, kind, l, shown_text(crate::i18n::t(l), on), true);
                             });
+                            reorder::target(ui, PREFS, kind, i, row.response.rect.y_range());
                         }
-                        if let Some((a, b)) = mv {
+                        reorder::moved(ui, PREFS, kind, &list, 0)
+                        }).inner
+                        }).inner;
+                        ui.horizontal(|ui| reorder::buttons(ui, PREFS, kind, false));
+                        if let Some(m) = mv {
                             let mut k = list.clone();
-                            k.swap(a, b);
+                            reorder::shift(&mut k, m);
                             n.ctx_order.insert(kind.to_string(), k);
                         }
                     });
@@ -207,36 +211,30 @@ impl SettingsWin {
                                 remove = Some(bi);
                             }
                         });
-                        let mut op: Option<(usize, i32)> = None;
+                        let mut remove_item: Option<usize> = None;
+                        let bar = format!("bar{bi}");
                         ui.horizontal_wrapped(|ui| {
                             for (k, id) in b.items.iter().enumerate() {
-                                egui::Frame::default().stroke(ui.visuals().widgets.inactive.bg_stroke).corner_radius(4.0).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        if ui.small_button("◀").on_hover_text(crate::i18n::t("Лівіше")).clicked() {
-                                            op = Some((k, -1));
-                                        }
-                                        ui.label(crate::userbars::label(id));
-                                        if ui.small_button("▶").on_hover_text(crate::i18n::t("Правіше")).clicked() {
-                                            op = Some((k, 1));
-                                        }
-                                        if ui.small_button("✕").clicked() {
-                                            op = Some((k, 0));
-                                        }
-                                    });
-                                });
+                                // без вкладеної рамки: інакше рядок не переноситься й розпирає вікно.
+                                // однакових пунктів (роздільників) може бути кілька — ключ за місцем
+                                reorder::row(ui, PREFS, &bar, &k.to_string(), RichText::new(crate::userbars::label(id)), false);
+                                if ui.small_button("✕").on_hover_text(crate::i18n::t("Прибрати")).clicked() {
+                                    remove_item = Some(k);
+                                }
+                                ui.add_space(8.0);
                             }
                         });
-                        match op {
-                            Some((k, 0)) => {
-                                b.items.remove(k);
-                            }
-                            Some((k, d)) => {
-                                let j = k as i32 + d;
-                                if j >= 0 && (j as usize) < b.items.len() {
-                                    b.items.swap(k, j as usize);
-                                }
-                            }
-                            None => {}
+                        let keys: Vec<String> = (0..b.items.len()).map(|k| k.to_string()).collect();
+                        if let Some((i, j)) = reorder::moved(ui, PREFS, &bar, &keys, 0) {
+                            reorder::shift(&mut b.items, (i, j));
+                            reorder::select(ui.ctx(), PREFS, &bar, &j.to_string());
+                        }
+                        if !b.items.is_empty() {
+                            ui.horizontal(|ui| reorder::buttons(ui, PREFS, &bar, true));
+                        }
+                        if let Some(k) = remove_item {
+                            b.items.remove(k);
+                            reorder::select(ui.ctx(), PREFS, "", "");
                         }
                         ui.horizontal(|ui| {
                             ui.menu_button(crate::i18n::t("+ Команда ▾"), |ui| {

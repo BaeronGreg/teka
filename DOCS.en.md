@@ -106,6 +106,12 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.35
+- **Simpler reordering in lists.** Instead of two arrows next to every row, click an item and press “Up” or “Down” below the list, or drag it by the handle on the left. This applies to the toolbar buttons, context menu items, folder tree sections and the columns in “Folder format”. Your own toolbars have “Left” and “Right” below the buttons.
+- **Long context menu lists sit in a box with its own scrollbar**, so the buttons below it are always at hand.
+- **Customize menu items…**: click an item and move it with “Up” and “Down” at the bottom of the menu; the first or last item still moves to the neighbouring group.
+- The buttons of your own toolbar wrap to the next line in Settings instead of stretching the window.
+
 ### What's new in 0.46.34
 - **Arrange the folder tree sections** (Settings → Startup and navigation → Folder tree → Tree sections). Libraries, Desktop, This PC, Network, Recycle Bin, cloud storage, Servers, Collections, Home and Favorites can be moved up and down, hidden, and set to start expanded or collapsed. “Libraries first” is a ready layout with only Libraries, This PC and Servers expanded; “Default layout” brings back the usual view. Nothing changes until you edit the list.
 - **A “✕” on every tab** (optional, Settings → Interface → Animations and layout), in the second row of a tab stack too. Locked tabs and the only tab of a pane have no “✕”. Off by default.
@@ -521,12 +527,12 @@ Menu, button and setting names below are given as they appear in the English int
 - Internals: the menu bar and the settings pages were moved to separate files — this does not affect how the program works.
 
 ### What's new in 0.32
-- **Your own context menu** — Settings → File list → Context menu: Teka's items for selected files, empty space, drives and the tree can be hidden (clear the checkbox) or reordered with the ▲▼ arrows (within a group between separators). Works both in the compact menu and inside “More Teka ▸”. “Show all items in the default order” restores everything.
+- **Your own context menu** — Settings → File list → Context menu: Teka's items for selected files, empty space, drives and the tree can be hidden (clear the checkbox) or reordered: drag by the handle on the left, or click and press “Up” or “Down” below the list (within a group between separators). Works both in the compact menu and inside “More Teka ▸”. “Show all items in the default order” restores everything.
 - **New Rhai events** (Settings → Toolbars → Events): “when the selection changed” (fires when the selection has not changed for 0.4 s — not on every arrow key) and “when a file operation finished” (copy, move, delete…; `event_data()` gives `title`, `ok`, `error`, `secs`). Examples: the total size of the selected files in the status bar; a message about long operations and errors.
 - Internals: the execution of actions was split by topic (navigation, view, files, tools) — this does not affect how the program works.
 
 ### What's new in 0.31
-- **Order of menu items**: in Settings → Customize menu items… mode, each item has ▲▼ arrows — they move the item within its group (between separators). “Defaults” in the menu bar shows all items and restores the default order.
+- **Order of menu items**: in Settings → Customize menu items… mode, click an item — “Up” and “Down” at the bottom of the menu move it within its group (between separators), and the first or last one to the neighbouring group. “Defaults” in the menu bar shows all items and restores the default order.
 - **Events (Rhai scripts)** — Settings → Toolbars → Events: a script at Teka's launch and a script on entering a folder (for example, show the number of photos or turn on a filter in Downloads). `event()` tells which event fired.
 - **External decoders** — Settings → Viewer → External decoders: any program that can make a PNG from a file (ImageMagick, ffmpeg — a frame of a video, Inkscape) gives thumbnails and preview for its extensions. Ready-made samples are included.
 - Internals: the large `app.rs` file was split into several files by topic — this does not affect how the program works.
@@ -645,7 +651,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **Checkbox mode**: Edit → Checkbox mode — a checkbox next to each file; clicking it adds the file to or removes it from the selection without touching the rest.
 - **Dragging tabs**: a tab can be dragged to another place of the strip or into the other pane's strip.
 - **Copy / move with a filter** (Copy ▾ / Move ▾ → “… with filter”): only files matching a pattern, minus exclusions, by size and age; the folder structure is kept (or everything goes into one folder); in the queue, with Ctrl+Z.
-- **Toolbar editor**: Settings → Toolbar — button order (drag by ☰ or the arrows), turning buttons on/off, custom buttons among the built-in ones. Custom buttons can be shown in the Tools menu and removed from the toolbar (Settings → Custom buttons).
+- **Toolbar editor**: Settings → Toolbar — button order (drag by the handle on the left, or “Up” and “Down” below the list), turning buttons on/off, custom buttons among the built-in ones. Custom buttons can be shown in the Tools menu and removed from the toolbar (Settings → Custom buttons).
 - In the viewer, the zoom, rotate, slideshow and wallpaper buttons are hidden for documents.
 
 ### What's new in 0.13

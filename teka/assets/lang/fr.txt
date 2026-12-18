@@ -163,8 +163,8 @@ uk: Про програму
 fr: À propos
 uk: ✎ Редагування меню
 fr: ✎ Modification des menus
-uk: Відкрийте меню: позначка — показувати пункт, ▲▼ — порядок; крайній пункт ▲▼ переходить у сусідню групу, підменю чи меню
-fr: Ouvrez un menu : la case affiche ou masque un élément, ▲▼ changent l’ordre ; ▲▼ sur le premier ou le dernier élément le déplace vers le groupe, sous-menu ou menu voisin
+uk: Відкрийте меню: позначка — показувати пункт; щоб пересунути пункт, клацніть його й натискайте «Вище» чи «Нижче» внизу меню (крайній переходить у сусідню групу, підменю чи меню)
+fr: Ouvrez un menu : la case affiche ou masque un élément ; pour le déplacer, cliquez dessus puis sur « Monter » ou « Descendre » en bas du menu (le premier ou le dernier passe au groupe, sous-menu ou menu voisin)
 uk: ✔ Готово
 fr: ✔ Terminé
 uk: ↺ Типові
@@ -2903,8 +2903,8 @@ uk: Компактні
 fr: Compact
 uk: Звичайні
 fr: Normal
-uk: Кнопки панелі інструментів — галочка показує кнопку; порядок змінюється перетягуванням за ☰ або стрілками:
-fr: Boutons de la barre d’outils — la case affiche un bouton ; changez l’ordre en faisant glisser ☰ ou avec les flèches :
+uk: Кнопки панелі інструментів — галочка показує кнопку; порядок змінюється перетягуванням за ☰ або кнопками під списком (спершу клацніть пункт):
+fr: Boutons de la barre d’outils — la case affiche un bouton ; changez l’ordre en faisant glisser ☰ ou avec les boutons sous la liste (cliquez d’abord sur un élément) :
 uk: ▶ {l}  (власна)
 fr: ▶ {l}  (personnalisé)
 uk: Типовий порядок
@@ -3285,8 +3285,8 @@ uk: // у «Завантаженнях» — лише нові архіви й �
 fr: // dans Téléchargements — seulement les nouvelles archives et installeurs\nif file_name(dir()) == \"Downloads\" || file_name(dir()) == \"Téléchargements\" {\n    filter(\"*.zip;*.7z;*.exe;*.msi\");\n}
 uk: Пункти «Теки» в контекстному меню
 fr: Éléments Teka dans le menu contextuel
-uk: Зніміть позначку, щоб сховати пункт; ▲▼ — порядок (діє в межах групи між роздільниками). Деякі пункти з'являються лише для певного виділення (тека, архів, фото). Компактне чи повне меню — «Список файлів → Відображення».
-fr: Décochez un élément pour le masquer ; ▲▼ changent l’ordre (au sein d’un groupe entre séparateurs). Certains éléments n’apparaissent que pour une sélection donnée (dossier, archive, photo). Menu compact ou complet — « Liste des fichiers → Affichage ».
+uk: Зніміть позначку, щоб сховати пункт. Щоб змінити порядок, перетягніть пункт за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком (діє в межах групи між роздільниками). Деякі пункти з'являються лише для певного виділення (тека, архів, фото). Компактне чи повне меню — «Список файлів → Відображення».
+fr: Décochez un élément pour le masquer. Pour changer l’ordre, faites glisser un élément par la poignée à gauche, ou cliquez dessus puis sur « Monter » ou « Descendre » sous la liste (au sein d’un groupe entre séparateurs). Certains éléments n’apparaissent que pour une sélection donnée (dossier, archive, photo). Menu compact ou complet — « Liste des fichiers → Affichage ».
 uk: ↺ Показати всі пункти в типовому порядку
 fr: ↺ Afficher tous les éléments dans l’ordre par défaut
 uk: Програми, що перетворюють файл на PNG для мініатюр і переглядача: ImageMagick, ffmpeg (кадр з відео), Inkscape… У «Аргументах» {in} — файл, {out} — PNG, який має з'явитися, {size} — потрібний розмір. Програма запускається без вікна, найдовше 30 с. Вбудовані PSD/TGA мають перевагу.
@@ -4430,3 +4430,9 @@ uk: Бібліотеки першими
 fr: Bibliothèques en premier
 uk: Розгорнуті лише бібліотеки, «Цей ПК» і сервери
 fr: Seuls les bibliothèques, « Ce PC » et les serveurs sont développés
+uk: Клацніть пункт у списку, щоб пересунути його
+fr: Cliquez sur un élément de la liste pour le déplacer
+uk: Щоб змінити порядок, перетягніть розділ за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком.
+fr: Pour changer l’ordre, faites glisser une section par la poignée à gauche, ou cliquez dessus puis sur « Monter » ou « Descendre » sous la liste.
+uk: Перетягніть, щоб змінити порядок
+fr: Faites glisser pour changer l’ordre

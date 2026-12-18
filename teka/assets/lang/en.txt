@@ -163,8 +163,8 @@ uk: Про програму
 en: About
 uk: ✎ Редагування меню
 en: ✎ Editing menus
-uk: Відкрийте меню: позначка — показувати пункт, ▲▼ — порядок; крайній пункт ▲▼ переходить у сусідню групу, підменю чи меню
-en: Open a menu: the checkbox shows or hides an item, ▲▼ change the order; ▲▼ on the first or last item moves it to the neighbouring group, submenu or menu
+uk: Відкрийте меню: позначка — показувати пункт; щоб пересунути пункт, клацніть його й натискайте «Вище» чи «Нижче» внизу меню (крайній переходить у сусідню групу, підменю чи меню)
+en: Open a menu: the checkbox shows or hides an item; to move an item, click it and press “Up” or “Down” at the bottom of the menu (the first or last item moves to the neighbouring group, submenu or menu)
 uk: ✔ Готово
 en: ✔ Done
 uk: ↺ Типові
@@ -2903,8 +2903,8 @@ uk: Компактні
 en: Compact
 uk: Звичайні
 en: Normal
-uk: Кнопки панелі інструментів — галочка показує кнопку; порядок змінюється перетягуванням за ☰ або стрілками:
-en: Toolbar buttons — the checkbox shows a button; change the order by dragging ☰ or with the arrows:
+uk: Кнопки панелі інструментів — галочка показує кнопку; порядок змінюється перетягуванням за ☰ або кнопками під списком (спершу клацніть пункт):
+en: Toolbar buttons — the checkbox shows a button; change the order by dragging ☰ or with the buttons below the list (click an item first):
 uk: ▶ {l}  (власна)
 en: ▶ {l}  (custom)
 uk: Типовий порядок
@@ -3285,8 +3285,8 @@ uk: // у «Завантаженнях» — лише нові архіви й �
 en: // in Downloads — only new archives and installers\nif file_name(dir()) == \"Downloads\" || file_name(dir()) == \"Завантаження\" {\n    filter(\"*.zip;*.7z;*.exe;*.msi\");\n}
 uk: Пункти «Теки» в контекстному меню
 en: Teka items in the context menu
-uk: Зніміть позначку, щоб сховати пункт; ▲▼ — порядок (діє в межах групи між роздільниками). Деякі пункти з'являються лише для певного виділення (тека, архів, фото). Компактне чи повне меню — «Список файлів → Відображення».
-en: Uncheck an item to hide it; ▲▼ change the order (within a group between separators). Some items appear only for a certain selection (folder, archive, photo). Compact or full menu — “File list → Display”.
+uk: Зніміть позначку, щоб сховати пункт. Щоб змінити порядок, перетягніть пункт за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком (діє в межах групи між роздільниками). Деякі пункти з'являються лише для певного виділення (тека, архів, фото). Компактне чи повне меню — «Список файлів → Відображення».
+en: Uncheck an item to hide it. To change the order, drag an item by the handle on the left, or click it and press “Up” or “Down” below the list (within a group between separators). Some items appear only for a certain selection (folder, archive, photo). Compact or full menu — “File list → Display”.
 uk: ↺ Показати всі пункти в типовому порядку
 en: ↺ Show all items in the default order
 uk: Програми, що перетворюють файл на PNG для мініатюр і переглядача: ImageMagick, ffmpeg (кадр з відео), Inkscape… У «Аргументах» {in} — файл, {out} — PNG, який має з'явитися, {size} — потрібний розмір. Програма запускається без вікна, найдовше 30 с. Вбудовані PSD/TGA мають перевагу.
@@ -4430,3 +4430,9 @@ uk: Бібліотеки першими
 en: Libraries first
 uk: Розгорнуті лише бібліотеки, «Цей ПК» і сервери
 en: Only Libraries, This PC and Servers are expanded
+uk: Клацніть пункт у списку, щоб пересунути його
+en: Click an item in the list to move it
+uk: Щоб змінити порядок, перетягніть розділ за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком.
+en: To change the order, drag a section by the handle on the left, or click it and press “Up” or “Down” below the list.
+uk: Перетягніть, щоб змінити порядок
+en: Drag to change the order

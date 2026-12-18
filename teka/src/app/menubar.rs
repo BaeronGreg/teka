@@ -29,8 +29,14 @@ pub(super) struct MenuItem {
 thread_local! {
     /// Пункти малюються в меню, які можна редагувати (Файл … Налаштування).
     static MENU_SCOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Режим редагування: біля кожного пункту — позначка «показувати» і стрілки ▲▼.
+    /// Режим редагування: біля кожного пункту — позначка «показувати»; клацнутий пункт пересувають дві кнопки внизу меню.
     static MENU_EDIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Вибраний у режимі редагування пункт (ключ).
+    static MENU_SEL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// Натиснута кнопка внизу меню: −1 — вище, 1 — нижче.
+    static MENU_DO: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+    /// Вибраний пункт у меню, що зараз малюється: (рівень, вище, нижче); Some(true) — перейде в сусідню групу.
+    static MENU_CAN: std::cell::Cell<Option<(usize, Option<bool>, Option<bool>)>> = const { std::cell::Cell::new(None) };
     static MENU_HIDDEN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     static MENU_ORDER: std::cell::RefCell<std::collections::BTreeMap<String, Vec<String>>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
     /// Пункт, позначку якого щойно змінили.
@@ -226,23 +232,29 @@ pub(super) fn mflush(ui: &mut Ui) {
                         MENU_MOVE.set(Some(MenuMove { item: m.key.clone(), home: m.home.clone(), target: t.clone(), order }));
                     }
                 };
-                let up_tip = if i == 0 { "У попередню групу (підменю чи меню)" } else { "Вище" };
-                if ui.add_enabled(i > 0 || prev_g.is_some(), Button::new("▲").small()).on_hover_text(up_tip).clicked() {
-                    if i > 0 {
-                        mv(-1);
-                    } else {
-                        cross(&prev_g, true);
+                let sel = MENU_SEL.with_borrow(|s| s.as_deref() == Some(m.key.as_str()));
+                if sel {
+                    let up = if i > 0 { Some(false) } else { prev_g.as_ref().map(|_| true) };
+                    let down = if i + 1 < n { Some(false) } else { next_g.as_ref().map(|_| true) };
+                    MENU_CAN.set(Some((depth, up, down)));
+                    match MENU_DO.take() {
+                        -1 if i > 0 => mv(-1),
+                        -1 => cross(&prev_g, true),
+                        1 if i + 1 < n => mv(1),
+                        1 => cross(&next_g, false),
+                        _ => {}
                     }
                 }
-                let down_tip = if i + 1 == n { "У наступну групу (підменю чи меню)" } else { "Нижче" };
-                if ui.add_enabled(i + 1 < n || next_g.is_some(), Button::new("▼").small()).on_hover_text(down_tip).clicked() {
-                    if i + 1 < n {
-                        mv(1);
-                    } else {
-                        cross(&next_g, false);
-                    }
+                let bg = ui.painter().add(egui::Shape::Noop);
+                let r = crate::menuicons::item(ui, !hidden, m.ic, m.label.as_str(), m.shortcut.as_str());
+                if sel {
+                    ui.painter().set(bg, egui::Shape::rect_filled(r.rect, 4.0, crate::theme::pal().accent.gamma_multiply(0.45)));
                 }
-                crate::menuicons::item(ui, !hidden, m.ic, m.label.as_str(), m.shortcut.as_str());
+                // схований пункт вимкнений, але вибрати його теж можна
+                if ui.interact(r.rect, r.id.with("pick"), egui::Sense::click()).clicked() {
+                    MENU_SEL.set(Some(m.key.clone()));
+                    ui.ctx().request_repaint();
+                }
             });
             MENU_DREW.set(true);
             continue;
@@ -297,6 +309,32 @@ pub(super) fn msub(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) {
     MENU_DREW.set(true);
 }
 
+/// Низ меню в режимі редагування: дві кнопки, що пересувають вибраний пункт (0.46.35).
+fn move_buttons(ui: &mut Ui, depth: usize) {
+    // вибраний пункт — у цьому меню, а не в тому, звідки його відкрито
+    let (up, down) = match MENU_CAN.get() {
+        Some((d, up, down)) if d == depth => {
+            MENU_CAN.set(None);
+            (up, down)
+        }
+        _ => (None, None),
+    };
+    ui.separator();
+    ui.horizontal(|ui| {
+        for (name, can, cross, d) in [("⏶ Вище", up, "У попередню групу (підменю чи меню)", -1), ("⏷ Нижче", down, "У наступну групу (підменю чи меню)", 1)] {
+            let b = crate::menuicons::gbutton(ui, name);
+            let mut r = ui.add_enabled(can.is_some(), b).on_disabled_hover_text(crate::i18n::t("Клацніть пункт у списку, щоб пересунути його"));
+            if can == Some(true) {
+                r = r.on_hover_text(crate::i18n::t(cross));
+            }
+            if r.clicked() {
+                MENU_DO.set(d);
+                ui.ctx().request_repaint();
+            }
+        }
+    });
+}
+
 /// Вміст меню чи підменю: власний рівень груп, межі в `MENU_SEQ`.
 fn sub_body(ui: &mut Ui, f: impl FnOnce(&mut Ui)) {
     let depth = MENU_STACK.with_borrow_mut(|s| {
@@ -308,6 +346,9 @@ fn sub_body(ui: &mut Ui, f: impl FnOnce(&mut Ui)) {
     let drew = MENU_DREW.replace(false);
     f(ui);
     mflush(ui);
+    if MENU_EDIT.get() && MENU_SCOPE.get() && !MENU_DRY.get() {
+        move_buttons(ui, depth);
+    }
     MENU_STACK.with_borrow_mut(|s| s.pop());
     MENU_SEQ.with_borrow_mut(|s| s.push((depth - 1, String::new(), Vec::new())));
     MENU_DREW.set(drew);
@@ -377,6 +418,11 @@ impl App {
         let secondary = self.in_secondary();
         let menu_edit = self.menu_edit;
         MENU_EDIT.set(menu_edit);
+        MENU_CAN.set(None);
+        if !menu_edit {
+            MENU_SEL.set(None);
+            MENU_DO.set(0);
+        }
         MENU_HIDDEN.set(self.nav.menu_hidden.clone());
         MENU_ORDER.set(self.nav.menu_order.clone());
         MENU_TOGGLED.set(None);
@@ -593,7 +639,7 @@ impl App {
                 MENU_FRAMES.with_borrow_mut(|f| f.insert(win, (MENU_POOL.take(), MENU_SEQ.take())));
                 if menu_edit {
                     crate::menuicons::glabel(ui, "✎ Редагування меню", Some(crate::theme::pal().accent), |t| RichText::new(t))
-                        .on_hover_text(crate::i18n::t("Відкрийте меню: позначка — показувати пункт, ▲▼ — порядок; крайній пункт ▲▼ переходить у сусідню групу, підменю чи меню"));
+                        .on_hover_text(crate::i18n::t("Відкрийте меню: позначка — показувати пункт; щоб пересунути пункт, клацніть його й натискайте «Вище» чи «Нижче» внизу меню (крайній переходить у сусідню групу, підменю чи меню)"));
                     if crate::menuicons::gbtn(ui, "✔ Готово").clicked() {
                         a.push(Action::ToggleMenuEdit);
                     }
