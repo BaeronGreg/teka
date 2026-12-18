@@ -839,7 +839,7 @@ fn cell_text(k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) -> St
 }
 
 /// `root` — тека пошуку: стовпець «Тека» тоді показує шлях відносно неї.
-fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) {
+pub(crate) fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) {
     let dim = |ui: &mut Ui, s: String| {
         ui.add(Label::new(RichText::new(s).color(dim())).selectable(false).truncate());
     };
@@ -1175,7 +1175,7 @@ pub fn restart_hover(ctx: &egui::Context) {
 
 /// Курсор затримався на теці — порахувати її розмір у фоні (0.45). Уже пораховане оновлюється, коли на
 /// теку повернулися: старе число видно, доки не готове нове (0.46.1).
-fn hover_size(r: &Response, e: &crate::model::Entry, cx: &mut Cx) {
+pub(crate) fn hover_size(r: &Response, e: &crate::model::Entry, cx: &mut Cx) {
     if !cx.hover_size || !e.is_dir || !r.hovered() {
         return;
     }

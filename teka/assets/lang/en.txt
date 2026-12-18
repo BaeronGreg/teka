@@ -2781,8 +2781,8 @@ uk: Список файлів
 en: File list
 uk: Відображення
 en: Display
-uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути глобальні фільтри приховати контекстне меню правий клік
-en: power selection drive buttons checkboxes tips slow click rename global filters hide context menu right click icon click open expand
+uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути цей пк диски відсотки глобальні фільтри приховати контекстне меню правий клік
+en: power selection drive buttons checkboxes tips slow click rename global filters hide context menu right click icon click open expand this pc drives percent
 uk: Мітки
 en: Labels
 uk: мітка мітки колір назви кружечок фільтр
@@ -3015,6 +3015,12 @@ uk: Режим Power: клік і стрілки не скидають виді�
 en: Power mode: clicks and arrows keep the selection (click, Space, Insert select)
 uk: Кнопки дисків над списком (C: D: … зі смужкою заповнення)
 en: Drive buttons above the list (C: D: … with a usage bar)
+uk: Розгортати диски на місці (⏵ або клік по значку диска): теки й файли рядками під диском
+en: Expand drives in place (⏵ or a click on the drive icon): folders and files as rows under the drive
+uk: Відсотки на смужках заповнення дисків
+en: Percentages on the drive usage bars
+uk: Розмір теки в розгорнутому диску з'являється, коли навести на неї курсор (як у списку файлів).
+en: The size of a folder in an expanded drive appears when you hover over it (as in the file list).
 uk: Контекстне меню (правий клік)
 en: Context menu (right-click)
 uk: Компактне: кілька пунктів «Теки», решта — у «Ще «Теки» ▸»

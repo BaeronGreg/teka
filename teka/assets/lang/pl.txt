@@ -2781,8 +2781,8 @@ uk: Список файлів
 pl: Lista plików
 uk: Відображення
 pl: Wyświetlanie
-uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути глобальні фільтри приховати контекстне меню правий клік
-pl: power zaznaczenie przyciski dysków pola wyboru podpowiedzi wolne kliknięcie zmiana nazwy filtry globalne ukryj menu kontekstowe prawy przycisk ikona kliknięcie otwórz rozwiń
+uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути цей пк диски відсотки глобальні фільтри приховати контекстне меню правий клік
+pl: power zaznaczenie przyciski dysków pola wyboru podpowiedzi wolne kliknięcie zmiana nazwy filtry globalne ukryj menu kontekstowe prawy przycisk ikona kliknięcie otwórz rozwiń ten komputer dyski procenty
 uk: Мітки
 pl: Etykiety
 uk: мітка мітки колір назви кружечок фільтр
@@ -3015,6 +3015,12 @@ uk: Режим Power: клік і стрілки не скидають виді�
 pl: Tryb Power: kliknięcia i strzałki zachowują zaznaczenie (kliknięcie, Spacja, Insert zaznaczają)
 uk: Кнопки дисків над списком (C: D: … зі смужкою заповнення)
 pl: Przyciski dysków nad listą (C: D: … z paskiem zajętości)
+uk: Розгортати диски на місці (⏵ або клік по значку диска): теки й файли рядками під диском
+pl: Rozwijaj dyski w miejscu (⏵ lub kliknięcie ikony dysku): foldery i pliki jako wiersze pod dyskiem
+uk: Відсотки на смужках заповнення дисків
+pl: Procenty na paskach zajętości dysków
+uk: Розмір теки в розгорнутому диску з'являється, коли навести на неї курсор (як у списку файлів).
+pl: Rozmiar folderu w rozwiniętym dysku pojawia się po najechaniu na niego kursorem (jak na liście plików).
 uk: Контекстне меню (правий клік)
 pl: Menu kontekstowe (prawy przycisk)
 uk: Компактне: кілька пунктів «Теки», решта — у «Ще «Теки» ▸»

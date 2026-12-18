@@ -2781,8 +2781,8 @@ uk: Список файлів
 fr: Liste des fichiers
 uk: Відображення
 fr: Affichage
-uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути глобальні фільтри приховати контекстне меню правий клік
-fr: power sélection boutons lecteurs cases à cocher info-bulles clic lent renommer filtres globaux masquer menu contextuel clic droit icône clic ouvrir déplier
+uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути цей пк диски відсотки глобальні фільтри приховати контекстне меню правий клік
+fr: power sélection boutons lecteurs cases à cocher info-bulles clic lent renommer filtres globaux masquer menu contextuel clic droit icône clic ouvrir déplier ce pc lecteurs pourcentage
 uk: Мітки
 fr: Étiquettes
 uk: мітка мітки колір назви кружечок фільтр
@@ -3015,6 +3015,12 @@ uk: Режим Power: клік і стрілки не скидають виді�
 fr: Mode Power : les clics et les flèches conservent la sélection (clic, Espace, Inser sélectionnent)
 uk: Кнопки дисків над списком (C: D: … зі смужкою заповнення)
 fr: Boutons des lecteurs au-dessus de la liste (C: D: … avec barre d’occupation)
+uk: Розгортати диски на місці (⏵ або клік по значку диска): теки й файли рядками під диском
+fr: Déplier les lecteurs sur place (⏵ ou clic sur l'icône du lecteur) : dossiers et fichiers en lignes sous le lecteur
+uk: Відсотки на смужках заповнення дисків
+fr: Pourcentages sur les barres d'occupation des lecteurs
+uk: Розмір теки в розгорнутому диску з'являється, коли навести на неї курсор (як у списку файлів).
+fr: La taille d'un dossier dans un lecteur déplié apparaît quand vous le survolez (comme dans la liste de fichiers).
 uk: Контекстне меню (правий клік)
 fr: Menu contextuel (clic droit)
 uk: Компактне: кілька пунктів «Теки», решта — у «Ще «Теки» ▸»

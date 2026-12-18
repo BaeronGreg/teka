@@ -2781,8 +2781,8 @@ uk: Список файлів
 es: Lista de archivos
 uk: Відображення
 es: Visualización
-uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути глобальні фільтри приховати контекстне меню правий клік
-es: power selección botones de unidades casillas sugerencias clic lento cambiar nombre filtros globales ocultar menú contextual clic derecho icono clic abrir expandir
+uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути цей пк диски відсотки глобальні фільтри приховати контекстне меню правий клік
+es: power selección botones de unidades casillas sugerencias clic lento cambiar nombre filtros globales ocultar menú contextual clic derecho icono clic abrir expandir este equipo unidades porcentaje
 uk: Мітки
 es: Etiquetas
 uk: мітка мітки колір назви кружечок фільтр
@@ -3015,6 +3015,12 @@ uk: Режим Power: клік і стрілки не скидають виді�
 es: Modo Power: los clics y las flechas mantienen la selección (clic, Espacio e Insert seleccionan)
 uk: Кнопки дисків над списком (C: D: … зі смужкою заповнення)
 es: Botones de unidades sobre la lista (C: D: … con barra de uso)
+uk: Розгортати диски на місці (⏵ або клік по значку диска): теки й файли рядками під диском
+es: Expandir las unidades en su sitio (⏵ o clic en el icono de la unidad): carpetas y archivos como filas bajo la unidad
+uk: Відсотки на смужках заповнення дисків
+es: Porcentajes en las barras de uso de las unidades
+uk: Розмір теки в розгорнутому диску з'являється, коли навести на неї курсор (як у списку файлів).
+es: El tamaño de una carpeta en una unidad expandida aparece al pasar el puntero sobre ella (como en la lista de archivos).
 uk: Контекстне меню (правий клік)
 es: Menú contextual (clic derecho)
 uk: Компактне: кілька пунктів «Теки», решта — у «Ще «Теки» ▸»

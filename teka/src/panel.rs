@@ -1,7 +1,9 @@
 //! Панель файлів: рядок навігації, хлібні крихти, вкладки, рядок стану, «Цей ПК».
 //! Вміст теки малює list.rs.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use eframe::egui::{
     self, vec2, Align, Button, Color32, CornerRadius, Frame, Id, Key, Label, Layout, Margin,
@@ -12,7 +14,7 @@ use crate::app::{check, mi, nav_btn, Action, accent, BAR_BLUE, BAR_RED, dim};
 use crate::format::FolderFormat;
 use egui_extras::{Column, TableBuilder};
 use crate::icons::Icons;
-use crate::model::{fmt_size, list_subdirs_bg, plural, SortKey};
+use crate::model::{fmt_size, list_subdirs_bg, plural, Entry, SortKey};
 use crate::pane::{Loc, Pane, Tab};
 use crate::sizes::DirSizes;
 use crate::thumbs::Thumbs;
@@ -55,6 +57,12 @@ pub struct Cx<'a> {
     pub power: bool,
     /// Кнопки дисків над списком; панелі пов'язані (гортаються разом).
     pub drive_buttons: bool,
+    /// «Цей ПК»: розгортати диски на місці (`NavPrefs::pc_expand`).
+    pub pc_expand: bool,
+    /// «Цей ПК»: відсотки на смужках (`NavPrefs::bar_percent`).
+    pub bar_percent: bool,
+    /// Показувати приховані файли (для розгорнутих дисків).
+    pub show_hidden: bool,
     /// Типи файлів (свої рядки підказки).
     pub file_types: &'a [crate::filetypes::FileType],
     /// Смуга вкладок над списком.
@@ -1142,7 +1150,15 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     enum DRow {
         Group(DriveKind, usize, bool),
         Drive(usize),
+        /// Тека чи файл розгорнутого диска: (вміст теки, номер, глибина, номер диска).
+        Child(Arc<Vec<Entry>>, usize, u8, usize),
+        /// Тека ще читається (глибина).
+        Loading(u8),
     }
+    // розгорнуті диски й теки (0.46.33) — лише коли ввімкнено `pc_expand`
+    let open_id = Id::unique(("pc-open", pi, tab.uid));
+    let mut open_set: HashSet<PathBuf> = if cx.pc_expand { ctx.data(|d| d.get_temp(open_id)).unwrap_or_default() } else { HashSet::new() };
+    let mut toggle: Option<PathBuf> = None;
     let grp_id = |kind: DriveKind| Id::unique(("drv-grp-closed", pi, kind.group()));
     let mut rows = Vec::new();
     for kind in DriveKind::ORDER {
@@ -1165,7 +1181,12 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
         let open = !ctx.data(|d| d.get_temp::<bool>(grp_id(kind)).unwrap_or(false));
         rows.push(DRow::Group(kind, ds.len(), open));
         if open {
-            rows.extend(ds.into_iter().map(DRow::Drive));
+            for i in ds {
+                rows.push(DRow::Drive(i));
+                if open_set.contains(&cx.drives[i].root) {
+                    pc_rows(&mut rows, &cx.drives[i].root, 1, i, &open_set, cx.show_hidden, &|l, n, depth, d| DRow::Child(l, n, depth, d), &DRow::Loading);
+                }
+            }
         }
     }
 
@@ -1208,8 +1229,9 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
             })
             .body(|body| {
                 let heights: Vec<f32> = rows.iter().map(|r| if matches!(r, DRow::Group(..)) { 26.0 } else { 22.0 }).collect();
-                body.heterogeneous_rows(heights.into_iter(), |mut row| match rows[row.index()] {
-                    DRow::Group(kind, n, open) => {
+                let rows = &rows;
+                body.heterogeneous_rows(heights.into_iter(), |mut row| match &rows[row.index()] {
+                    &DRow::Group(kind, n, open) => {
                         // підпис групи — смугою на всю ширину рядка (як групи в теках)
                         row.col(|ui| {
                             let cell = ui.max_rect();
@@ -1226,28 +1248,100 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                             ctx.data_mut(|d| d.insert_temp(grp_id(kind), open));
                         }
                     }
-                    DRow::Drive(i) => {
-                        let d = cx.drives[i].clone();
-                        row.set_selected(tab.selected.contains(&d.root));
+                    DRow::Loading(depth) => {
+                        let depth = *depth;
+                        for k in &cols {
+                            row.col(|ui| {
+                                if *k == SortKey::Name {
+                                    ui.add_space(depth as f32 * 16.0 + 12.0);
+                                    ui.weak(crate::i18n::t("Читання…"));
+                                }
+                            });
+                        }
+                    }
+                    DRow::Child(list, n, depth, di) => {
+                        let mut e = list[*n].clone();
+                        if e.is_dir {
+                            e.dir_size = e.dir_size.or_else(|| cx.sizes.get(&e.path));
+                        }
+                        let total = cx.drives[*di].total;
+                        let is_open = e.is_dir && open_set.contains(&e.path);
+                        row.set_selected(tab.selected.contains(&e.path));
+                        let mut arrow_hit = false;
                         for k in &cols {
                             row.col(|ui| match *k {
                                 SortKey::Name => {
+                                    ui.add_space(*depth as f32 * 16.0);
+                                    if e.is_dir {
+                                        let r = ui.add(Label::new(RichText::new(if is_open { "⏷" } else { "⏵" }).color(dim())).sense(Sense::click()));
+                                        if r.clicked() {
+                                            arrow_hit = true;
+                                        }
+                                    } else {
+                                        ui.add_space(12.0);
+                                    }
+                                    let (ir, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                                    if let Some(t) = cx.icons.for_entry(&ctx, &e) {
+                                        ui.painter().image(t, ir, crate::app::uv(), Color32::WHITE);
+                                    }
+                                    let t = if e.hidden() { RichText::new(&e.name).color(crate::theme::pal().hidden) } else { RichText::new(&e.name) };
+                                    ui.add(Label::new(t).selectable(false).truncate());
+                                }
+                                SortKey::Size | SortKey::Type => crate::list::cell(ui, *k, &e, cx.sizes, None),
+                                SortKey::DriveUsed if total > 0 => {
+                                    if let Some(s) = e.size_val() {
+                                        used_bar(ui, s as f32 / total as f32, cx.anim[pi].2, cx.bar_percent);
+                                    }
+                                }
+                                _ => {}
+                            });
+                        }
+                        let resp = row.response();
+                        crate::list::hover_size(&resp, &e, cx);
+                        if arrow_hit {
+                            toggle = Some(e.path.clone());
+                        } else if resp.double_clicked() {
+                            cx.actions.push(Action::Open(pi, e.path.clone(), e.is_dir));
+                        } else if resp.clicked() || resp.secondary_clicked() {
+                            tab.selected = [e.path.clone()].into();
+                            tab.cursor = Some(e.path.clone());
+                            tab.anchor = None;
+                        }
+                        if resp.secondary_clicked() {
+                            let t = if e.is_dir { crate::ctxmenu::MenuTarget::Tree(e.path.clone(), false) } else { crate::ctxmenu::MenuTarget::Selection };
+                            cx.actions.push(Action::ContextMenu(pi, t));
+                        }
+                    }
+                    &DRow::Drive(i) => {
+                        let d = cx.drives[i].clone();
+                        row.set_selected(tab.selected.contains(&d.root));
+                        let is_open = open_set.contains(&d.root);
+                        let mut arrow_hit = false;
+                        for k in &cols {
+                            row.col(|ui| match *k {
+                                SortKey::Name => {
+                                    if cx.pc_expand {
+                                        let r = ui.add(Label::new(RichText::new(if is_open { "⏷" } else { "⏵" }).color(dim())).sense(Sense::click()));
+                                        if r.clicked() {
+                                            arrow_hit = true;
+                                        }
+                                    }
+                                    let (ir, ir_resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
                                     if let Some(t) = cx.icons.real(&ctx, &d.root) {
-                                        ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))));
+                                        ui.painter().image(t, ir, crate::app::uv(), Color32::WHITE);
+                                    }
+                                    // клік по значку диска — розгорнути/згорнути (як ⏵)
+                                    if cx.pc_expand {
+                                        if ir_resp.hovered() {
+                                            ui.painter().rect_stroke(ir.expand(2.0), 3.0, Stroke::new(1.0_f32, dim()), StrokeKind::Inside);
+                                        }
+                                        if ir_resp.clicked() {
+                                            arrow_hit = true;
+                                        }
                                     }
                                     ui.add(Label::new(&d.name).selectable(false).truncate());
                                 }
-                                SortKey::DriveUsed if d.total > 0 => {
-                                    let w = (ui.available_width() - 8.0).max(10.0);
-                                    let (br, _) = ui.allocate_exact_size(vec2(w, 14.0), Sense::hover());
-                                    let p = ui.painter();
-                                    p.rect_filled(br, CornerRadius::ZERO, crate::theme::pal().bar_bg);
-                                    let used = drive_used(&d);
-                                    let mut fr = br.shrink(1.0);
-                                    fr.set_width(fr.width() * used.clamp(0.0, 1.0) * cx.anim[pi].2);
-                                    p.rect_filled(fr, CornerRadius::ZERO, if used >= 0.88 { BAR_RED } else { BAR_BLUE });
-                                    p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(1.0_f32, crate::theme::pal().bar_border), StrokeKind::Inside);
-                                }
+                                SortKey::DriveUsed if d.total > 0 => used_bar(ui, drive_used(&d), cx.anim[pi].2, cx.bar_percent),
                                 k => {
                                     let s = drive_text(k, &d);
                                     let rt = if d.total == 0 && k == SortKey::Size { RichText::new(s).color(dim()) } else { RichText::new(s) };
@@ -1263,13 +1357,17 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                             });
                         }
                         let mut resp = row.response();
+                        if arrow_hit {
+                            toggle = Some(d.root.clone());
+                        }
                         if d.total > 0 {
                             let pct = (100.0 * drive_used(&d)).round();
                             resp = resp.on_hover_text(crate::tr!("Заповнено {pct}%  ·  вільно {} з {}", pct, fmt_size(d.free), fmt_size(d.total)));
                         }
                         hit_rects.push((d.root.clone(), resp.rect));
                         let m = ctx.input(|i| i.modifiers);
-                        if resp.double_clicked() {
+                        if arrow_hit {
+                        } else if resp.double_clicked() {
                             cx.actions.push(Action::Open(pi, d.root.clone(), true));
                         } else if resp.clicked() && m.command {
                             // Ctrl — додати/зняти диск
@@ -1303,6 +1401,15 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
         });
     });
 
+    if let Some(p) = toggle {
+        if !open_set.remove(&p) {
+            open_set.insert(p);
+        } else {
+            open_set.retain(|x| !x.starts_with(&p));
+        }
+        ctx.data_mut(|d| d.insert_temp(open_id, open_set));
+        ctx.request_repaint();
+    }
     // клік по порожньому місцю — зняти виділення
     if bg.clicked() && !ctx.input(|i| i.modifiers.command || i.modifiers.shift) {
         tab.selected.clear();
@@ -1345,6 +1452,71 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
         f.set_width(k, w);
         cx.actions.push(Action::SetColWidths(pi, f.widths));
     }
+}
+
+/// Смужка заповнення (диск чи тека відносно диска); `pct` — відсотки на ній (0.46.33, `NavPrefs::bar_percent`).
+fn used_bar(ui: &mut Ui, used: f32, anim: f32, pct: bool) {
+    let w = (ui.available_width() - 8.0).max(10.0);
+    let (br, _) = ui.allocate_exact_size(vec2(w, 14.0), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(br, CornerRadius::ZERO, crate::theme::pal().bar_bg);
+    let mut fr = br.shrink(1.0);
+    fr.set_width(fr.width() * used.clamp(0.0, 1.0) * anim);
+    p.rect_filled(fr, CornerRadius::ZERO, if used >= 0.88 { BAR_RED } else { BAR_BLUE });
+    p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(1.0_f32, crate::theme::pal().bar_border), StrokeKind::Inside);
+    if pct && br.width() >= 44.0 {
+        // число з тінню: читається і над синім/червоним, і над порожнім тлом (у світлій темі теж)
+        let s = format!("{:.1} %", used.clamp(0.0, 1.0) * 100.0);
+        let font = egui::FontId::proportional(10.5);
+        let at = br.right_center() - vec2(4.0, 0.0);
+        p.text(at + vec2(1.0, 1.0), egui::Align2::RIGHT_CENTER, &s, font.clone(), Color32::from_black_alpha(170));
+        p.text(at, egui::Align2::RIGHT_CENTER, s, font, Color32::from_white_alpha(240));
+    }
+}
+
+/// Вміст розгорнутих у «Цьому ПК» тек — рядками під диском (0.46.33). Теки читаються у фоні (`pc_list`),
+/// поки читаються — рядок «Читання…».
+#[allow(clippy::too_many_arguments)]
+fn pc_rows<R>(rows: &mut Vec<R>, dir: &Path, depth: u8, drive: usize, open: &HashSet<PathBuf>, hidden: bool,
+    child: &dyn Fn(Arc<Vec<Entry>>, usize, u8, usize) -> R, loading: &dyn Fn(u8) -> R) {
+    match pc_list(dir, hidden) {
+        None => rows.push(loading(depth)),
+        Some(list) => {
+            for n in 0..list.len() {
+                rows.push(child(list.clone(), n, depth, drive));
+                let e = &list[n];
+                if e.is_dir && depth < 32 && open.contains(&e.path) {
+                    pc_rows(rows, &e.path, depth + 1, drive, open, hidden, child, loading);
+                }
+            }
+        }
+    }
+}
+
+/// Прочитаний вміст теки для «Цього ПК»: (коли прочитано, список, чи читається зараз).
+type PcLists = HashMap<(PathBuf, bool), (std::time::Instant, Option<Arc<Vec<Entry>>>, bool)>;
+static PC_LISTS: std::sync::Mutex<Option<PcLists>> = std::sync::Mutex::new(None);
+
+/// Вміст теки з фонового читання; `None` — ще читається. Раз на 5 с поки тека на екрані — перечитується (старе видно далі).
+fn pc_list(dir: &Path, hidden: bool) -> Option<Arc<Vec<Entry>>> {
+    let key = (dir.to_path_buf(), hidden);
+    let mut g = PC_LISTS.lock().unwrap();
+    let m = g.get_or_insert_default();
+    let slot = m.entry(key.clone()).or_insert((std::time::Instant::now(), None, false));
+    if !slot.2 && (slot.1.is_none() || slot.0.elapsed() > std::time::Duration::from_secs(5)) {
+        slot.2 = true;
+        std::thread::spawn(move || {
+            crate::win::com_init();
+            let mut types = crate::model::TypeNames::default();
+            let mut v = crate::model::list_dir(&key.0, key.1, &mut types).unwrap_or_default();
+            crate::model::sort_entries(&mut v, SortKey::Name, true);
+            if let Some(m) = PC_LISTS.lock().unwrap().as_mut() {
+                m.insert(key, (std::time::Instant::now(), Some(Arc::new(v)), false));
+            }
+            crate::win::wake();
+        });
+    }
+    slot.1.clone()
 }
 
 /// «Читання…» з крутилкою — лише коли читання затяглося: велика тека чи архів з'являються за кілька

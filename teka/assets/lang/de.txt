@@ -2781,8 +2781,8 @@ uk: Список файлів
 de: Dateiliste
 uk: Відображення
 de: Anzeige
-uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути глобальні фільтри приховати контекстне меню правий клік
-de: Power Auswahl Laufwerksschaltflächen Kontrollkästchen Tooltips langsamer Klick umbenennen globale Filter ausblenden Kontextmenü Rechtsklick Symbol Klick öffnen aufklappen
+uk: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути цей пк диски відсотки глобальні фільтри приховати контекстне меню правий клік
+de: Power Auswahl Laufwerksschaltflächen Kontrollkästchen Tooltips langsamer Klick umbenennen globale Filter ausblenden Kontextmenü Rechtsklick Symbol Klick öffnen aufklappen dieser PC Laufwerke Prozent
 uk: Мітки
 de: Labels
 uk: мітка мітки колір назви кружечок фільтр
@@ -3015,6 +3015,12 @@ uk: Режим Power: клік і стрілки не скидають виді�
 de: Power-Modus: Klicks und Pfeiltasten behalten die Auswahl (Klick, Leertaste, Einfg wählen aus)
 uk: Кнопки дисків над списком (C: D: … зі смужкою заповнення)
 de: Laufwerksschaltflächen über der Liste (C: D: … mit Belegungsbalken)
+uk: Розгортати диски на місці (⏵ або клік по значку диска): теки й файли рядками під диском
+de: Laufwerke an Ort und Stelle aufklappen (⏵ oder Klick auf das Laufwerkssymbol): Ordner und Dateien als Zeilen unter dem Laufwerk
+uk: Відсотки на смужках заповнення дисків
+de: Prozentangaben auf den Belegungsbalken der Laufwerke
+uk: Розмір теки в розгорнутому диску з'являється, коли навести на неї курсор (як у списку файлів).
+de: Die Größe eines Ordners in einem aufgeklappten Laufwerk erscheint, wenn Sie mit dem Mauszeiger darauf zeigen (wie in der Dateiliste).
 uk: Контекстне меню (правий клік)
 de: Kontextmenü (Rechtsklick)
 uk: Компактне: кілька пунктів «Теки», решта — у «Ще «Теки» ▸»

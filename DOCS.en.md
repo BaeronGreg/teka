@@ -106,6 +106,10 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.46.33
+- **Expand drives in place in This PC** (optional, Settings → File list → Display → This PC). A drive gets ⏵; it or a click on the drive icon shows the drive's folders and files as rows under it, and folders expand further. Folders are read in the background, so a slow drive does not hold up the window. Hover over a folder to see its size, and the usage bar then shows its share of the drive. Click selects, double click opens, right click opens the menu. Off by default.
+- **Percentages on the drive usage bars** in This PC (optional, same page), e.g. “69.3 %”. Off by default.
+
 ### What's new in 0.46.32
 - **Click an icon in the folder tree to expand or collapse its branch** (optional, Settings → Startup and navigation → Folder tree). A click on the folder's name still opens it in the pane; the icon gets an outline under the pointer. Off by default.
 - **Click an icon in the Details table** (optional, Settings → File list → Display): a folder expands in place, a file opens, a folder inside an archive or search results opens. A click on the name or the rest of the row only selects, as before; Ctrl/Shift+click keeps the usual selection. Off by default.
