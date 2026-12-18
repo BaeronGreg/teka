@@ -197,6 +197,9 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                     ui.add_space(24.0);
                     ui.vertical_centered(|ui| {
                         ui.colored_label(crate::theme::pal().error, crate::tr!("⚠ Не вдалося відкрити теку\n{e}", e));
+                        if crate::win::net_login_needed(&dir) && ui.button(crate::i18n::t("Увійти на сервер…")).clicked() {
+                            cx.actions.push(Action::NetLogin(pi));
+                        }
                         if ui.button(crate::i18n::t("Спробувати ще раз")).clicked() {
                             cx.actions.push(Action::Refresh(pi));
                         }
@@ -1286,6 +1289,7 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                 let rows = &rows;
                 body.heterogeneous_rows(heights.into_iter(), |mut row| match &rows[row.index()] {
                     &DRow::Group(kind, n, open) => {
+                        row.set_hovered(false); // підсвічує `paint_group`
                         // підпис групи — смугою на всю ширину рядка (як групи в теках)
                         row.col(|ui| {
                             let cell = ui.max_rect();

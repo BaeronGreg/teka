@@ -309,6 +309,9 @@ pub fn connect_net_drive(p: &Path) -> std::io::Result<()> {
     let Some(Component::Prefix(pre)) = p.components().next() else { return Ok(()) };
     let Prefix::Disk(l) = pre.kind() else { return Ok(()) };
     let l = l.to_ascii_uppercase() as char;
+    if net_root(p).is_some_and(|r| SIGNING_IN.lock().unwrap().contains(&r)) {
+        return Ok(()); // відкрито вікно входу — не підключати тим часом зі старим паролем
+    }
     let Some(remote) = UNCONNECTED.lock().unwrap().get(&l).cloned() else { return Ok(()) };
     let (mut local, mut remote) = (wide(&format!("{l}:")), wide(&remote));
     let mut nr: NETRESOURCEW = unsafe { std::mem::zeroed() };
@@ -320,13 +323,117 @@ pub fn connect_net_drive(p: &Path) -> std::io::Result<()> {
     if r != 0 && !matches!(r, 85 | 1202) {
         return Err(std::io::Error::from_raw_os_error(r as i32));
     }
+    connected(l);
+    Ok(())
+}
+
+/// Диск `l` щойно підключено: назву й розмір прочитати заново.
+fn connected(l: char) {
     UNCONNECTED.lock().unwrap().remove(&l);
-    // назву й розмір прочитати заново
     if let Some(d) = NET_DRIVES.lock().unwrap().get_mut(&l) {
         d.checked = None;
     }
+    net_changed();
+}
+
+/// Перечитати диски й мережеві теки, які не вдалося відкрити.
+pub fn net_changed() {
     NET_CHANGED.store(true, std::sync::atomic::Ordering::Relaxed);
     wake();
+}
+
+/// Мережеві корені, куди сервер не пустив без входу (`note_net_error`), — для кнопки «Увійти на сервер…».
+static NEED_LOGIN: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Корені, для яких зараз відкрито вікно входу: диск на цей час відключено, тож помилки читання нічого не значать.
+static SIGNING_IN: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Запам'ятати, чи причина невдачі з мережевою текою — облікові дані (`None` — теку прочитано).
+pub fn note_net_error(p: &Path, e: Option<&std::io::Error>) {
+    let Some(root) = net_root(p) else { return };
+    if SIGNING_IN.lock().unwrap().contains(&root) {
+        return;
+    }
+    let login = match e.and_then(|e| e.raw_os_error()) {
+        // хибний пароль, невідоме ім'я, порожній пароль заборонено, потрібен вхід
+        Some(86 | 1326 | 1327 | 1244 | 2202) => true,
+        // «доступ заборонено» до самого ресурсу, а не до однієї з його тек
+        Some(5) => p.components().count() <= root.components().count(),
+        _ => false,
+    };
+    let mut m = NEED_LOGIN.lock().unwrap();
+    if login {
+        m.insert(root);
+    } else {
+        m.remove(&root);
+    }
+}
+
+pub fn net_login_needed(p: &Path) -> bool {
+    net_root(p).is_some_and(|r| NEED_LOGIN.lock().unwrap().contains(&r))
+}
+
+/// Увійти на сервер через вікно Windows (пароль «Тека» не бачить; запам'ятати його пропонує сама Windows).
+/// Чекає на користувача — лише у фоні. Помилка 1223 — користувач передумав.
+pub fn net_login(p: &Path, owner: isize) -> std::io::Result<()> {
+    let Some(root) = net_root(p) else { return Ok(()) };
+    if !SIGNING_IN.lock().unwrap().insert(root.clone()) {
+        return Ok(()); // вікно входу вже відкрите
+    }
+    let r = sign_in(&root, owner);
+    SIGNING_IN.lock().unwrap().remove(&root);
+    r
+}
+
+fn sign_in(root: &Path, owner: isize) -> std::io::Result<()> {
+    use windows_sys::Win32::NetworkManagement::WNet::{WNetAddConnection3W, WNetCancelConnection2W, WNetGetConnectionW, CONNECT_INTERACTIVE, CONNECT_PROMPT, NETRESOURCEW, RESOURCETYPE_DISK};
+    let text = root.to_string_lossy().trim_end_matches('\\').to_string();
+    let letter = text.strip_suffix(':').and_then(|s| s.chars().next()).map(|c| c.to_ascii_uppercase());
+    let mut local = letter.map(|l| wide(&format!("{l}:")));
+    let saved = letter.and_then(|l| UNCONNECTED.lock().unwrap().get(&l).cloned());
+    // диск підключено, але під іменем, якому сервер не дає читати
+    let was = local.is_some() && saved.is_none();
+    let remote = match (&local, saved) {
+        (_, Some(r)) => r,
+        (Some(l), None) => {
+            let (mut buf, mut len) = ([0u16; 1024], 1024u32);
+            let r = unsafe { WNetGetConnectionW(l.as_ptr(), buf.as_mut_ptr(), &mut len) };
+            if r != 0 {
+                return Err(std::io::Error::from_raw_os_error(r as i32));
+            }
+            from_wide(&buf)
+        }
+        (None, None) => text,
+    };
+    let mut remote = wide(&remote);
+    let mut nr: NETRESOURCEW = unsafe { std::mem::zeroed() };
+    nr.dwType = RESOURCETYPE_DISK;
+    nr.lpLocalName = local.as_mut().map_or(null_mut(), |l| l.as_mut_ptr());
+    nr.lpRemoteName = remote.as_mut_ptr();
+    // з іншим іменем сервер прийме лише нове підключення; запис про диск у профілі лишається. Відкриті на
+    // диску файли не обривати (останнє значення — FALSE)
+    let name = local.as_ref().map_or(nr.lpRemoteName as *const u16, |l| l.as_ptr());
+    if letter.is_none() || was {
+        let r = unsafe { WNetCancelConnection2W(name, 0, 0) };
+        if was && r != 0 {
+            return Err(std::io::Error::from_raw_os_error(r as i32));
+        }
+    }
+    let r = unsafe { WNetAddConnection3W(owner as _, &nr, null(), null(), CONNECT_INTERACTIVE | CONNECT_PROMPT) };
+    if r != 0 && was {
+        // не ввійшли — повернути підключення, яке було
+        unsafe { WNetAddConnection3W(null_mut(), &nr, null(), null(), 0) };
+        // і прочитати теку знову: причина невдачі визначиться заново
+        NEED_LOGIN.lock().unwrap().remove(root);
+        net_changed();
+    }
+    if r != 0 && !matches!(r, 85 | 1202) {
+        return Err(std::io::Error::from_raw_os_error(r as i32));
+    }
+    NEED_LOGIN.lock().unwrap().remove(root);
+    if let Some(l) = letter {
+        connected(l);
+    }
     Ok(())
 }
 
@@ -608,4 +715,9 @@ pub fn copy_threads_auto(src: &std::path::Path, dst: &std::path::Path) -> usize 
     } else {
         4
     }
+}
+
+/// Активне вікно цього потоку — власник вікон Windows, які відкриває «Тека».
+pub fn active_window() -> isize {
+    unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow() as isize }
 }

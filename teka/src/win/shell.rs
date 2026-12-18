@@ -146,6 +146,11 @@ pub fn open(path: &Path) -> Result<(), String> {
 /// Не вдалося відкрити у фоні — для рядка стану (`take_open_errors`).
 pub(super) static OPEN_ERRORS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+pub fn push_open_error(e: String) {
+    OPEN_ERRORS.lock().unwrap().push(e);
+    wake();
+}
+
 pub fn take_open_errors() -> Vec<String> {
     std::mem::take(&mut *OPEN_ERRORS.lock().unwrap())
 }

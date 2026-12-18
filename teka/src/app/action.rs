@@ -14,6 +14,8 @@ pub enum Action {
     Fwd(usize),
     Up(usize),
     Refresh(usize),
+    /// Увійти на сервер мережевої теки (вікно Windows) і прочитати її знову.
+    NetLogin(usize),
     Open(usize, PathBuf, bool),
     Sort(usize, SortKey),
     ClipCopy(bool),

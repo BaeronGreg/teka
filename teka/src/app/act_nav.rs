@@ -111,6 +111,19 @@ impl App {
                 self.active = i;
                 self.tab_mut(i).go_up();
             }
+            Action::NetLogin(i) => {
+                if let Loc::Dir(d) = self.tab(i).loc.clone() {
+                    let owner = win::active_window();
+                    std::thread::spawn(move || {
+                        win::com_init();
+                        match win::net_login(&d, owner) {
+                            Ok(()) => win::net_changed(), // теки, які не вдалося прочитати, прочитаються знову
+                            Err(e) if e.raw_os_error() == Some(1223) => {} // користувач передумав
+                            Err(e) => win::push_open_error(crate::model::io_err(&e)),
+                        }
+                    });
+                }
+            }
             Action::Refresh(i) => {
                 if let Loc::Search(_, id) = &self.tab(i).loc {
                     // пошук запуститься заново в poll_searches

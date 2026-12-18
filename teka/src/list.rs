@@ -287,6 +287,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                 let ri = row.index();
                 match &tab.rows[ri] {
                     Row::Group { label, count, open } => {
+                        row.set_hovered(false); // підсвічує `paint_group`
                         // підпис групи — на всю ширину рядка, а не лише в першому (можливо, вузькому) стовпці
                         row.col(|ui| {
                             let cell = ui.max_rect();
@@ -1444,7 +1445,9 @@ pub fn file_tools_menu(ui: &mut Ui, a: &mut Vec<Action>, colls: &[String], in_co
 /// акцентом, кількість — тьмяніше. Спільний для «Деталей», плиток і «Цей ПК».
 pub fn paint_group(p: &egui::Painter, rect: Rect, open: bool, label: &str, count: usize, font: FontId) {
     let band = rect.shrink2(vec2(0.0, 2.5));
-    p.rect_filled(band, 5.0, accent().gamma_multiply(0.12));
+    // під курсором яскравіша сама смуга: сіре тло рядка таблиці виглядало рамкою навколо неї (0.47.1)
+    let hover = p.ctx().rect_contains_pointer(p.layer_id(), band.intersect(p.clip_rect()));
+    p.rect_filled(band, 5.0, accent().gamma_multiply(if hover { 0.24 } else { 0.12 }));
     let y = band.center().y;
     let g = p.text(egui::pos2(band.left() + 8.0, y), egui::Align2::LEFT_CENTER, format!("{} {label}", if open { "⏷" } else { "⏵" }), font.clone(), accent());
     p.text(egui::pos2(g.right() + 8.0, y), egui::Align2::LEFT_CENTER, count.to_string(), font, crate::app::dim());

@@ -259,8 +259,9 @@ impl Icons {
     pub fn real_sized(&mut self, ctx: &Context, path: &Path, large: bool) -> Option<TextureId> {
         let k = path.to_string_lossy().into_owned();
         let key = format!("@{k}{}", if large { ":L" } else { "" });
-        if let Some(v) = self.map.get(&key) {
-            return *v;
+        // невдача (`None`) — не відповідь: нижче для неї є стоковий значок диска чи теки
+        if let Some(Some(v)) = self.map.get(&key) {
+            return Some(*v);
         }
         // справжній значок недоступного мережевого диска Windows шукає до тайм-ауту мережі — стоковий
         if win::is_net_root(path) {

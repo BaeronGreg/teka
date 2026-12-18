@@ -183,7 +183,9 @@ pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, s
         static TYPES: std::sync::Mutex<Option<TypeNames>> = std::sync::Mutex::new(None);
         let mut types = TYPES.lock().unwrap().clone().unwrap_or_default();
         // збережений, але не підключений мережевий диск — спершу підключити
-        let r = win::connect_net_drive(&dir).and_then(|_| list_dir(&dir, show_hidden, &mut types)).map_err(|e| io_err(&e)).map(|mut v| {
+        let r = win::connect_net_drive(&dir).and_then(|_| list_dir(&dir, show_hidden, &mut types));
+        win::note_net_error(&dir, r.as_ref().err());
+        let r = r.map_err(|e| io_err(&e)).map(|mut v| {
             list_expanded(&mut v, &expanded, show_hidden, &mut types);
             // стовпці, що обчислюються окремо, тут ще без значень — їх упорядкує вкладка
             if matches!(sort.0, SortKey::Name | SortKey::Size | SortKey::Type | SortKey::Modified | SortKey::Created | SortKey::Ext) {
@@ -631,7 +633,7 @@ pub fn io_err(e: &std::io::Error) -> String {
         Some(5) => crate::i18n::t("Доступ заборонено").into(),
         Some(21) => crate::i18n::t("Пристрій не готовий").into(),
         Some(32) => crate::i18n::t("Файл використовується іншою програмою").into(),
-        Some(86) | Some(1326) => crate::i18n::t("Сервер не прийняв ім'я користувача або пароль").into(),
+        Some(86) | Some(1326) | Some(2202) => crate::i18n::t("Сервер не прийняв ім'я користувача або пароль").into(),
         Some(53) | Some(67) => crate::i18n::t("Мережевий шлях не знайдено").into(),
         Some(80) | Some(183) => crate::i18n::t("Об'єкт з такою назвою вже існує").into(),
         Some(123) => crate::i18n::t("Неприпустима назва").into(),
