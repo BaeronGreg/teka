@@ -10,6 +10,10 @@ It is a single file: the portable `Teka.exe` (settings are kept in `teka.json` n
 
 ![Teka: thumbnails in the left pane, details in the right one](docs/teka-en.png)
 
+**Video tour (78 s, no sound)** — two panes and folder sizes, thumbnails and the photo viewer, archives as folders, the copy engine, tab stacks, themes:
+
+[![Teka video tour](docs/teka-demo.jpg)](docs/teka-demo.mp4)
+
 ## Features at a glance
 - Two panes with tabs, a folder tree, This PC with drive groups and usage bars.
 - Columns: Windows properties, checksums, custom columns with expressions; grouping by any column and manual sorting; thumbnails, tiles, list.
