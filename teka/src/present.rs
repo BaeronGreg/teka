@@ -93,9 +93,81 @@ impl Output {
     }
 }
 
+/// Waits for the refresh of the monitor the window is on; if it lies on several, of the fastest one. `DwmFlush` follows the fastest monitor of the PC:
+/// next to a 240 Hz one, a window on a 60 Hz monitor was drawn four times too often.
+#[derive(Default)]
+struct Screen {
+    /// Where the window was when the monitor was chosen.
+    place: [i32; 4],
+    monitor: isize,
+    output: Option<windows::Win32::Graphics::Dxgi::IDXGIOutput>,
+    /// Waits in a row that returned at once (the monitor is asleep or gone).
+    idle: u32,
+}
+
+impl Screen {
+    fn wait(&mut self, hwnd: usize) {
+        let mut r = windows_sys::Win32::Foundation::RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect(hwnd as _, &mut r) };
+        let place = [r.left, r.top, r.right, r.bottom];
+        if place != self.place {
+            self.place = place;
+            let m = fastest_monitor(&r);
+            if m != self.monitor {
+                *self = Screen { place, monitor: m, output: output_of(m), idle: 0 };
+            }
+        }
+        if let Some(o) = self.output.as_ref().filter(|_| self.idle < 3) {
+            let t = Instant::now();
+            if unsafe { o.WaitForVBlank() }.is_ok() {
+                self.idle = if t.elapsed().as_micros() < 100 { self.idle + 1 } else { 0 };
+                return;
+            }
+            self.output = None;
+        }
+        unsafe { DwmFlush() };
+    }
+}
+
+/// The monitor with the highest refresh rate among those the rectangle touches (0 — none).
+fn fastest_monitor(r: &windows_sys::Win32::Foundation::RECT) -> isize {
+    use windows_sys::Win32::Foundation::{LPARAM, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW, DEVMODEW, ENUM_CURRENT_SETTINGS, HMONITOR, MONITORINFOEXW};
+    unsafe extern "system" fn each(m: HMONITOR, _: HDC, _: *mut RECT, best: LPARAM) -> i32 {
+        let best = &mut *(best as *mut (u32, isize));
+        let mut mi: MONITORINFOEXW = std::mem::zeroed();
+        mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        let mut dm: DEVMODEW = std::mem::zeroed();
+        dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        let known = GetMonitorInfoW(m, &mut mi as *mut _ as *mut _) != 0 && EnumDisplaySettingsW(mi.szDevice.as_ptr(), ENUM_CURRENT_SETTINGS, &mut dm) != 0;
+        let hz = if known { dm.dmDisplayFrequency.max(1) } else { 1 };
+        if hz > best.0 {
+            *best = (hz, m as isize);
+        }
+        1
+    }
+    let mut best = (0u32, 0isize);
+    // the invisible resize borders reach 7–8 px into the neighbouring monitor of a maximised window
+    let inner = RECT { left: r.left + 8, top: r.top + 8, right: r.right - 8, bottom: r.bottom - 8 };
+    unsafe { EnumDisplayMonitors(null_mut(), &inner, Some(each), &mut best as *mut _ as isize) };
+    best.1
+}
+
+/// The DXGI output of a monitor; it may belong to another graphics card.
+fn output_of(monitor: isize) -> Option<windows::Win32::Graphics::Dxgi::IDXGIOutput> {
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+    unsafe {
+        let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+        (0..).map_while(|a| factory.EnumAdapters1(a).ok()).find_map(|ad| {
+            (0..).map_while(|i| ad.EnumOutputs(i).ok()).find(|o| o.GetDesc().is_ok_and(|d| d.Monitor.0 as isize == monitor))
+        })
+    }
+}
+
 fn output_loop(jobs: Receiver<(usize, Frame)>, ret: Sender<Frame>) {
     use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL};
     unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) };
+    let mut screen = Screen::default();
     while let Ok((hwnd, f)) = jobs.recv() {
         let t = Instant::now();
         unsafe {
@@ -112,7 +184,7 @@ fn output_loop(jobs: Receiver<(usize, Frame)>, ret: Sender<Frame>) {
         let _ = t;
         let _ = ret.send(f);
         // SwapBuffers waited for the screen; without it an animation would run at hundreds of frames per second
-        unsafe { DwmFlush() };
+        screen.wait(hwnd);
     }
 }
 
