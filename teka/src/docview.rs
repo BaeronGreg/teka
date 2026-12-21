@@ -2,6 +2,7 @@
 //! Markdown from PowerToys…), text and code — our own view with line numbers, Markdown without a handler — our own
 //! simple renderer.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, text::LayoutJob, Color32, FontId, RichText, TextFormat, Ui};
@@ -14,11 +15,55 @@ pub const TEXT_EXT: &[&str] = &[
 ];
 
 const MAX_TEXT: usize = 4 << 20;
+/// Longer texts are drawn row by row: the layout of the whole text was built in every frame (0.49.5).
+const BIG_TEXT: usize = 128 << 10;
+/// A longer line is shown in several rows.
+const MAX_ROW: usize = 1000;
+
+/// A row of a big text: where it is in the text (bytes) and the number of the line (0 — the line goes on).
+pub struct Row {
+    start: u32,
+    end: u32,
+    line: u32,
+}
+
+fn split_rows(text: &str) -> Vec<Row> {
+    let mut out = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let from = line.as_ptr() as usize - text.as_ptr() as usize;
+        let (mut a, mut no) = (0, i as u32 + 1);
+        loop {
+            // the length in characters is never more than in bytes: short lines are not counted
+            let b = if line.len() - a <= MAX_ROW { line.len() } else { line[a..].char_indices().nth(MAX_ROW).map_or(line.len(), |c| a + c.0) };
+            out.push(Row { start: (from + a) as u32, end: (from + b) as u32, line: no });
+            (a, no) = (b, 0);
+            if a >= line.len() {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// The first `MAX_TEXT` bytes, without half of a letter at the end: otherwise the whole text stopped being UTF-8 and
+/// was shown in the wrong encoding.
+fn head(data: &[u8]) -> &[u8] {
+    if data.len() <= MAX_TEXT {
+        return data;
+    }
+    let b = &data[..MAX_TEXT];
+    match std::str::from_utf8(b) {
+        Err(e) if e.error_len().is_none() => &b[..e.valid_up_to()],
+        _ => b,
+    }
+}
 
 pub enum DocView {
     /// A Windows handler: the file (a temporary copy for archives) and the host window.
     Host { file: PathBuf, host: Option<crate::preview::PreviewHost>, error: Option<String> },
-    Text { text: String, markdown: bool, lines: usize },
+    /// `rows` — the pieces of a big text (only the visible ones are drawn), empty for a small one; `cut` — the file is
+    /// longer than what is shown.
+    Text { text: String, markdown: bool, lines: usize, rows: Vec<Row>, cut: bool },
     /// Hex view: only the visible rows are read (in chunks of 64 KB).
     Hex { src: HexSrc, size: u64, cache_off: u64, cache: Vec<u8> },
     Error(String),
@@ -102,7 +147,7 @@ fn hex_read<'a>(src: &'a HexSrc, cache_off: &mut u64, cache: &'a mut Vec<u8>, of
         }
         HexSrc::File(p) => {
             if off < *cache_off || off + len > *cache_off + cache.len() as u64 {
-                use std::io::{Read, Seek, SeekFrom};
+                use std::io::{Seek, SeekFrom};
                 let start = off / HEX_CHUNK * HEX_CHUNK;
                 let want = (off + len - start).div_ceil(HEX_CHUNK) * HEX_CHUNK;
                 cache.clear();
@@ -254,17 +299,25 @@ fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
             Some(b) => b,
             None => match std::fs::metadata(&real) {
                 Ok(m) if m.len() as usize > MAX_TEXT * 4 && !text_ext => return DocView::Error(crate::i18n::t("Немає перегляду для цього типу файлів").into()),
-                _ => match std::fs::read(&real) {
+                // no more than is shown: a log of several gigabytes was read into memory whole
+                _ => match std::fs::File::open(&real).and_then(|f| {
+                    let mut b = Vec::new();
+                    f.take(MAX_TEXT as u64 + 1).read_to_end(&mut b).map(|_| b)
+                }) {
                     Ok(b) => b,
                     Err(e) => return DocView::Error(crate::model::io_err(&e)),
                 },
             },
         };
-        let cut = &data[..data.len().min(MAX_TEXT)];
+        let cut = head(&data);
         // .bat/.cmd in the console encoding (OEM), not ANSI — otherwise Cyrillic turns into gibberish
         let cp = if matches!(ext.as_str(), "bat" | "cmd") { 1 } else { 0 };
         return match decode_text_cp(cut, cp) {
-            Some(t) => DocView::Text { lines: t.lines().count(), markdown: is_md(path), text: t },
+            Some(t) => {
+                let big = t.len() > BIG_TEXT;
+                let markdown = is_md(path) && t.len() < 8 * BIG_TEXT;
+                DocView::Text { lines: t.lines().count(), rows: if big && !markdown { split_rows(&t) } else { Vec::new() }, markdown, cut: data.len() > MAX_TEXT, text: t }
+            }
             // a text extension with binary content — in hex: the Windows handler (Excel for .csv) does not draw such
             // a file, and the window stayed white
             None => hex(path),
@@ -358,6 +411,9 @@ impl DocView {
                     });
                 });
             }
+            DocView::Text { text, rows, .. } if !rows.is_empty() => {
+                egui::Frame::default().fill(crate::theme::pal().list_bg).inner_margin(egui::Margin::symmetric(24, 16)).show(ui, |ui| rows_ui(ui, text, rows));
+            }
             DocView::Text { text, markdown, .. } => {
                 egui::Frame::default().fill(crate::theme::pal().list_bg).inner_margin(egui::Margin::symmetric(24, 16)).show(ui, |ui| {
                     egui::ScrollArea::both().auto_shrink([false; 2]).show(ui, |ui| {
@@ -378,7 +434,10 @@ impl DocView {
             DocView::Host { host: Some(_), .. } => crate::i18n::t("обробник перегляду Windows").into(),
             DocView::Host { .. } => crate::i18n::t("обробник перегляду Windows (запуск…)").into(),
             DocView::Text { lines, markdown: true, .. } => crate::tr!("Markdown · {lines} рядків", lines),
-            DocView::Text { lines, .. } => crate::tr!("текст · {lines} рядків", lines),
+            DocView::Text { lines, cut, .. } => {
+                let s = crate::tr!("текст · {lines} рядків", lines);
+                if *cut { format!("{s} {}", crate::tr!("… показано перші {}", crate::model::fmt_size(MAX_TEXT as u64))) } else { s }
+            }
             DocView::Hex { size, .. } => format!("hex · {}", crate::model::fmt_size(*size)),
             DocView::Error(_) | DocView::Loading { .. } => String::new(),
         }
@@ -388,6 +447,24 @@ impl DocView {
     pub fn is_hex(&self) -> bool {
         matches!(self, DocView::Hex { .. } | DocView::Loading { hex: true, .. })
     }
+}
+
+/// A big text: only the visible rows are drawn.
+fn rows_ui(ui: &mut Ui, text: &str, rows: &[Row]) {
+    let (dim, color) = (crate::theme::pal().dim, ui.visuals().text_color());
+    let font = FontId::monospace(13.0);
+    let h = ui.fonts_mut(|f| f.row_height(&font));
+    let w = rows.iter().rev().find(|r| r.line > 0).map_or(1, |r| r.line).to_string().len();
+    ui.spacing_mut().item_spacing.y = 0.0;
+    egui::ScrollArea::both().auto_shrink([false; 2]).show_rows(ui, h, rows.len(), |ui, range| {
+        for r in &rows[range] {
+            let mut job = LayoutJob::default();
+            let no = if r.line > 0 { r.line.to_string() } else { String::new() };
+            job.append(&format!("{no:>w$}  "), 0.0, TextFormat::simple(font.clone(), dim));
+            job.append(&text[r.start as usize..r.end as usize], 0.0, TextFormat::simple(font.clone(), color));
+            ui.add(egui::Label::new(job).selectable(true).extend());
+        }
+    });
 }
 
 /// Text with line numbers.
@@ -598,6 +675,45 @@ mod tests {
         nav.ext_windows = "jpg".into();
         assert_eq!(forced(&nav, Path::new("x.JPG")), Some(false));
         assert!(!open_in_teka(&nav, Path::new("run.cmd")));
+    }
+
+    #[test]
+    fn big_text_in_rows() {
+        let t = format!("раз\r\n{}\n\nкінець", "ї".repeat(2500));
+        let rows = split_rows(&t);
+        let got: Vec<(u32, usize)> = rows.iter().map(|r| (r.line, t[r.start as usize..r.end as usize].chars().count())).collect();
+        assert_eq!(got, [(1, 3), (2, 1000), (0, 1000), (0, 500), (3, 0), (4, 6)]);
+        // a letter cut in half at the limit does not spoil the encoding
+        let p = std::env::temp_dir().join("teka-big-test.log");
+        std::fs::write(&p, format!("a{}", "ї".repeat(MAX_TEXT / 2 + 50))).unwrap();
+        let DocView::Text { text, cut, rows, .. } = open(&p) else { panic!() };
+        assert!(cut && !rows.is_empty() && text.starts_with("aїї") && text.ends_with('ї') && text.len() <= MAX_TEXT);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    /// Time of a frame with a 4 MB log, whole and by rows: `cargo test --release text_frame -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn text_frame() {
+        let t: String = (0..45_000).map(|i| format!("2026-12-22 10:00:00 INFO  рядок номер {i} з текстом для перевірки\n")).collect();
+        let rows = split_rows(&t);
+        for whole in [true, false] {
+            let ctx = egui::Context::default();
+            for k in 0..3 {
+                let t0 = std::time::Instant::now();
+                let mut n = 0;
+                let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))), ..Default::default() }, |ui| {
+                    n += 1;
+                    if whole {
+                        egui::ScrollArea::both().show(ui, |ui| code_ui(ui, &t));
+                    } else {
+                        rows_ui(ui, &t, &rows);
+                    }
+                });
+                out.textures_delta.clear();
+                println!("whole={whole} frame {k} ({n} passes): {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
     }
 
     #[test]

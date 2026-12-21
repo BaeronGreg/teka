@@ -7,6 +7,9 @@ English release notes. The release description on GitHub is taken from the “Wh
 - **The tree moves sideways to a deep folder**: before, on a very deep path the names were beyond the right edge and the tree looked empty.
 - **Menu icons in every language**: many menu items (toolbar menus, View, tabs, columns, labels) had icons only in Ukrainian. 19 more items got an icon.
 - **Smoother start**: about two seconds after the start the window stood still for 0.3 s; now this work goes in short parts and only while you are not using the mouse or keyboard. The first frame is ready sooner.
+- **Photos turn without a hitch**: a photo is read in the size of your screen; all its pixels are read only when you zoom in, copy or crop. Before, the window stood still for 40–150 ms on every photo of 12–49 megapixels. Turning such photos takes about a third of the memory it took.
+- **Big text files open at once**: a 4 MB log opens in 3 ms instead of 0.8 s and scrolls smoothly. A log of several gigabytes is no longer read into memory whole, and Cyrillic files over 4 MB no longer open in the wrong encoding.
+- **Clean closing**: while Teka was closing, the title bar disappeared a moment earlier than the window, and a white band flashed at the bottom.
 - **Smaller program file**.
 
 ### What's new in 0.49.4

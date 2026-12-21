@@ -222,6 +222,8 @@ All `app/*.rs` files are `use super::*; impl App { … }`: the fields of `App` a
 - `findpanel.rs`: `FindPanel.tab`, `FindCx.tabs` — the tabs of the bottom panel; `find_panel` draws the log (`jobs.body`) and synchronization (`SyncWin::panel`); `App::sync_out`.
 - `sync.rs`: `SyncWin.docked/table_h`, `body`, `panel`, `SyncOut::Dock`.
 - `imaging.rs`: `transform_crop`, `save_fmt`, `save_rgba`; `win.rs`: `clipboard_set_image` (CF_DIB).
+- `imgview.rs`: loading — `Pic` (picture + texture pixels made in the background), `load(path, side)`: photos in the size of the screen (`screen`), all the pixels — `need_full` → `got_full` (`whole`), `best`, `After` (copying/cropping that waits for them).
+- `docview.rs`: big texts — `split_rows`/`Row` and `rows_ui` (only the visible rows), `head` (4 MB without half a letter).
 - `imgview.rs`: selection (`sel`, `sel_drag`, `sel_mode`, `sel_px`), `rendered`, `copy`, `crop_save`, `note`; hex — `hex`, `load_doc`, `toggle_hex`.
 - `docview.rs`: `DocView::Hex`, `HexSrc`, `hex`, `hex_line`, `hex_read` (64 KB pieces); binary files without a handler → hex; a file with a text extension that does not decode as text → hex too (the Windows handler, e.g. Excel for `.csv`, draws nothing for it).
 

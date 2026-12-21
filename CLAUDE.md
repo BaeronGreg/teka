@@ -141,6 +141,9 @@ Machine-specific notes (local tools, test scripts, this PC's drives) live in `CL
 - The properties window (`propwin.rs`) is one per app (`App::props`); anything slow runs in a background thread stopped by `cancel` in `Drop`.
 
 ## Viewer, images, documents
+- The viewer shows a copy in the size of the screen: `shown` may have fewer pixels than the file (`orig`). Anything that needs the real pixels calls `need_full()` first and waits (`After`), then reads `best()`. Convert to `ColorImage` only in the background: 40 ms for 49 MP.
+- Never lay out a whole text every frame (`code_ui` is for small texts): 4 MB took 0.8 s for the first frame and 13 ms for each next one — draw rows (`rows_ui`).
+- Ending the process with visible windows makes Windows fade them out without the frame (shifted content, a white band): `quit_now` calls `win::hide_windows()` first. Check: `closeshots.py`.
 - The photo viewer (`imgview.rs`) uses `show_viewport_immediate` (separate OS windows, several at once — `App::imgviews`, each with its own `ViewportId`). Layout: menus and buttons in one top row, the photo fills the window, a status bar at the bottom. Resize with `size_window` only once the texture belongs to the current file (`fresh`); the window resizes around its centre; minimum 480×320.
 - The selection is stored in fractions of the shown (rotated) image; its start is `pointer.press_origin()`. Crop/copy — `imaging::transform_crop` with the same corner mapping as `canvas`.
 - Own decoders (`decoders.rs`): PSD/PSB (composite image) and TGA; `imaging::decode_file/decode_for` and `thumbs::worker` route these extensions there. External decoders: `Command::raw_arg`, `CREATE_NO_WINDOW`, 30 s timeout, PNG output in `%TEMP%\teka-decoders`.

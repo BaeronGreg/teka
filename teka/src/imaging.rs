@@ -178,6 +178,12 @@ pub fn decode_file(path: &Path, max: Option<u32>) -> Result<Image, String> {
     }
 }
 
+/// Whether a smaller copy of this file is quick to get: Windows decodes it, one frame. The rest (SVG, GIF, own and
+/// external decoders) is always read whole.
+pub fn scales(path: &Path) -> bool {
+    !(is_svg(path) || is_gif(path) || crate::decoders::handles(path) || crate::decoders::ext_for(path).is_some())
+}
+
 /// An image from bytes (e.g. a file inside an archive).
 pub fn decode_bytes(data: &[u8], max: Option<u32>) -> Result<Image, String> {
     let f = factory().map_err(err)?;

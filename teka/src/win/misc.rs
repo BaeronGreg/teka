@@ -304,6 +304,47 @@ pub fn cloak(hwnd: *mut c_void, on: bool) {
     }
 }
 
+/// The greatest side of all the monitors, pixels.
+pub fn largest_monitor_side() -> u32 {
+    use windows_sys::Win32::Foundation::{LPARAM, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+    unsafe extern "system" fn one(_: HMONITOR, _: HDC, r: *mut RECT, out: LPARAM) -> i32 {
+        unsafe {
+            let (r, out) = (&*r, &mut *(out as *mut u32));
+            *out = (*out).max((r.right - r.left) as u32).max((r.bottom - r.top) as u32);
+        }
+        1
+    }
+    let mut side = 1920u32;
+    unsafe {
+        EnumDisplayMonitors(std::ptr::null_mut(), std::ptr::null(), Some(one), &mut side as *mut u32 as LPARAM);
+    }
+    side
+}
+
+/// Hide all the windows of this process, before the process ends. Windows fades a window out from its last picture,
+/// but the frame of a window whose process is gone is dropped at once: the content jumped up by the height of the
+/// title bar, and a white band stayed at the bottom and on the right (0.49.5).
+pub fn hide_windows() {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible, ShowWindowAsync, SW_HIDE};
+    unsafe extern "system" fn one(h: HWND, _: LPARAM) -> i32 {
+        unsafe {
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, &mut pid);
+            if pid == GetCurrentProcessId() && IsWindowVisible(h) != 0 {
+                cloak(h as _, true);
+                ShowWindowAsync(h, SW_HIDE);
+            }
+        }
+        1
+    }
+    unsafe {
+        EnumWindows(Some(one), 0);
+    }
+}
+
 /// A “Yes / No” confirmation window (modal to the main window).
 pub fn confirm(title: &str, text: &str) -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;

@@ -890,6 +890,7 @@ pub fn restart() -> ! {
 /// pipe (0.44.4). So: the tray icon and the shell window registrations — ourselves, then TerminateProcess. Call from
 /// the window thread (the `shellwin` registrations are thread_local).
 pub fn quit_now() -> ! {
+    crate::win::hide_windows();
     crate::background::remove_tray();
     crate::archive::clean_temp(true);
     crate::shellwin::revoke_all();

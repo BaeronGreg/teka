@@ -216,6 +216,8 @@ poll_ops (готові завдання черги → журнал, перез�
 - `findpanel.rs`: `FindPanel.tab`, `FindCx.tabs` — вкладки нижньої панелі; `app.rs` `find_panel` малює журнал (`jobs.body`) і синхронізацію (`SyncWin::panel`); `App::sync_out`.
 - `sync.rs`: `SyncWin.docked/table_h`, `body`, `panel`, `SyncOut::Dock`.
 - `imaging.rs`: `transform_crop`, `save_fmt`, `save_rgba`; `win.rs`: `clipboard_set_image` (CF_DIB).
+- `imgview.rs`: завантаження — `Pic` (зображення й готові у фоні пікселі текстури), `load(path, side)`: фото в розмірі екрана (`screen`), усі пікселі — `need_full` → `got_full` (`whole`), `best`, `After` (копіювання чи обрізання, що на них чекає).
+- `docview.rs`: великі тексти — `split_rows`/`Row` і `rows_ui` (лише видимі рядки), `head` (4 МБ без половини літери).
 - `imgview.rs`: виділення (`sel`, `sel_drag`, `sel_mode`, `sel_px`), `rendered`, `copy`, `crop_save`, `note`; hex — `hex`, `load_doc`, `toggle_hex`; панель інструментів переноситься (`horizontal_wrapped`).
 - `docview.rs`: `DocView::Hex`, `HexSrc`, `hex`, `hex_line`, `hex_read` (шматки по 64 КБ); двійкові файли без обробника → hex; файл з текстовим розширенням, що не декодується як текст, → теж hex (обробник Windows, напр. Excel для `.csv`, такого не малює).
 

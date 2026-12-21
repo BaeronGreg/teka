@@ -1,7 +1,8 @@
 //! The built-in image viewer: its own window with a toolbar and a status bar, moving between the photos of a folder
 //! or archive, zoom, full screen. Photos from archives are read into memory and decoded without extracting to disk
 //! (`archive::read_bytes`). Decoding goes in background threads (WIC, `imaging.rs`); neighbouring photos are loaded
-//! ahead.
+//! ahead. A photo bigger than the screen is read in the size of the screen (0.49.5); all its pixels (`whole`) are read
+//! only for zooming in, copying and cropping.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -33,9 +34,38 @@ pub enum ViewOut {
 /// Viewer background: 0 — dark, 1 — black, 2 — white, 3 — checkerboard.
 const BG_NAMES: [&str; 4] = ["темний", "чорний", "білий", "шахівка"];
 
+/// A decoded picture and the same pixels ready for the graphics card (converted in the background).
+#[derive(Clone)]
+struct Pic {
+    img: Arc<Image>,
+    tex: Arc<egui::ColorImage>,
+}
+
+impl Pic {
+    fn new(img: Image) -> Self {
+        let tex = egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &img.rgba);
+        Pic { img: Arc::new(img), tex: Arc::new(tex) }
+    }
+
+    /// Smaller than the file: there are more pixels to read.
+    #[cfg(test)]
+    fn partial(&self) -> bool {
+        self.img.width.max(self.img.height) < self.img.orig.0.max(self.img.orig.1).min(8192)
+    }
+}
+
+/// What waits for all the pixels of the current photo.
+#[derive(Clone, Copy, PartialEq)]
+enum After {
+    Copy,
+    Crop,
+}
+
 struct Loaded {
     path: PathBuf,
-    img: Result<Arc<Image>, String>,
+    img: Result<Pic, String>,
+    /// All the pixels were asked for (otherwise — the size of the screen).
+    full: bool,
     bytes: u64,
     ms: u128,
     /// A file from an archive (without extracting): found out in the background, together with the loading.
@@ -59,6 +89,11 @@ pub struct ImgView {
     idx: usize,
     tex: Option<(PathBuf, TextureHandle)>,
     shown: Option<(Arc<Image>, u64, u128)>,
+    /// All the pixels of the current photo when `shown` has fewer: being read or ready.
+    whole: Option<(PathBuf, Option<Arc<Image>>)>,
+    after: Option<After>,
+    /// The greatest side of the monitor in pixels.
+    screen: u32,
     error: Option<String>,
     /// None — fit into the window.
     zoom: Option<f32>,
@@ -66,7 +101,7 @@ pub struct ImgView {
     full: bool,
     tx: Sender<Loaded>,
     rx: Receiver<Loaded>,
-    cache: VecDeque<(PathBuf, Arc<Image>, u64, u128)>,
+    cache: VecDeque<(PathBuf, Pic, u64, u128)>,
     requested: Vec<PathBuf>,
     /// About the loaded files: whether it is a file from an archive and when it was changed. The panel and the
     /// overlay ask for this every frame: checking the file on disk there stopped the window when the photo was on a
@@ -148,22 +183,25 @@ fn is_virtual(p: &Path) -> bool {
     !p.exists()
 }
 
-fn load(path: &Path) -> Loaded {
+/// `side` — the greatest side that is enough, None — all the pixels.
+fn load(path: &Path, side: Option<u32>) -> Loaded {
     crate::win::com_init();
     let t = Instant::now();
+    let full = side.is_none();
+    let side = side.filter(|_| crate::imaging::scales(path));
     let parts = crate::archive::virtual_parts(path);
     let virt = parts.is_some();
     let (img, bytes, modified) = match parts {
         Some((arc, inner)) => match crate::archive::read_bytes(&arc, &inner) {
-            Ok(b) => (crate::imaging::decode_for(path, &b, None), b.len() as u64, None),
+            Ok(b) => (crate::imaging::decode_for(path, &b, side), b.len() as u64, None),
             Err(e) => (Err(e), 0, None),
         },
         None => {
             let m = std::fs::metadata(path).ok();
-            (crate::imaging::decode_file(path, None), m.as_ref().map_or(0, |m| m.len()), m.and_then(|m| m.modified().ok()))
+            (crate::imaging::decode_file(path, side), m.as_ref().map_or(0, |m| m.len()), m.and_then(|m| m.modified().ok()))
         }
     };
-    Loaded { path: path.to_path_buf(), img: img.map(Arc::new), bytes, ms: t.elapsed().as_millis(), virt, modified }
+    Loaded { path: path.to_path_buf(), img: img.map(Pic::new), full, bytes, ms: t.elapsed().as_millis(), virt, modified }
 }
 
 impl ImgView {
@@ -184,6 +222,9 @@ impl ImgView {
             idx,
             tex: None,
             shown: None,
+            whole: None,
+            after: None,
+            screen: crate::win::largest_monitor_side(),
             error: None,
             zoom: None,
             pan: Vec2::ZERO,
@@ -260,10 +301,68 @@ impl ImgView {
         self.requested.push(p.clone());
         let tx = self.tx.clone();
         let ctx = self.ctx.clone();
+        let side = self.screen;
         std::thread::spawn(move || {
-            let _ = tx.send(load(&p));
+            let _ = tx.send(load(&p, Some(side)));
             ctx.request_repaint();
         });
+    }
+
+    /// Read all the pixels of the current photo in the background, if the shown ones are fewer. False — they are all
+    /// here already.
+    fn need_full(&mut self) -> bool {
+        let Some(cur) = self.current().cloned() else { return false };
+        let less = self.shown.as_ref().is_some_and(|(i, ..)| i.width.max(i.height) < i.orig.0.max(i.orig.1).min(8192));
+        // a drawing or a file of another decoder is always read whole, whatever its declared size
+        if !less || !crate::imaging::scales(&cur) {
+            return false;
+        }
+        match &self.whole {
+            Some((p, img)) if *p == cur => return img.is_none(),
+            _ => {}
+        }
+        self.whole = Some((cur.clone(), None));
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(load(&cur, None));
+            ctx.request_repaint();
+        });
+        true
+    }
+
+    /// The picture with the most pixels there are now.
+    fn best(&self) -> Option<&Arc<Image>> {
+        let cur = self.current();
+        self.whole.as_ref().filter(|f| Some(&f.0) == cur).and_then(|f| f.1.as_ref()).or(self.shown.as_ref().map(|s| &s.0))
+    }
+
+    fn set_texture(&mut self, path: PathBuf, pic: &Pic) {
+        let opts = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
+        self.tex = Some((path, self.ctx.load_texture("imgview", pic.tex.clone(), opts)));
+    }
+
+    /// All the pixels have arrived.
+    fn got_full(&mut self, l: Loaded) {
+        if self.current() != Some(&l.path) || self.whole.as_ref().is_none_or(|f| f.0 != l.path) {
+            return;
+        }
+        match l.img {
+            Ok(pic) => {
+                self.set_texture(l.path.clone(), &pic);
+                self.whole = Some((l.path, Some(pic.img)));
+                match self.after.take() {
+                    Some(After::Copy) => self.copy(),
+                    Some(After::Crop) => self.crop_save(),
+                    None => {}
+                }
+            }
+            // stays asked for: do not try again every frame
+            Err(e) => {
+                if self.after.take().is_some() {
+                    self.set_note(e);
+                }
+            }
+        }
     }
 
     /// The current and neighbouring files — do not drop them from the cache.
@@ -295,6 +394,8 @@ impl ImgView {
             return;
         }
         self.idx = i.min(self.files.len() - 1);
+        self.whole = None;
+        self.after = None;
         self.zoom = None;
         self.rot = 0;
         self.flip_h = false;
@@ -341,13 +442,17 @@ impl ImgView {
         }
         if let Some(t) = &mut self.tex {
             if t.0 == old {
-                t.0 = new;
+                t.0 = new.clone();
             }
         }
     }
 
     fn poll(&mut self) {
         while let Ok(l) = self.rx.try_recv() {
+            if l.full {
+                self.got_full(l);
+                continue;
+            }
             self.requested.retain(|p| *p != l.path);
             self.facts.insert(l.path.clone(), (l.virt, l.modified));
             match l.img {
@@ -384,11 +489,8 @@ impl ImgView {
             self.request(cur.clone());
         }
         if let Some((_, img, bytes, ms)) = self.cache.iter().find(|c| c.0 == cur).cloned() {
-            let ci = egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &img.rgba);
-            let opts = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
-            let t = self.ctx.load_texture("imgview", ci, opts);
-            self.tex = Some((cur, t));
-            self.shown = Some((img, bytes, ms));
+            self.set_texture(cur, &img);
+            self.shown = Some((img.img, bytes, ms));
             self.error = None;
             self.frame = 0;
             self.next_frame = Instant::now() + std::time::Duration::from_millis(self.shown.as_ref().and_then(|s| s.0.anim.first()).map_or(100, |f| f.1 as u64));
@@ -637,7 +739,7 @@ impl ImgView {
 
     /// The selection in pixels of the rotated image: (x, y, width, height).
     fn sel_px(&self) -> Option<(u32, u32, u32, u32)> {
-        let (img, ..) = self.shown.as_ref()?;
+        let img = self.best()?;
         let s = self.sel?;
         let (dw, dh) = if self.rot % 2 == 1 { (img.height, img.width) } else { (img.width, img.height) };
         let (x0, y0) = ((s.min.x * dw as f32).round() as u32, (s.min.y * dh as f32).round() as u32);
@@ -647,7 +749,7 @@ impl ImgView {
 
     /// The current frame with the rotation, mirroring and cropping by the selection.
     fn rendered(&self) -> Option<(u32, u32, Vec<u8>)> {
-        let (img, ..) = self.shown.as_ref()?;
+        let img = self.best()?;
         let px: &[u8] = img.anim.get(self.frame).map_or(&img.rgba, |f| &f.0);
         if px.len() != (img.width * img.height * 4) as usize {
             return None;
@@ -665,6 +767,10 @@ impl ImgView {
         if self.doc.is_some() {
             return;
         }
+        if self.need_full() {
+            self.after = Some(After::Copy);
+            return;
+        }
         let Some((w, h, px)) = self.rendered() else { return };
         let what = if self.sel.is_some() { crate::i18n::t("виділене") } else { crate::i18n::t("фото") };
         let m = if crate::win::clipboard_set_image(w, h, &px) { crate::tr!("Скопійовано в буфер обміну {what}: {w} × {h}", what, w, h) } else { crate::i18n::t("Буфер обміну зайнятий іншою програмою").into() };
@@ -674,6 +780,10 @@ impl ImgView {
     /// Ctrl+S: save the selected area as a new file next to the original (for an archive — next to the archive).
     fn crop_save(&mut self) {
         if self.doc.is_some() || self.sel.is_none() {
+            return;
+        }
+        if self.need_full() {
+            self.after = Some(After::Crop);
             return;
         }
         let Some(src) = self.current().cloned() else { return };
@@ -1009,6 +1119,10 @@ impl ImgView {
         self.last_fit = fit;
         let scale = self.zoom.unwrap_or(fit);
         let size = Vec2::new(orig.0 as f32, orig.1 as f32) * scale;
+        // more pixels on the screen than were read: read them all
+        if fresh && self.shown.as_ref().is_some_and(|(i, ..)| size.max_elem() * ui.ctx().pixels_per_point() > i.width.max(i.height) as f32 * 1.02) {
+            self.need_full();
+        }
         if self.sel_tf != (self.rot, self.flip_h, self.flip_v) {
             self.sel_tf = (self.rot, self.flip_h, self.flip_v);
             self.sel = None;
@@ -1148,15 +1262,70 @@ impl ImgView {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// A big photo is shown in the size of the screen, and copying and cropping take all its pixels.
+    #[test]
+    fn all_pixels_on_demand() {
+        crate::win::com_init();
+        let dir = std::env::temp_dir().join("teka-view-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (big, small) = (dir.join("big.png"), dir.join("small.png"));
+        // the left half is red, the right one is blue
+        let px = |w: u32, h: u32| -> Vec<u8> { (0..w * h).flat_map(|i| if i % w < w / 2 { [255, 0, 0, 255] } else { [0, 0, 255, 255] }).collect() };
+        crate::imaging::save_rgba(2000, 1000, &px(2000, 1000), &big).unwrap();
+        crate::imaging::save_rgba(300, 200, &px(300, 200), &small).unwrap();
+        let ctx = egui::Context::default();
+        let mut v = ImgView::new(&ctx, vec![small.clone(), big.clone()], &small);
+        v.screen = 1000;
+        v.cache.clear();
+        let wait = |v: &mut ImgView, ok: &dyn Fn(&ImgView) -> bool| {
+            for _ in 0..400 {
+                v.poll();
+                if ok(v) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("the photo did not load");
+        };
+        wait(&mut v, &|v| v.current_shown());
+        assert!(!v.need_full(), "a small photo is here whole");
+        assert_eq!(v.rendered().map(|r| (r.0, r.1)), Some((300, 200)));
+        while !v.requested.is_empty() {
+            v.poll();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        v.cache.clear();
+        v.step(1);
+        wait(&mut v, &|v| v.current_shown());
+        let s = v.shown.as_ref().unwrap().0.clone();
+        assert_eq!(((s.width, s.height), s.orig), ((1000, 500), (2000, 1000)));
+        assert!(v.need_full());
+        wait(&mut v, &|v| v.whole.as_ref().is_some_and(|w| w.1.is_some()));
+        assert!(!v.need_full());
+        v.sel = Some(egui::Rect::from_min_max(egui::pos2(0.5, 0.0), egui::pos2(1.0, 1.0)));
+        let (w, h, p) = v.rendered().unwrap();
+        assert_eq!((w, h, &p[..4]), (1000, 1000, &[0, 0, 255, 255][..]));
+        assert_eq!(v.tex.as_ref().unwrap().1.size(), [2000, 1000]);
+        // the next photo lets the pixels go
+        v.step(-1);
+        assert!(v.whole.is_none());
+        ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
+        let _ = std::fs::remove_file(&big);
+        let _ = std::fs::remove_file(&small);
+        let _ = std::fs::remove_dir(&dir);
+    }
+
     /// A manual check of decoding one file: `TEKA_IMG=path cargo test imgview -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn decode_env() {
         let Ok(p) = std::env::var("TEKA_IMG") else { return };
-        let l = super::load(std::path::Path::new(&p));
+        let l = super::load(std::path::Path::new(&p), std::env::var("TEKA_IMG_SIDE").ok().and_then(|s| s.parse().ok()));
         println!("ms={} bytes={} ok={} err={:?}", l.ms, l.bytes, l.img.is_ok(), l.img.as_ref().err());
         if let Ok(i) = &l.img {
-            println!("size={}x{}", i.width, i.height);
+            println!("size={}x{} partial={}", i.img.width, i.img.height, i.partial());
         }
     }
 }
