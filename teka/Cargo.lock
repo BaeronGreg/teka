@@ -3064,7 +3064,7 @@ dependencies = [
 
 [[package]]
 name = "teka"
-version = "0.49.1"
+version = "0.49.2"
 dependencies = [
  "arboard",
  "crc32fast",

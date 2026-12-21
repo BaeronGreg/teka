@@ -603,6 +603,7 @@ mod tests {
         std::fs::write(base.join("текст.rar"), "просто текст").unwrap();
         assert!(items(&base.join("текст.rar")).is_err());
         assert!(multivolume(Path::new(r"C:\a\фільм.part01.rar")) && !multivolume(Path::new(r"C:\a\part1.rar")) && !multivolume(Path::new("звіт.partial.rar")));
-        std::fs::remove_dir_all(&base).unwrap();
+        // cleanup only: on the CI runner a scanner may still hold a file (os error 32)
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -67,9 +67,9 @@ Menu icons come from [Lucide](https://lucide.dev) (ISC license, see `teka/assets
 
 ![The photo viewer window going through photos](docs/teka-viewer.webp)
 
-**Custom themes** — change any colour, put your own photo under the file panels (one across both or a different one for each), save and share themes. Ready-made themes with pictures: [themes/](themes/) or `teka-themes.zip` in the [release](https://github.com/BaeronGreg/teka/releases/latest). Click for the video:
+**Custom themes** — start from one colour (it becomes the accent, the rest follows in the same hue), change any colour, put your own photo under the file panels (one across both or a different one for each), save and share themes. Ready-made themes with pictures: [themes/](themes/) or `teka-themes.zip` in the [release](https://github.com/BaeronGreg/teka/releases/latest). Click for the video:
 
-[![Creating a pink theme with a background photo in the theme editor](docs/teka-themes.webp)](docs/teka-themes.mp4)
+[![Speed-up: a theme from one colour, a few colours tuned by hand, a background photo, then ready-made themes](docs/teka-themes.webp)](docs/teka-themes.mp4)
 
 ## Download
 Ready-made files are in **Releases** (built automatically by GitHub Actions for every new version in `main`):

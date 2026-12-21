@@ -4676,3 +4676,9 @@ fr: Visibilité de la photo :
 
 uk: Фото лежить під списком файлів; що менше видно, то легше читати назви. Зміни діють після «Застосувати».
 fr: La photo est sous la liste de fichiers ; moins elle est visible, plus les noms sont lisibles. Les changements s’appliquent après « Appliquer ».
+
+uk: Тема з одного кольору:
+fr: Thème à partir d’une couleur :
+
+uk: Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.
+fr: La couleur devient l’accent, et le fond, les volets et le texte des nuances de la même teinte. Toute couleur peut être changée ensuite.

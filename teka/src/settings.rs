@@ -685,6 +685,23 @@ impl SettingsWin {
                 }
             }
         });
+        // a whole theme from one colour: pick it, then "Dark" or "Light" (0.49.2)
+        ui.horizontal(|ui| {
+            ui.label(crate::i18n::t("Тема з одного кольору:"));
+            let id = ui.scope_id().with("one_color_theme");
+            let mut c: [u8; 3] = ui.data_mut(|d| *d.get_temp_mut_or(id, self.s.theme.accent));
+            if ui.color_edit_button_srgb(&mut c).changed() {
+                ui.data_mut(|d| d.insert_temp(id, c));
+            }
+            for (light, n) in [(false, "Темна"), (true, "Світла")] {
+                if ui.button(crate::i18n::t(n)).on_hover_text(crate::i18n::t("Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.")).clicked() {
+                    let (base, acc, colors) = crate::theme::from_one_color(c, light);
+                    self.s.theme.custom.base = base;
+                    self.s.theme.accent = acc;
+                    self.s.theme.custom.colors = colors;
+                }
+            }
+        });
         note(ui, crate::i18n::t("Кольори застосовуються кнопкою «Застосувати» чи «OK». Змінені кольори позначено ●; правий клік по кольору повертає колір основи."));
         let p = palette_of(&self.s.theme);
         egui::Grid::new("custom_theme").num_columns(4).spacing([18.0, 6.0]).show(ui, |ui| {

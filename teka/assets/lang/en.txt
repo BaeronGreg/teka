@@ -4676,3 +4676,9 @@ en: Photo visibility:
 
 uk: Фото лежить під списком файлів; що менше видно, то легше читати назви. Зміни діють після «Застосувати».
 en: The photo lies under the file list; the less visible it is, the easier names are to read. Changes take effect after “Apply”.
+
+uk: Тема з одного кольору:
+en: Theme from one colour:
+
+uk: Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.
+en: The colour becomes the accent, and the background, panels and text become shades of the same hue. You can change any colour afterwards.

@@ -4676,3 +4676,9 @@ pl: Widoczność zdjęcia:
 
 uk: Фото лежить під списком файлів; що менше видно, то легше читати назви. Зміни діють після «Застосувати».
 pl: Zdjęcie leży pod listą plików; im mniej widoczne, tym łatwiej czytać nazwy. Zmiany działają po „Zastosuj”.
+
+uk: Тема з одного кольору:
+pl: Motyw z jednego koloru:
+
+uk: Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.
+pl: Kolor staje się akcentem, a tło, panele i tekst — odcieniami tej samej barwy. Każdy kolor można potem zmienić.

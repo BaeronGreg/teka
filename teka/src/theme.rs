@@ -313,8 +313,13 @@ fn base(kind: ThemeKind, a: [u8; 3]) -> Pal {
 /// Колір тексту й позначок на тлі акценту: білий, а на світлому акценті (жовтий, світло-зелений
 /// у власній темі) — чорний, щоб напис лишався читабельним.
 pub fn on_accent() -> Color32 {
-    let a = pal().accent;
-    if (a.r() as u32 * 299 + a.g() as u32 * 587 + a.b() as u32 * 114) / 1000 > 170 {
+    on_color(pal().accent)
+}
+
+/// Black or white, whichever contrasts more with `a` (WCAG; the old brightness rule put white
+/// text on light pink accents with a 2.4 contrast).
+pub fn on_color(a: Color32) -> Color32 {
+    if contrast(Color32::BLACK, a) >= contrast(Color32::WHITE, a) {
         Color32::BLACK
     } else {
         Color32::WHITE
@@ -361,12 +366,53 @@ pub fn palette_of(t: &Theme) -> Pal {
                 Color32::from_rgb(m(c.r(), from.r(), to.r()), m(c.g(), from.g(), to.g()), m(c.b(), from.b(), to.b()))
             };
             if let Some(bg) = set("list_bg") {
+                // A background on the other side of mid-grey than the base's (a light colour over
+                // the dark base or the other way round): mirror the offsets, so panels and buttons
+                // stay one step away from the background instead of running into white or black.
+                let flip = (luma(bg) > 0.25) != (luma(b.list_bg) > 0.25);
+                // Each surface keeps its contrast ratio to the list background (lighter or darker
+                // by the same factor as in the base), shaded in the new background's own hue —
+                // a bright colour gets visibly deeper toolbars and tabs, not a flat window.
+                // A light background over a dark base (or the other way round) turns the shading
+                // around; so does a step that would go past black or white.
+                let (lb, l0) = (luma(b.list_bg), luma(bg));
+                let follow = |o: Color32| {
+                    let r = (luma(o) + 0.05) / (lb + 0.05);
+                    let up = r * (l0 + 0.05) - 0.05;
+                    let down = (l0 + 0.05) / r - 0.05;
+                    let target = if flip {
+                        if (0.0..=1.0).contains(&down) { down } else { up }
+                    } else if (0.0..=1.0).contains(&up) {
+                        up
+                    } else {
+                        down
+                    };
+                    shade_to(bg, target.clamp(0.0, 1.0))
+                };
                 for k in SURFACES {
                     if let (Some(x), Some(o)) = (p.get_mut(k), b.get(k)) {
-                        *x = shift(o, b.list_bg, bg);
+                        *x = follow(o);
                     }
                 }
-                p.bar_border = shift(b.bar_border, b.list_bg, bg);
+                p.bar_border = follow(b.bar_border);
+                // text the user did not change stays readable: if it lost contrast with the new
+                // background, take near-black or near-white (slightly tinted by the background)
+                if set("text").is_none() && contrast(p.text, bg) < 4.5 {
+                    let dark = lerp(Color32::from_rgb(18, 18, 22), bg, 0.12);
+                    let light = lerp(Color32::from_rgb(240, 240, 244), bg, 0.08);
+                    let mut tx = if contrast(dark, bg) >= contrast(light, bg) { dark } else { light };
+                    // mid-tone backgrounds: the tint costs too much contrast — plain black or white
+                    if contrast(tx, bg) < 4.5 {
+                        tx = if contrast(Color32::BLACK, bg) >= contrast(Color32::WHITE, bg) { Color32::BLACK } else { Color32::WHITE };
+                    }
+                    p.text = tx;
+                    p.dim = lerp(tx, bg, 0.35);
+                    p.hidden = lerp(tx, bg, 0.5);
+                }
+                // selection in the accent's colour, blended into the new background
+                if set("selection").is_none() {
+                    p.selection = lerp(bg, p.accent, 0.35);
+                }
                 // поле шляху — акцент, приглушений у тон нового тла (чистий акцент на
                 // кольоровому тлі випадав з теми)
                 p.path_active = lerp(p.accent, bg, 0.6);
@@ -400,6 +446,65 @@ pub fn palette_of(t: &Theme) -> Pal {
         }
         k => base(k, t.accent),
     }
+}
+
+/// A whole custom theme from one colour (0.49.2): the colour becomes the accent, and the list
+/// background and text are dark (or light) tones of the same hue; everything else follows them.
+/// Returns the base, the accent and the changed colours.
+pub fn from_one_color(c: [u8; 3], light: bool) -> (ThemeKind, [u8; 3], BTreeMap<String, [u8; 3]>) {
+    let c = rgb(c);
+    // a usable accent: not too dark to see, not so light that white text on it is unreadable
+    let acc = match luma(c) {
+        l if l < 0.08 => shade_to(c, 0.12),
+        l if l > 0.5 => shade_to(c, 0.4),
+        _ => c,
+    };
+    // the hue without its full saturation, so large areas are calm
+    let tint = lerp(Color32::from_gray(128), acc, 0.6);
+    let (bg, text) = if light {
+        (shade_to(tint, 0.86), shade_to(tint, 0.015))
+    } else {
+        (shade_to(tint, 0.013), shade_to(lerp(Color32::WHITE, acc, 0.12), 0.85))
+    };
+    let mut m = BTreeMap::new();
+    let put = |m: &mut BTreeMap<String, [u8; 3]>, k: &str, x: Color32| {
+        m.insert(k.to_string(), [x.r(), x.g(), x.b()]);
+    };
+    put(&mut m, "list_bg", bg);
+    put(&mut m, "text", text);
+    let a = [acc.r(), acc.g(), acc.b()];
+    (if light { ThemeKind::Light } else { ThemeKind::Dark }, a, m)
+}
+
+/// `c` mixed with white or black until its luminance is `target` (keeps the hue).
+fn shade_to(c: Color32, target: f32) -> Color32 {
+    let to = if target >= luma(c) { Color32::WHITE } else { Color32::BLACK };
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..12 {
+        let k = (lo + hi) / 2.0;
+        let l = luma(lerp(c, to, k));
+        if (l < target) == (to == Color32::WHITE) {
+            lo = k;
+        } else {
+            hi = k;
+        }
+    }
+    lerp(c, to, (lo + hi) / 2.0)
+}
+
+/// Relative luminance (WCAG), 0–1.
+fn luma(c: Color32) -> f32 {
+    let f = |v: u8| {
+        let s = v as f32 / 255.0;
+        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+}
+
+/// WCAG contrast ratio of two colours (1–21).
+fn contrast(a: Color32, b: Color32) -> f32 {
+    let (x, y) = (luma(a), luma(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
 fn lerp(a: Color32, b: Color32, k: f32) -> Color32 {
@@ -573,6 +678,56 @@ mod tests {
         }
     }
 
+    /// One changed background colour, whatever it is, keeps text readable and buttons and
+    /// panels distinguishable from the list.
+    #[test]
+    fn any_background_gives_readable_theme() {
+        let picks = [[255, 120, 200], [250, 240, 120], [30, 60, 220], [128, 128, 128], [255, 255, 255], [0, 0, 0], [42, 22, 38], [232, 248, 240], [200, 40, 40]];
+        for base in [ThemeKind::Dark, ThemeKind::Light, ThemeKind::Oled] {
+            for c in picks {
+                let mut t = Theme { kind: ThemeKind::Custom, accent: [236, 96, 170], ..Default::default() };
+                t.custom.base = base;
+                t.custom.colors.insert("list_bg".into(), c);
+                let p = palette_of(&t);
+                assert!(contrast(p.text, p.list_bg) >= 4.5, "{base:?} {c:?}: text contrast {}", contrast(p.text, p.list_bg));
+                assert!(p.button != p.list_bg && p.line != p.list_bg, "{base:?} {c:?}: flat button/lines");
+            }
+        }
+    }
+
+    /// A theme from one colour is readable for any colour, dark and light.
+    #[test]
+    fn one_color_theme_is_readable() {
+        for c in [[255, 120, 200], [250, 240, 120], [30, 60, 220], [128, 128, 128], [255, 255, 255], [0, 0, 0], [20, 200, 90]] {
+            for light in [false, true] {
+                let (base, acc, colors) = from_one_color(c, light);
+                let mut t = Theme { kind: ThemeKind::Custom, accent: acc, ..Default::default() };
+                t.custom.base = base;
+                t.custom.colors = colors;
+                let p = palette_of(&t);
+                assert!(contrast(p.text, p.list_bg) >= 7.0, "{c:?} {light}: {}", contrast(p.text, p.list_bg));
+                let a = p.accent;
+                let on = on_color(a);
+                assert!(contrast(on, a) >= 4.5, "{c:?} {light}: text on accent {}", contrast(on, a));
+            }
+        }
+    }
+
+    /// Prints generated one-colour themes as JSON for demo configs:
+    /// `TEKA_ONE_COLOR="255,120,200;30,60,220" cargo test print_one_color -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn print_one_color() {
+        let Ok(v) = std::env::var("TEKA_ONE_COLOR") else { return };
+        for s in v.split(';') {
+            let n: Vec<u8> = s.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            for light in [false, true] {
+                let (base, acc, colors) = from_one_color([n[0], n[1], n[2]], light);
+                println!("ONE {s} {light} {}", serde_json::json!({"base": format!("{base:?}"), "accent": acc, "colors": colors}));
+            }
+        }
+    }
+
     /// The ready-made themes in `themes/` must import with their colours.
     #[test]
     fn preset_themes_import() {
@@ -609,7 +764,7 @@ mod tests {
         let mut t3 = Theme { kind: ThemeKind::Custom, accent: [10, 20, 30], ..Default::default() };
         t3.custom.colors.insert("list_bg".into(), [32, 52, 42]);
         let p3 = palette_of(&t3);
-        assert_eq!(p3.panel, Color32::from_rgb(43, 63, 53));
+        assert!(p3.panel.g() > p3.panel.r() && p3.panel.g() > p3.panel.b() && luma(p3.panel) > luma(p3.list_bg));
         assert_eq!(p3.text, base(ThemeKind::Dark, [10, 20, 30]).text);
         assert!(from_file("{\"colors\": {\"text\": \"#zz0000\", \"unknown\": \"#000000\"}}").unwrap().0.colors.is_empty());
     }

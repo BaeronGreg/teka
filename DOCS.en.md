@@ -106,6 +106,11 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.49.2
+- **Theme from one colour**: in the custom theme editor pick a colour and press “Dark” or “Light” — the colour becomes the accent, and the background, panels and text become calm shades of the same hue. Change any colour afterwards.
+- **Any background colour stays readable**: if you change only the file list background, text switches to dark or light when it would lose contrast, and panels no longer run into pure white or black.
+- Text on the accent colour (OK buttons, the active tab) is chosen by real contrast: light pink accents get dark text.
+
 ### What's new in 0.49.1
 - **Smaller download**: Teka.exe is about 2.4 MB smaller (full link-time optimisation).
 - **Network folders open faster**: Teka reads them in larger batches, with fewer round trips to the server (a folder with 20,000 files: 0.42 → 0.25 s on a local share).
