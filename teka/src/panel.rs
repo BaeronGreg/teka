@@ -116,6 +116,8 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
     }
 
     egui::CentralPanel::default().frame(Frame::default().fill(pl.list_bg)).show(ui, |ui| {
+        // the custom theme's background photo — under the rows
+        crate::backdrop::paint(ui, pi, ui.max_rect());
         // анімація відкриття: вміст в'їжджає збоку й проявляється
         let (t, dir, _) = cx.anim[pi];
         let full = ui.max_rect();

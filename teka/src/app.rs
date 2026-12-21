@@ -397,6 +397,8 @@ impl eframe::App for App {
 
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = &root.ctx().clone();
+        // an in-process preview handler may have changed the thread's DPI mode — restore it
+        win::keep_dpi();
         // наприкінці кадру (і за раннього виходу) — посилання цього кадру відкрити самим
         let _links = OpenLinks(ctx.clone());
         #[cfg(debug_assertions)]

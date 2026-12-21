@@ -4640,3 +4640,39 @@ fr: Champ de chemin du volet actif
 
 uk: Заповнення диска
 fr: Remplissage du lecteur
+
+uk: Фонові фото панелей
+fr: Photos d’arrière-plan des volets
+
+uk: Немає
+fr: Aucune
+
+uk: Одне фото на обидві панелі
+fr: Une photo sur les deux volets
+
+uk: Різні для лівої й правої
+fr: Différentes à gauche et à droite
+
+uk: Фото:
+fr: Photo :
+
+uk: Ліва панель:
+fr: Volet gauche :
+
+uk: Права панель:
+fr: Volet droit :
+
+uk: шлях до фото
+fr: chemin de la photo
+
+uk: Вибрати…
+fr: Choisir…
+
+uk: Фонове фото
+fr: Photo d’arrière-plan
+
+uk: Наскільки видно фото:
+fr: Visibilité de la photo :
+
+uk: Фото лежить під списком файлів; що менше видно, то легше читати назви. Зміни діють після «Застосувати».
+fr: La photo est sous la liste de fichiers ; moins elle est visible, plus les noms sont lisibles. Les changements s’appliquent après « Appliquer ».

@@ -4640,3 +4640,39 @@ es: Campo de ruta del panel activo
 
 uk: Заповнення диска
 es: Relleno de uso de la unidad
+
+uk: Фонові фото панелей
+es: Fotos de fondo de los paneles
+
+uk: Немає
+es: Ninguna
+
+uk: Одне фото на обидві панелі
+es: Una foto en ambos paneles
+
+uk: Різні для лівої й правої
+es: Distintas a izquierda y derecha
+
+uk: Фото:
+es: Foto:
+
+uk: Ліва панель:
+es: Panel izquierdo:
+
+uk: Права панель:
+es: Panel derecho:
+
+uk: шлях до фото
+es: ruta de la foto
+
+uk: Вибрати…
+es: Elegir…
+
+uk: Фонове фото
+es: Foto de fondo
+
+uk: Наскільки видно фото:
+es: Visibilidad de la foto:
+
+uk: Фото лежить під списком файлів; що менше видно, то легше читати назви. Зміни діють після «Застосувати».
+es: La foto queda bajo la lista de archivos; cuanto menos visible, más fácil leer los nombres. Los cambios se aplican tras «Aplicar».

@@ -4640,3 +4640,39 @@ pl: Pole ścieżki aktywnego panelu
 
 uk: Заповнення диска
 pl: Wypełnienie dysku
+
+uk: Фонові фото панелей
+pl: Zdjęcia w tle paneli
+
+uk: Немає
+pl: Brak
+
+uk: Одне фото на обидві панелі
+pl: Jedno zdjęcie na oba panele
+
+uk: Різні для лівої й правої
+pl: Różne dla lewego i prawego
+
+uk: Фото:
+pl: Zdjęcie:
+
+uk: Ліва панель:
+pl: Lewy panel:
+
+uk: Права панель:
+pl: Prawy panel:
+
+uk: шлях до фото
+pl: ścieżka do zdjęcia
+
+uk: Вибрати…
+pl: Wybierz…
+
+uk: Фонове фото
+pl: Zdjęcie w tle
+
+uk: Наскільки видно фото:
+pl: Widoczność zdjęcia:
+
+uk: Фото лежить під списком файлів; що менше видно, то легше читати назви. Зміни діють після «Застосувати».
+pl: Zdjęcie leży pod listą plików; im mniej widoczne, tym łatwiej czytać nazwy. Zmiany działają po „Zastosuj”.

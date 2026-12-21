@@ -106,6 +106,13 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.49.1
+- **Smaller download**: Teka.exe is about 2.4 MB smaller (full link-time optimisation).
+- **Network folders open faster**: Teka reads them in larger batches, with fewer round trips to the server (a folder with 20,000 files: 0.42 → 0.25 s on a local share).
+- **Background photos in a custom theme**: Settings → Themes and accent → Custom → “Panel background photos”: one photo across both file panels, or a different photo for the left and the right panel. “Photo visibility” sets how much of the photo shows through the theme colour, so file names stay readable. Saved and exported themes keep their photos.
+- **Word and Excel documents in the viewer no longer open blurry and shrunk** with interface scale above 100 %: the Office preview that runs inside Teka changed the window scaling mode and did not restore it, so the next viewer window was stretched (large blurry text, the document in a quarter of the window). Teka now restores it after every call to the preview and on every frame.
+- **Word documents in a wide viewer window keep their page layout**: Windows shows them without pages, so in a maximised window headings spread to the middle of the screen while tables stayed narrow on the left. Teka now shows a Word document as a page-wide column in the middle of the window.
+
 ### What's new in 0.49
 - **Custom theme** (Settings → Interface → Themes and accent → “Custom”): start from the dark, light or black theme and change any of 24 colours — file list, folder tree, window title bar (Windows 11), active path field, drive usage bars, panels, path bar, dialogs, buttons, selection, text, errors and more. “Save theme” keeps it in the list of saved themes (with its accent colour) — switch between them with one click. “Export to file…” writes a small JSON file with all colours, “Import from file…” loads one and adds it to the saved themes, so themes can be shared. Change only the file list background and all panels, dialogs, menus and buttons take on its tint; change the text colour and secondary text follows. The “Active pane path field” colour also sets the line above the active pane and the field border, so the active pane can be marked without the accent colour. A right-click on a colour returns it to the base theme's. Grey, error and warning text in the sync, duplicate finder and tool windows now follows the theme too, and text on accent-coloured buttons turns black on a light accent.
 

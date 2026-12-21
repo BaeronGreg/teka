@@ -31,12 +31,43 @@ pub struct CustomTheme {
     pub colors: BTreeMap<String, [u8; 3]>,
     /// Колір акценту теми (лише в збережених темах і файлах; `None` — не міняти).
     pub accent: Option<[u8; 3]>,
+    /// Panel background photos (0.49.1, `backdrop.rs`).
+    #[serde(flatten)]
+    pub backdrop: Backdrop,
 }
 
 impl Default for CustomTheme {
     fn default() -> Self {
-        CustomTheme { name: String::new(), base: ThemeKind::Dark, colors: BTreeMap::new(), accent: None }
+        CustomTheme { name: String::new(), base: ThemeKind::Dark, colors: BTreeMap::new(), accent: None, backdrop: Backdrop::default() }
     }
+}
+
+/// File panel background photos: `mode` 0 — none, 1 — one photo across both panels (`left`),
+/// 2 — different (`left`, `right`); `visible` — how much of the photo shows through the theme background (0.05–1).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Backdrop {
+    #[serde(rename = "bg_mode")]
+    pub mode: u8,
+    #[serde(rename = "bg_left")]
+    pub left: String,
+    #[serde(rename = "bg_right")]
+    pub right: String,
+    #[serde(rename = "bg_visible")]
+    pub visible: f32,
+}
+
+impl Default for Backdrop {
+    fn default() -> Self {
+        Backdrop { mode: 0, left: String::new(), right: String::new(), visible: 0.35 }
+    }
+}
+
+static BACKDROP: RwLock<Option<Backdrop>> = RwLock::new(None);
+
+/// Background photos of the current theme (only in a custom one; otherwise none).
+pub fn backdrop() -> Backdrop {
+    BACKDROP.read().ok().and_then(|b| b.clone()).unwrap_or_default()
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -420,6 +451,9 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
     let own = matches!(t.kind, ThemeKind::Oled | ThemeKind::Custom);
     OWN.store(own, std::sync::atomic::Ordering::Relaxed);
     CUSTOM.store(t.kind == ThemeKind::Custom, std::sync::atomic::Ordering::Relaxed);
+    if let Ok(mut b) = BACKDROP.write() {
+        *b = (t.kind == ThemeKind::Custom).then(|| t.custom.backdrop.clone());
+    }
     let p = palette_of(t);
     // меню Windows і заголовок вікна — у тон теми
     crate::win::set_dark_menus(dark);
@@ -524,7 +558,7 @@ pub fn from_file(text: &str) -> Option<(CustomTheme, Option<[u8; 3]>)> {
         _ => ThemeKind::Dark,
     };
     let colors = f.colors.iter().filter(|(k, _)| KEYS.iter().any(|(x, _)| x == k)).filter_map(|(k, v)| Some((k.clone(), unhex(v)?))).collect();
-    Some((CustomTheme { name: f.name, base, colors, accent: None }, unhex(&f.accent)))
+    Some((CustomTheme { name: f.name, base, colors, accent: None, backdrop: Backdrop::default() }, unhex(&f.accent)))
 }
 
 #[cfg(test)]

@@ -101,7 +101,116 @@ impl TypeNames {
     }
 }
 
+/// A raw folder record: name, attributes, size and times (FILETIME, 100 ns since 1601).
+pub struct RawEntry {
+    pub name: String,
+    pub attrs: u32,
+    pub size: u64,
+    pub times: [u64; 3],
+}
+
+/// Read a folder with one `FindFirstFileExW` using `FindExInfoBasic` (no 8.3 short names) and
+/// `FIND_FIRST_EX_LARGE_FETCH` (large batches: two to three times fewer round trips on network
+/// folders, 0.49.1). Without "." and "..".
+pub fn read_raw(dir: &Path) -> std::io::Result<Vec<RawEntry>> {
+    use windows_sys::Win32::Storage::FileSystem::{FindClose, FindExInfoBasic, FindExSearchNameMatch, FindFirstFileExW, FindNextFileW, FIND_FIRST_EX_LARGE_FETCH, WIN32_FIND_DATAW};
+    let mut pat = dir.as_os_str().to_os_string();
+    if !pat.to_string_lossy().ends_with('\\') {
+        pat.push("\\");
+    }
+    pat.push("*");
+    let w = win::wide(&pat);
+    let mut out = Vec::new();
+    unsafe {
+        let mut fd: WIN32_FIND_DATAW = std::mem::zeroed();
+        let h = FindFirstFileExW(w.as_ptr(), FindExInfoBasic, &mut fd as *mut _ as _, FindExSearchNameMatch, std::ptr::null(), FIND_FIRST_EX_LARGE_FETCH);
+        if h == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+            let e = std::io::Error::last_os_error();
+            // an empty root or a folder without files is not an error
+            return if e.raw_os_error() == Some(2) { Ok(out) } else { Err(e) };
+        }
+        loop {
+            let n = fd.cFileName.iter().position(|&c| c == 0).unwrap_or(fd.cFileName.len());
+            let name = String::from_utf16_lossy(&fd.cFileName[..n]);
+            if name != "." && name != ".." {
+                let ft = |t: windows_sys::Win32::Foundation::FILETIME| (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64;
+                out.push(RawEntry {
+                    name,
+                    attrs: fd.dwFileAttributes,
+                    size: (fd.nFileSizeHigh as u64) << 32 | fd.nFileSizeLow as u64,
+                    times: [ft(fd.ftLastWriteTime), ft(fd.ftCreationTime), ft(fd.ftLastAccessTime)],
+                });
+            }
+            if FindNextFileW(h, &mut fd) == 0 {
+                break;
+            }
+        }
+        FindClose(h);
+    }
+    Ok(out)
+}
+
+/// FILETIME (100 ns since 1601) → SystemTime; 0 means none.
+fn filetime(t: u64) -> Option<SystemTime> {
+    const EPOCH: u64 = 116_444_736_000_000_000;
+    if t == 0 {
+        return None;
+    }
+    Some(if t >= EPOCH {
+        SystemTime::UNIX_EPOCH + std::time::Duration::from_nanos((t - EPOCH) * 100)
+    } else {
+        SystemTime::UNIX_EPOCH - std::time::Duration::from_nanos((EPOCH - t) * 100)
+    })
+}
+
+/// Read a folder. Network folders in large batches (`read_raw`: 20k files on a share
+/// 420 → 245 ms); local ones as before (`std::fs::read_dir` is a quarter faster there).
 pub fn list_dir(dir: &Path, show_hidden: bool, types: &mut TypeNames) -> std::io::Result<Vec<Entry>> {
+    if !win::is_net_path(dir) {
+        return list_dir_std(dir, show_hidden, types);
+    }
+    let mut out = Vec::new();
+    for r in read_raw(dir)? {
+        if !show_hidden && r.attrs & (ATTR_HIDDEN | ATTR_SYSTEM) != 0 {
+            continue;
+        }
+        let mut en = entry_raw(dir.join(&r.name), r);
+        en.type_name = types.get(&en.ext, en.is_dir);
+        out.push(en);
+    }
+    Ok(out)
+}
+
+/// An entry from a raw folder record (same as `make_entry`, without a metadata call).
+pub fn entry_raw(path: PathBuf, r: RawEntry) -> Entry {
+    let is_dir = r.attrs & ATTR_DIRECTORY != 0;
+    let ext = if is_dir {
+        String::new()
+    } else {
+        Path::new(&r.name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default()
+    };
+    Entry {
+        skey: sort_name(&path, r.attrs, &r.name, is_dir),
+        path,
+        size: if is_dir { 0 } else { r.size },
+        modified: filetime(r.times[0]),
+        created: filetime(r.times[1]),
+        accessed: filetime(r.times[2]),
+        extra: Vec::new(),
+        dir_size: None,
+        depth: 0,
+        label: 0,
+        status: 0,
+        attrs: r.attrs,
+        type_name: String::new(),
+        ext,
+        name: r.name,
+        is_dir,
+    }
+}
+
+/// Reading through `std::fs::read_dir` (local folders).
+pub fn list_dir_std(dir: &Path, show_hidden: bool, types: &mut TypeNames) -> std::io::Result<Vec<Entry>> {
     let mut out = Vec::new();
     for e in std::fs::read_dir(dir)? {
         let Ok(e) = e else { continue };
@@ -640,5 +749,52 @@ pub fn io_err(e: &std::io::Error) -> String {
         Some(145) => crate::i18n::t("Тека не порожня").into(),
         Some(1920) => crate::i18n::t("Файл недоступний системі").into(),
         _ => e.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod list_tests {
+    use super::*;
+
+    fn same(dir: &Path) {
+        let mut t = TypeNames::default();
+        let mut a: Vec<Entry> = read_raw(dir).unwrap().into_iter().filter_map(|r| { let mut e = entry_raw(dir.join(&r.name), r); e.type_name = t.get(&e.ext, e.is_dir); Some(e) }).collect();
+        let mut b = list_dir_std(dir, true, &mut t).unwrap();
+        a.sort_by(|x, y| x.name.cmp(&y.name));
+        b.sort_by(|x, y| x.name.cmp(&y.name));
+        assert_eq!(a.len(), b.len(), "{}", dir.display());
+        for (x, y) in a.iter().zip(&b) {
+            assert_eq!((&x.name, x.size, x.attrs, x.is_dir, x.modified, x.created), (&y.name, y.size, y.attrs, y.is_dir, y.modified, y.created));
+        }
+    }
+
+    #[test]
+    fn fast_listing_matches_std() {
+        let d = std::env::temp_dir().join("teka-list-test");
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("sub")).unwrap();
+        std::fs::write(d.join("a.txt"), b"hello").unwrap();
+        std::fs::write(d.join("Ім'я з пробілом.docx"), vec![0u8; 5000]).unwrap();
+        same(&d);
+        same(Path::new("C:\\Windows"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Speed comparison on a network folder: `TEKA_LIST_BENCH=\\localhost\C$\Windows\WinSxS`.
+    #[test]
+    #[ignore]
+    fn bench_listing() {
+        let Ok(p) = std::env::var("TEKA_LIST_BENCH") else { return };
+        let dir = Path::new(&p);
+        let mut t = TypeNames::default();
+        for round in 0..3 {
+            let s = std::time::Instant::now();
+            let n = list_dir_std(dir, true, &mut t).unwrap().len();
+            let a = s.elapsed();
+            let s = std::time::Instant::now();
+            let m = read_raw(dir).unwrap().into_iter().map(|r| entry_raw(dir.join(&r.name), r)).count();
+            let b = s.elapsed();
+            println!("round {round}: std {n} in {a:?}, fast {m} in {b:?}");
+        }
     }
 }

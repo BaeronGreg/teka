@@ -133,6 +133,9 @@ pub fn viewable(p: &Path) -> bool {
 
 /// Групи документів для вибору «у «Теці» чи програмою Windows» (0.44.8): (ключ, назва, розширення).
 /// Розширення з `TEXT_EXT`, яких тут немає, — «Текст і код»; усе інше, що вміє переглядач, — «Інші».
+/// Width of the Word document column in the viewer, points: an A4 page (794) plus margins.
+const PAGE_W: f32 = 880.0;
+
 pub const DOC_GROUPS: &[(&str, &str, &[&str])] = &[
     ("md", "Markdown", &["md", "markdown"]),
     ("text", "Текст і код", &[]),
@@ -301,6 +304,13 @@ impl DocView {
                     return;
                 }
                 let ppp = ui.ctx().pixels_per_point();
+                // the Word previewer shows the document without pages: in a wide window the text spread
+                // over the full width (headings centred in the window, a narrow table on the left) — so a
+                // centred column as wide as an A4 page with margins
+                let mut rect = rect;
+                if doc_group(&ext_of(file)) == "word" && rect.width() > PAGE_W {
+                    rect = egui::Rect::from_center_size(rect.center(), egui::vec2(PAGE_W, rect.height()));
+                }
                 let r = [(rect.min.x * ppp) as i32, (rect.min.y * ppp) as i32, (rect.max.x * ppp) as i32, (rect.max.y * ppp) as i32];
                 if host.is_none() && !hwnd.is_null() {
                     match crate::preview::PreviewHost::open(hwnd, file, r) {

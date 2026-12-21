@@ -708,6 +708,35 @@ impl SettingsWin {
                 }
             }
         });
+        // panel background photos
+        sub(ui, crate::i18n::t("Фонові фото панелей"));
+        let b = &mut self.s.theme.custom.backdrop;
+        ui.horizontal(|ui| {
+            radio(ui, &mut b.mode, 0, crate::i18n::t("Немає"));
+            radio(ui, &mut b.mode, 1, crate::i18n::t("Одне фото на обидві панелі"));
+            radio(ui, &mut b.mode, 2, crate::i18n::t("Різні для лівої й правої"));
+        });
+        if b.mode > 0 {
+            let rows: &[(&str, bool)] = if b.mode == 1 { &[("Фото:", false)] } else { &[("Ліва панель:", false), ("Права панель:", true)] };
+            for (label, right) in rows {
+                ui.horizontal(|ui| {
+                    ui.label(crate::i18n::t(label));
+                    let v = if *right { &mut b.right } else { &mut b.left };
+                    ui.add(egui::TextEdit::singleline(v).desired_width(340.0).hint_text(crate::i18n::t("шлях до фото")));
+                    if ui.button(crate::i18n::t("Вибрати…")).clicked() {
+                        let flt = [(crate::i18n::t("Зображення"), "*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.heic;*.avif")];
+                        if let Some(p) = crate::win::open_file_dialog(crate::i18n::t("Фонове фото"), None, &flt) {
+                            *v = p.display().to_string();
+                        }
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::t("Наскільки видно фото:"));
+                ui.add(egui::Slider::new(&mut b.visible, 0.05..=1.0).custom_formatter(|v, _| format!("{:.0} %", v * 100.0)));
+            });
+            note(ui, crate::i18n::t("Фото лежить під списком файлів; що менше видно, то легше читати назви. Зміни діють після «Застосувати»."));
+        }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui.button(crate::i18n::t("Експортувати у файл…")).clicked() {

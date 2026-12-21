@@ -394,3 +394,67 @@ pub fn size_on_disk(p: &Path) -> Option<u64> {
         Some(size.div_ceil(cl) * cl)
     }
 }
+
+/// The UI thread's DPI mode, remembered on the first frame (`keep_dpi`).
+static UI_DPI: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// Give the UI thread its DPI mode back. Preview handlers running inside Teka's process
+/// (Word, Excel: `DisableLowILProcessIsolation`) change the thread's DPI mode and do not
+/// restore it — and Windows stretched windows created afterwards (the viewer) twofold:
+/// large blurry text, the document in a quarter of the window (0.49.1). Called every frame.
+pub fn keep_dpi() {
+    use std::sync::atomic::Ordering;
+    use windows_sys::Win32::UI::HiDpi::{AreDpiAwarenessContextsEqual, GetThreadDpiAwarenessContext, SetThreadDpiAwarenessContext};
+    unsafe {
+        let cur = GetThreadDpiAwarenessContext();
+        let want = UI_DPI.load(Ordering::Relaxed);
+        if want == 0 {
+            UI_DPI.store(cur as isize, Ordering::Relaxed);
+        } else if AreDpiAwarenessContextsEqual(cur, want as _) == 0 {
+            SetThreadDpiAwarenessContext(want as _);
+        }
+    }
+}
+
+/// Saves the thread's DPI mode and restores it when dropped —
+/// around preview handler calls (`preview.rs`).
+pub struct DpiGuard(isize);
+
+pub fn dpi_guard() -> DpiGuard {
+    use windows_sys::Win32::UI::HiDpi::GetThreadDpiAwarenessContext;
+    DpiGuard(unsafe { GetThreadDpiAwarenessContext() } as isize)
+}
+
+impl Drop for DpiGuard {
+    fn drop(&mut self) {
+        use windows_sys::Win32::UI::HiDpi::SetThreadDpiAwarenessContext;
+        unsafe {
+            SetThreadDpiAwarenessContext(self.0 as _);
+        }
+    }
+}
+
+#[cfg(test)]
+mod dpi_tests {
+    use windows_sys::Win32::UI::HiDpi::{AreDpiAwarenessContextsEqual, GetThreadDpiAwarenessContext, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, DPI_AWARENESS_CONTEXT_UNAWARE};
+
+    #[test]
+    fn dpi_mode_is_restored() {
+        // a separate thread: `UI_DPI` remembers the mode of the thread that called first
+        std::thread::spawn(|| unsafe {
+            SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            let before = GetThreadDpiAwarenessContext();
+            {
+                let _g = super::dpi_guard();
+                SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+            }
+            assert!(AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), before) != 0);
+            super::keep_dpi();
+            SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+            super::keep_dpi();
+            assert!(AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), before) != 0);
+        })
+        .join()
+        .unwrap();
+    }
+}

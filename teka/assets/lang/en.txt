@@ -4640,3 +4640,39 @@ en: Active pane path field
 
 uk: Заповнення диска
 en: Drive usage fill
+
+uk: Фонові фото панелей
+en: Panel background photos
+
+uk: Немає
+en: None
+
+uk: Одне фото на обидві панелі
+en: One photo across both panels
+
+uk: Різні для лівої й правої
+en: Different for left and right
+
+uk: Фото:
+en: Photo:
+
+uk: Ліва панель:
+en: Left panel:
+
+uk: Права панель:
+en: Right panel:
+
+uk: шлях до фото
+en: path to the photo
+
+uk: Вибрати…
+en: Choose…
+
+uk: Фонове фото
+en: Background photo
+
+uk: Наскільки видно фото:
+en: Photo visibility:
+
+uk: Фото лежить під списком файлів; що менше видно, то легше читати назви. Зміни діють після «Застосувати».
+en: The photo lies under the file list; the less visible it is, the easier names are to read. Changes take effect after “Apply”.

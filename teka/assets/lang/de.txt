@@ -4640,3 +4640,39 @@ de: Pfadfeld des aktiven Bereichs
 
 uk: Заповнення диска
 de: Belegung des Laufwerks
+
+uk: Фонові фото панелей
+de: Hintergrundfotos der Bereiche
+
+uk: Немає
+de: Keine
+
+uk: Одне фото на обидві панелі
+de: Ein Foto über beide Bereiche
+
+uk: Різні для лівої й правої
+de: Verschieden für links und rechts
+
+uk: Фото:
+de: Foto:
+
+uk: Ліва панель:
+de: Linker Bereich:
+
+uk: Права панель:
+de: Rechter Bereich:
+
+uk: шлях до фото
+de: Pfad zum Foto
+
+uk: Вибрати…
+de: Auswählen…
+
+uk: Фонове фото
+de: Hintergrundfoto
+
+uk: Наскільки видно фото:
+de: Sichtbarkeit des Fotos:
+
+uk: Фото лежить під списком файлів; що менше видно, то легше читати назви. Зміни діють після «Застосувати».
+de: Das Foto liegt unter der Dateiliste; je weniger sichtbar, desto leichter lesen sich die Namen. Änderungen wirken nach „Übernehmen“.

@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod backdrop;
 mod textmenu;
 mod dragout;
 mod archive;

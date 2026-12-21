@@ -107,6 +107,7 @@ fn host_class() -> Vec<u16> {
 impl PreviewHost {
     /// Створити дочірнє вікно в головному й запустити обробник.
     pub fn open(parent: *mut core::ffi::c_void, path: &Path, r: [i32; 4]) -> Result<Self, String> {
+        let _dpi = crate::win::dpi_guard();
         let clsid = handler_clsid(path).ok_or(crate::i18n::t("Немає обробника перегляду"))?;
         unsafe {
             let parent = HWND(parent);
@@ -174,6 +175,7 @@ impl PreviewHost {
 
     /// Нове положення (фізичні пікселі клієнтської області головного вікна).
     pub fn place(&mut self, r: [i32; 4]) {
+        let _dpi = crate::win::dpi_guard();
         if r == self.rect {
             return;
         }
@@ -186,6 +188,7 @@ impl PreviewHost {
     }
 
     pub fn show(&mut self, on: bool) {
+        let _dpi = crate::win::dpi_guard();
         if on != self.visible {
             self.visible = on;
             unsafe {
@@ -197,6 +200,7 @@ impl PreviewHost {
 
 impl Drop for PreviewHost {
     fn drop(&mut self) {
+        let _dpi = crate::win::dpi_guard();
         unsafe {
             let _ = self.handler.Unload();
             let _ = DestroyWindow(self.child);
