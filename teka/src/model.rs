@@ -1,4 +1,4 @@
-//! Елементи списку файлів, читання тек, сортування, форматування.
+//! Items of the file list, reading folders, sorting, formatting.
 
 use std::collections::HashMap;
 use std::os::windows::fs::MetadataExt;
@@ -16,30 +16,30 @@ pub const ATTR_DIRECTORY: u32 = 0x10;
 #[derive(Clone)]
 pub struct Entry {
     pub name: String,
-    /// Ключ сортування за назвою (`win::sort_key`): порівнювати байти швидше, ніж назви (0.46.2).
+    /// Sort key by name (`win::sort_key`): comparing bytes is faster than names (0.46.2).
     pub skey: Vec<u8>,
     pub path: PathBuf,
     pub is_dir: bool,
     pub size: u64,
     pub modified: Option<SystemTime>,
     pub created: Option<SystemTime>,
-    /// Розмір теки (обчислюється у фоні, див. sizes.rs); для файлів — None.
+    /// Size of a folder (counted in the background, see sizes.rs); None for files.
     pub dir_size: Option<u64>,
-    /// Рівень вкладеності (розгорнуті теки в списку): 0 — сама тека панелі.
+    /// Nesting level (folders expanded in the list): 0 — the pane's folder itself.
     pub depth: u8,
-    /// Кольорова мітка (0 — немає), див. tools::LABELS.
+    /// Colour label (0 — none), see tools::LABELS.
     pub label: u8,
-    /// Значок стану (0 — немає), див. tools::STATUSES.
+    /// Status icon (0 — none), see tools::STATUSES.
     pub status: u8,
     pub attrs: u32,
     pub ext: String,
     pub type_name: String,
     pub accessed: Option<SystemTime>,
-    /// Значення додаткових стовпців (див. columns.rs), з'являються у фоні.
+    /// Values of the additional columns (see columns.rs), they appear in the background.
     pub extra: Vec<(SortKey, ColVal)>,
 }
 
-/// Назва без розширення (для тек — уся назва).
+/// The name without the extension (for folders — the whole name).
 pub fn stem(name: &str, is_dir: bool) -> &str {
     if is_dir {
         return name;
@@ -51,7 +51,7 @@ pub fn stem(name: &str, is_dir: bool) -> &str {
 }
 
 impl Entry {
-    /// Порожній елемент (для зразків і тестів).
+    /// An empty item (for samples and tests).
     pub fn blank() -> Self {
         Entry {
             name: String::new(),
@@ -80,7 +80,7 @@ impl Entry {
     pub fn hidden(&self) -> bool {
         self.attrs & (ATTR_HIDDEN | ATTR_SYSTEM) != 0
     }
-    /// Розмір для показу й сортування: файл — завжди, тека — якщо вже обчислено.
+    /// The size for showing and sorting: a file — always, a folder — if already counted.
     pub fn size_val(&self) -> Option<u64> {
         if self.is_dir {
             self.dir_size
@@ -90,7 +90,7 @@ impl Entry {
     }
 }
 
-/// Кеш локалізованих назв типів за розширенням.
+/// Cache of localized type names by extension.
 #[derive(Default, Clone)]
 pub struct TypeNames(HashMap<String, String>);
 
@@ -226,13 +226,13 @@ pub fn list_dir_std(dir: &Path, show_hidden: bool, types: &mut TypeNames) -> std
     Ok(out)
 }
 
-/// Назва для сортування — та, яку видно: особливі теки показуються мовою Windows («Downloads» —
-/// «Завантаження»), і за справжньою назвою вони стояли б не на своєму місці (0.45).
+/// The name for sorting is the visible one: special folders are shown in the Windows language (“Downloads” —
+/// «Завантаження»), and by the real name they would stand in the wrong place (0.45).
 fn sort_name(path: &Path, attrs: u32, name: &str, is_dir: bool) -> Vec<u8> {
     if is_dir { win::sort_key(&crate::icons::shown_name(path, Some(attrs), name)) } else { win::sort_key(name) }
 }
 
-/// Елемент з метаданих (без назви типу — її підставляє головний потік через `TypeNames`).
+/// An item from metadata (without the type name — the main thread fills it in through `TypeNames`).
 pub fn make_entry(path: PathBuf, name: String, md: &std::fs::Metadata) -> Entry {
     let attrs = md.file_attributes();
     let is_dir = attrs & ATTR_DIRECTORY != 0;
@@ -261,7 +261,7 @@ pub fn make_entry(path: PathBuf, name: String, md: &std::fs::Metadata) -> Entry 
     }
 }
 
-/// Дочитати вміст розгорнутих у списку тек (рекурсивно).
+/// Read the content of the folders expanded in the list (recursively).
 pub fn list_expanded(out: &mut Vec<Entry>, expanded: &std::collections::HashSet<PathBuf>, show_hidden: bool, types: &mut TypeNames) {
     if expanded.is_empty() {
         return;
@@ -280,23 +280,23 @@ pub fn list_expanded(out: &mut Vec<Entry>, expanded: &std::collections::HashSet<
     }
 }
 
-/// Тека у фоновому потоці; готовий список забирає `App::poll_net` (або одразу `App::defer_net`).
-/// `sort` — поточне сортування вкладки: потік вікна отримує вже впорядковане. `labels` — прочитати й мітки з потоків NTFS.
-/// Мітки з потоків NTFS тут не читаються: кожна — окреме відкриття файлу (у System32 це 66 мс), тому
-/// список показується одразу, а мітки дочитує `label_streams_bg` (0.46.3).
+/// A folder in a background thread; the ready list is taken by `App::poll_net` (or at once by `App::defer_net`).
+/// `sort` — the tab's current sorting: the window thread gets it already in order. `labels` — read the labels from
+/// NTFS streams too. Labels from NTFS streams are not read here: each one is a separate opening of a file (66 ms in
+/// System32), so the list is shown at once, and `label_streams_bg` reads the labels (0.46.3).
 pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, show_hidden: bool, sort: (SortKey, bool)) -> std::sync::mpsc::Receiver<Result<Vec<Entry>, String>> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         win::com_init();
-        // назви типів спільні для всіх читань: питати їх у Windows для кожної теки заново довго
+        // type names are shared by all reads: asking Windows for them anew for every folder takes long
         static TYPES: std::sync::Mutex<Option<TypeNames>> = std::sync::Mutex::new(None);
         let mut types = TYPES.lock().unwrap().clone().unwrap_or_default();
-        // збережений, але не підключений мережевий диск — спершу підключити
+        // a saved but not connected network drive — connect it first
         let r = win::connect_net_drive(&dir).and_then(|_| list_dir(&dir, show_hidden, &mut types));
         win::note_net_error(&dir, r.as_ref().err());
         let r = r.map_err(|e| io_err(&e)).map(|mut v| {
             list_expanded(&mut v, &expanded, show_hidden, &mut types);
-            // стовпці, що обчислюються окремо, тут ще без значень — їх упорядкує вкладка
+            // columns that are counted separately have no values here yet — the tab will sort them
             if matches!(sort.0, SortKey::Name | SortKey::Size | SortKey::Type | SortKey::Modified | SortKey::Created | SortKey::Ext) {
                 sort_entries(&mut v, sort.0, sort.1);
             }
@@ -309,10 +309,10 @@ pub fn list_dir_bg(dir: PathBuf, expanded: std::collections::HashSet<PathBuf>, s
     rx
 }
 
-/// Мітки з потоків NTFS — лише в теках розумного розміру (кожен файл — окреме читання).
+/// Labels from NTFS streams — only in folders of reasonable size (a separate read for every file).
 pub const MAX_LABEL_FILES: usize = 5000;
 
-/// Прочитати мітки з потоків NTFS у фоні: лише ненульові.
+/// Read the labels from NTFS streams in the background: only non-zero ones.
 pub fn label_streams_bg(paths: Vec<PathBuf>) -> std::sync::mpsc::Receiver<std::collections::HashMap<PathBuf, u8>> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -323,8 +323,8 @@ pub fn label_streams_bg(paths: Vec<PathBuf>) -> std::sync::mpsc::Receiver<std::c
     rx
 }
 
-/// Підтеки для меню «›» і мережевих тек дерева: з SSD — одразу; з мережі й дисків, що засинають, — останні відомі (`None` — ще читаються),
-/// а свіжі дочитує фоновий потік.
+/// Subfolders for the “›” menu and network folders of the tree: from an SSD — at once; from the network and drives
+/// that fall asleep — the last known ones (`None` — still being read), and a background thread reads the fresh ones.
 pub fn list_subdirs_bg(dir: &Path, show_hidden: bool) -> Option<Vec<(String, PathBuf)>> {
     use std::time::{Duration, Instant};
     type Subs = (Option<Vec<(String, PathBuf)>>, Option<Instant>);
@@ -336,7 +336,7 @@ pub fn list_subdirs_bg(dir: &Path, show_hidden: bool) -> Option<Vec<(String, Pat
     let key = (dir.to_path_buf(), show_hidden);
     let mut m = SUBS.lock().unwrap();
     let (subs, read) = match m.get(&key) {
-        // порожній список міг бути тому, що комп'ютер не відповів, — питати частіше
+        // an empty list could be because the computer did not answer — ask more often
         Some((s, at)) => (s.clone(), at.is_some_and(|t| t.elapsed() > Duration::from_secs(if local { 2 } else if s.as_ref().is_some_and(|v| !v.is_empty()) { 60 } else { 15 }))),
         None => (None, true),
     };
@@ -352,7 +352,7 @@ pub fn list_subdirs_bg(dir: &Path, show_hidden: bool) -> Option<Vec<(String, Pat
     subs
 }
 
-/// Лише підтеки (для дерева та меню «›» у рядку шляху).
+/// Only subfolders (for the tree and the “›” menu in the path bar).
 pub fn list_subdirs(dir: &Path, show_hidden: bool) -> Vec<(String, PathBuf)> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut v: Vec<(Vec<u8>, String, PathBuf)> = rd
@@ -373,7 +373,7 @@ pub fn list_subdirs(dir: &Path, show_hidden: bool) -> Vec<(String, PathBuf)> {
     v.into_iter().map(|(_, n, p)| (n, p)).collect()
 }
 
-/// Значення додаткового стовпця (властивість Windows, контрольна сума): текст і число для сортування.
+/// Value of an additional column (a Windows property, a checksum): the text and the number for sorting.
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct ColVal {
     pub text: String,
@@ -389,41 +389,41 @@ pub enum SortKey {
     Created,
     Ext,
     Attrs,
-    /// Тека, де лежить елемент (корисно в результатах пошуку).
+    /// The folder an item lies in (useful in search results).
     Location,
-    /// Кольорова мітка.
+    /// Colour label.
     Label,
-    /// Назва без розширення.
+    /// The name without the extension.
     NameNoExt,
-    /// Повний шлях.
+    /// Full path.
     FullPath,
-    /// Дата останнього доступу.
+    /// Date of the last access.
     Accessed,
-    /// Властивість Windows: номер у `columns::PROPS`.
+    /// A Windows property: the number in `columns::PROPS`.
     Prop(u16),
-    /// Контрольна сума: номер у `columns::HASHES`.
+    /// A checksum: the number in `columns::HASHES`.
     Checksum(u8),
-    /// Розмір на диску (з урахуванням кластерів і стиснення).
+    /// Size on disk (with regard to clusters and compression).
     SizeOnDisk,
-    /// Вміст теки: кількість файлів і тек.
+    /// Content of a folder: the number of files and folders.
     DirCount,
-    /// Вік: скільки часу минуло від зміни.
+    /// Age: how much time has passed since the change.
     Age,
-    /// Ручне сортування (порядок перетягуванням, зберігається для теки).
+    /// Manual sorting (order by dragging, saved for the folder).
     Manual,
-    /// Значок стану (прапорець, важливе, готово…).
+    /// Status icon (flag, important, done…).
     Status,
-    /// Власний стовпець з виразом: стабільний `id` з `evalcol::CustomCol`.
+    /// A custom column with an expression: the stable `id` from `evalcol::CustomCol`.
     Custom(u16),
-    /// «Цей ПК»: вільне місце на диску.
+    /// “This PC”: free space on the drive.
     DriveFree,
-    /// «Цей ПК»: заповнення диска (смуга).
+    /// “This PC”: usage of the drive (a bar).
     DriveUsed,
-    /// «Цей ПК»: файлова система.
+    /// “This PC”: file system.
     FileSys,
-    /// Кошик: звідки видалено (тека).
+    /// Recycle Bin: where it was deleted from (a folder).
     DeletedFrom,
-    /// Кошик: коли видалено.
+    /// Recycle Bin: when it was deleted.
     Deleted,
 }
 
@@ -485,11 +485,11 @@ impl SortKey {
             SortKey::Label => 100.0,
         }
     }
-    /// Напрямок сортування за замовчуванням: великі/нові — зверху.
+    /// Default sorting direction: big/new ones on top.
     pub fn default_asc(self) -> bool {
         !matches!(self, SortKey::Size | SortKey::Modified | SortKey::Created | SortKey::Accessed | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::DriveFree | SortKey::DriveUsed | SortKey::Deleted)
     }
-    /// Вирівнювати значення праворуч (числа).
+    /// Align the values right (numbers).
     pub fn right(self) -> bool {
         match self {
             SortKey::Size | SortKey::SizeOnDisk | SortKey::Age | SortKey::DriveFree => true,
@@ -500,7 +500,8 @@ impl SortKey {
     }
 }
 
-/// Порядок за назвою: за ключем, якщо він є (готуються у фоні разом зі списком), інакше — як у Провіднику.
+/// Order by name: by the key if there is one (prepared in the background together with the list), otherwise — as in
+/// Explorer.
 fn name_cmp(a: &Entry, b: &Entry) -> std::cmp::Ordering {
     if !a.skey.is_empty() && !b.skey.is_empty() {
         a.skey.cmp(&b.skey)
@@ -510,7 +511,7 @@ fn name_cmp(a: &Entry, b: &Entry) -> std::cmp::Ordering {
 }
 
 pub fn sort_entries(v: &mut [Entry], key: SortKey, asc: bool) {
-    // власний стовпець: значення обчислюються один раз перед сортуванням
+    // a custom column: the values are worked out once before sorting
     if let SortKey::Custom(id) = key {
         for e in v.iter_mut() {
             let cv = crate::evalcol::col_val(id, e);
@@ -537,10 +538,10 @@ pub fn sort_entries(v: &mut [Entry], key: SortKey, asc: bool) {
                 SortKey::NameNoExt => win::cmp_logical(&win::wide(stem(&a.name, a.is_dir)), &win::wide(stem(&b.name, b.is_dir))).then_with(name),
                 SortKey::FullPath => a.path.to_string_lossy().to_lowercase().cmp(&b.path.to_string_lossy().to_lowercase()),
                 SortKey::Age => b.modified.cmp(&a.modified).then_with(name),
-                // справжній порядок задає Tab::resort (список назв теки); тут — запасний за назвою
+                // Tab::resort sets the real order (the folder's list of names); here is a spare one by name
                 SortKey::Manual | SortKey::DriveFree | SortKey::DriveUsed | SortKey::FileSys => name(),
                 SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::Custom(_) | SortKey::DeletedFrom | SortKey::Deleted => {
-                    // порожні — завжди в кінці; числа — як числа, решта — «природно»
+                    // empty ones always at the end; numbers — as numbers, the rest — “naturally”
                     let (x, y) = (a.extra_val(key), b.extra_val(key));
                     let empty = |v: Option<&ColVal>| v.is_none_or(|v| v.text.is_empty());
                     match (empty(x), empty(y)) {
@@ -573,7 +574,7 @@ pub fn sort_entries(v: &mut [Entry], key: SortKey, asc: bool) {
     });
 }
 
-/// Атрибути: R — лише читання, H — прихований, S — системний, A — архівний, C — стиснений, E — шифрований.
+/// Attributes: R — read-only, H — hidden, S — system, A — archive, C — compressed, E — encrypted.
 pub fn attrs_str(a: u32) -> String {
     [(0x1, 'R'), (0x2, 'H'), (0x4, 'S'), (0x20, 'A'), (0x800, 'C'), (0x4000, 'E')]
         .iter()
@@ -582,7 +583,7 @@ pub fn attrs_str(a: u32) -> String {
         .collect()
 }
 
-/// Група елемента: (порядок групи, назва). Групи впорядковуються за порядком, потім назвою.
+/// Group of an item: (order of the group, name). Groups are sorted by the order, then by the name.
 pub fn group_of(e: &Entry, g: crate::format::GroupKey, today: Option<i64>) -> (u32, String) {
     use crate::format::GroupKey as G;
     match g {
@@ -647,7 +648,7 @@ pub fn group_of(e: &Entry, g: crate::format::GroupKey, today: Option<i64>) -> (u
     }
 }
 
-/// Група за датою: сьогодні, вчора, цього тижня….
+/// A group by date: today, yesterday, this week….
 fn date_group(t: Option<SystemTime>, today: Option<i64>) -> (u32, String) {
     {
         {
@@ -670,7 +671,7 @@ fn date_group(t: Option<SystemTime>, today: Option<i64>) -> (u32, String) {
     }
 }
 
-/// Вік від зміни: «5 хв», «3 год», «12 дн.», «4 міс.», «2 р.».
+/// Age since the change: “5 хв”, “3 год”, “12 дн.”, “4 міс.”, “2 р.”.
 pub fn age_str(t: Option<SystemTime>) -> String {
     let Some(d) = t.and_then(|t| SystemTime::now().duration_since(t).ok()) else { return String::new() };
     let s = d.as_secs();
@@ -684,7 +685,7 @@ pub fn age_str(t: Option<SystemTime>) -> String {
     }
 }
 
-/// Номер дня (від 1970-01-01) → (рік, місяць, день).
+/// Number of a day (since 1970-01-01) → (year, month, day).
 fn civil(z: i64) -> (i64, i64, i64) {
     let z = z + 719_468;
     let era = z.div_euclid(146_097);
@@ -698,7 +699,7 @@ fn civil(z: i64) -> (i64, i64, i64) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-// ---------------------------------------------------------------- форматування
+// ---------------------------------------------------------------- formatting
 
 pub fn fmt_size(b: u64) -> String {
     const U: [&str; 5] = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
@@ -729,12 +730,12 @@ pub fn fmt_time(t: Option<SystemTime>) -> String {
     }
 }
 
-/// Українська множина: plural(5, "тека", "теки", "тек") -> "5 тек".
+/// The Ukrainian plural: plural(5, "тека", "теки", "тек") -> "5 тек".
 pub fn plural(n: usize, one: &str, few: &str, many: &str) -> String {
     format!("{n} {}", crate::i18n::plural_word(n, one, few, many))
 }
 
-/// Повідомлення про помилку вводу-виводу українською для типових кодів Windows.
+/// An I/O error message in Ukrainian for common Windows codes.
 pub fn io_err(e: &std::io::Error) -> String {
     match e.raw_os_error() {
         Some(2) => crate::i18n::t("Файл не знайдено").into(),

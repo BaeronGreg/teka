@@ -1,5 +1,5 @@
-//! Дрібниці: значки й кнопки, `HOTKEYS` (текст довідки), шпалери, часто відвідувані теки, стиль egui, діалог формату теки,
-//! формати й підписи вкладок, «пружинні» цілі (винесено з app.rs, 0.34).
+//! Small things: icons and buttons, `HOTKEYS` (the help text), wallpaper, frequently visited folders, the egui
+//! style, the folder format dialog, formats and labels of tabs, spring targets (moved out of app.rs, 0.34).
 
 use crate::settings::reorder;
 use super::*;
@@ -8,7 +8,7 @@ pub fn uv() -> Rect {
     Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))
 }
 
-/// Іконка 16×16 у потоці віджетів.
+/// A 16×16 icon in the widget flow.
 pub fn icon(ui: &mut Ui, id: Option<TextureId>) {
     let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
     if let Some(id) = id {
@@ -17,7 +17,7 @@ pub fn icon(ui: &mut Ui, id: Option<TextureId>) {
 }
 
 pub fn nav_btn(ui: &mut Ui, s: &str, tip: &str, enabled: bool) -> bool {
-    // значок 18 px у кнопці на всю висоту рядка шляху — посередині, а не вгорі
+    // an 18 px icon in a button of the full height of the path bar — in the middle, not at the top
     let (g, _) = crate::menuicons::split(s);
     let b = match g.and_then(|n| crate::menuicons::icon(ui.ctx(), n, crate::menuicons::Tone::Text)) {
         Some(t) => Button::image(egui::Image::new(egui::load::SizedTexture::new(t, vec2(18.0, 18.0)))),
@@ -37,7 +37,7 @@ pub fn check(on: bool, s: &str) -> String {
     format!("{} {s}", if on { "☑" } else { "☐" })
 }
 
-/// Незмінні клавіші (решта — у keys::COMMANDS і перепризначається в налаштуваннях).
+/// Fixed keys (the rest are in keys::COMMANDS and can be reassigned in the settings).
 pub(super) const HOTKEYS: &[(&str, &str)] = &[
     ("Enter", "Відкрити"),
     ("Tab", "Перейти в іншу панель"),
@@ -54,7 +54,7 @@ pub(super) const HOTKEYS: &[(&str, &str)] = &[
     ("Перетягування", "Копіювати в іншу панель або теку (Shift — перемістити)"),
 ];
 
-/// Зробити файл шпалерами (фото з архіву спершу кладеться в тимчасову теку).
+/// Set a file as the wallpaper (a photo from an archive is first put into a temporary folder).
 pub(super) fn set_wallpaper(p: &Path) -> Result<(), String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::SystemParametersInfoW;
     let file = match crate::archive::virtual_parts(p) {
@@ -76,15 +76,16 @@ pub(super) fn set_wallpaper(p: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Часто відвідувані теки (найчастіші спершу), лише наявні. Викликається щокадру — не чекає на мережу.
+/// Frequently visited folders (the most frequent first), only existing ones. Called every frame — does not wait for
+/// the network.
 pub fn frequent(n: &crate::config::NavPrefs, max: usize) -> Vec<PathBuf> {
     let mut v: Vec<(&String, &u32)> = n.visits.iter().filter(|(_, c)| **c >= 3).collect();
     v.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
     v.into_iter().map(|(p, _)| PathBuf::from(p)).filter(|p| dir_available_cached(p)).take(max).collect()
 }
 
-/// `win::dir_available` з пам'яттю на 5 с: `frequent` викликається щокадру, а теки, що часто
-/// відвідують, — десятки; перевіряти кожну на диску в кожному кадрі марно (0.46.13).
+/// `win::dir_available` remembered for 5 s: `frequent` is called every frame, and there are dozens of frequently
+/// visited folders; checking each of them on disk in every frame is a waste (0.46.13).
 fn dir_available_cached(p: &Path) -> bool {
     use std::time::{Duration, Instant};
     static CACHE: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (bool, Instant)>>> = std::sync::Mutex::new(None);
@@ -98,7 +99,7 @@ fn dir_available_cached(p: &Path) -> bool {
     ok
 }
 
-/// Куди веде кнопка «Додому».
+/// Where the “Home” button leads.
 pub fn home_loc(n: &crate::config::NavPrefs) -> Loc {
     let dir = match n.home {
         1 => win::known_folder(&folders::PROFILE),
@@ -110,7 +111,7 @@ pub fn home_loc(n: &crate::config::NavPrefs) -> Loc {
 }
 
 pub(super) fn setup_style(ctx: &egui::Context) {
-    // egui 0.37 типово закриває програму на Ctrl+Q — у «Теці» це FTP: підключитися
+    // by default egui 0.37 closes the program on Ctrl+Q — in Teka this is FTP: connect
     ctx.options_mut(|o| o.quit_shortcuts.clear());
     use egui::{FontFamily, FontId as F, TextStyle};
     let mut fonts = egui::FontDefinitions::default();
@@ -143,8 +144,8 @@ pub(super) fn setup_style(ctx: &egui::Context) {
     });
 }
 
-/// Діалог «Формат теки»: вигляд, стовпці з порядком і ширинами, сортування, групування.
-/// Some(true) — застосувати, Some(false) — скасувати.
+/// The “Folder format” dialog: view, columns with their order and widths, sorting, grouping. Some(true) — apply,
+/// Some(false) — cancel.
 pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool> {
     let mut out = None;
     egui::Grid::new("fmt-dlg").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
@@ -265,18 +266,18 @@ pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool>
     out
 }
 
-/// Власні формати вкладок панелі для збереження (`Tab::sticky` — формат, що йде з вкладкою з теки в теку).
+/// The tab formats of a pane for saving (`Tab::sticky` — a format that goes with the tab from folder to folder).
 pub(super) fn tab_fmts(p: &Pane) -> Vec<FolderFormat> {
     p.tabs.iter().map(|t| t.sticky.clone()).collect()
 }
 
-/// Підписи, кольори й закріплення вкладок панелі для збереження.
+/// Labels, colours and locks of a pane's tabs for saving.
 pub(super) fn tab_meta(p: &Pane) -> Vec<crate::config::TabMeta> {
     p.tabs.iter().map(|t| t.meta()).collect()
 }
 
-/// «Пружинна» ціль перетягування: true один раз, коли курсор з файлами протримався над тією самою
-/// ціллю (`key`) ~0,8 с. Викликати щокадру, поки курсор над ціллю.
+/// A spring target of a drag: true once, when the pointer with files has stayed over the same target (`key`) for
+/// ~0.8 s. Call every frame while the pointer is over the target.
 pub fn spring_hover(ctx: &egui::Context, key: u64) -> bool {
     let id = egui::Id::NULL.with("spring-hover");
     let now = ctx.input(|i| i.time);
@@ -285,7 +286,7 @@ pub fn spring_hover(ctx: &egui::Context, key: u64) -> bool {
     let fire = !fired && now - start >= 0.8;
     ctx.data_mut(|d| d.insert_temp(id, (key, start, now, fired || fire)));
     if fire {
-        // результат (перемикання вкладки тощо) має з'явитися одразу, без руху миші
+        // the result (switching a tab and so on) must appear at once, without a mouse move
         ctx.request_repaint();
     } else {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -293,7 +294,7 @@ pub fn spring_hover(ctx: &egui::Context, key: u64) -> bool {
     fire
 }
 
-/// Ключ для `spring_hover`.
+/// The key for `spring_hover`.
 pub fn spring_key(x: impl std::hash::Hash) -> u64 {
     use std::hash::Hasher;
     let mut h = std::collections::hash_map::DefaultHasher::new();

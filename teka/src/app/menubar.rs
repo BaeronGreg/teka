@@ -1,84 +1,84 @@
-//! Рядок меню (Файл, Правка, FTP, Інструменти, Налаштування) і механіка вбудованих меню:
-//! буферизація пунктів по групах, приховування, порядок, режим редагування (0.30–0.33).
-//! Винесено з chrome.rs (0.33).
+//! The menu bar (File, Edit, FTP, Tools, Settings) and the mechanics of the built-in menus: buffering items by
+//! groups, hiding, order, editing mode (0.30–0.33). Moved out of chrome.rs (0.33).
 
 use super::*;
 use super::chrome::*;
 
-// Вбудовані меню (0.30 — приховування, 0.31 — порядок, 0.33 — перенесення між групами): стан на час
-// малювання рядка меню. У меню «Файл»…«Налаштування» пункти не малюються одразу, а збираються в групи
-// (між роздільниками й підменю) і малюються в збереженому порядку (`NavPrefs.menu_order`).
-// Перенесений пункт (`NavPrefs.menu_place`) іде в «пул» і малюється в групі-цілі: якщо ціль іде в меню
-// пізніше — у тому ж кадрі, якщо раніше — з пулу минулого кадру (пули — окремо для кожного вікна).
-// З 0.34 закриті меню верхнього рівня теж будуються щокадру — «насухо», у невидимому `Ui` (`MENU_DRY`):
-// так пункт можна перенести в інше меню (його пункти й групи відомі, навіть коли меню закрите).
-// З 0.35 «насухо» будуються й закриті підменю, а сусідня група — просто наступна в порядку меню
-// на будь-якому рівні: крайній пункт переходить у підменю, з підменю й між меню.
+// Built-in menus (0.30 — hiding, 0.31 — order, 0.33 — moving between groups): the state while the menu bar is drawn.
+// In the menus “File”…“Settings” the items are not drawn at once but collected into groups (between separators and
+// submenus) and drawn in the saved order (`NavPrefs.menu_order`). A moved item (`NavPrefs.menu_place`) goes to a
+// “pool” and is drawn in its target group: if the target comes later in the menu — in the same frame, if earlier —
+// from the previous frame's pool (pools are separate for each window). Since 0.34 closed top-level menus are built
+// every frame too — “dry”, in an invisible `Ui` (`MENU_DRY`): this way an item can be moved to another menu (its
+// items and groups are known even when the menu is closed). Since 0.35 closed submenus are built “dry” as well, and
+// the neighbouring group is simply the next one in menu order at any level: the outermost item goes into a submenu,
+// out of a submenu and between menus.
 pub(super) struct MenuItem {
     key: String,
-    /// Ключ групи, де пункт стоїть типово.
+    /// Key of the group where the item stands by default.
     home: String,
     label: String,
     ic: Option<TextureId>,
     shortcut: String,
-    /// `None` — дію вже забрано (пункт натиснули з власної панелі, `request_item`).
+    /// `None` — the action has already been taken (the item was pressed from a custom toolbar, `request_item`).
     action: Option<Action>,
     enabled: bool,
 }
 
 thread_local! {
-    /// Пункти малюються в меню, які можна редагувати (Файл … Налаштування).
+    /// Items are being drawn in menus that can be edited (File … Settings).
     static MENU_SCOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Режим редагування: біля кожного пункту — позначка «показувати»; клацнутий пункт пересувають дві кнопки внизу меню.
+    /// Editing mode: every item has a “show” mark; two buttons at the bottom of the menu move the clicked item.
     static MENU_EDIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Вибраний у режимі редагування пункт (ключ).
+    /// The item selected in editing mode (its key).
     static MENU_SEL: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-    /// Натиснута кнопка внизу меню: −1 — вище, 1 — нижче.
+    /// The button pressed at the bottom of the menu: −1 — up, 1 — down.
     static MENU_DO: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
-    /// Вибраний пункт у меню, що зараз малюється: (рівень, вище, нижче); Some(true) — перейде в сусідню групу.
+    /// The selected item in the menu being drawn: (level, up, down); Some(true) — it will go to the neighbouring
+    /// group.
     static MENU_CAN: std::cell::Cell<Option<(usize, Option<bool>, Option<bool>)>> = const { std::cell::Cell::new(None) };
     static MENU_HIDDEN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     static MENU_ORDER: std::cell::RefCell<std::collections::BTreeMap<String, Vec<String>>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
-    /// Пункт, позначку якого щойно змінили.
+    /// The item whose mark has just been changed.
     static MENU_TOGGLED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-    /// Новий порядок групи: (ключ групи, підписи).
+    /// New order of a group: (group key, labels).
     static MENU_REORDER: std::cell::RefCell<Option<(String, Vec<String>)>> = const { std::cell::RefCell::new(None) };
-    /// Стек груп, що чекають на малювання (рівень — меню чи підменю).
+    /// Stack of groups waiting to be drawn (a level is a menu or a submenu).
     static MENU_STACK: std::cell::RefCell<Vec<Grp>> = const { std::cell::RefCell::new(Vec::new()) };
     static MENU_PLACE: std::cell::RefCell<std::collections::BTreeMap<String, String>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
-    /// Перенесені пункти цього кадру й минулого: (ключ групи-цілі, пункт).
+    /// Moved items of this frame and the previous one: (key of the target group, item).
     static MENU_POOL: std::cell::RefCell<Vec<(String, MenuItem)>> = const { std::cell::RefCell::new(Vec::new()) };
     static MENU_POOL_PREV: std::cell::RefCell<Vec<(String, MenuItem)>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// Намальовані групи цього кадру й минулого: (рівень, ключ групи, пункти в показаному порядку);
-    /// ключ "" — межа підменю.
+    /// Drawn groups of this frame and the previous one: (level, group key, items in the shown order); the key "" is
+    /// the border of a submenu.
     static MENU_SEQ: std::cell::RefCell<Vec<(usize, String, Vec<String>)>> = const { std::cell::RefCell::new(Vec::new()) };
     static MENU_SEQ_PREV: std::cell::RefCell<Vec<(usize, String, Vec<String>)>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// Стан минулого кадру для кожного вікна: (пул, групи).
+    /// State of the previous frame for each window: (pool, groups).
     static MENU_FRAMES: std::cell::RefCell<std::collections::BTreeMap<u32, (Vec<(String, MenuItem)>, Vec<(usize, String, Vec<String>)>)>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
-    /// Побудова закритого меню «насухо»: пункти збираються й переносяться, але не малюються.
+    /// A closed menu is being built “dry”: items are collected and moved but not drawn.
     static MENU_DRY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Перенесення стрілкою в цьому кадрі.
+    /// A move with an arrow in this frame.
     static MENU_MOVE: std::cell::RefCell<Option<MenuMove>> = const { std::cell::RefCell::new(None) };
-    /// Натиснуті пункти (дії забирає `App` після `menu_bar`).
+    /// Pressed items (`App` takes the actions after `menu_bar`).
     static MENU_CLICKS: std::cell::RefCell<Vec<Action>> = const { std::cell::RefCell::new(Vec::new()) };
-    /// Чи намальовано щось після останнього роздільника (щоб не було двох роздільників поспіль).
+    /// Whether anything was drawn after the last separator (so that there are no two separators in a row).
     static MENU_DREW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Пункт, натиснутий з власної панелі (0.42): (ключ, чи вже минула одна повна побудова меню).
+    /// An item pressed from a custom toolbar (0.42): (key, whether one full build of the menu has already passed).
     static MENU_WANT: std::cell::RefCell<Option<(String, bool)>> = const { std::cell::RefCell::new(None) };
-    /// Назва меню верхнього рівня, що зараз будується.
+    /// Name of the top-level menu being built now.
     static MENU_TOP: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
-    /// Пункти вбудованих меню: (меню, ключ) — цього кадру й останнього повного.
+    /// Items of the built-in menus: (menu, key) — of this frame and of the last complete one.
     static MENU_CAT_CUR: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
     static MENU_CAT: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Виконати пункт вбудованого меню за ключем (підписом) — з власної панелі (`m:ключ`). Дія береться
-/// під час наступної побудови меню (меню будуються щокадру, закриті — «насухо»).
+/// Run an item of a built-in menu by its key (label) — from a custom toolbar (`m:key`). The action is taken during
+/// the next build of the menu (menus are built every frame, closed ones “dry”).
 pub(super) fn request_item(key: &str) {
     MENU_WANT.set(Some((key.to_string(), false)));
 }
 
-/// Після `menu_bar`: якщо запитаний пункт не трапився за цілу побудову — повертає його ключ.
+/// After `menu_bar`: if the requested item did not turn up in a whole build, returns its key.
 pub(super) fn missed_item() -> Option<String> {
     MENU_WANT.with_borrow_mut(|w| match w {
         Some((_, true)) => w.take().map(|x| x.0),
@@ -90,19 +90,20 @@ pub(super) fn missed_item() -> Option<String> {
     })
 }
 
-/// Пункти вбудованих меню (меню верхнього рівня, ключ) — для редактора власних панелей.
+/// Items of the built-in menus (top-level menu, key) — for the editor of custom toolbars.
 pub(crate) fn menu_catalog() -> Vec<(String, String)> {
     MENU_CAT.with_borrow(|c| c.clone())
 }
 
-/// Група пунктів на рівні стеку: пункти й ключ (перший пункт у типовому порядку, навіть якщо його перенесено).
+/// A group of items at a level of the stack: the items and the key (the first item in the default order, even if it
+/// was moved).
 #[derive(Default)]
 pub(super) struct Grp {
     items: Vec<MenuItem>,
     key: Option<String>,
 }
 
-/// Перенесення пункту в сусідню групу: пункт, його типова група, група-ціль і її новий порядок.
+/// Moving an item to the neighbouring group: the item, its default group, the target group and its new order.
 pub(super) struct MenuMove {
     pub item: String,
     pub home: String,
@@ -110,20 +111,20 @@ pub(super) struct MenuMove {
     pub order: Vec<String>,
 }
 
-/// Перенесення пункту стрілкою в цьому кадрі.
+/// Moving an item with an arrow in this frame.
 pub(super) fn take_menu_move() -> Option<MenuMove> {
     MENU_MOVE.take()
 }
 
-/// Сусідня група за групами минулого кадру в порядку меню: `dir` −1 — попередня, +1 — наступна.
-/// Рівень не важливий (0.35): група перед підменю сусідить з першою групою підменю, остання група
-/// підменю — з групою після нього; останні групи меню — з першими групами наступного меню (0.34).
+/// The neighbouring group by the previous frame's groups in menu order: `dir` −1 — the previous one, +1 — the next
+/// one. The level does not matter (0.35): a group before a submenu neighbours the submenu's first group, the
+/// submenu's last group — the group after it; the last groups of a menu — the first groups of the next menu (0.34).
 fn neighbour(seq: &[(usize, String, Vec<String>)], gkey: &str, dir: isize) -> Option<(String, Vec<String>)> {
     let i = seq.iter().position(|(_, k, _)| k == gkey)?;
     let mut j = i as isize + dir;
     while j >= 0 && (j as usize) < seq.len() {
         let (_, k, keys) = &seq[j as usize];
-        // межі меню й підменю (ключ "") пропускаються
+        // borders of menus and submenus (the key "") are skipped
         if !k.is_empty() {
             return Some((k.clone(), keys.clone()));
         }
@@ -132,29 +133,29 @@ fn neighbour(seq: &[(usize, String, Vec<String>)], gkey: &str, dir: isize) -> Op
     None
 }
 
-/// Пункт, позначку якого змінили в цьому кадрі (застосовує `App` після `menu_bar`).
+/// The item whose mark was changed in this frame (`App` applies it after `menu_bar`).
 pub(super) fn take_menu_toggle() -> Option<String> {
     MENU_TOGGLED.take()
 }
 
-/// Новий порядок групи пунктів, змінений стрілками в цьому кадрі.
+/// The new order of a group of items changed with the arrows in this frame.
 pub(super) fn take_menu_reorder() -> Option<(String, Vec<String>)> {
     MENU_REORDER.take()
 }
 
-/// Дії натиснутих пунктів вбудованих меню.
+/// Actions of the pressed items of the built-in menus.
 pub(super) fn take_menu_clicks() -> Vec<Action> {
     MENU_CLICKS.take()
 }
 
-/// Пункт, що вмикає/вимикає редагування, сховати не можна.
+/// The item that turns editing on/off cannot be hidden.
 pub(super) const MENU_EDIT_LABEL: &str = "Налаштувати пункти меню…";
 
 pub(super) fn menu_key(label: &str) -> String {
     label.trim_start_matches(['☑', '☐']).trim_start().to_string()
 }
 
-/// Порядок пунктів групи за збереженим списком (нові пункти — у типовому порядку в кінці).
+/// Order of a group's items by the saved list (new items — in the default order at the end).
 pub(crate) fn order_items<T>(items: Vec<T>, key: impl Fn(&T) -> &str, saved: Option<&Vec<String>>) -> Vec<T> {
     let Some(saved) = saved else { return items };
     let mut v: Vec<(usize, usize, T)> = items
@@ -169,13 +170,13 @@ pub(crate) fn order_items<T>(items: Vec<T>, key: impl Fn(&T) -> &str, saved: Opt
     v.into_iter().map(|x| x.2).collect()
 }
 
-/// Намалювати групу, що чекає на верхньому рівні стеку.
+/// Draw the group waiting at the top level of the stack.
 pub(super) fn mflush(ui: &mut Ui) {
     let (grp, depth) = MENU_STACK.with_borrow_mut(|s| (s.last_mut().map(std::mem::take).unwrap_or_default(), s.len()));
-    // ключ групи — перший пункт у типовому порядку
+    // the key of a group is the first item in the default order
     let Some(gkey) = grp.key else { return };
     let mut items = grp.items;
-    // перенесені сюди пункти: з цього кадру (джерело вище) і з минулого (джерело нижче)
+    // items moved here: from this frame (the source is above) and from the previous one (the source is below)
     for pool in [&MENU_POOL, &MENU_POOL_PREV] {
         pool.with_borrow_mut(|p| {
             let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(p).into_iter().partition(|(t, _)| *t == gkey);
@@ -183,7 +184,7 @@ pub(super) fn mflush(ui: &mut Ui) {
             items.extend(mine.into_iter().map(|(_, m)| m));
         });
     }
-    // той самий пункт міг прийти з обох пулів — лишити один
+    // the same item could come from both pools — keep one
     let mut seen = std::collections::HashSet::new();
     items.retain(|m| seen.insert(m.key.clone()));
     if items.is_empty() {
@@ -197,7 +198,7 @@ pub(super) fn mflush(ui: &mut Ui) {
     }
     let edit = MENU_EDIT.get();
     let n = items.len();
-    // сусідні групи (для перенесення крайніх пунктів) — за минулим кадром
+    // neighbouring groups (for moving the outermost items) — by the previous frame
     let (prev_g, next_g) = if edit {
         MENU_SEQ_PREV.with_borrow(|s| (neighbour(s, &gkey, -1), neighbour(s, &gkey, 1)))
     } else {
@@ -220,7 +221,8 @@ pub(super) fn mflush(ui: &mut Ui) {
                     k.swap(i, (i as isize + d) as usize);
                     MENU_REORDER.set(Some((gkey.clone(), k)));
                 };
-                // крайній пункт переходить у сусідню групу (у кінець попередньої / на початок наступної)
+                // the outermost item goes to the neighbouring group (to the end of the previous one / the start of
+                // the next one)
                 let cross = |target: &Option<(String, Vec<String>)>, at_end: bool| {
                     if let Some((t, tk)) = target {
                         let mut order: Vec<String> = tk.iter().filter(|x| **x != m.key).cloned().collect();
@@ -250,7 +252,7 @@ pub(super) fn mflush(ui: &mut Ui) {
                 if sel {
                     ui.painter().set(bg, egui::Shape::rect_filled(r.rect, 4.0, crate::theme::pal().accent.gamma_multiply(0.45)));
                 }
-                // схований пункт вимкнений, але вибрати його теж можна
+                // a hidden item is disabled, but it can be selected too
                 if ui.interact(r.rect, r.id.with("pick"), egui::Sense::click()).clicked() {
                     MENU_SEL.set(Some(m.key.clone()));
                     ui.ctx().request_repaint();
@@ -272,7 +274,7 @@ pub(super) fn mflush(ui: &mut Ui) {
     }
 }
 
-/// Роздільник у вбудованому меню (закриває групу; два поспіль не малюються).
+/// A separator in a built-in menu (closes the group; two in a row are not drawn).
 pub(super) fn msep(ui: &mut Ui) {
     mflush(ui);
     if MENU_DREW.get() {
@@ -281,13 +283,13 @@ pub(super) fn msep(ui: &mut Ui) {
     }
 }
 
-/// Меню чи підменю з власним рівнем груп.
+/// A menu or submenu with its own level of groups.
 pub(super) fn msub(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) {
     mflush(ui);
-    // закрите меню чи підменю (Файл, Правка… і їхні підменю) будується «насухо» (0.34 — меню, 0.35 — підменю)
+    // a closed menu or submenu (File, Edit… and their submenus) is built “dry” (0.34 — menus, 0.35 — submenus)
     let scoped = MENU_SCOPE.get();
     let mut f = Some(f);
-    // підменю всередині меню — зі значком у стовпчику значків; назви в рядку меню — без нього
+    // a submenu inside a menu has an icon in the icon column; the names in the menu bar have none
     let nested = egui::containers::menu::is_in_menu(ui);
     if scoped && !nested {
         MENU_TOP.set(title.to_string());
@@ -309,9 +311,9 @@ pub(super) fn msub(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) {
     MENU_DREW.set(true);
 }
 
-/// Низ меню в режимі редагування: дві кнопки, що пересувають вибраний пункт (0.46.35).
+/// The bottom of a menu in editing mode: two buttons that move the selected item (0.46.35).
 fn move_buttons(ui: &mut Ui, depth: usize) {
-    // вибраний пункт — у цьому меню, а не в тому, звідки його відкрито
+    // the selected item is in this menu, not in the one it was opened from
     let (up, down) = match MENU_CAN.get() {
         Some((d, up, down)) if d == depth => {
             MENU_CAN.set(None);
@@ -335,13 +337,13 @@ fn move_buttons(ui: &mut Ui, depth: usize) {
     });
 }
 
-/// Вміст меню чи підменю: власний рівень груп, межі в `MENU_SEQ`.
+/// Content of a menu or submenu: its own level of groups, the borders go to `MENU_SEQ`.
 fn sub_body(ui: &mut Ui, f: impl FnOnce(&mut Ui)) {
     let depth = MENU_STACK.with_borrow_mut(|s| {
         s.push(Grp::default());
         s.len()
     });
-    // межі підменю: перенесення не виходить за них
+    // borders of the submenu: a move does not go beyond them
     MENU_SEQ.with_borrow_mut(|s| s.push((depth - 1, String::new(), Vec::new())));
     let drew = MENU_DREW.replace(false);
     f(ui);
@@ -354,7 +356,7 @@ fn sub_body(ui: &mut Ui, f: impl FnOnce(&mut Ui)) {
     MENU_DREW.set(drew);
 }
 
-/// Пункт меню зі значком (у вбудованих меню — у групу, з урахуванням схованих пунктів і порядку).
+/// A menu item with an icon (in the built-in menus it goes into a group, with regard to hidden items and the order).
 pub(super) fn mii(ui: &mut Ui, acts: &mut Vec<Action>, ic: Option<TextureId>, label: &str, shortcut: &str, a: Action) {
     miie(ui, acts, true, ic, label, shortcut, a)
 }
@@ -365,7 +367,7 @@ pub(super) fn miie(ui: &mut Ui, acts: &mut Vec<Action>, enabled: bool, ic: Optio
         if key != MENU_EDIT_LABEL {
             MENU_CAT_CUR.with_borrow_mut(|c| c.push((MENU_TOP.with_borrow(|t| t.clone()), key.clone())));
         }
-        // пункт, натиснутий з власної панелі: дія йде одразу в натиснуті
+        // an item pressed from a custom toolbar: the action goes straight to the pressed ones
         let wanted = MENU_WANT.with_borrow(|w| w.as_ref().is_some_and(|(k, _)| *k == key));
         let action = if wanted {
             MENU_WANT.set(None);
@@ -429,7 +431,7 @@ impl App {
         MENU_REORDER.set(None);
         MENU_MOVE.set(None);
         MENU_PLACE.set(self.nav.menu_place.clone());
-        // пул і групи минулого кадру цього вікна
+        // the pool and the groups of this window's previous frame
         let win = self.cur_win();
         let (pool, seq) = MENU_FRAMES.with_borrow_mut(|f| f.remove(&win)).unwrap_or_default();
         MENU_POOL_PREV.set(pool);
@@ -439,7 +441,7 @@ impl App {
         let user_menus: Vec<(String, Vec<String>)> = self.nav.user_bars.iter().filter(|b| b.visible && b.place == crate::userbars::MENU).map(|b| (b.name.clone(), b.items.clone())).collect();
         let bar_names: Vec<(String, bool, u8)> = self.nav.user_bars.iter().map(|b| (b.name.clone(), b.visible, b.place)).collect();
         egui::Panel::top("menu").show(root, |ui| {
-            // у режимі редагування клік по позначці не закриває меню
+            // in editing mode a click on the mark does not close the menu
             let bar_cfg = if menu_edit {
                 egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             } else {
@@ -533,11 +535,12 @@ impl App {
                     mii(ui, a, None, "Відключити мережевий диск…", "", Action::NetUnmap(None));
                     if !sites.is_empty() {
                         msep(ui);
-                        // ширина меню — за пунктами вище (не за доступним місцем: right_to_left на всю
-                        // доступну ширину розтягував меню на пів екрана)
+                        // the width of the menu follows the items above (not the available space: right_to_left over
+                        // the whole available width stretched the menu to half the screen)
                         let menu_w = ui.min_rect().width();
                         for (i, s) in sites.iter().enumerate() {
-                            // праворуч, біля краю меню — олівець: змінити адресу, користувача, порт (0.46.7)
+                            // on the right, at the edge of the menu, a pencil: change the address, the user, the
+                            // port (0.46.7)
                             ui.horizontal(|ui| {
                                 let r = crate::menuicons::item(ui, true, i_world, &s.name, "");
                                 if r.clicked() {
@@ -638,7 +641,7 @@ impl App {
                 if !cat.is_empty() {
                     MENU_CAT.set(cat);
                 }
-                // пункти, чия група-ціль цього кадру вже намальована, — на наступний кадр
+                // items whose target group has already been drawn in this frame go to the next frame
                 MENU_FRAMES.with_borrow_mut(|f| f.insert(win, (MENU_POOL.take(), MENU_SEQ.take())));
                 if menu_edit {
                     crate::menuicons::glabel(ui, "✎ Редагування меню", Some(crate::theme::pal().accent), |t| RichText::new(t))
@@ -650,7 +653,7 @@ impl App {
                         a.push(Action::ResetMenus);
                     }
                 }
-                // власні меню (0.29)
+                // custom menus (0.29)
                 for (name, items) in &user_menus {
                     ui.menu_button(name.as_str(), |ui| {
                         for id in items {
@@ -667,15 +670,16 @@ impl App {
                     });
                 }
 
-                // праворуч: Вигляд / Тека / Панелі з перемикачами, пошук
+                // on the right: View / Folder / Panes with toggles, search
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 3.0;
-                    // вузьке вікно: що не вміщується, ховається (спершу перемикачі — вони є і в меню,
-                    // далі поле пошуку, наостанок три меню згортаються в одне «»»)
+                    // a narrow window: what does not fit is hidden (first the toggles — they are in the menu too,
+                    // then the search field, and finally the three menus fold into one “»”)
                     let fit = right_fit(ui.available_width());
                     let tg = fit.toggles;
                     if let Some(sw) = fit.search {
-                    // одне поле замість фільтра панелі: набір одразу фільтрує список активної панелі, Enter шукає і в підтеках
+                    // one field instead of the pane's filter: typing filters the active pane's list at once, Enter
+                    // also searches the subfolders
                     let qid = egui::Id::unique("quick-search");
                     if !ui.ctx().memory(|m| m.has_focus(qid)) && !self.focus_quick {
                         self.quick_search = self.panes[p].tab().filter.clone();
@@ -704,7 +708,7 @@ impl App {
                     }
                     ui.add_space(8.0);
                     } else if self.focus_quick {
-                        // поля не видно (вузьке вікно) — фокус нікуди ставити
+                        // the field is not visible (narrow window) — there is nowhere to put the focus
                         self.focus_quick = false;
                     }
                     let (dual, linked, vertical, show_hidden, folder_sizes, show_tree, show_viewer, fav_bar) = (self.dual, self.linked, self.nav.vertical, self.show_hidden, self.folder_sizes, self.show_tree, self.show_viewer, self.fav_bar);
@@ -821,18 +825,18 @@ impl App {
     }
 }
 
-/// Що показати праворуч у рядку меню за наявної ширини.
+/// What to show on the right of the menu bar for the available width.
 pub(super) struct RightFit {
-    /// перемикачі-значки (дерево, мініатюри, перегляд, приховані, розміри, панелі)
+    /// icon toggles (tree, thumbnails, preview, hidden, sizes, panes)
     pub toggles: bool,
-    /// ширина поля пошуку; `None` — поля немає
+    /// width of the search field; `None` — no field
     pub search: Option<f32>,
-    /// меню «Вигляд», «Тека», «Панелі» згорнуто в одне «»»
+    /// the menus “View”, “Folder”, “Panes” are folded into one “»”
     pub collapsed: bool,
 }
 
 pub(super) fn right_fit(avail: f32) -> RightFit {
-    // приблизні ширини: три меню з проміжками, вісім перемикачів з проміжками, поле пошуку 90…230
+    // approximate widths: three menus with gaps, eight toggles with gaps, a search field of 90…230
     const MENUS: f32 = 185.0;
     const TOGGLES: f32 = 245.0;
     const SEARCH_MIN: f32 = 98.0;
@@ -854,31 +858,32 @@ mod tests {
     fn right_side_fits() {
         let f = super::right_fit(900.0);
         assert!(f.toggles && !f.collapsed && f.search == Some(230.0));
-        // трохи тісно — поле пошуку вужчає, перемикачі ще є
+        // a little tight — the search field gets narrower, the toggles are still there
         let f = super::right_fit(560.0);
         assert!(f.toggles && f.search.unwrap() < 230.0 && f.search.unwrap() >= 90.0);
-        // ще вужче — без перемикачів
+        // narrower still — without the toggles
         let f = super::right_fit(400.0);
         assert!(!f.toggles && f.search.is_some() && !f.collapsed);
-        // лише три меню
+        // only the three menus
         let f = super::right_fit(200.0);
         assert!(!f.toggles && f.search.is_none() && !f.collapsed);
-        // зовсім вузько — одне меню «»»
+        // very narrow — a single “»” menu
         assert!(super::right_fit(100.0).collapsed);
     }
 
     #[test]
     fn menu_neighbours() {
         let k = |d: usize, s: &str| (d, s.to_string(), vec![s.to_string()]);
-        // меню «Файл» (рівень 2): група А, підменю (рівень 3: Б), група В; межі — на рівні батька
+        // the “File” menu (level 2): group А, a submenu (level 3: Б), group В; the borders are at the parent's level
         let seq = vec![k(1, ""), k(2, "А"), k(2, ""), k(3, "Б"), k(2, ""), k(2, "В"), k(1, ""), k(1, ""), k(2, "Г"), k(1, "")];
-        // з 0.35 підменю — теж сусід: А ▼ → Б (у підменю), Б ▲ → А, Б ▼ → В (з підменю), В ▲ → Б
+        // since 0.35 a submenu is a neighbour too: А ▼ → Б (into the submenu), Б ▲ → А, Б ▼ → В (out of the
+        // submenu), В ▲ → Б
         assert_eq!(super::neighbour(&seq, "А", 1).map(|x| x.0), Some("Б".into()));
         assert_eq!(super::neighbour(&seq, "Б", -1).map(|x| x.0), Some("А".into()));
         assert_eq!(super::neighbour(&seq, "Б", 1).map(|x| x.0), Some("В".into()));
         assert_eq!(super::neighbour(&seq, "В", -1).map(|x| x.0), Some("Б".into()));
         assert_eq!(super::neighbour(&seq, "А", -1), None);
-        // з 0.34 сусіднє меню — теж сусід (через межі верхнього рівня)
+        // since 0.34 the next menu is a neighbour too (across the borders of the top level)
         assert_eq!(super::neighbour(&seq, "В", 1).map(|x| x.0), Some("Г".into()));
         assert_eq!(super::neighbour(&seq, "Г", -1).map(|x| x.0), Some("В".into()));
         assert_eq!(super::neighbour(&seq, "Г", 1), None);
@@ -887,9 +892,9 @@ mod tests {
     #[test]
     fn menu_order() {
         let items = vec!["А", "Б", "В", "Г"];
-        // без збереженого порядку — як є
+        // without a saved order — as it is
         assert_eq!(super::order_items(items.clone(), |s| s, None), items);
-        // збережений порядок; «Г» нового пункту немає в списку — у кінці
+        // a saved order; “Г”, a new item, is not in the list — at the end
         let saved = vec!["В".to_string(), "А".to_string(), "Б".to_string()];
         assert_eq!(super::order_items(items, |s| s, Some(&saved)), vec!["В", "А", "Б", "Г"]);
         assert_eq!(super::menu_key("☑ Режим прапорців"), "Режим прапорців");

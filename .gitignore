@@ -1,10 +1,10 @@
-# Зібрана програма — у GitHub Releases, не в репозиторії
+# The built program goes to GitHub Releases, not to the repository
 Teka.exe
 TekaSetup.exe
 teka.ico
 *.pdb
 
-# Особисті налаштування й дані, що програма пише поруч з exe
+# Personal settings and data the program writes next to the exe
 teka.json
 teka.json.bak
 teka-md5.cache
@@ -16,23 +16,23 @@ teka-index.dat
 Backups/
 teka-broken-*.json
 
-# Кеш збирання (якщо збирати без build.ps1)
+# Build cache (when building without build.ps1)
 teka/target/
 target/
 
-# Оновлення: завантажена й попередня версії exe
+# Updates: the downloaded and the previous exe
 *.exe.new
 *.exe.old
 
-# Службове
+# Service files
 .claude/settings.local.json
 *.tmp
 Thumbs.db
 desktop.ini
 
-# Робочі нотатки розробки (лише локально)
+# Development notes (local only)
 CLAUDE.local.md
-# чернетка заявки (особисті дані)
+# draft of an application (personal data)
 signpath-заявка.md
 teka-crash.log
 teka-crash.new

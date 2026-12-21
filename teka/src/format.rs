@@ -1,5 +1,5 @@
-//! Формат теки: сортування, стовпці, групування, режим вигляду.
-//! Можна запам'ятати для теки, для теки з підтеками, або зробити типовим.
+//! Folder format: sorting, columns, grouping, view mode. It can be remembered for a folder, for a folder with its
+//! subfolders, or made the default.
 
 use std::path::Path;
 
@@ -17,7 +17,7 @@ pub enum GroupKey {
     Size,
     Letter,
     Label,
-    /// За значенням будь-якого стовпця.
+    /// By the value of any column.
     Col(SortKey),
 }
 
@@ -45,9 +45,9 @@ pub enum ViewMode {
     #[default]
     Details,
     Thumbs,
-    /// Компактний список: маленький значок і назва, у кілька стовпців.
+    /// Compact list: a small icon and the name, in several columns.
     List,
-    /// Плитки: значок і назва, тип, розмір.
+    /// Tiles: icon and name, type, size.
     Tiles,
 }
 
@@ -56,21 +56,21 @@ pub enum ViewMode {
 pub struct FolderFormat {
     pub sort: SortKey,
     pub asc: bool,
-    /// Видимі стовпці в порядку показу (Назва — завжди перша).
+    /// Visible columns in display order (Name is always the first).
     pub cols: Vec<SortKey>,
     pub group: GroupKey,
     pub view: ViewMode,
-    /// Розмір мініатюр у точках.
+    /// Thumbnail size in points.
     pub thumb: f32,
-    /// Стовпець «Мініатюра» в режимі «Деталі».
+    /// The “Thumbnail” column in the “Details” mode.
     pub thumb_col: bool,
-    /// Ширини стовпців, змінені користувачем (решта — типові `SortKey::width`).
+    /// Column widths changed by the user (the rest are the default `SortKey::width`).
     pub widths: Vec<(SortKey, f32)>,
-    /// Порядок груп: 0 — за зростанням, 1 — за спаданням, 2 — за кількістю елементів.
+    /// Order of the groups: 0 — ascending, 1 — descending, 2 — by the number of items.
     pub group_order: u8,
-    /// Масштаб тексту й рядків у «Деталях» (Ctrl+коліщатко), 1 — звичайний.
+    /// Scale of the text and rows in “Details” (Ctrl+wheel), 1 — normal.
     pub row_scale: f32,
-    /// Великі (32 px) значки в «Деталях».
+    /// Large (32 px) icons in “Details”.
     pub big_icons: bool,
 }
 
@@ -100,12 +100,12 @@ impl FolderFormat {
         if let Some(i) = self.cols.iter().position(|c| *c == k) {
             self.cols.remove(i);
         } else {
-            // новий стовпець — у кінець
+            // a new column goes to the end
             self.cols.push(k);
         }
     }
 
-    /// Типовий формат «Цей ПК»: стовпці дисків.
+    /// The default format of “This PC”: drive columns.
     pub fn drives() -> FolderFormat {
         FolderFormat {
             cols: vec![SortKey::Name, SortKey::Size, SortKey::Type, SortKey::DriveFree, SortKey::DriveUsed, SortKey::FileSys],
@@ -113,8 +113,8 @@ impl FolderFormat {
         }
     }
 
-    /// Ширина стовпця (змінена користувачем або типова).
-    /// Перемістити стовпець `k` перед / після `to` («Назва» лишається першою).
+    /// Width of a column (changed by the user or the default). Move the column `k` before / after `to` (“Name” stays
+    /// the first).
     pub fn move_col(&mut self, k: SortKey, to: SortKey, after: bool) {
         if k == SortKey::Name || k == to {
             return;
@@ -133,13 +133,13 @@ impl FolderFormat {
         self.widths.iter().find(|(x, _)| *x == k).map_or(k.width(), |w| w.1)
     }
 
-    /// Ширина «Назви»: збережена, а поки її не змінювали — усе місце, що лишилося від інших стовпців.
+    /// Width of “Name”: the saved one, and until it is changed — all the room left by the other columns.
     pub fn name_width(&self, avail: f32, cols: &[SortKey], extra: f32) -> f32 {
         if let Some(w) = self.widths.iter().find(|(x, _)| *x == SortKey::Name) {
             return w.1;
         }
         let others: f32 = cols.iter().filter(|k| **k != SortKey::Name).map(|k| self.width_of(*k)).sum();
-        // між стовпцями TableBuilder додає проміжок (≈ 8 px)
+        // TableBuilder adds a gap between columns (≈ 8 px)
         (avail - others - extra - 8.0 * cols.len() as f32).max(200.0)
     }
 
@@ -154,9 +154,9 @@ impl FolderFormat {
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct SavedFormat {
-    /// Шлях у нижньому регістрі без кінцевого «\».
+    /// The path in lowercase without a trailing “\”.
     pub path: String,
-    /// Діє й на підтеки.
+    /// Applies to subfolders too.
     pub sub: bool,
     pub fmt: FolderFormat,
 }
@@ -168,15 +168,15 @@ pub struct Formats {
     pub saved: Vec<SavedFormat>,
 }
 
-/// Звідки вкладка взяла поточний формат.
+/// Where a tab took its current format from.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub enum FmtSource {
-    /// Власний формат вкладки (зміни зберігаються лише в ній).
+    /// The tab's own format (changes are saved only in it).
     #[default]
     Tab,
-    /// Збережений саме для цієї теки (ключ).
+    /// Saved for this very folder (the key).
     Folder(String),
-    /// Успадкований від батьківської теки «з підтеками» (ключ).
+    /// Inherited from a parent folder “with subfolders” (the key).
     Inherited(String),
 }
 
@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn drives_format() {
-        // «Цей ПК»: стовпці дисків переставляються й вимикаються так само, як у теках
+        // “This PC”: drive columns are moved and turned off just as in folders
         let mut f = FolderFormat::drives();
         assert_eq!(f.cols[0], SortKey::Name);
         assert!(f.cols.contains(&SortKey::DriveUsed));
@@ -247,19 +247,19 @@ mod tests {
         assert_eq!(f.cols[1], SortKey::FileSys);
         f.toggle_col(SortKey::DriveFree);
         assert!(!f.cols.contains(&SortKey::DriveFree));
-        // старий teka.json без поля — типовий формат дисків
+        // an old teka.json without the field — the default drive format
         let c: crate::config::Config = serde_json::from_str("{}").unwrap();
         assert_eq!(c.drives_fmt.cols, FolderFormat::drives().cols);
     }
 
     #[test]
     fn move_columns() {
-        let mut f = FolderFormat::default(); // Назва, Розмір, Тип, Змінено
+        let mut f = FolderFormat::default(); // Name, Size, Type, Modified
         f.move_col(SortKey::Modified, SortKey::Size, false);
         assert_eq!(f.cols, vec![SortKey::Name, SortKey::Modified, SortKey::Size, SortKey::Type]);
         f.move_col(SortKey::Modified, SortKey::Type, true);
         assert_eq!(f.cols, vec![SortKey::Name, SortKey::Size, SortKey::Type, SortKey::Modified]);
-        // перед «Назвою» не можна, саму «Назву» не рухаємо
+        // not before “Name”, and “Name” itself is not moved
         f.move_col(SortKey::Type, SortKey::Name, false);
         assert_eq!(f.cols[0], SortKey::Name);
         assert_eq!(f.cols[1], SortKey::Type);

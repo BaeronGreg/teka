@@ -1,5 +1,5 @@
-//! Пункти «Теки» для правого кліку. Показуються в одному спільному меню Windows
-//! (спершу пункти Провідника й інших програм, нижче — «Теки»).
+//! Teka's items for the right click. Shown in one combined Windows menu (first the items of Explorer and other
+//! programs, below them — Teka's).
 
 use std::path::{Path, PathBuf};
 
@@ -11,18 +11,18 @@ use crate::tools::{join_parts, LinkKind};
 
 pub enum MI {
     Item { text: String, key: String, action: Action, checked: bool, enabled: bool },
-    /// Пункт з кольоровим кружечком (мітки): нативне меню не фарбує текст — малюємо значок.
+    /// An item with a coloured dot (labels): a native menu does not colour the text — draw an icon.
     Color { text: String, action: Action, rgb: [u8; 3] },
-    /// Пункт зі значком набору меню (значки стану): назва значка й колір.
+    /// An item with an icon of the menu set (status icons): the name of the icon and the colour.
     Icon { text: String, action: Action, icon: &'static str, rgb: [u8; 3] },
-    /// Програма з «Відкрити за допомогою ▸»: назва як є (не перекладається) і її значок.
+    /// A program from “Open with ▸”: the name as it is (not translated) and its icon.
     App { text: String, action: Action, icon: Option<(usize, usize, Vec<u8>)> },
     Sep,
     Sub(String, Vec<MI>),
 }
 
-/// «Відкрити за допомогою ▸»: програми, які радить Windows, і «Вибрати іншу програму» — вікно Windows,
-/// де можна вибрати й програму за замовчуванням (0.46.8).
+/// “Open with ▸”: programs suggested by Windows, and “Choose another app” — the Windows window where the default
+/// program can be chosen too (0.46.8).
 fn open_with_group(path: &std::path::Path) -> Vec<MI> {
     let mut sub: Vec<MI> = crate::win::open_with_apps(path)
         .into_iter()
@@ -43,26 +43,26 @@ fn check(text: &str, on: bool, action: Action) -> MI {
     MI::Item { text: text.into(), key: String::new(), action, checked: on, enabled: true }
 }
 
-/// Куди клацнули правою кнопкою.
+/// What was clicked with the right button.
 #[derive(Clone, Debug)]
 pub enum MenuTarget {
-    /// Вибрані елементи активної вкладки.
+    /// Selected items of the active tab.
     Selection,
-    /// Порожнє місце теки.
+    /// An empty spot of a folder.
     Background(PathBuf),
-    /// Порожнє місце віртуальної панелі (пошук, колекція).
+    /// An empty spot of a virtual pane (search, collection).
     VirtualBg,
-    /// Диск у «Цей ПК».
+    /// A drive in “This PC”.
     Drive(PathBuf),
-    /// Тека в дереві (шлях, чи це пункт «Обраного»).
+    /// A folder in the tree (path, whether it is an item of “Favorites”).
     Tree(PathBuf, bool),
-    /// Частина рядка шляху (0.44.18): тека, диск, архів або місце всередині архіву чи на сервері.
+    /// A part of the path bar (0.44.18): a folder, a drive, an archive or a place inside an archive or on a server.
     Crumb(Loc),
-    /// «Цей ПК», «Мережа» або Кошик у дереві (0.45.1).
+    /// “This PC”, “Network” or the Recycle Bin in the tree (0.45.1).
     Place(Loc),
 }
 
-/// Меню «Вигляд»: режим, мініатюри, стовпці, сортування, групування.
+/// The “View” menu: mode, thumbnails, columns, sorting, grouping.
 pub fn view_items(pi: usize, f: &FolderFormat) -> Vec<MI> {
     let mut thumbs = Vec::new();
     for (s, n) in [(64.0, "Малі"), (96.0, "Середні"), (128.0, "Великі"), (192.0, "Дуже великі"), (256.0, "Величезні")] {
@@ -165,15 +165,15 @@ fn tool_items(single_file: Option<&Path>) -> Vec<MI> {
     v
 }
 
-/// Компактне меню: кілька найпотрібніших пунктів «Теки», решта — у підменю «Ще «Теки»».
-/// `top` — пункти, що лишаються зверху (напр. «Відкрити в новій вкладці», «Мітка»).
+/// The compact menu: a few of Teka's most needed items, the rest — in the “More Teka” submenu.
+/// `top` — items that stay on top (e.g. “Open in new tab”, “Label”).
 fn compact(full: Vec<MI>, top: Vec<MI>) -> Vec<MI> {
     let mut v = top;
     v.push(MI::Sub("Ще «Теки»".into(), full));
     v
 }
 
-/// Пункти для вибраних файлів і тек. `full` — повне меню (інакше компактне).
+/// Items for the selected files and folders. `full` — the full menu (otherwise compact).
 pub fn selection_items(pi: usize, tab: &Tab, colls: &[String], full: bool) -> Vec<MI> {
     let all = selection_items_full(pi, tab, colls);
     if full || matches!(tab.loc, Loc::Ftp(..) | Loc::Archive(..) | Loc::Recycle | Loc::Network(_)) {
@@ -298,7 +298,7 @@ fn selection_items_full(pi: usize, tab: &Tab, colls: &[String]) -> Vec<MI> {
     v
 }
 
-/// Пункти для порожнього місця теки (або віртуальної панелі, якщо `dir` — None).
+/// Items for an empty spot of a folder (or a virtual pane if `dir` is None).
 pub fn background_items(pi: usize, tab: &Tab, dir: Option<&Path>) -> Vec<MI> {
     let list = vec![
         item("Зведення типів файлів…", "", Action::TypeSummary),
@@ -352,7 +352,7 @@ pub fn drive_items(pi: usize, root: &Path, full: bool) -> Vec<MI> {
     compact(all, top)
 }
 
-/// Для збереженого, але не підключеного мережевого диска: підключений відключає пункт меню Windows.
+/// For a saved but not connected network drive: a connected one is disconnected with the item of the Windows menu.
 fn forget_drive(root: &Path) -> Option<MI> {
     crate::win::is_unconnected(root).then(|| item("Прибрати мережевий диск", "", Action::NetUnmap(Some(root.to_path_buf()))))
 }
@@ -395,7 +395,7 @@ fn tree_items_full(pi: usize, path: &Path, fav: bool) -> Vec<MI> {
     v
 }
 
-/// Меню частини рядка шляху. Пункти Windows додаються, якщо це файл чи тека на диску (`crumb_file`).
+/// The menu of a part of the path bar. Windows items are added if it is a file or folder on disk (`crumb_file`).
 pub fn crumb_items(pi: usize, loc: &Loc) -> Vec<MI> {
     let mut v = vec![item("Відкрити в новій вкладці", "", Action::NewTab(pi, loc.clone())), item("Відкрити в іншій панелі", "", Action::Navigate(1 - pi, loc.clone()))];
     match loc {
@@ -410,7 +410,7 @@ pub fn crumb_items(pi: usize, loc: &Loc) -> Vec<MI> {
     v
 }
 
-/// Меню «Цього ПК», «Мережі» й Кошика в дереві.
+/// The menu of “This PC”, “Network” and the Recycle Bin in the tree.
 pub fn place_items(pi: usize, loc: &Loc) -> Vec<MI> {
     let mut v = vec![
         item("Відкрити", "", Action::Navigate(pi, loc.clone())),
@@ -437,7 +437,7 @@ pub fn place_items(pi: usize, loc: &Loc) -> Vec<MI> {
     v
 }
 
-/// Файл чи тека на диску, якій відповідає частина шляху.
+/// The file or folder on disk that a part of the path stands for.
 pub fn crumb_file(loc: &Loc) -> Option<PathBuf> {
     match loc {
         Loc::Dir(p) => Some(p.clone()),
@@ -446,9 +446,9 @@ pub fn crumb_file(loc: &Loc) -> Option<PathBuf> {
     }
 }
 
-// ---- Налаштування пунктів «Теки» (0.32): приховування й порядок ----
+// ---- Customizing Teka's items (0.32): hiding and order ----
 
-/// Види меню для налаштувань: (ключ, назва).
+/// Kinds of the menu for the settings: (key, name).
 pub const KINDS: &[(&str, &str)] = &[
     ("sel", "Вибрані файли й теки"),
     ("bg", "Порожнє місце теки"),
@@ -456,11 +456,11 @@ pub const KINDS: &[(&str, &str)] = &[
     ("tree", "Тека в дереві"),
 ];
 
-/// Підменю компактного меню з рештою пунктів — його сховати не можна.
+/// The submenu of the compact menu with the rest of the items — it cannot be hidden.
 pub const MORE: &str = "Ще «Теки»";
 
 impl MenuTarget {
-    /// Ключ виду меню (див. `KINDS`).
+    /// Key of the menu kind (see `KINDS`).
     pub fn kind(&self) -> &'static str {
         match self {
             MenuTarget::Selection => "sel",
@@ -471,8 +471,8 @@ impl MenuTarget {
     }
 }
 
-/// Додати власні кнопки (`CustomCmd.in_ctx`) окремою групою: перед «Ще «Теки» ▸» або в кінець (0.34).
-/// `on` — шлях вузла дерева чи диска (0.35): тоді кнопка діє на нього, а не на виділення панелі.
+/// Add the custom buttons (`CustomCmd.in_ctx`) as a separate group: before “More Teka ▸” or at the end (0.34).
+/// `on` — the path of a tree node or drive (0.35): then the button acts on it, not on the pane's selection.
 pub fn with_custom(mut items: Vec<MI>, customs: &[(usize, String)], on: Option<&Path>) -> Vec<MI> {
     if customs.is_empty() {
         return items;
@@ -498,7 +498,7 @@ pub fn with_custom(mut items: Vec<MI>, customs: &[(usize, String)], on: Option<&
     items
 }
 
-/// Назва пункту без клавіші («Перейменувати\tF2» → «Перейменувати»).
+/// Name of an item without the key (“Rename\tF2” → “Rename”).
 pub fn label_of(mi: &MI) -> Option<&str> {
     match mi {
         MI::Item { text, .. } | MI::Color { text, .. } | MI::Icon { text, .. } | MI::App { text, .. } | MI::Sub(text, _) => Some(text.split('\t').next().unwrap_or("").trim()),
@@ -506,13 +506,13 @@ pub fn label_of(mi: &MI) -> Option<&str> {
     }
 }
 
-/// Ключ приховування: «вид/назва».
+/// The hiding key: “kind/name”.
 pub fn hide_key(kind: &str, label: &str) -> String {
     format!("{kind}/{label}")
 }
 
-/// Сховати пункти й переставити їх за збереженим порядком виду (у межах групи між роздільниками);
-/// так само — усередині «Ще «Теки» ▸». Зайві роздільники прибираються.
+/// Hide items and rearrange them by the saved order of the kind (within a group between separators); the same inside
+/// “More Teka ▸”. Extra separators are removed.
 pub fn customize(items: Vec<MI>, kind: &str, hidden: &[String], order: &std::collections::BTreeMap<String, Vec<String>>) -> Vec<MI> {
     if hidden.is_empty() && !order.contains_key(kind) {
         return items;
@@ -556,8 +556,8 @@ fn sample_entry(dir: &Path, name: &str, is_dir: bool) -> crate::model::Entry {
     e
 }
 
-/// Усі назви пунктів виду (з різних випадків виділення) у типовому порядку — для сторінки налаштувань.
-/// `customs` — підписи власних кнопок, показаних у контекстному меню (лише для файлів і тла).
+/// All item names of a kind (from different cases of the selection) in the default order — for the settings page.
+/// `customs` — labels of the custom buttons shown in the context menu (only for files and the background).
 pub fn catalog(kind: &str, customs: &[String]) -> Vec<String> {
     let dir = Path::new(r"C:\Зразок");
     let mut lists: Vec<Vec<MI>> = Vec::new();
@@ -611,28 +611,28 @@ mod tests {
     fn customize_menu() {
         let items = || vec![item("А", "", Action::Refresh(0)), item("Б\tF2", "", Action::Refresh(0)), MI::Sep, item("В", "", Action::Refresh(0)), MI::Sep, MI::Sub(MORE.into(), vec![item("Г", "", Action::Refresh(0)), item("Д", "", Action::Refresh(0))])];
         let mut order = std::collections::BTreeMap::new();
-        // без налаштувань — як є
+        // without settings — as it is
         assert_eq!(labels(&customize(items(), "sel", &[], &order)), ["А", "Б", "—", "В", "—", MORE]);
-        // сховати «В» — і зайвий роздільник зникає; «Б» (з клавішею) — за назвою
+        // hide “В” — and the extra separator disappears; “Б” (with a key) — by its name
         let hidden = vec![hide_key("sel", "В"), hide_key("tree", "А")];
         assert_eq!(labels(&customize(items(), "sel", &hidden, &order)), ["А", "Б", "—", MORE]);
-        // порядок: у групі й у «Ще «Теки»»
+        // the order: in a group and in “More Teka”
         order.insert("sel".to_string(), vec!["Д".to_string(), "Б".to_string()]);
         let v = customize(items(), "sel", &[], &order);
         assert_eq!(labels(&v), ["Б", "А", "—", "В", "—", MORE]);
         let MI::Sub(_, sub) = &v[5] else { panic!() };
         assert_eq!(labels(sub), ["Д", "Г"]);
-        // каталог: пункти з різних випадків виділення
+        // the catalogue: items from different cases of the selection
         let c = catalog("sel", &["Моя кнопка".to_string()]);
         assert!(c.iter().any(|x| x == "Моя кнопка"));
         for l in ["Відкрити в новій вкладці", "Розпакувати сюди (у теку з назвою архіву)", "Перетворити зображення…", "Прибрати з колекції", "Видалити назавжди"] {
             assert!(c.iter().any(|x| x == l), "{l}");
         }
         assert!(catalog("tree", &["Моя кнопка".to_string()]).iter().any(|x| x == "Перейменувати"));
-        // з 0.35 власні кнопки є й у меню дерева та дисків
+        // since 0.35 custom buttons are in the tree and drive menus too
         assert!(catalog("tree", &["Моя кнопка".to_string()]).iter().any(|x| x == "Моя кнопка"));
         assert!(catalog("drive", &["Моя кнопка".to_string()]).iter().any(|x| x == "Моя кнопка"));
-        // власні кнопки — перед «Ще «Теки»», окремою групою
+        // custom buttons — before “More Teka”, as a separate group
         let v = with_custom(vec![item("А", "", Action::Refresh(0)), MI::Sub(MORE.into(), Vec::new())], &[(3, "Моя".to_string())], None);
         assert_eq!(labels(&v), ["А", "—", "Моя", "—", MORE]);
         let v = with_custom(vec![item("А", "", Action::Refresh(0))], &[(3, "Моя".to_string())], Some(Path::new("C:\\")));

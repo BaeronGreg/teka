@@ -1,28 +1,29 @@
-//! Сценарії власних кнопок: якщо «Програма» починається з «@», це список команд «Теки»,
-//! по одній у рядку (порожні рядки й «#…» пропускаються):
+//! Scripts of custom buttons: if the “Program” starts with “@”, it is a list of Teka commands, one per line (empty
+//! lines and “#…” are skipped):
 //!
 //! ```text
-//! @go D:\Фото            перейти (у активній панелі)
-//! @newtab C:\            нова вкладка (без шляху — копія поточної)
-//! @pane left|right|other активувати панель
-//! @select *.jpg; *.png   виділити за шаблоном   (@deselect — зняти, @selectall, @clear)
-//! @copyto D:\Архів       копіювати вибране      (@moveto — перемістити; {other} — тека іншої панелі)
-//! @filter *.txt          фільтр списку (порожньо — прибрати)
-//! @run notepad.exe {path} запустити програму з підстановками
-//! @status Готово         повідомлення в рядку стану
-//! @refresh, @new_folder… будь-яка команда з keys::COMMANDS
+//! @go D:\Photos          go there (in the active pane)
+//! @newtab C:\            a new tab (without a path — a copy of the current one)
+//! @pane left|right|other activate a pane
+//! @select *.jpg; *.png   select by pattern (@deselect — deselect, @selectall, @clear)
+//! @copyto D:\Archive     copy the selection (@moveto — move; {other} — the other pane's folder)
+//! @filter *.txt          filter the list (empty — remove the filter)
+//! @run notepad.exe {path} run a program with substitutions
+//! @status Done           a message in the status bar
+//! @refresh, @new_folder… any command from keys::COMMANDS
+//! @set name = value      a variable; use it as {$name}
+//! @if condition … @else … @endif conditions (can be nested): selected, !selected, exists PATH,
+//! ext jpg,png, pane left|right, {$x} == value, {$x} != value
+//! @confirm Text          a “Yes/No” question; “No” stops the script
+//! @foreach … @next       repeat for every selected item (0.29): {item}, {item_name}, {=expression}
+//! @selectwhere expression select the files for which the expression is true (the language of `evalcol`)
+//! @rename new name       rename the current item (in @foreach) or the item under the cursor
+//! @if =expression        a condition as an expression: @if =розмір > 1048576
 //! ```
-//! @set ім'я = значення   змінна; використання — {$ім'я}
-//! @if умова … @else … @endif   умови (можна вкладати): selected, !selected, exists ШЛЯХ, ext jpg,png,
-//!                        pane left|right, {$x} == значення, {$x} != значення
-//! @confirm Текст         питання «Так/Ні»; «Ні» — зупинити сценарій
-//! @foreach … @next       повторити для кожного виділеного (0.29): {item}, {item_name}, {=вираз} — про поточний
-//! @selectwhere вираз     виділити файли, для яких вираз істинний (мова власних стовпців, `evalcol`)
-//! @rename нова назва     перейменувати поточний елемент (у @foreach) або елемент під курсором
-//! @if =вираз             умова-вираз: @if =розмір > 1048576
-//! ```
-//! Підстановки: {path} (вибрані, у лапках), {name}, {dir} (тека активної панелі), {other} (тека іншої панелі), {$змінна},
-//! {item}/{item_name} (поточний у @foreach), {=вираз} — значення виразу для поточного елемента або елемента під курсором.
+//!
+//! Substitutions: {path} (the selected ones, in quotes), {name}, {dir} (the active pane's folder), {other} (the
+//! other pane's folder), {$variable}, {item}/{item_name} (the current one in @foreach), {=expression} — the value of
+//! an expression for the current item or the item under the cursor.
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
@@ -42,14 +43,14 @@ pub enum Step {
     Else,
     EndIf,
     Confirm(String),
-    /// Цикл по виділених (0.29): тіло — до `Next`.
+    /// A loop over the selected items (0.29): the body goes up to `Next`.
     ForEach,
     Next,
-    /// Поточний елемент циклу (вставляється під час виконання, у сценарії не пишеться).
+    /// The current item of the loop (inserted at run time, not written in a script).
     Item(std::path::PathBuf),
     SelectWhere(String),
     Rename(String),
-    /// Кроки сценаріїв Rhai (0.30) — з готовими шляхами, без підстановок.
+    /// Steps of Rhai scripts (0.30) — with ready paths, without substitutions.
     SelectPaths(Vec<std::path::PathBuf>),
     TransferPaths(Vec<std::path::PathBuf>, std::path::PathBuf, bool),
     RenamePath(std::path::PathBuf, String),
@@ -57,7 +58,7 @@ pub enum Step {
     MkDir(std::path::PathBuf),
 }
 
-/// Ідентифікатор команди «Теки» (`keys::COMMANDS`) у вигляді `&'static str`.
+/// Id of a Teka command (`keys::COMMANDS`) as a `&'static str`.
 pub fn command_id(id: &str) -> Option<&'static str> {
     crate::keys::COMMANDS.iter().find(|c| c.0.eq_ignore_ascii_case(id.trim())).map(|c| c.0)
 }
@@ -69,12 +70,12 @@ pub enum Side {
     Other,
 }
 
-/// Чи є текст «Програми» сценарієм.
+/// Whether the text of the “Program” is a script.
 pub fn is_script(program: &str) -> bool {
     program.trim_start().starts_with('@')
 }
 
-/// Розібрати сценарій. Помилка — з номером рядка.
+/// Parse a script. An error comes with the line number.
 pub fn parse(src: &str) -> Result<Vec<Step>, String> {
     let mut v = Vec::new();
     let mut depth = 0usize;
@@ -166,7 +167,7 @@ pub fn parse(src: &str) -> Result<Vec<Step>, String> {
             }
             "selectwhere" | "виділити_де" => {
                 need(&arg)?;
-                // вираз із підстановками перевіряється вже під час виконання
+                // an expression with substitutions is checked only at run time
                 if !arg.contains('{') {
                     crate::evalcol::compile(&arg).map_err(|e| format!("Рядок {}: {e}", n + 1))?;
                 }
@@ -195,8 +196,8 @@ pub fn parse(src: &str) -> Result<Vec<Step>, String> {
     Ok(v)
 }
 
-/// Замінити кожне «{=вираз}» результатом `f` (помилка — «⚠ текст»). Дужки всередині виразу
-/// враховуються: `{=якщо(тека, "{", "}")}` не обривається на першій «}».
+/// Replace every “{=expression}” with the result of `f` (an error — “⚠ text”). Braces inside the expression are
+/// taken into account: `{=якщо(тека, "{", "}")}` does not end at the first “}”.
 pub fn expand_exprs(s: &str, f: &mut dyn FnMut(&str) -> Result<String, String>) -> String {
     let mut out = String::new();
     let mut rest = s;
@@ -229,7 +230,7 @@ pub fn expand_exprs(s: &str, f: &mut dyn FnMut(&str) -> Result<String, String>) 
     out
 }
 
-/// «"C:\Program Files\x.exe" -a b» → (програма, аргументи).
+/// “"C:\Program Files\x.exe" -a b” → (program, arguments).
 fn split_program(s: &str) -> (String, String) {
     let s = s.trim();
     if let Some(rest) = s.strip_prefix('"') {
@@ -286,7 +287,7 @@ mod tests {
         assert!(parse("@foreach\n@status x").unwrap_err().contains("@next"));
         assert!(parse("@next").is_err());
         assert!(parse("@selectwhere розмір >").unwrap_err().contains("Рядок 1"));
-        // підстановки {=…}
+        // substitutions {=…}
         assert_eq!(expand_exprs("a {=1+2} b {=\"x\" + \"y\"}", &mut |e| crate::evalcol::compile(e).map(|c| c.eval_blank().text())), "a 3 b xy");
         assert_eq!(expand_exprs("{=1+}", &mut |e| crate::evalcol::compile(e).map(|c| c.eval_blank().text())), "⚠ Вираз обірвано");
     }

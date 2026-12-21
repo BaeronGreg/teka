@@ -1,10 +1,10 @@
-//! Нижня панель пошуку й показ результатів.
-//! Частина `impl App`, винесена з app.rs (0.31).
+//! The bottom search panel and showing the results. A part of `impl App` moved out of app.rs (0.31).
 
 use super::*;
 
 impl App {
-    /// Де шукати для панелі `p`: відкрита тека; «Цей ПК» — усі локальні диски; результати пошуку — ті самі теки.
+    /// Where to search for the pane `p`: the open folder; “This PC” — all local drives; search results — the same
+    /// folders.
     pub(super) fn search_roots(&self, p: usize) -> Vec<PathBuf> {
         match (&self.tab(p).loc, self.cur_dir(p)) {
             (Loc::Search(s, _), _) if !s.flat => s.roots().cloned().collect(),
@@ -14,7 +14,7 @@ impl App {
         }
     }
 
-    /// Панель пошуку внизу вікна.
+    /// The search panel at the bottom of the window.
     pub(super) fn find_panel(&mut self, root: &mut egui::Ui, ctx: &egui::Context) {
         let p = self.active;
         let t = self.tab(p);
@@ -80,7 +80,7 @@ impl App {
                         }
                     }
                 });
-            // висота запам'ятовується лише після перетягування межі (не під час розгортання/першого кадру)
+            // the height is remembered only after dragging the border (not while expanding or on the first frame)
             let h = r.response.rect.height();
             if ctx.input(|i| i.pointer.any_down()) {
                 if (h - self.find_height).abs() > 1.0 {
@@ -124,7 +124,7 @@ impl App {
             Some(FindOut::SaveFilter(f)) => {
                 let name = f.name.clone();
                 match self.filters.iter_mut().find(|x| x.name == f.name) {
-                    // мітку наявного фільтра зберегти
+                    // keep the label of the existing filter
                     Some(x) => {
                         let l = x.label;
                         *x = f;
@@ -140,7 +140,7 @@ impl App {
         }
     }
 
-    /// Запустити пошук з панелі й показати результати там, де вибрано.
+    /// Start a search from the panel and show the results where chosen.
     pub(super) fn find_results(&mut self, mut spec: SearchSpec, out: Output, coll: String, clear: bool, refine: bool, ctx: &egui::Context) {
         let p = self.active;
         if spec.filter.is_some() {

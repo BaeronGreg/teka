@@ -1,13 +1,14 @@
-//! Клавіші й час, атрибути й посилання, облікові дані, темні меню й заголовок, «накриття» вікна, розмір на диску, хеші.
+//! Keys and time, attributes and links, credentials, dark menus and title bar, cloaking a window, size on disk,
+//! hashes.
 
 use super::*;
 
-/// Чи натиснута клавіша зараз (віртуальний код VK_*).
+/// Whether a key is pressed now (the virtual code VK_*).
 pub fn key_down(vk: i32) -> bool {
     unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(vk) as u16 & 0x8000 != 0 }
 }
 
-/// Локальний час файлу: [рік, місяць, день, година, хвилина].
+/// Local time of a file: [year, month, day, hour, minute].
 pub fn local_parts(t: std::time::SystemTime) -> Option<[u16; 5]> {
     use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
     use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
@@ -24,13 +25,13 @@ pub fn local_parts(t: std::time::SystemTime) -> Option<[u16; 5]> {
     }
 }
 
-/// Локальний час файлу як «дд.мм.рррр гг:хх».
+/// Local time of a file as “dd.mm.yyyy hh:mm”.
 pub fn local_time_string(t: std::time::SystemTime) -> Option<String> {
     let [y, mo, d, h, mi] = local_parts(t)?;
     Some(format!("{d:02}.{mo:02}.{y} {h:02}:{mi:02}"))
 }
 
-/// Номер локального дня від 1970-01-01 (для групування за датою).
+/// Number of the local day since 1970-01-01 (for grouping by date).
 pub fn local_day(t: std::time::SystemTime) -> Option<i64> {
     let [y, m, d, _, _] = local_parts(t)?;
     let (y, m, d) = (y as i64, m as i64, d as i64);
@@ -43,7 +44,7 @@ pub fn local_day(t: std::time::SystemTime) -> Option<i64> {
     Some(era * 146_097 + doe - 719_468)
 }
 
-// ---------------------------------------------------------------- атрибути, час, посилання
+// ---------------------------------------------------------------- attributes, time, links
 
 pub fn set_attrs(p: &Path, a: u32) -> Result<(), String> {
     use windows_sys::Win32::Storage::FileSystem::SetFileAttributesW;
@@ -56,7 +57,7 @@ pub fn set_attrs(p: &Path, a: u32) -> Result<(), String> {
     }
 }
 
-/// Змінити час зміни/створення (також для тек).
+/// Change the modification/creation time (for folders too).
 pub fn set_times(p: &Path, modified: Option<std::time::SystemTime>, created: Option<std::time::SystemTime>) -> Result<(), String> {
     use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
     if modified.is_none() && created.is_none() {
@@ -64,7 +65,7 @@ pub fn set_times(p: &Path, modified: Option<std::time::SystemTime>, created: Opt
     }
     let f = std::fs::OpenOptions::new()
         .access_mode(0x100) // FILE_WRITE_ATTRIBUTES
-        .custom_flags(0x0200_0000) // FILE_FLAG_BACKUP_SEMANTICS — щоб відкривались теки
+        .custom_flags(0x0200_0000) // FILE_FLAG_BACKUP_SEMANTICS — so that folders open
         .open(p)
         .map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
     let mut t = std::fs::FileTimes::new();
@@ -77,7 +78,7 @@ pub fn set_times(p: &Path, modified: Option<std::time::SystemTime>, created: Opt
     f.set_times(t).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))
 }
 
-/// Локальний час → SystemTime.
+/// Local time → SystemTime.
 pub fn local_to_system(y: u16, mo: u16, d: u16, h: u16, mi: u16, s: u16) -> Option<std::time::SystemTime> {
     use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
     use windows_sys::Win32::System::Time::{SystemTimeToFileTime, TzSpecificLocalTimeToSystemTime};
@@ -97,7 +98,7 @@ pub fn local_to_system(y: u16, mo: u16, d: u16, h: u16, mi: u16, s: u16) -> Opti
     }
 }
 
-/// Ярлик .lnk через IShellLinkW + IPersistFile (потік має бути з COM STA).
+/// A .lnk shortcut through IShellLinkW + IPersistFile (the thread must have COM STA).
 pub fn create_shortcut(target: &Path, lnk: &Path) -> Result<(), String> {
     use windows::core::{Interface, PCWSTR};
     use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER};
@@ -116,19 +117,20 @@ pub fn create_shortcut(target: &Path, lnk: &Path) -> Result<(), String> {
     }
 }
 
-/// Що всередині ярлика .lnk.
+/// What is inside a .lnk shortcut.
 #[derive(Clone, Debug, Default)]
 pub struct ShortcutInfo {
-    /// Шлях до об'єкта; для об'єктів без шляху (програми з Microsoft Store) — їхня назва.
+    /// Path to the object; for objects without a path (programs from the Microsoft Store) — their name.
     pub target: String,
-    /// `target` — справжній шлях файлової системи.
+    /// `target` is a real file system path.
     pub is_path: bool,
     pub args: String,
     pub dir: String,
     pub comment: String,
 }
 
-/// Прочитати ярлик .lnk (потік має бути з COM STA). Ціль — через PIDL, тож працюють і ярлики без шляху.
+/// Read a .lnk shortcut (the thread must have COM STA). The target comes through a PIDL, so shortcuts without a path
+/// work too.
 pub fn read_shortcut(lnk: &Path) -> Option<ShortcutInfo> {
     use windows::core::{Interface, PCWSTR};
     use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
@@ -186,7 +188,7 @@ pub fn hard_link(existing: &Path, new: &Path) -> Result<(), String> {
 
 pub fn symlink(target: &Path, link: &Path, dir: bool) -> Result<(), String> {
     use windows_sys::Win32::Storage::FileSystem::CreateSymbolicLinkW;
-    // 0x2 — SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE (режим розробника)
+    // 0x2 — SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE (developer mode)
     let flags = 0x2 | if dir { 0x1 } else { 0 };
     if unsafe { CreateSymbolicLinkW(wide(link).as_ptr(), wide(target).as_ptr(), flags) } == 0 {
         let e = std::io::Error::last_os_error();
@@ -200,7 +202,7 @@ pub fn symlink(target: &Path, link: &Path, dir: bool) -> Result<(), String> {
     }
 }
 
-/// Junction для теки (через `mklink /J`, права адміністратора не потрібні).
+/// A junction for a folder (through `mklink /J`, no administrator rights needed).
 pub fn junction(target: &Path, link: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let out = std::process::Command::new("cmd")
@@ -217,7 +219,7 @@ pub fn junction(target: &Path, link: &Path) -> Result<(), String> {
     }
 }
 
-/// Прочитати пароль з Диспетчера облікових даних Windows (загальний запис).
+/// Read a password from Windows Credential Manager (a generic entry).
 pub fn cred_read(target: &str) -> Option<String> {
     use windows_sys::Win32::Security::Credentials::{CredFree, CredReadW, CREDENTIALW, CRED_TYPE_GENERIC};
     unsafe {
@@ -232,7 +234,7 @@ pub fn cred_read(target: &str) -> Option<String> {
     }
 }
 
-/// Зберегти пароль у Диспетчері облікових даних Windows (для поточного користувача).
+/// Save a password in Windows Credential Manager (for the current user).
 pub fn cred_write(target: &str, secret: &str) -> bool {
     use windows_sys::Win32::Security::Credentials::{CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC};
     unsafe {
@@ -250,9 +252,9 @@ pub fn cred_write(target: &str, secret: &str) -> bool {
     }
 }
 
-/// Темні або світлі меню Windows (контекстне меню, підменю) і заголовок вікна.
-/// Використовує неопубліковані, але стабільні з Windows 10 1903 функції uxtheme
-/// (ординали 135 SetPreferredAppMode і 136 FlushMenuThemes), як Провідник.
+/// Dark or light Windows menus (context menu, submenus) and the title bar. Uses uxtheme functions that are
+/// undocumented but stable since Windows 10 1903 (ordinals 135 SetPreferredAppMode and 136 FlushMenuThemes), like
+/// Explorer.
 pub fn set_dark_menus(dark: bool) {
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     unsafe {
@@ -272,12 +274,12 @@ pub fn set_dark_menus(dark: bool) {
     }
 }
 
-/// Темний заголовок вікна (DWMWA_USE_IMMERSIVE_DARK_MODE).
+/// A dark title bar (DWMWA_USE_IMMERSIVE_DARK_MODE).
 pub fn set_dark_titlebar(hwnd: *mut c_void, dark: bool) {
     use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
     let v: i32 = dark as i32;
-    // колір заголовка (Windows 11, атрибути 35 і 36): у чорній і власній темах — з палітри,
-    // в інших — системний (0xFFFFFFFF). Windows 10 ці атрибути пропускає.
+    // colour of the title bar (Windows 11, attributes 35 and 36): in the black and custom themes — from the palette,
+    // in others — the system one (0xFFFFFFFF). Windows 10 ignores these attributes.
     let (cap, txt) = if crate::theme::is_own() {
         let p = crate::theme::pal();
         let c = |c: eframe::egui::Color32| c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16;
@@ -292,9 +294,8 @@ pub fn set_dark_titlebar(hwnd: *mut c_void, dark: bool) {
     }
 }
 
-/// «Накрити» вікно (DWM, атрибут 13): воно існує й малюється, але на екрані його немає.
-/// Так вікно ховається на перші кадри — Windows показує щойно відкрите вікно білим, доки
-/// програма не віддасть перший кадр.
+/// Cloak a window (DWM, attribute 13): it exists and is drawn, but is not on the screen. This hides a window for its
+/// first frames — Windows shows a newly opened window white until the program gives the first frame.
 pub fn cloak(hwnd: *mut c_void, on: bool) {
     use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
     let v: i32 = on as i32;
@@ -303,14 +304,14 @@ pub fn cloak(hwnd: *mut c_void, on: bool) {
     }
 }
 
-/// Вікно підтвердження «Так / Ні» (модальне до головного вікна).
+/// A “Yes / No” confirmation window (modal to the main window).
 pub fn confirm(title: &str, text: &str) -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONWARNING, MB_YESNO};
     unsafe { MessageBoxW(GetActiveWindow(), wide(text).as_ptr(), wide(title).as_ptr(), MB_YESNO | MB_ICONWARNING) == IDYES }
 }
 
-/// Хешування через Windows CNG (BCrypt): 1 — MD5, 2 — SHA-1, 3 — SHA-256.
+/// Hashing through Windows CNG (BCrypt): 1 — MD5, 2 — SHA-1, 3 — SHA-256.
 pub struct Hasher {
     alg: windows_sys::Win32::Security::Cryptography::BCRYPT_ALG_HANDLE,
     h: windows_sys::Win32::Security::Cryptography::BCRYPT_HASH_HANDLE,
@@ -360,7 +361,7 @@ impl Drop for Hasher {
     }
 }
 
-/// Розмір файлу на диску: стиснутий/розріджений розмір, округлений до кластера тома.
+/// Size of a file on disk: the compressed/sparse size rounded up to the volume's cluster.
 pub fn size_on_disk(p: &Path) -> Option<u64> {
     use std::collections::HashMap;
     use std::sync::Mutex;

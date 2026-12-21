@@ -1,5 +1,5 @@
-//! Синхронізація тек: порівняння лівої й правої панелі у фоні,
-//! список відмінностей з дією для кожного рядка, виконання через Windows Shell (видалення — у Кошик).
+//! Folder synchronization: comparing the left and right pane in the background, a list of differences with an action
+//! for every row, carrying it out through the Windows Shell (deleting goes to the Recycle Bin).
 
 use std::collections::HashMap;
 use std::os::windows::fs::MetadataExt;
@@ -13,16 +13,17 @@ use egui_extras::{Column, TableBuilder};
 
 use crate::model::{fmt_size, fmt_time, plural, ATTR_DIRECTORY, ATTR_HIDDEN, ATTR_SYSTEM};
 
-/// Різниця в часі, яку вважаємо однаковою (FAT зберігає час з точністю 2 с).
+/// A time difference that counts as equal (FAT stores time with a precision of 2 s).
 const TIME_TOLERANCE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
-    /// Нові й новіші файли зліва → праворуч.
+    /// New and newer files from the left → to the right.
     Update,
-    /// Праворуч стає точною копією лівої: + перезапис відмінних, видалення зайвого праворуч.
+    /// The right side becomes an exact copy of the left one: + overwriting different files, deleting the extra ones
+    /// on the right.
     Mirror,
-    /// Нові й новіші — в обидва боки.
+    /// New and newer ones — both ways.
     TwoWay,
 }
 
@@ -32,7 +33,7 @@ pub enum DiffKind {
     OnlyRight,
     LeftNewer,
     RightNewer,
-    /// Однаковий час, різний розмір/вміст — або тека з одного боку, файл з іншого.
+    /// The same time but a different size/content — or a folder on one side and a file on the other.
     Conflict,
 }
 
@@ -98,22 +99,22 @@ pub struct Opts {
     pub recursive: bool,
     pub content: bool,
     pub hidden: bool,
-    /// Різниця рівно в 1 годину (± допуск) — однакові файли (літній час, FAT).
+    /// A difference of exactly 1 hour (± the tolerance) — equal files (daylight saving time, FAT).
     pub ignore_dst: bool,
-    /// Порівнювати час з точністю до хвилини (FAT, FTP).
+    /// Compare times with a precision of a minute (FAT, FTP).
     pub ignore_secs: bool,
-    /// Спершу видалити зайве, потім копіювати (місце на диску-призначенні).
+    /// First delete the extra files, then copy (space on the destination drive).
     pub delete_first: bool,
 }
 
-/// Збережене завдання синхронізації: пара тек, режим, параметри, фільтр (назва з бібліотеки).
+/// A saved synchronization job: a pair of folders, mode, options, filter (a name from the library).
 #[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct SyncTask {
     pub name: String,
     pub left: PathBuf,
     pub right: PathBuf,
-    /// 0 — оновити праворуч, 1 — дзеркало, 2 — в обидва боки.
+    /// 0 — update the right side, 1 — mirror, 2 — both ways.
     pub mode: u8,
     pub recursive: bool,
     pub content: bool,
@@ -124,7 +125,7 @@ pub struct SyncTask {
     pub filter: String,
 }
 
-// ---------------------------------------------------------------- порівняння
+// ---------------------------------------------------------------- comparing
 
 #[derive(Default)]
 struct Shared {
@@ -145,7 +146,7 @@ fn list(dir: &Path, hidden: bool, flt: Option<&crate::filters::Compiled>) -> Has
         }
         let name = e.file_name().to_string_lossy().into_owned();
         let is_dir = a & ATTR_DIRECTORY != 0;
-        // фільтр діє на файли; теки обходяться завжди
+        // the filter applies to files; folders are always walked
         if !is_dir && flt.is_some_and(|f| !f.matches(&crate::filters::Item::from_md(&e.path(), &name, &md, 0, 0))) {
             continue;
         }
@@ -199,7 +200,7 @@ fn same_content(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Порівняти дві теки. Повертає відмінності й кількість однакових файлів.
+/// Compare two folders. Returns the differences and the number of equal files.
 pub fn compare(left: &Path, right: &Path, o: Opts, mode: Mode, cancel: &AtomicBool, dirs: &AtomicU64, flt: Option<&crate::filters::Compiled>) -> (Vec<Item>, usize) {
     const REPARSE: u32 = 0x400;
     let mut items = Vec::new();
@@ -257,18 +258,18 @@ pub fn compare(left: &Path, right: &Path, o: Opts, mode: Mode, cancel: &AtomicBo
                 action: default_action(kind, mode),
             });
         }
-        // у зворотному порядку, щоб обхід ішов за алфавітом
+        // in reverse order, so that the walk goes alphabetically
         stack.extend(subdirs.into_iter().rev());
     }
     (items, same)
 }
 
-/// План виконання: копіювання в обидва боки й видалення.
+/// The plan: copying both ways and deleting.
 pub struct Plan {
     pub to_right: Vec<(PathBuf, PathBuf)>,
     pub to_left: Vec<(PathBuf, PathBuf)>,
     pub delete: Vec<PathBuf>,
-    /// Видаляти до копіювання.
+    /// Delete before copying.
     pub delete_first: bool,
 }
 
@@ -288,7 +289,7 @@ pub fn plan(left: &Path, right: &Path, items: &[Item]) -> Plan {
 }
 
 pub fn execute(p: &Plan) -> Result<(), String> {
-    // якщо з одного боку файл, а з іншого тека з тією ж назвою — спершу прибираємо стару ціль
+    // if there is a file on one side and a folder with the same name on the other — first remove the old target
     let conflicts: Vec<PathBuf> =
         p.to_right.iter().chain(&p.to_left).filter(|(s, d)| d.exists() && s.is_dir() != d.is_dir()).map(|(_, d)| d.clone()).collect();
     crate::win::file_op(crate::win::FileOp::Recycle, &conflicts, None).ok();
@@ -303,15 +304,15 @@ pub fn execute(p: &Plan) -> Result<(), String> {
     Ok(())
 }
 
-// ---------------------------------------------------------------- вікно
+// ---------------------------------------------------------------- window
 
 pub enum SyncOut {
     Close,
-    /// Синхронізацію виконано: текст для рядка стану.
+    /// The synchronization is done: the text for the status bar.
     Done(Result<String, String>),
-    /// Зберегти поточні параметри як завдання.
+    /// Save the current options as a job.
     SaveTask(SyncTask),
-    /// Перенести в нижню панель (true) або назад у вікно.
+    /// Move to the bottom panel (true) or back to the window.
     Dock(bool),
 }
 
@@ -326,18 +327,18 @@ pub struct SyncWin {
     job: Option<Arc<Shared>>,
     exec: Option<Arc<Mutex<Option<Result<(), String>>>>>,
     exec_summary: String,
-    /// Порівнювати лише файли, що проходять фільтр з бібліотеки.
+    /// Compare only files that pass a filter from the library.
     filters: Vec<crate::filters::Filter>,
     filter: Option<usize>,
     task_name: String,
-    /// Показується вкладкою нижньої панелі, а не окремим вікном.
+    /// Shown as a tab of the bottom panel, not a separate window.
     pub docked: bool,
-    /// Висота таблиці (у вікні — фіксована, у панелі — за місцем).
+    /// Height of the table (fixed in the window, by the available room in the panel).
     table_h: f32,
 }
 
 impl SyncWin {
-    /// Поточні параметри як завдання.
+    /// The current options as a job.
     fn task(&self) -> SyncTask {
         SyncTask {
             name: self.task_name.trim().to_string(),
@@ -358,7 +359,7 @@ impl SyncWin {
         }
     }
 
-    /// Відкрити збережене завдання.
+    /// Open a saved job.
     pub fn from_task(t: &SyncTask, filters: Vec<crate::filters::Filter>, ctx: &egui::Context) -> Self {
         let mut w = SyncWin::new(t.left.clone(), t.right.clone(), t.hidden, filters, ctx);
         w.mode = match t.mode {
@@ -460,7 +461,7 @@ impl SyncWin {
     pub fn ui(&mut self, ctx: &egui::Context) -> Option<SyncOut> {
         let mut out = self.poll();
         if matches!(out, Some(SyncOut::Done(_))) {
-            // після синхронізації — одразу показати, що лишилось
+            // after the synchronization — show at once what is left
             self.start_compare(ctx);
         }
         let mut open = true;
@@ -483,7 +484,7 @@ impl SyncWin {
         out
     }
 
-    /// Вміст для вкладки нижньої панелі.
+    /// Content for the tab of the bottom panel.
     pub fn panel(&mut self, ui: &mut Ui, ctx: &egui::Context) -> Option<SyncOut> {
         let mut out = self.poll();
         if matches!(out, Some(SyncOut::Done(_))) {
@@ -493,7 +494,7 @@ impl SyncWin {
         if busy {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
-        // заголовок, параметри й підсумок займають близько 190 px
+        // the header, options and summary take about 190 px
         self.table_h = (ui.available_height() - 190.0).max(60.0);
         egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
             ui.set_min_width(900.0);
@@ -656,7 +657,7 @@ impl SyncWin {
     }
 
     fn table(&mut self, ui: &mut Ui) {
-        // фіксована висота: інакше вікно й таблиця підганяють одне одного й ростуть без кінця
+        // fixed height: otherwise the window and the table adjust to one another and grow endlessly
         let h = self.table_h;
         TableBuilder::new(ui)
             .striped(true)
@@ -752,7 +753,7 @@ mod tests {
         std::fs::write(l.join("new.txt"), "лише ліворуч").unwrap();
         std::fs::write(l.join("sub").join("deep.txt"), "новий вміст").unwrap();
         std::fs::write(r.join("sub").join("deep.txt"), "старий").unwrap();
-        // правий deep.txt — на годину старший
+        // the right deep.txt is an hour older
         let old = std::fs::File::options().write(true).open(r.join("sub").join("deep.txt")).unwrap();
         old.set_modified(SystemTime::now() - Duration::from_secs(3600)).unwrap();
         drop(old);
@@ -771,7 +772,7 @@ mod tests {
         assert_eq!(default_action(DiffKind::OnlyRight, Mode::Update), SyncAction::Skip);
         assert_eq!(default_action(DiffKind::RightNewer, Mode::TwoWay), SyncAction::ToLeft);
 
-        // виконати (без видалень — щоб тест не смітив у Кошик)
+        // carry it out (without deletions — so that the test does not litter the Recycle Bin)
         let mut items = items;
         for it in &mut items {
             if matches!(it.action, SyncAction::DeleteRight) {

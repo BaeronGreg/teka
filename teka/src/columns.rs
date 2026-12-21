@@ -1,6 +1,5 @@
-//! Додаткові стовпці: властивості Windows (розміри фото, тривалість,
-//! виконавець, автор, версія…) і контрольні суми. Значення читаються у фонових потоках,
-//! кешуються й записуються в `Entry::extra`, тож за ними можна сортувати.
+//! Additional columns: Windows properties (photo dimensions, duration, artist, author, version…) and checksums. The
+//! values are read in background threads, cached and written into `Entry::extra`, so it is possible to sort by them.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -11,7 +10,7 @@ use eframe::egui;
 
 use crate::model::{ColVal, SortKey};
 
-/// Категорії підменю «Стовпці».
+/// Categories of the “Columns” submenu.
 pub const CATS: [&str; 12] = [
     "Назва й шлях",
     "Дата й час",
@@ -27,11 +26,11 @@ pub const CATS: [&str; 12] = [
     "Власні",
 ];
 
-/// Номер категорії «Власні» (стовпці з виразами, `evalcol`).
+/// Number of the “Custom” category (columns with expressions, `evalcol`).
 pub const CAT_CUSTOM: usize = 11;
 
-/// Властивість Windows: (канонічна назва, підпис, категорія, ширина, праворуч?).
-/// Порядок лише доповнювати: номер зберігається в `teka.json` (`SortKey::Prop`).
+/// A Windows property: (canonical name, label, category, width, right-aligned?). Only append to the list: the number
+/// is stored in `teka.json` (`SortKey::Prop`).
 pub const PROPS: &[(&str, &str, u8, f32, bool)] = &[
     ("System.Comment", "Опис", 3, 180.0, false),
     ("System.FileOwner", "Власник", 3, 140.0, false),
@@ -76,14 +75,14 @@ pub const PROPS: &[(&str, &str, u8, f32, bool)] = &[
     ("System.Copyright", "Авторські права", 10, 160.0, false),
 ];
 
-/// Підпис стовпця властивості: коли мова «Теки» збігається з мовою Windows — назва з самої Windows
-/// (як у Провіднику), інакше — власний переклад.
+/// Label of a property column: when Teka's language is the same as that of Windows — the name from Windows itself
+/// (as in Explorer), otherwise our own translation.
 pub fn prop_title(i: usize) -> &'static str {
     static WIN: std::sync::OnceLock<Vec<Option<&'static str>>> = std::sync::OnceLock::new();
     let Some(p) = PROPS.get(i) else { return "?" };
     if crate::i18n::matches_windows() {
         let names = WIN.get_or_init(|| {
-            // окремий потік з COM: потік вікна не чіпаємо
+            // a separate thread with COM: leave the window thread alone
             std::thread::spawn(|| {
                 crate::win::com_init();
                 PROPS.iter().map(|p| crate::win::prop_display_name(p.0).map(|s| &*Box::leak(s.into_boxed_str()))).collect()
@@ -100,7 +99,7 @@ pub fn prop_title(i: usize) -> &'static str {
 
 pub const HASHES: [&str; 4] = ["CRC32", "MD5", "SHA-1", "SHA-256"];
 
-/// Стовпці категорії в порядку показу в меню.
+/// Columns of a category in the order shown in the menu.
 pub fn cat_keys(cat: usize) -> Vec<SortKey> {
     let mut v = match cat {
         0 => vec![SortKey::Name, SortKey::NameNoExt, SortKey::Ext, SortKey::FullPath, SortKey::Location],
@@ -115,17 +114,17 @@ pub fn cat_keys(cat: usize) -> Vec<SortKey> {
     v
 }
 
-/// Усі стовпці.
+/// All columns.
 pub fn all_keys() -> Vec<SortKey> {
     (0..CATS.len()).flat_map(cat_keys).collect()
 }
 
-/// Стовпець, значення якого читаються у фоні.
+/// A column whose values are read in the background.
 pub fn is_lazy(k: SortKey) -> bool {
     matches!(k, SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount)
 }
 
-/// Чи має стовпець значення для такого елемента (хеш і розмір на диску — файли, вміст — теки).
+/// Whether the column has a value for such an item (hash and size on disk — files, content — folders).
 pub fn applies(k: SortKey, is_dir: bool) -> bool {
     match k {
         SortKey::Checksum(_) | SortKey::SizeOnDisk => !is_dir,
@@ -159,7 +158,7 @@ impl ColLoader {
         ColLoader { q, pending: HashSet::new(), cache: HashMap::new() }
     }
 
-    /// Поставити в чергу (або одразу віддати з кешу через `poll`).
+    /// Put into the queue (or give at once from the cache through `poll`).
     pub fn request(&mut self, path: PathBuf, key: SortKey) {
         let r = (path, key);
         if self.pending.contains(&r) {
@@ -178,7 +177,7 @@ impl ColLoader {
         self.q.1.notify_all();
     }
 
-    /// Готові значення: (шлях, стовпець, значення).
+    /// Ready values: (path, column, value).
     pub fn poll(&mut self) -> Vec<(PathBuf, SortKey, ColVal)> {
         let done = std::mem::take(&mut self.q.0.lock().unwrap().done);
         if self.cache.len() > 50_000 {
@@ -203,7 +202,7 @@ fn worker(q: Arc<(Mutex<Q>, Condvar)>, ctx: egui::Context, hashes: bool) {
             loop {
                 let list = if hashes { &mut g.hashes } else { &mut g.props };
                 if !list.is_empty() {
-                    // хеші — по одному (довгі), властивості — пачкою
+                    // hashes one by one (they are long), properties in batches
                     break if hashes { vec![list.remove(0)] } else { std::mem::take(list) };
                 }
                 g = q.1.wait(g).unwrap();
@@ -217,7 +216,7 @@ fn worker(q: Arc<(Mutex<Q>, Condvar)>, ctx: egui::Context, hashes: bool) {
                 out.push(((p, k), v));
             }
         } else {
-            // згрупувати за файлом: одне сховище властивостей на файл
+            // group by file: one property store per file
             let mut by: Vec<(PathBuf, Vec<u16>)> = Vec::new();
             for (p, k) in batch {
                 let i = match k {
@@ -255,7 +254,7 @@ fn worker(q: Arc<(Mutex<Q>, Condvar)>, ctx: egui::Context, hashes: bool) {
     }
 }
 
-/// Вміст теки: «12 файлів, 3 теки» (без підтек).
+/// Content of a folder: “12 files, 3 folders” (without subfolders).
 fn dir_count(p: &Path) -> ColVal {
     let Ok(rd) = std::fs::read_dir(p) else { return ColVal::default() };
     let (mut f, mut d) = (0usize, 0usize);
@@ -275,7 +274,7 @@ fn dir_count(p: &Path) -> ColVal {
     ColVal { text, num: Some((f + d) as f64) }
 }
 
-/// Контрольна сума файлу: 0 — CRC32, 1 — MD5, 2 — SHA-1, 3 — SHA-256 (малими шістнадцятковими).
+/// Checksum of a file: 0 — CRC32, 1 — MD5, 2 — SHA-1, 3 — SHA-256 (lowercase hexadecimal).
 pub fn hash_file(p: &Path, algo: usize) -> Option<String> {
     if !p.is_file() {
         return None;
@@ -344,13 +343,13 @@ mod tests {
         assert_eq!(hash_file(&p, 2).unwrap(), "a9993e364706816aba3e25717850c26c9cd0d89d");
         assert_eq!(hash_file(&p, 3).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         std::fs::remove_file(&p).unwrap();
-        // кожен стовпець — рівно в одній категорії
+        // every column is in exactly one category
         let all = all_keys();
         let mut uniq = all.clone();
         uniq.dedup();
         assert_eq!(all.len(), uniq.len());
         assert!(all.contains(&SortKey::Prop(PROPS.len() as u16 - 1)));
-        // вміст теки
+        // content of a folder
         let d = std::env::temp_dir().join(format!("teka-dc-{}", std::process::id()));
         std::fs::create_dir_all(d.join("sub")).unwrap();
         std::fs::write(d.join("a.txt"), "1").unwrap();
@@ -361,7 +360,7 @@ mod tests {
 
     #[test]
     fn windows_property_names() {
-        // назви властивостей бере сама Windows: кожна канонічна назва з PROPS має бути відомою
+        // Windows itself gives the names of the properties: every canonical name in PROPS must be known
         crate::win::com_init();
         let missing: Vec<&str> = PROPS.iter().filter(|p| crate::win::prop_display_name(p.0).is_none()).map(|p| p.0).collect();
         assert!(missing.is_empty(), "невідомі властивості: {missing:?}");
@@ -370,7 +369,7 @@ mod tests {
 
     #[test]
     fn image_dimensions_property() {
-        // властивості Windows: справжній PNG 3×2
+        // Windows properties: a real 3×2 PNG
         let p = std::env::temp_dir().join(format!("teka-prop-{}.png", std::process::id()));
         let png: &[u8] = &[
             0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 3, 0, 0, 0, 2, 8, 2, 0, 0, 0, 0x12, 0x16,

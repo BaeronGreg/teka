@@ -1,18 +1,18 @@
-//! Власні декодери зображень (0.30) — для форматів, яких немає у WIC Windows без сторонніх
-//! кодеків: PSD/PSB (Photoshop, зведене зображення) і TGA. Працюють і для мініатюр, і для
-//! переглядача (`imaging::decode_file/decode_for`), і для файлів в архівах.
+//! Our own image decoders (0.30) — for formats Windows WIC lacks without third-party codecs: PSD/PSB (Photoshop, the
+//! composite image) and TGA. They work for thumbnails, for the viewer (`imaging::decode_file/decode_for`) and for
+//! files in archives.
 
 use crate::imaging::Image;
 use std::path::Path;
 
-/// Розширення, які декодуються тут, а не через WIC.
+/// Extensions decoded here, not through WIC.
 pub const EXT: &[&str] = &["psd", "psb", "tga", "icb", "vda", "vst"];
 
 pub fn handles(p: &Path) -> bool {
     p.extension().is_some_and(|e| EXT.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
-/// Декодувати за розширенням. `max` — найбільша сторона результату (None — до 8192).
+/// Decode by the extension. `max` — the greatest side of the result (None — up to 8192).
 pub fn decode(path: &Path, data: &[u8], max: Option<u32>) -> Result<Image, String> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let (w, h, rgba) = if ext.starts_with("ps") || data.starts_with(b"8BPS") { psd(data)? } else { tga(data)? };
@@ -21,7 +21,7 @@ pub fn decode(path: &Path, data: &[u8], max: Option<u32>) -> Result<Image, Strin
     Ok(Image { width: w, height: h, rgba, orig, frames: 1, anim: Vec::new() })
 }
 
-/// Зменшити усередненням (сторона не більша за `max`).
+/// Downscale by averaging (the side is not greater than `max`).
 pub fn downscale(rgba: Vec<u8>, w: u32, h: u32, max: u32) -> (u32, u32, Vec<u8>) {
     if w.max(h) <= max || w == 0 || h == 0 {
         return (w, h, rgba);
@@ -41,7 +41,7 @@ pub fn downscale(rgba: Vec<u8>, w: u32, h: u32, max: u32) -> (u32, u32, Vec<u8>)
                 for sx in x0..x1 {
                     let i = row + sx as usize * 4;
                     let a = rgba[i + 3] as u64;
-                    // усереднення з урахуванням прозорості (інакше по краях — темна облямівка)
+                    // averaging with regard to transparency (otherwise there is a dark fringe at the edges)
                     acc[0] += rgba[i] as u64 * a;
                     acc[1] += rgba[i + 1] as u64 * a;
                     acc[2] += rgba[i + 2] as u64 * a;
@@ -88,7 +88,7 @@ impl<'a> Rd<'a> {
     }
 }
 
-/// PackBits (RLE Photoshop/TIFF) одного рядка.
+/// PackBits (the RLE of Photoshop/TIFF) of one row.
 fn packbits(src: &[u8], out: &mut Vec<u8>, want: usize) {
     let mut i = 0;
     let start = out.len();
@@ -110,7 +110,7 @@ fn packbits(src: &[u8], out: &mut Vec<u8>, want: usize) {
     out.resize(start + want, 0);
 }
 
-/// Зведене зображення PSD/PSB → (ширина, висота, RGBA).
+/// The composite image of a PSD/PSB → (width, height, RGBA).
 pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let mut r = Rd { d: data, p: 0 };
     if r.take(4)? != b"8BPS" {
@@ -137,7 +137,7 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let palette = r.take(cmlen)?.to_vec();
     let irlen = r.u32()? as usize;
     r.take(irlen)?;
-    // шари: лише щоб дізнатися, чи перший додатковий канал — прозорість
+    // layers: only to learn whether the first extra channel is transparency
     let lmlen = if big { r.u64()? as usize } else { r.u32()? as usize };
     let lm_start = r.p;
     let mut alpha_first = false;
@@ -156,7 +156,7 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     };
     let row_bytes = if depth == 1 { (w as usize).div_ceil(8) } else { w as usize * bpc };
     let plane = row_bytes * h as usize;
-    // скільки каналів потрібно
+    // how many channels are needed
     let base = match mode {
         0 | 1 | 2 | 8 => 1,
         3 | 9 => 3,
@@ -191,7 +191,7 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
         }
         c => return Err(format!("PSD: стиснення {c} (ZIP) не підтримується")),
     }
-    // значення каналу 0..255
+    // a channel value 0..255
     let val = |pl: &[u8], i: usize| -> u8 {
         match depth {
             1 => {
@@ -207,7 +207,7 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
             _ => {
                 let b = &pl[i * 4..i * 4 + 4];
                 let f = f32::from_be_bytes([b[0], b[1], b[2], b[3]]);
-                // 32-біт — лінійне світло, приблизна гамма
+                // 32 bits — linear light, approximate gamma
                 (f.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0).round() as u8
             }
         }
@@ -223,7 +223,7 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
                 out[o + 2] = val(&planes[2], i);
             }
             4 if base == 4 => {
-                // CMYK у PSD збережено інвертованим (255 — без фарби)
+                // CMYK in a PSD is stored inverted (255 — no ink)
                 let k = val(&planes[3], i) as u32;
                 for c in 0..3 {
                     out[o + c] = (val(&planes[c], i) as u32 * k / 255) as u8;
@@ -272,7 +272,7 @@ fn lab_to_rgb(l: f32, a: f32, b: f32) -> [u8; 3] {
 
 // ---------- TGA ----------
 
-/// TGA (без стиснення й RLE; кольорова карта, 8/15/16/24/32 біти) → (ширина, висота, RGBA).
+/// TGA (uncompressed and RLE; a colour map, 8/15/16/24/32 bits) → (width, height, RGBA).
 pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     if d.len() < 18 {
         return Err("TGA: файл обрізаний".into());
@@ -300,7 +300,7 @@ pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
             _ => [b[0], b[0], b[0], 255],
         }
     };
-    // кольорова карта
+    // the colour map
     let mut cmap = Vec::new();
     if cmtype == 1 {
         let eb = cm_bits.div_ceil(8);
@@ -311,7 +311,7 @@ pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     }
     let pb = bpp.div_ceil(8);
     let n = w * h;
-    // сирі пікселі (розпакування RLE)
+    // raw pixels (unpacking RLE)
     let mut raw = Vec::with_capacity(n * pb);
     if kind >= 9 {
         while raw.len() < n * pb {
@@ -356,20 +356,20 @@ pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
             out[(dy * w + dx) * 4..(dy * w + dx) * 4 + 4].copy_from_slice(&c);
         }
     }
-    // 32 біти без бітів прозорості (або вся прозорість нульова) — непрозоре
+    // 32 bits without transparency bits (or all transparency is zero) — opaque
     if (bpp == 32 && alpha_bits == 0) || !any_alpha {
         out.chunks_exact_mut(4).for_each(|c| c[3] = 255);
     }
     Ok((w as u32, h as u32, out))
 }
 
-// ---------- зовнішні декодери (0.31) ----------
+// ---------- external decoders (0.31) ----------
 
-/// Зовнішня програма, що перетворює файл на PNG: аргументи з {in}, {out}, {size}.
+/// An external program that converts a file to PNG: arguments with {in}, {out}, {size}.
 #[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct ExtDecoder {
-    /// Розширення через кому або пробіл: «heic, mp4».
+    /// Extensions separated by a comma or a space: “heic, mp4”.
     pub exts: String,
     pub program: String,
     pub args: String,
@@ -389,7 +389,7 @@ pub fn set_ext(v: &[ExtDecoder]) {
     *EXT_DEC.write().unwrap() = v.to_vec();
 }
 
-/// Зовнішній декодер для файлу (власні PSD/TGA мають перевагу).
+/// The external decoder for a file (our own PSD/TGA ones take precedence).
 pub fn ext_for(p: &Path) -> Option<ExtDecoder> {
     if handles(p) {
         return None;
@@ -397,7 +397,7 @@ pub fn ext_for(p: &Path) -> Option<ExtDecoder> {
     EXT_DEC.read().unwrap().iter().find(|d| d.matches(p)).cloned()
 }
 
-/// Готові зразки для налаштувань.
+/// Ready examples for the settings.
 pub fn presets() -> Vec<ExtDecoder> {
     let mk = |e: &str, p: &str, a: &str| ExtDecoder { exts: e.into(), program: p.into(), args: a.into(), on: true };
     vec![
@@ -419,7 +419,7 @@ fn uniq() -> String {
     format!("{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed))
 }
 
-/// Запустити декодер для файлу на диску: PNG у тимчасову теку → WIC.
+/// Run a decoder for a file on disk: PNG into a temporary folder → WIC.
 pub fn run_ext(d: &ExtDecoder, path: &Path, max: Option<u32>) -> Result<Image, String> {
     use std::os::windows::process::CommandExt;
     let out = tmp_dir().join(format!("{}.png", uniq()));
@@ -455,7 +455,7 @@ pub fn run_ext(d: &ExtDecoder, path: &Path, max: Option<u32>) -> Result<Image, S
     r
 }
 
-/// Те саме для байтів (файл в архіві): спершу — тимчасовий файл з тим самим розширенням.
+/// The same for bytes (a file in an archive): first — a temporary file with the same extension.
 pub fn run_ext_bytes(d: &ExtDecoder, path: &Path, data: &[u8], max: Option<u32>) -> Result<Image, String> {
     let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
     let inp = tmp_dir().join(format!("{}.{ext}", uniq()));
@@ -470,7 +470,7 @@ mod tests {
     use super::*;
 
     fn psd_file(rle: bool, alpha: bool) -> Vec<u8> {
-        // 2×2 RGB(+A), 8 біт
+        // 2×2 RGB(+A), 8 bits
         let mut v = b"8BPS".to_vec();
         v.extend(1u16.to_be_bytes());
         v.extend([0; 6]);
@@ -480,10 +480,10 @@ mod tests {
         v.extend(2u32.to_be_bytes());
         v.extend(8u16.to_be_bytes());
         v.extend(3u16.to_be_bytes());
-        v.extend(0u32.to_be_bytes()); // кольори
-        v.extend(0u32.to_be_bytes()); // ресурси
+        v.extend(0u32.to_be_bytes()); // colours
+        v.extend(0u32.to_be_bytes()); // resources
         if alpha {
-            // шари: довжина 6, інформація про шари: довжина 2, кількість −1
+            // layers: length 6, layer info: length 2, count −1
             v.extend(6u32.to_be_bytes());
             v.extend(2u32.to_be_bytes());
             v.extend((-1i16).to_be_bytes());
@@ -521,20 +521,20 @@ mod tests {
             assert_eq!(px[11], 128);
             assert_eq!(px[15], 0);
         }
-        // TGA 2×2, 24 біти, знизу вгору: нижній рядок — червоний, зелений
+        // TGA 2×2, 24 bits, bottom to top: the bottom row is red, green
         let mut t = vec![0u8, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 24, 0];
         t.extend([0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255]);
         let (w, h, px) = tga(&t).unwrap();
         assert_eq!((w, h), (2, 2));
         assert_eq!(&px[..8], &[0, 0, 255, 255, 255, 255, 255, 255]);
         assert_eq!(&px[8..], &[255, 0, 0, 255, 0, 255, 0, 255]);
-        // те саме з RLE (тип 10), верхній лівий кут: один пакет повтору й один сирий
+        // the same with RLE (type 10), top left corner: one repeat packet and one raw packet
         let mut t = vec![0u8, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 32, 0x28];
         t.extend([0x81, 1, 2, 3, 200, 0x01, 9, 9, 9, 50, 7, 7, 7, 60]);
         let (_, _, px) = tga(&t).unwrap();
         assert_eq!(&px[..8], &[3, 2, 1, 200, 3, 2, 1, 200]);
         assert_eq!(&px[12..], &[7, 7, 7, 60]);
-        // зменшення
+        // downscaling
         let (w, h, px) = downscale(vec![255; 4 * 4 * 4], 4, 4, 2);
         assert_eq!((w, h, px.len()), (2, 2, 16));
         assert!(handles(Path::new("a.PSD")) && handles(Path::new("b.tga")) && !handles(Path::new("c.png")));
@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     fn external_decoder() {
-        // «декодер» — cmd copy: PNG з чужим розширенням копіюється у {out}
+        // the “decoder” is cmd copy: a PNG with a foreign extension is copied to {out}
         const PNG: &[u8] = &[
             0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0xDA, 0x63, 0xF8, 0xCF, 0xC0, 0xF0,
             0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,

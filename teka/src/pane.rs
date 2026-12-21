@@ -1,4 +1,4 @@
-//! Вкладки й панелі: розташування, історія, вміст, формат, групи, виділення.
+//! Tabs and panes: location, history, content, format, groups, selection.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -12,21 +12,21 @@ use crate::search::SearchSpec;
 pub enum Loc {
     ThisPc,
     Dir(PathBuf),
-    /// Результати пошуку (умови, номер пошуку); також «плоский вигляд» теки.
+    /// Search results (conditions, search number); also the “flat view” of a folder.
     Search(Box<SearchSpec>, u64),
-    /// Колекція файлів (назва).
+    /// A file collection (name).
     Collection(String),
-    /// Тека всередині ZIP-архіву: (файл архіву, внутрішній шлях «a/b», порожній — корінь).
+    /// A folder inside a ZIP archive: (the archive file, the inner path “a/b”, empty — the root).
     Archive(PathBuf, String),
-    /// Тека на FTP-сервері: (адреса сервера без пароля «ftp://user@host:port», шлях «/a/b»).
+    /// A folder on an FTP server: (server address without a password “ftp://user@host:port”, the path “/a/b”).
     Ftp(String, String),
-    /// Кошик Windows (усі локальні диски), див. recycle.rs.
+    /// The Windows Recycle Bin (all local drives), see recycle.rs.
     Recycle,
-    /// Мережа: `None` — комп'ютери, `Some("\\\\сервер")` — спільні теки сервера (network.rs).
+    /// Network: `None` — computers, `Some("\\\\server")` — shared folders of a server (network.rs).
     Network(Option<String>),
 }
 
-/// Префікс повідомлення запущеній «Теці»: відкрити архів (`Teka.exe --archive`).
+/// Prefix of a message to the running Teka: open an archive (`Teka.exe --archive`).
 pub const ARCHIVE_MSG: &str = "archive:";
 
 impl Loc {
@@ -55,7 +55,7 @@ impl Loc {
     pub fn parent(&self) -> Option<Loc> {
         match self {
             Loc::ThisPc => None,
-            // корінь спільної теки \\сервер\тека → спільні теки сервера
+            // the root of a shared folder \\server\folder → shared folders of the server
             Loc::Dir(p) if crate::network::share_server(p).is_some() => Some(Loc::Network(crate::network::share_server(p))),
             Loc::Dir(p) => Some(p.parent().map_or(Loc::ThisPc, |x| Loc::Dir(x.to_path_buf()))),
             Loc::Search(s, _) => Some(Loc::Dir(s.root.clone())),
@@ -77,11 +77,11 @@ impl Loc {
     pub fn is_search(&self) -> bool {
         matches!(self, Loc::Search(..))
     }
-    /// Віртуальна панель (пошук, плоский вигляд, колекція): немає «поточної теки».
+    /// A virtual pane (search, flat view, collection): there is no “current folder”.
     pub fn is_virtual(&self) -> bool {
         matches!(self, Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) | Loc::Recycle | Loc::Network(_))
     }
-    /// Повний шлях для підказки / рядка шляху.
+    /// Full path for the tooltip / the path bar.
     pub fn full(&self) -> String {
         match self {
             Loc::ThisPc => crate::i18n::t("Цей ПК").into(),
@@ -95,7 +95,7 @@ impl Loc {
             Loc::Network(Some(s)) => s.clone(),
         }
     }
-    /// У налаштування пошук зберігається як тека, де шукали.
+    /// In the settings a search is saved as the folder that was searched.
     pub fn to_config(&self) -> String {
         match self {
             Loc::ThisPc => String::new(),
@@ -108,8 +108,8 @@ impl Loc {
             Loc::Network(s) => format!("network:{}", s.as_deref().unwrap_or("")),
         }
     }
-    /// Місце ззовні, що не є текою на диску: архів (`ARCHIVE_MSG`) або значок робочого столу.
-    /// Значок робочого столу, відкритий оболонкою: «::{CLSID}» (`system::SHELL_ICONS`).
+    /// A place from outside that is not a folder on disk: an archive (`ARCHIVE_MSG`) or a desktop icon. A desktop
+    /// icon opened by the shell: “::{CLSID}” (`system::SHELL_ICONS`).
     pub fn from_shell(s: &str) -> Option<Loc> {
         if let Some(z) = s.trim().strip_prefix(ARCHIVE_MSG) {
             return Some(Loc::Archive(PathBuf::from(z), String::new()));
@@ -135,7 +135,7 @@ impl Loc {
         if let Some((site, path, _)) = crate::ftp::parse(s) {
             return Loc::Ftp(site.base, path);
         }
-        // мережеву теку й теку сплячого диска не перевіряти: список однаково читається у фоні
+        // do not check a network folder and a folder of a sleeping drive: the list is read in the background anyway
         if s.is_empty() || !crate::win::is_dir_quick(Path::new(s)).unwrap_or(true) {
             Loc::ThisPc
         } else {
@@ -144,14 +144,14 @@ impl Loc {
     }
 }
 
-/// Рядок відображення: заголовок групи або елемент (індекс у `entries`).
+/// A display row: a group caption or an item (index in `entries`).
 #[derive(Clone, Debug)]
 pub enum Row {
     Group { label: String, count: usize, open: bool },
     Item(usize),
 }
 
-/// Стан пошуку для вкладки результатів.
+/// State of the search for a results tab.
 #[derive(Clone, Default)]
 pub struct SearchInfo {
     pub running: bool,
@@ -159,7 +159,7 @@ pub struct SearchInfo {
     pub error: Option<String>,
 }
 
-/// Перейменування прямо в списку.
+/// Renaming right in the list.
 pub struct InlineRename {
     pub path: PathBuf,
     pub text: String,
@@ -171,25 +171,25 @@ static NEXT_UID: AtomicU64 = AtomicU64::new(1);
 pub struct Tab {
     pub uid: u64,
     pub loc: Loc,
-    /// Закріплена вкладка (🔒): перехід в іншу теку відкриває нову вкладку.
+    /// A locked tab (🔒): moving to another folder opens a new tab.
     pub locked: bool,
-    /// Власний підпис вкладки (порожньо — назва теки).
+    /// Own label of the tab (empty — the folder name).
     pub label: String,
-    /// Колір вкладки: 0 — без кольору, інакше номер у `tools::LABELS` + 1.
+    /// Colour of the tab: 0 — no colour, otherwise the number in `tools::LABELS` + 1.
     pub color: u8,
-    /// Стос вкладок (0.46.30): 0 — поза стосом. Вкладки стосу стоять поруч (`Pane::normalize_stacks`).
+    /// Tab stack (0.46.30): 0 — not in a stack. Tabs of a stack stand together (`Pane::normalize_stacks`).
     pub stack: u32,
-    /// Повільний подвійний клік: (файл, коли клацнули) — через паузу почнеться перейменування.
+    /// A slow double click: (the file, when it was clicked) — after a pause renaming starts.
     pub slow_rename: Option<(PathBuf, std::time::Instant)>,
     pub back: Vec<Loc>,
-    /// Найглибша тека, у якій побували: поки переходимо вгору її шляхом, решта шляху
-    /// показується в рядку шляху сірим і по ній можна клацнути.
+    /// The deepest folder visited: while going up along its path, the rest of the path is shown in the path bar in
+    /// grey and can be clicked.
     pub trail: Option<PathBuf>,
     pub fwd: Vec<Loc>,
     pub entries: Vec<Entry>,
-    /// Видимі елементи (індекси `entries`) у порядку показу — без згорнутих груп.
+    /// Visible items (indices of `entries`) in display order — without collapsed groups.
     pub view: Vec<usize>,
-    /// Рядки для відображення (заголовки груп + елементи).
+    /// Rows for display (group captions + items).
     pub rows: Vec<Row>,
     pub collapsed: HashSet<String>,
     pub error: Option<String>,
@@ -197,32 +197,34 @@ pub struct Tab {
     pub cursor: Option<PathBuf>,
     pub anchor: Option<PathBuf>,
     pub filter: String,
-    /// Поточний формат (сортування, стовпці, групи, вигляд).
+    /// The current format (sorting, columns, groups, view).
     pub fmt: FolderFormat,
     pub fmt_src: FmtSource,
-    /// Власний формат вкладки для тек без збереженого формату.
+    /// The tab's own format for folders without a saved format.
     pub sticky: FolderFormat,
-    /// Формат треба підібрати заново (після переходу в іншу теку).
+    /// The format has to be picked again (after moving to another folder).
     pub fmt_pending: bool,
     pub loaded: bool,
     pub scroll_to_cursor: bool,
     pub path_edit: Option<String>,
     pub focus_path_edit: bool,
     pub rename: Option<InlineRename>,
-    /// Кількість стовпців сітки мініатюр (для стрілок ←→↑↓), оновлюється під час малювання.
+    /// Number of columns of the thumbnail grid (for the arrows ←→↑↓), updated while drawing.
     pub grid_cols: usize,
     pub search: Option<SearchInfo>,
-    /// Теки, розгорнуті прямо в списку.
+    /// Folders expanded right in the list.
     pub expanded: HashSet<PathBuf>,
-    /// Ручний порядок назв у теці (для `SortKey::Manual`).
+    /// Manual order of the names in a folder (for `SortKey::Manual`).
     pub manual: Vec<String>,
-    /// Мережева тека: список, прочитаний у фоні (`App::poll_net`), який забере наступний `load`.
+    /// A network folder: the list read in the background (`App::poll_net`), which the next `load` will take.
     pub net_ready: Option<Result<Vec<Entry>, String>>,
-    /// Чи показано вже список цієї мережевої теки (тоді під час перечитування він лишається на екрані).
+    /// Whether the list of this network folder has already been shown (then it stays on the screen while being read
+    /// again).
     pub net_shown: bool,
-    /// Тека змінилася сама (подія стеження), а не через дію користувача: перечитати можна у фоні.
+    /// The folder changed by itself (a watch event), not because of the user's action: it can be read again in the
+    /// background.
     pub quiet: bool,
-    /// Мітки з потоків NTFS уже прочитав фоновий потік (у `Entry::label`).
+    /// The background thread has already read the labels from NTFS streams (in `Entry::label`).
     pub labels_ready: bool,
 }
 
@@ -296,7 +298,8 @@ impl Tab {
         self.quiet = false;
     }
 
-    /// Оновити «слід»: нова тека поза ним — новий слід; тека на шляху сліду (або «Цей ПК») — слід лишається.
+    /// Update the trail: a new folder outside it — a new trail; a folder on the trail's path (or “This PC”) — the
+    /// trail stays.
     fn update_trail(&mut self) {
         match &self.loc {
             Loc::Dir(p) => {
@@ -310,7 +313,7 @@ impl Tab {
     }
 
     pub fn navigate(&mut self, loc: Loc) {
-        // \\сервер — не тека, а перелік його спільних тек
+        // \\server is not a folder but the list of its shared folders
         let loc = match loc {
             Loc::Dir(p) if crate::network::is_server_root(&p) => Loc::Network(Some(p.to_string_lossy().trim_end_matches('\\').to_string())),
             l => l,
@@ -351,7 +354,7 @@ impl Tab {
         }
     }
 
-    /// Поставити курсор на теку, з якої щойно вийшли.
+    /// Put the cursor on the folder just left.
     fn focus_on(&mut self, from: Loc) {
         if let Loc::Dir(fp) = from {
             if self.loc.dir().is_some_and(|d| fp.parent() == Some(d)) || self.loc == Loc::ThisPc {
@@ -371,13 +374,12 @@ impl Tab {
                 self.entries.clear();
                 self.error = None;
             }
-            // результати пошуку наповнює App::poll_searches
-            // вміст наповнює App (пошук, колекція, архів)
+            // App::poll_searches fills in search results; App fills in the content (search, collection, archive)
             Loc::Search(..) | Loc::Collection(_) | Loc::Archive(..) | Loc::Ftp(..) | Loc::Recycle | Loc::Network(_) => self.error = None,
             Loc::Dir(p) => {
                 let net = self.net_ready.take();
                 self.net_shown = matches!(net, Some(Ok(_)));
-                self.labels_ready = false; // мітки з потоків NTFS дочитуються у фоні (0.46.3)
+                self.labels_ready = false; // labels from NTFS streams are read in the background (0.46.3)
                 let res = net.unwrap_or_else(|| {
                     list_dir(p, show_hidden, types).map_err(|e| crate::model::io_err(&e)).map(|mut v| {
                         crate::model::list_expanded(&mut v, &self.expanded, show_hidden, types);
@@ -416,13 +418,13 @@ impl Tab {
     }
 
     pub fn resort(&mut self) {
-        // японські, китайські, корейські назви — підвантажити шрифт (0.46.7)
+        // Japanese, Chinese, Korean names — load a font (0.46.7)
         for e in &self.entries {
             crate::cjk::note(&e.name);
         }
         sort_entries(&mut self.entries, self.fmt.sort, self.fmt.asc);
         if self.fmt.sort == SortKey::Manual {
-            // ручний порядок: відомі назви — як перетягнуто, нові — у кінці (за назвою)
+            // manual order: known names — as dragged, new ones — at the end (by name)
             let pos: HashMap<&str, usize> = self.manual.iter().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
             let n = pos.len();
             let mut keyed: Vec<(usize, Entry)> = self.entries.drain(..).map(|e| (pos.get(e.name.as_str()).copied().unwrap_or(n), e)).collect();
@@ -435,7 +437,7 @@ impl Tab {
         self.refilter();
     }
 
-    /// Ручне сортування: поставити `names` перед (або після) елемента `target` у поточному порядку показу.
+    /// Manual sorting: put `names` before (or after) the item `target` in the current display order.
     pub fn manual_move(&mut self, names: &[String], target: &str, after: bool) {
         let mut order: Vec<String> = self.view.iter().map(|&i| self.entries[i].name.clone()).collect();
         for e in &self.entries {
@@ -458,10 +460,10 @@ impl Tab {
         self.resort();
     }
 
-    /// Перебудувати `view` і `rows` з урахуванням фільтра й групування.
+    /// Rebuild `view` and `rows` with regard to the filter and grouping.
     pub fn refilter(&mut self) {
         let f = self.filter.to_lowercase();
-        // розгорнуті теки: деревоподібний порядок (лише «Деталі» без групування й фільтра)
+        // expanded folders: a tree-like order (only “Details” without grouping and a filter)
         let tree = !self.expanded.is_empty()
             && self.fmt.group == GroupKey::None
             && self.fmt.view == crate::format::ViewMode::Details
@@ -503,8 +505,8 @@ impl Tab {
         let today = crate::win::local_day(std::time::SystemTime::now());
         let mut keyed: Vec<((u32, String), usize)> =
             filtered.into_iter().map(|i| (group_of(&self.entries[i], self.fmt.group, today), i)).collect();
-        // стабільне сортування: усередині групи зберігається порядок сортування
-        // назви груп — «природно» (600 × 400 раніше за 1076 × 226)
+        // stable sorting: the sort order of names stays inside a group; the names of groups are sorted “naturally”
+        // (600 × 400 before 1076 × 226)
         keyed.sort_by(|a, b| a.0 .0.cmp(&b.0 .0).then_with(|| crate::win::cmp_logical(&crate::win::wide(&a.0 .1.to_lowercase()), &crate::win::wide(&b.0 .1.to_lowercase()))));
         self.rows.clear();
         self.view.clear();
@@ -536,7 +538,7 @@ impl Tab {
         }
     }
 
-    /// Розгорнути (true) або згорнути всі групи.
+    /// Expand (true) or collapse all groups.
     pub fn set_all_groups(&mut self, open: bool) {
         self.collapsed.clear();
         if !open {
@@ -559,7 +561,7 @@ impl Tab {
         self.view.iter().map(|&i| &self.entries[i])
     }
 
-    /// Обрані шляхи в порядку показу; якщо нічого не обрано — елемент під курсором.
+    /// Selected paths in display order; if nothing is selected — the item under the cursor.
     pub fn selection(&self) -> Vec<PathBuf> {
         let v: Vec<PathBuf> = self.view_paths().filter(|e| self.selected.contains(&e.path)).map(|e| e.path.clone()).collect();
         if v.is_empty() {
@@ -573,14 +575,14 @@ impl Tab {
         }
     }
 
-    /// Елемент під курсором (якщо він у поточній теці).
+    /// The item under the cursor (if it is in the current folder).
     pub fn cursor_entry(&self) -> Option<&Entry> {
         let c = self.cursor.as_ref()?;
         self.entries.iter().find(|e| &e.path == c)
     }
 }
 
-/// Повний збіг з шаблоном `*`/`?` (без урахування регістру — передавати вже в нижньому).
+/// A full match with the pattern `*`/`?` (ignoring case — pass it in lowercase).
 pub fn wild_match(name: &str, pat: &str) -> bool {
     fn m(n: &[char], p: &[char]) -> bool {
         match p.first() {
@@ -595,7 +597,7 @@ pub fn wild_match(name: &str, pat: &str) -> bool {
     m(&n, &p)
 }
 
-/// Фільтр: з `*`/`?` — повний збіг, без них — входження підрядка.
+/// A filter: with `*`/`?` — a full match, without them — a substring.
 fn wildcard_contains(name: &str, pat: &str) -> bool {
     if pat.contains(['*', '?']) {
         wild_match(name, pat)
@@ -604,16 +606,16 @@ fn wildcard_contains(name: &str, pat: &str) -> bool {
     }
 }
 
-/// Формат вкладки з результатами пошуку: зі стовпцем «Тека».
-/// Текст у панелі, поки читається Кошик чи Мережа.
+/// Format of a tab with search results: with the “Folder” column. The text in the pane while the Recycle Bin or
+/// Network is being read.
 pub const READING: &str = "Читання…";
 
-/// Напис, поки тека читається у фоні.
+/// The text while a folder is being read in the background.
 pub fn loading(dir: &Path) -> &'static str {
     if crate::win::is_net_path(dir) { crate::ftp::LOADING } else { READING }
 }
 
-/// Кошик: звідки й коли видалено; найновіші зверху.
+/// Recycle Bin: where from and when it was deleted; the newest on top.
 pub fn recycle_format(mut f: FolderFormat) -> FolderFormat {
     f.cols = vec![SortKey::Name, SortKey::DeletedFrom, SortKey::Deleted, SortKey::Size, SortKey::Type];
     f.group = GroupKey::None;
@@ -623,7 +625,7 @@ pub fn recycle_format(mut f: FolderFormat) -> FolderFormat {
     f
 }
 
-/// «Мережа»: розмірів і дат у комп'ютерів і пристроїв немає.
+/// “Network”: computers and devices have no sizes or dates.
 pub fn network_format(mut f: FolderFormat) -> FolderFormat {
     f.cols = vec![SortKey::Name, SortKey::Type];
     f.group = GroupKey::None;
@@ -653,8 +655,8 @@ impl Pane {
         &mut self.tabs[self.active]
     }
 
-    /// Стоси вкладок (0.46.30): після будь-якої зміни порядку вкладки стосу збираються за першою
-    /// з них (порядок решти не змінюється), стос з однієї вкладки розпускається. Активна — та сама вкладка.
+    /// Tab stacks (0.46.30): after any change of the order the tabs of a stack gather behind the first of them (the
+    /// order of the rest does not change), a stack of one tab is dissolved. The active tab stays the same.
     pub fn normalize_stacks(&mut self) {
         if self.tabs.iter().all(|t| t.stack == 0) {
             return;
@@ -688,7 +690,7 @@ impl Pane {
         }
     }
 
-    /// Межі стосу, у якому вкладка `i` (лише якщо вона в стосі).
+    /// Borders of the stack the tab `i` is in (only if it is in a stack).
     pub fn stack_range(&self, i: usize) -> Option<std::ops::Range<usize>> {
         let s = self.tabs.get(i)?.stack;
         if s == 0 {
@@ -705,7 +707,7 @@ impl Pane {
         Some(a..b)
     }
 
-    /// Номер для нового стосу в цій панелі.
+    /// Number for a new stack in this pane.
     pub fn new_stack_id(&self) -> u32 {
         self.tabs.iter().map(|t| t.stack).max().unwrap_or(0) + 1
     }
@@ -722,7 +724,7 @@ mod tests {
             t.stack = s;
             t
         };
-        // стос 1 розірвано звичайною вкладкою, стос 2 — з однієї вкладки
+        // stack 1 is broken by an ordinary tab, stack 2 has one tab
         let mut p = Pane { tabs: vec![mk(1), mk(0), mk(1), mk(2), mk(0)], active: 2 };
         let active_uid = p.tabs[2].uid;
         let plain = p.tabs[1].uid;
@@ -747,7 +749,7 @@ mod tests {
         t.manual = vec!["c.txt".into(), "a.txt".into()];
         t.load(false, &mut TypeNames::default());
         let names = |t: &Tab| t.view.iter().map(|&i| t.entries[i].name.clone()).collect::<Vec<_>>();
-        // відомі — як збережено, нові — в кінці
+        // known ones — as saved, new ones — at the end
         assert_eq!(names(&t), ["c.txt", "a.txt", "b.txt", "d.txt"]);
         t.manual_move(&["d.txt".into(), "b.txt".into()], "c.txt", false);
         assert_eq!(names(&t), ["d.txt", "b.txt", "c.txt", "a.txt"]);
@@ -766,7 +768,7 @@ mod tests {
         let mut t = Tab::new(Loc::Dir(base.clone()), FolderFormat::default());
         t.fmt.group = GroupKey::Kind;
         t.load(false, &mut TypeNames::default());
-        // «Теки» (1) + «Файли» (3)
+        // “Folders” (1) + “Files” (3)
         let groups: Vec<(String, usize)> = t
             .rows
             .iter()
@@ -782,7 +784,7 @@ mod tests {
         t.filter = "*.txt".into();
         t.toggle_group("Файли");
         assert_eq!(t.view.len(), 2);
-        // розгорнута тека: її вміст іде одразу після неї, з глибиною 1
+        // an expanded folder: its content goes right after it, with depth 1
         std::fs::write(base.join("тека").join("всередині.txt"), "x").unwrap();
         t.filter.clear();
         t.fmt.group = GroupKey::None;
@@ -797,20 +799,20 @@ mod tests {
     }
 }
 
-/// Порівняльне виділення між панелями.
+/// Comparison selection between the panes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CmpSel {
-    /// Немає в іншій панелі (за назвою).
+    /// Not in the other pane (by name).
     Unique,
-    /// Є в обох, але різні розмір або час зміни.
+    /// In both, but the size or modification time differs.
     Different,
-    /// Новіші, ніж у іншій панелі.
+    /// Newer than in the other pane.
     Newer,
-    /// Однакові: та сама назва, розмір і час.
+    /// The same: name, size and time.
     Same,
 }
 
-/// Що виділити серед `a` відносно `b` (назви без урахування регістру; час — з допуском 2 с, як у FAT).
+/// What to select among `a` relative to `b` (names ignoring case; time — with a tolerance of 2 s, as in FAT).
 pub fn compare_select(a: &[&Entry], b: &[&Entry], mode: CmpSel) -> Vec<PathBuf> {
     let other: std::collections::HashMap<String, &Entry> = b.iter().map(|e| (e.name.to_lowercase(), *e)).collect();
     let secs = |e: &Entry| e.modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64);
@@ -821,7 +823,7 @@ pub fn compare_select(a: &[&Entry], b: &[&Entry], mode: CmpSel) -> Vec<PathBuf> 
                 (CmpSel::Unique, o) => o.is_none(),
                 (_, None) => false,
                 (_, Some(o)) if o.is_dir != e.is_dir => mode == CmpSel::Different,
-                // теки однакові за назвою; вміст не порівнюємо
+                // folders are the same by name; the content is not compared
                 (CmpSel::Same, Some(o)) => e.is_dir || (e.size == o.size && secs(e).zip(secs(o)).is_some_and(|(x, y)| (x - y).abs() <= 2)),
                 (_, Some(_)) if e.is_dir => false,
                 (CmpSel::Different, Some(o)) => e.size != o.size || secs(e).zip(secs(o)).is_some_and(|(x, y)| (x - y).abs() > 2),
@@ -832,7 +834,7 @@ pub fn compare_select(a: &[&Entry], b: &[&Entry], mode: CmpSel) -> Vec<PathBuf> 
         .collect()
 }
 
-/// Вбудовані псевдоніми тек: (назва, тека). Українські й англійські назви.
+/// Built-in folder aliases: (name, folder). Ukrainian and English names.
 pub fn builtin_aliases() -> Vec<(&'static str, PathBuf)> {
     use crate::win::{folders as f, known_folder};
     let mut v = Vec::new();
@@ -855,11 +857,11 @@ pub fn builtin_aliases() -> Vec<(&'static str, PathBuf)> {
     v
 }
 
-/// «/назва\\решта» → шлях за псевдонімом (власні мають перевагу над вбудованими). None — не псевдонім.
+/// “/name\\rest” → the path by an alias (own ones take precedence over the built-in ones). None — not an alias.
 pub fn resolve_alias(s: &str, own: &[(String, String)], builtin: &[(&str, PathBuf)]) -> Option<PathBuf> {
     let rest = s.strip_prefix('/')?;
     if rest.starts_with('/') {
-        return None; // «//сервер» — не псевдонім
+        return None; // “//server” is not an alias
     }
     let (name, tail) = match rest.find(['\\', '/']) {
         Some(i) => (&rest[..i], rest[i + 1..].trim_start_matches(['\\', '/'])),

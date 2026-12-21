@@ -1,16 +1,16 @@
-//! Локальний журнал збоїв (0.44.4): паніки й аварійні винятки Windows пишуться в `teka-crash.log`
-//! у теці даних (`config::data_dir()`); нікуди не надсилаються. Після збою поруч лишається
-//! `teka-crash.new` з останнім записом — наступний запуск показує його у вікні (`take_new`).
-//! Зависання (0.44.14): завислу програму закриває Windows або користувач, без паніки й винятку, тому
-//! окремий потік (`watch_hangs`) стежить, чи відповідає вікно, і пише запис, поки воно ще висить.
-//! Короткі фризи (від 2 с, 0.44.19) теж записуються, але наступний запуск про них не повідомляє.
+//! Local crash log (0.44.4): panics and fatal Windows exceptions are written to `teka-crash.log` in the data folder
+//! (`config::data_dir()`); they are not sent anywhere. After a crash there remains
+//! `teka-crash.new` with the last entry — the next start shows it in a window (`take_new`). Hangs (0.44.14): a hung
+//! program is closed by Windows or the user, without a panic or an exception, so a separate thread (`watch_hangs`)
+//! watches whether the window responds and writes an entry while it still hangs. Short freezes (from 2 s, 0.44.19)
+//! are written too, but the next start does not report them.
 
 use std::io::Write;
 use std::path::PathBuf;
 
 const LOG: &str = "teka-crash.log";
 const NEW: &str = "teka-crash.new";
-/// Журнал не росте безмежно: понад 256 КБ лишаються останні 128 КБ.
+/// The log does not grow without limit: above 256 KB the last 128 KB stay.
 const MAX: u64 = 256 * 1024;
 
 pub fn path() -> PathBuf {
@@ -21,7 +21,7 @@ fn new_path() -> PathBuf {
     crate::config::data_dir().join(NEW)
 }
 
-/// Увімкнути запис (на початку `main`, після службових режимів).
+/// Turn the logging on (at the start of `main`, after the service modes).
 pub fn install() {
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -34,7 +34,7 @@ pub fn install() {
             .unwrap_or_else(|| "?".into());
         let place = info.location().map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())).unwrap_or_default();
         let mut text = format!("Паніка в потоці «{}»: {msg}\nМісце: {place}\n", thread.name().unwrap_or("?"));
-        // у release-збірці символів немає (strip) — тоді список кадрів нічого не дає
+        // a release build has no symbols (strip) — the list of frames gives nothing then
         let bt = std::backtrace::Backtrace::force_capture().to_string();
         let ours: Vec<&str> = bt.lines().filter(|l| l.contains("teka::")).take(30).collect();
         if !ours.is_empty() {
@@ -52,7 +52,8 @@ pub fn install() {
     }
 }
 
-/// Аварійний виняток (доступ до чужої пам'яті тощо): код, адреса й зсув від початку модуля.
+/// A fatal exception (an access violation and so on): the code, the address and the offset from the start of the
+/// module.
 unsafe extern "system" fn on_exception(info: *const windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
     use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleExW};
     const FROM_ADDRESS: u32 = 0x4; // GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
@@ -71,10 +72,10 @@ unsafe extern "system" fn on_exception(info: *const windows_sys::Win32::System::
         }
     }
     record(&text);
-    0 // EXCEPTION_CONTINUE_SEARCH — далі Windows завершує процес як звичайно
+    0 // EXCEPTION_CONTINUE_SEARCH — then Windows ends the process as usual
 }
 
-/// Що зараз робить потік вікна — для запису про зависання.
+/// What the window thread is doing now — for the entry about a hang.
 static DOING: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 pub fn doing(what: String) {
@@ -83,7 +84,8 @@ pub fn doing(what: String) {
     }
 }
 
-/// Чи відповідає вікно (порожнє повідомлення, без дії). Помилка, крім тайм-ауту, — вікна вже немає.
+/// Whether the window responds (an empty message, no action). An error other than a timeout — the window no longer
+/// exists.
 fn responds(h: usize, ms: u32) -> bool {
     use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
     use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageTimeoutW;
@@ -98,20 +100,20 @@ fn visible(h: usize) -> bool {
     unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(h as _) != 0 }
 }
 
-/// Стежити за головним вікном: не відповідає понад 2 с — запис у журнал, понад ≈ 10 с — ще й позначка
-/// для наступного запуску (таку програму зазвичай закриває Windows або користувач).
+/// Watch the main window: no response for over 2 s — an entry in the log, over ≈ 10 s — also a mark for the next
+/// start (such a program is usually closed by Windows or the user).
 pub fn watch_hangs() {
     use std::time::{Duration, Instant};
     let _ = std::thread::Builder::new().name("watchdog".into()).spawn(|| loop {
         std::thread::sleep(Duration::from_secs(1));
         let h = crate::system::main_window() as usize;
         let t = Instant::now();
-        // перевірка тривала значно довше за свій тайм-аут — спав увесь комп'ютер, а не вікно
+        // the check took much longer than its timeout — the whole computer was asleep, not the window
         if h == 0 || responds(h, 2000) || t.elapsed() > Duration::from_secs(4) {
             continue;
         }
-        // сховане вікно (фоновий режим, перші кадри після автозапуску, поки комп'ютер ще завантажується):
-        // користувач паузи не бачить — у журнал лише якщо вона довша за 10 с (0.46.18)
+        // a hidden window (background mode, the first frames after autostart while the computer is still loading):
+        // the user does not see the pause — into the log only if it is longer than 10 s (0.46.18)
         if !visible(h) {
             let mut back = false;
             while t.elapsed() < Duration::from_secs(10) {
@@ -125,7 +127,7 @@ pub fn watch_hangs() {
                 continue;
             }
         }
-        // окремо від запису: потік вікна не тримає цей замок довше, ніж пише рядок
+        // separate from the entry: the window thread holds this lock no longer than it takes to write a line
         let what = DOING.try_lock().map(|g| g.clone()).unwrap_or_default();
         let entry = format!("{}Вікно не відповідає понад 2 с\nОстання дія: {}\nСтек потоку вікна (модуль + зсув):\n{}\n", header(), if what.is_empty() { "—" } else { &what }, window_stack(h));
         append(&entry);
@@ -137,14 +139,14 @@ pub fn watch_hangs() {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        // «Тека» жива — наступному запуску показувати нічого
+        // Teka is alive — nothing to show to the next start
         let _ = std::fs::remove_file(new_path());
         append(&format!("Вікно знову відповідає, зависання тривало {:.1} с\n\n", t.elapsed().as_secs_f32()));
     });
 }
 
-/// Адреси повернення зі стека потоку вікна. Поки потік зупинено, нічого не виділяти й не блокувати:
-/// він може тримати замок купи.
+/// Return addresses from the stack of the window thread. While the thread is stopped, allocate and lock nothing: it
+/// may be holding the heap lock.
 #[cfg(target_arch = "x86_64")]
 fn window_stack(h: usize) -> String {
     use windows_sys::Win32::Foundation::CloseHandle;
@@ -186,7 +188,7 @@ fn window_stack(_h: usize) -> String {
     String::new()
 }
 
-/// Модуль, якому належить адреса, і зсув від його початку.
+/// The module an address belongs to and the offset from its start.
 fn module_at(addr: usize) -> Option<(String, usize)> {
     use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleExW};
     if addr < 0x10000 {
@@ -210,23 +212,23 @@ fn header() -> String {
     format!("=== {now} · Тека {} · {} ===\n", crate::update::current(), std::env::consts::ARCH)
 }
 
-/// Дописати запис у журнал і позначку для наступного запуску.
+/// Append an entry to the log and the mark for the next start.
 pub fn record(body: &str) {
     let entry = format!("{}{body}\n", header());
     append(&entry);
     let _ = std::fs::write(new_path(), entry.as_bytes());
 }
 
-/// Запис без повідомлення при наступному запуску (діагностика, як короткі фризи).
+/// An entry without a message at the next start (diagnostics, like short freezes).
 pub fn note(body: &str) {
     append(&format!("{}{body}\n", header()));
 }
 
-/// Безперервні кадри без вводу (0.46.13): після годин роботи вікно інколи малювало кадр за кадром
-/// (≈ 70 % ядра) і росло в пам'яті, а відтворити це не вдавалося. Якщо кадри йдуть хвилину поспіль
-/// без жодного вводу, у журнал (не частіше ніж раз на годину) пишуться місця коду, що просили
-/// перемалювати (`Context::repaint_causes` — файл і рядок кожного `request_repaint`).
-/// Повільні кадри (менше `MIN_FPS` на секунду: таймери, знімки вікна іншою програмою) не записуються (0.46.24).
+/// Continuous frames without input (0.46.13): after hours of work the window sometimes drew frame after frame (≈ 70
+/// % of a core) and grew in memory, and it could not be reproduced. If frames go on for a minute without any input,
+/// the places in the code that asked for a repaint are written to the log (no more than once an hour)
+/// (`Context::repaint_causes` — the file and line of every `request_repaint`). Slow frames (fewer than `MIN_FPS` per
+/// second: timers, screenshots of the window by another program) are not logged (0.46.24).
 #[derive(Default)]
 pub struct RepaintWatch {
     last: Option<std::time::Instant>,
@@ -237,10 +239,10 @@ pub struct RepaintWatch {
 }
 
 impl RepaintWatch {
-    /// Нижче цієї частоти безперервні кадри — не проблема (справжні випадки — сотні кадрів на секунду).
+    /// Below this rate continuous frames are not a problem (real cases are hundreds of frames per second).
     const MIN_FPS: u64 = 10;
 
-    /// Викликати раз на кадр головного вікна.
+    /// Call once per frame of the main window.
     pub fn frame(&mut self, ctx: &egui::Context) {
         let now = std::time::Instant::now();
         let input = ctx.input(|i| !i.events.is_empty() || i.pointer.any_down() || i.pointer.is_moving());
@@ -292,14 +294,14 @@ fn trim(p: &std::path::Path) {
     }
     if let Ok(b) = std::fs::read(p) {
         let tail = &b[b.len() - (MAX / 2) as usize..];
-        // з початку найближчого запису
+        // from the start of the nearest entry
         let s = String::from_utf8_lossy(tail);
         let start = s.find("=== ").unwrap_or(0);
         let _ = std::fs::write(p, &s.as_bytes()[start..]);
     }
 }
 
-/// Запис про збій минулого запуску (один раз): прочитати й прибрати позначку.
+/// The entry about the crash of the previous run (once): read it and remove the mark.
 pub fn take_new() -> Option<String> {
     let p = new_path();
     let s = std::fs::read_to_string(&p).ok()?;
@@ -307,7 +309,7 @@ pub fn take_new() -> Option<String> {
     (!s.trim().is_empty()).then_some(s)
 }
 
-/// Увесь журнал (для «Довідка → Журнал збоїв»), найновіші записи — зверху.
+/// The whole log (for “Help → Crash log”), the newest entries on top.
 pub fn read_all() -> String {
     let s = std::fs::read_to_string(path()).unwrap_or_default();
     let mut entries: Vec<&str> = s.split("=== ").filter(|e| !e.trim().is_empty()).collect();
@@ -315,17 +317,17 @@ pub fn read_all() -> String {
     entries.iter().map(|e| format!("=== {e}")).collect()
 }
 
-/// Окремі записи журналу (кожен починається з «=== »), у тому ж порядку, що й у тексті.
+/// Separate entries of the log (each starts with “=== ”), in the same order as in the text.
 pub fn entries(text: &str) -> Vec<String> {
     text.split("=== ").filter(|e| !e.trim().is_empty()).map(|e| format!("=== {}", e.trim_end())).collect()
 }
 
-/// Запис для показу картою (0.46.8): що сталося, коли, яка версія, підсумок і подробиці.
+/// An entry for showing as a card (0.46.8): what happened, when, which version, the summary and the details.
 pub struct Card {
     pub what: String,
     pub when: String,
     pub version: String,
-    /// «зависання тривало 2.3 с» тощо — останній рядок, якщо він підсумок.
+    /// “the hang lasted 2.3 s” and so on — the last line, if it is a summary.
     pub note: Option<String>,
     pub details: String,
 }
@@ -333,7 +335,7 @@ pub struct Card {
 impl Card {
     pub fn from(entry: &str) -> Card {
         let lines: Vec<&str> = entry.trim_end().lines().collect();
-        // шапка «=== дата · Тека 0.46.3 · x86_64 ===»
+        // the header “=== date · Тека 0.46.3 · x86_64 ===”
         let head = lines.first().map(|h| h.trim().trim_matches('=').trim()).unwrap_or("");
         let mut parts = head.split(" · ");
         let when = parts.next().unwrap_or("").to_string();
@@ -351,15 +353,16 @@ impl Card {
     }
 }
 
-/// Найдовший текст повідомлення в адресі: довшої адреси (близько 8 КБ) GitHub не відкриває.
+/// The longest message text in an address: GitHub does not open a longer address (about 8 KB).
 const ISSUE_BODY_MAX: usize = 6000;
 
-/// Сторінка нового issue в репозиторії «Теки» з найновішим записом звіту (0.46.4): заголовок і текст уже
-/// заповнені. Задовгий запис обрізається з кінця (стек), увесь звіт копіюється окремо.
+/// The page of a new issue in Teka's repository with the newest entry of the report (0.46.4): the title and the text
+/// are already filled in. An entry that is too long is cut at the end (the stack), the whole report is copied
+/// separately.
 pub fn issue_url(report: &str) -> String {
     let entry = report.split("=== ").find(|e| !e.trim().is_empty()).map(|e| format!("=== {e}")).unwrap_or_default();
     let lines: Vec<&str> = entry.trim_end().lines().collect();
-    // шапка «=== дата · Тека 0.46.3 · x86_64 ===», далі — що сталося
+    // the header “=== date · Тека 0.46.3 · x86_64 ===”, then — what happened
     let version = lines.first().and_then(|h| h.split(" · ").nth(1)).unwrap_or("");
     let what = lines.get(1).map(|l| l.trim()).unwrap_or("");
     let mut title: String = format!("{what} ({version})").chars().take(120).collect();
@@ -381,7 +384,7 @@ pub fn issue_url(report: &str) -> String {
     format!("https://github.com/{}/issues/new?title={}&body={}", crate::update::REPO, enc(&title), enc(&body(n)))
 }
 
-/// Відсоткове кодування для адреси: лишаються тільки латинські літери, цифри й `-_.~`.
+/// Percent encoding for an address: only Latin letters, digits and `-_.~` stay.
 fn enc(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 3);
     for b in s.bytes() {
@@ -421,14 +424,14 @@ mod tests {
         let body = crate::ftp::pct_decode(body);
         assert!(body.contains("```\n=== 12.12.2026 02:35") && body.contains("Teka.exe + 0x0\n") && !body.contains("старе"));
         assert!(body.contains("Ctrl+V"), "довгий звіт обрізано й про це сказано");
-        // короткий звіт — повністю, без примітки
+        // a short report — in full, without a note
         let short = crate::ftp::pct_decode(super::issue_url("=== d · Тека 1 · x ===\nпанік\n  a.dll + 0x1\n").split_once("&body=").unwrap().1);
         assert!(short.contains("  a.dll + 0x1\n```") && !short.contains("Ctrl+V"));
     }
 
     #[test]
     fn panic_hook_writes_entry() {
-        // запис іде в теку даних тестового exe; перевіряємо лише формат шапки
+        // the entry goes to the data folder of the test exe; check only the format of the header
         let h = super::header();
         assert!(h.starts_with("=== ") && h.contains("Тека "));
     }

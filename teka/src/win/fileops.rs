@@ -1,8 +1,8 @@
-//! Файлові операції оболонки (Кошик, копіювання) і буфер обміну (CF_HDROP, зображення).
+//! File operations of the shell (Recycle Bin, copying) and the clipboard (CF_HDROP, images).
 
 use super::*;
 
-// ---------------------------------------------------------------- файлові операції
+// ---------------------------------------------------------------- file operations
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FileOp {
@@ -22,7 +22,7 @@ pub(super) fn multi(paths: &[PathBuf]) -> Vec<u16> {
     v
 }
 
-/// Тихо перемістити файли в Кошик: без питань, прогресу й вікон помилок (для фонових прибирань).
+/// Move files to the Recycle Bin silently: without questions, progress and error windows (for background clean-ups).
 pub fn recycle_quiet(from: &[PathBuf]) -> Result<(), String> {
     unsafe {
         CoInitializeEx(null(), 2);
@@ -37,8 +37,8 @@ pub fn recycle_quiet(from: &[PathBuf]) -> Result<(), String> {
     }
 }
 
-/// Блокуючий виклик SHFileOperationW (показує стандартний прогрес і питання Windows).
-/// Викликати з окремого потоку.
+/// A blocking call of SHFileOperationW (shows the standard Windows progress and questions). Call from a separate
+/// thread.
 pub fn file_op(op: FileOp, from: &[PathBuf], to: Option<&Path>) -> Result<(), String> {
     unsafe {
         CoInitializeEx(null(), 2);
@@ -69,8 +69,8 @@ pub fn file_op(op: FileOp, from: &[PathBuf], to: Option<&Path>) -> Result<(), St
     }
 }
 
-/// Копіювання кожного джерела у свій шлях призначення (FOF_MULTIDESTFILES), без питань про заміну
-/// (для синхронізації — користувач уже вибрав дії). Проміжні теки Windows створює сама.
+/// Copy every source to its own destination path (FOF_MULTIDESTFILES), without questions about replacing (for
+/// synchronization — the user has already chosen the actions). Windows makes the intermediate folders itself.
 pub fn copy_pairs(pairs: &[(PathBuf, PathBuf)]) -> Result<(), String> {
     if pairs.is_empty() {
         return Ok(());
@@ -99,7 +99,7 @@ pub fn copy_pairs(pairs: &[(PathBuf, PathBuf)]) -> Result<(), String> {
     }
 }
 
-// ---------------------------------------------------------------- буфер обміну (CF_HDROP)
+// ---------------------------------------------------------------- clipboard (CF_HDROP)
 
 pub fn clipboard_set_files(paths: &[PathBuf], cut: bool) -> bool {
     if paths.is_empty() {
@@ -135,7 +135,7 @@ pub fn clipboard_set_files(paths: &[PathBuf], cut: bool) -> bool {
     }
 }
 
-/// Зображення в буфер обміну (CF_DIB, 32 біти, рядки знизу вгору).
+/// An image to the clipboard (CF_DIB, 32 bits, rows from bottom to top).
 pub fn clipboard_set_image(w: u32, h: u32, rgba: &[u8]) -> bool {
     const CF_DIB: u32 = 8;
     let mut data: Vec<u8> = Vec::with_capacity(40 + rgba.len());
@@ -170,7 +170,7 @@ pub fn clipboard_set_image(w: u32, h: u32, rgba: &[u8]) -> bool {
     }
 }
 
-/// Файли з буфера обміну та чи це «вирізати».
+/// Files from the clipboard and whether it is a “cut”.
 pub fn clipboard_get_files() -> Option<(Vec<PathBuf>, bool)> {
     unsafe {
         if OpenClipboard(null_mut()) == 0 {

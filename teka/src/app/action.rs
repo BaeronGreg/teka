@@ -1,4 +1,5 @@
-//! Дії (`Action`), діалоги (`Dialog`) і дрібні типи стану, спільні для всіх частин `App` (винесено з app.rs, 0.34).
+//! Actions (`Action`), dialogs (`Dialog`) and small state types shared by all parts of `App` (moved out of app.rs,
+//! 0.34).
 
 use super::*;
 
@@ -14,7 +15,7 @@ pub enum Action {
     Fwd(usize),
     Up(usize),
     Refresh(usize),
-    /// Увійти на сервер мережевої теки (вікно Windows) і прочитати її знову.
+    /// Sign in to the server of a network folder (the Windows window) and read it again.
     NetLogin(usize),
     Open(usize, PathBuf, bool),
     Sort(usize, SortKey),
@@ -40,59 +41,59 @@ pub enum Action {
     EditPath(usize),
     FocusFilter,
     OpenRecycleBin,
-    /// Кошик: відновити вибране на місце.
+    /// Recycle Bin: restore the selected items to their place.
     RecycleRestore,
-    /// Кошик: очистити (із запитом).
+    /// Recycle Bin: empty (with a question).
     EmptyRecycleBin,
     ShowDialog(Dialog),
     Exit,
-    // --- фаза 1
+    // --- phase 1
     ToggleGroup(usize, String),
     ToggleCol(usize, SortKey),
     ToggleThumbCol(usize),
     ReverseSort(usize),
-    /// Відкрити збережене завдання синхронізації / видалити його.
+    /// Open a saved synchronization job / delete it.
     OpenSyncTask(usize),
     DeleteSyncTask(usize),
-    /// Виділити елементи, що проходять збережений фільтр (true — додати до виділення, false — зняти).
+    /// Select the items that pass a saved filter (true — add to the selection, false — deselect).
     SelectFilter(usize, bool),
-    /// Вікно «Бібліотека фільтрів».
+    /// The “Filter library” window.
     OpenFilters,
-    /// Вкладка: власний підпис (діалог) і колір.
+    /// Tab: own label (dialog) and colour.
     StartTabLabel(usize, usize),
     SetTabColor(usize, usize, u8),
-    /// Ручне сортування: запам'ятати порядок назв для теки.
+    /// Manual sorting: remember the order of names for the folder.
     SaveManualOrder(PathBuf, Vec<String>),
-    /// Перейменувати теку чи файл за шляхом (F2 у дереві).
+    /// Rename a folder or file by its path (F2 in the tree).
     RenamePath(PathBuf),
-    /// Дерево: згорнути все, крім шляху до поточної теки.
+    /// Tree: collapse everything except the path to the current folder.
     TreeCollapseOthers,
-    /// Згорнути все дерево (подвійний клік по «⊟»)
+    /// Collapse the whole tree (double click on “⊟”)
     TreeCollapseAll,
-    /// Перенести стовпець: (панель, який, перед/після якого, після?).
+    /// Move a column: (pane, which one, before/after which one, after?).
     MoveCol(usize, SortKey, SortKey, bool),
     SetColWidths(usize, Vec<(SortKey, f32)>),
     GroupOrder(usize, u8),
     AllGroups(usize, bool),
-    /// Діалог «Формат теки» для панелі.
+    /// The “Folder format” dialog for a pane.
     EditFormat(usize),
-    /// Перенести вкладку: (панель, номер) → (панель, позиція вставки).
+    /// Move a tab: (pane, number) → (pane, insert position).
     MoveTab { from: (usize, usize), to: (usize, usize) },
-    /// Перенести цілий стос вкладок, у якому вкладка `from` (0.46.30).
+    /// Move the whole tab stack that contains the tab `from` (0.46.30).
     MoveStack { from: (usize, usize), to: (usize, usize) },
-    /// Покласти вкладку `from` у стос до вкладки `onto` (стос створюється, якщо його немає).
+    /// Put the tab `from` into the stack of the tab `onto` (the stack is created if there is none).
     StackTab { from: (usize, usize), onto: (usize, usize) },
-    /// Вийняти вкладку зі стосу (стає за стосом).
+    /// Take a tab out of its stack (it goes after the stack).
     UnstackTab(usize, usize),
-    /// Розібрати стос, у якому вкладка.
+    /// Break up the stack that contains the tab.
     DissolveStack(usize, usize),
-    /// Копіювати (false) / перемістити (true) з фільтром в іншу панель.
+    /// Copy (false) / move (true) with a filter to the other pane.
     StartCopyFilter(bool),
     ToggleCheckboxes,
     SetGroup(usize, GroupKey),
     SetView(usize, ViewMode),
     ThumbSize(usize, f32),
-    /// Масштаб тексту й рядків «Деталей» (Ctrl+коліщатко).
+    /// Scale of the text and rows of “Details” (Ctrl+wheel).
     RowScale(usize, f32),
     ToggleBigIcons(usize),
     RenameTo(PathBuf, String),
@@ -100,85 +101,85 @@ pub enum Action {
     UndoRename,
     StartSelectPattern(bool),
     SelectSameType,
-    /// Порівняльне виділення між панелями (в обох панелях).
+    /// Comparison selection between the panes (in both panes).
     CompareSelect(crate::pane::CmpSel),
-    /// Виділити порожні теки.
+    /// Select empty folders.
     SelectEmptyDirs,
-    /// Режим Power; кнопки дисків; пов'язані панелі.
+    /// Power mode; drive buttons; linked panes.
     TogglePower,
     ToggleDriveButtons,
     ToggleLink,
     ComputeSizes,
-    /// Відкрити архів окремою програмою (захищений паролем чи в незнайомому форматі).
+    /// Open an archive with a separate program (password-protected or in an unknown format).
     OpenArchiver(PathBuf),
-    /// Курсор затримався на теці — обчислити її розмір.
+    /// The pointer rested on a folder — count its size.
     HoverSize(PathBuf),
     ToggleFolderSizes,
     ToggleViewer,
-    /// Зберегти формат вкладки панелі для її теки (і підтек).
+    /// Save the format of the pane's tab for its folder (and subfolders).
     FormatSave(usize, bool),
     FormatForget(usize),
     FormatMakeDefault,
     FormatReset,
-    // --- фаза 2: пошук
+    // --- phase 2: search
     OpenSearch,
     StartSearch(SearchSpec),
     StopSearch(u64),
     Reveal(usize, PathBuf),
-    /// Відкрити зображення у вбудованому переглядачі (панель, файл).
+    /// Open an image in the built-in viewer (pane, file).
     ViewImage(usize, PathBuf),
-    /// Переглядач для фото поточної вкладки (з курсора або з першого).
+    /// The viewer for the photos of the current tab (from the cursor or from the first one).
     Slideshow,
     RestoreTab,
-    /// Вікно «Підключити мережевий диск» (спільна тека, якщо вже відома).
+    /// The “Map network drive” window (the shared folder, if already known).
     NetMap(Option<PathBuf>),
-    /// Прибрати збережений диск; `None` — вікно «Відключити мережеві диски».
+    /// Remove a saved drive; `None` — the “Disconnect network drives” window.
     NetUnmap(Option<PathBuf>),
     FtpConnect,
     AddressBook,
     AddToAddressBook,
-    /// Змінити збережений сервер (номер в адресній книзі).
+    /// Change a saved server (number in the address book).
     EditServer(usize),
     OpenInExplorer,
     ControlPanel,
-    /// PowerShell (`ps`) або cmd у поточній теці, за бажанням від адміністратора.
+    /// PowerShell (`ps`) or cmd in the current folder, as administrator if wanted.
     ShellHere { ps: bool, admin: bool },
     RestartAdmin,
     StartSelectAdvanced,
     StartConvert,
-    /// Пошук з поля в рядку меню (у поточній теці й підтеках).
+    /// A search from the field in the menu bar (in the current folder and its subfolders).
     QuickSearch(String),
-    /// Текст у полі пошуку рядка меню: одразу фільтрує список активної панелі.
+    /// Text in the search field of the menu bar: filters the list of the active pane at once.
     QuickFilter(String),
-    /// Закрити панель (лишається інша, режим однієї панелі).
+    /// Close a pane (the other one stays, one-pane mode).
     ClosePane(usize),
     ToggleFavBar,
-    /// Кнопка «Додому» (куди — у налаштуваннях).
+    /// The “Home” button (where to — in the settings).
     Home(usize),
-    /// Нова вкладка за налаштуванням (Ctrl+T, «+»).
+    /// A new tab as set in the settings (Ctrl+T, “+”).
     NewTabDefault(usize),
-    /// Панелі одна над одною / поруч.
+    /// Panes one above the other / side by side.
     ToggleVertical,
-    /// Закріпити / відкріпити вкладку (панель, вкладка).
+    /// Lock / unlock a tab (pane, tab).
     ToggleLockTab(usize, usize),
-    /// Закрити вкладки ліворуч (true) або праворуч від вкладки.
+    /// Close the tabs to the left (true) or to the right of a tab.
     CloseSide(usize, usize, bool),
-    /// Відкрити оболонкою Windows (напр. «shell:NetworkPlacesFolder»).
+    /// Open with the Windows shell (e.g. “shell:NetworkPlacesFolder”).
     OpenShell(String),
-    /// Відкрити файл програмою з підменю «Відкрити за допомогою ▸» (ідентифікатор програми Windows).
+    /// Open a file with a program from the “Open with ▸” submenu (the Windows id of the program).
     OpenWithApp(PathBuf, String),
-    /// «Вибрати іншу програму» — вікно вибору програми Windows (там же — за замовчуванням, 0.46.8).
+    /// “Choose another app” — the Windows window for choosing a program (the default one is set there too, 0.46.8).
     ChooseDefault(PathBuf),
     OpenSync,
     OpenDupes,
-    // --- решта фази 2
+    // --- the rest of phase 2
     ToggleExpand(usize, PathBuf),
     ToggleFlat(usize),
     SetLabel(u8),
-    /// Значок стану вибраним (0 — прибрати).
+    /// Status icon for the selected items (0 — remove).
     SetStatus(u8),
     AddToCollection(String),
-    /// true — одразу додати вибрані файли.
+    /// true — add the selected files at once.
     NewCollection(bool),
     RenameCollection(String),
     DeleteCollection(String),
@@ -196,86 +197,87 @@ pub enum Action {
     ExportList,
     CopyList,
     ShowJobs,
-    /// «Довідка → Перевірити оновлення»
+    /// “Help → Check for updates”
     CheckUpdate,
-    /// «Довідка → Журнал збоїв»
+    /// “Help → Crash log”
     ShowCrashLog,
-    // --- фаза 3
-    /// Спільне контекстне меню: пункти Windows + пункти «Теки».
+    // --- phase 3
+    /// The combined context menu: Windows items + Teka's items.
     ContextMenu(usize, crate::ctxmenu::MenuTarget),
     CopyNames,
     OpenDupesAt(PathBuf),
     OpenSettings,
-    /// Вікно «Резервні копії налаштувань» (0.44).
+    /// The “Settings backups” window (0.44).
     OpenBackups,
-    /// Нове вікно «Теки» (Ctrl+N) і закриття поточного.
+    /// A new Teka window (Ctrl+N) and closing the current one.
     NewWindow,
     CloseWindow,
-    /// Показати/сховати власну панель (номер у `NavPrefs::user_bars`).
+    /// Show/hide a custom toolbar (number in `NavPrefs::user_bars`).
     ToggleUserBar(usize),
-    /// Режим редагування вбудованих меню (позначки «показувати»).
+    /// Editing mode of the built-in menus (“show” marks).
     ToggleMenuEdit,
-    /// Показати всі пункти вбудованих меню й повернути типовий порядок.
+    /// Show all items of the built-in menus and restore the default order.
     ResetMenus,
-    /// Кнопка власної панелі чи меню: «cmd:…» або «c:…».
+    /// A button of a custom toolbar or menu: “cmd:…” or “c:…”.
     UserItem(String),
-    /// Відкрити налаштування на сторінці (номер у `settings::CATS`).
+    /// Open the settings on a page (number in `settings::CATS`).
     SettingsPage(u8),
     RunCustom(usize),
-    /// Власна кнопка з меню дерева чи диска (0.35): шлях вузла замість виділення панелі.
+    /// A custom button from the tree or drive menu (0.35): the path of the node instead of the pane's selection.
     RunCustomOn(usize, PathBuf),
     SaveLayout,
-    /// Друк списку активної вкладки (HTML у браузері, діалог друку).
+    /// Print the list of the active tab (HTML in the browser, the print dialog).
     PrintList,
-    /// Групи вкладок: зберегти вкладки панелі; відкрити групу в панелі (true — замість її вкладок); видалити.
+    /// Tab groups: save the pane's tabs; open a group in a pane (true — instead of its tabs); delete.
     SaveTabGroup(usize),
     OpenTabGroup(usize, String, bool),
     DeleteTabGroup(String),
     ApplyLayout(String),
     DeleteLayout(String),
-    /// Розпакувати весь архів (вибраний .zip або відкритий): true — в іншу панель, false — поруч у теку з назвою архіву.
+    /// Extract a whole archive (the selected .zip or the open one): true — to the other pane, false — next to it
+    /// into a folder named after the archive.
     ExtractAll(bool),
     StartZip,
 }
 
-/// Що зробити після «Так» у вікні підтвердження.
+/// What to do after “Yes” in the confirmation window.
 pub enum ConfirmThen {
     Recycle(Vec<PathBuf>),
-    /// Видалення з сервера: елементи (шлях, чи тека) і підпис для журналу.
+    /// Deleting from a server: the items (path, is it a folder) and the caption for the log.
     ServerDelete(Vec<(PathBuf, bool)>, String),
-    /// Крок `@confirm` сценарію: «Так» — сценарій іде далі, «Ні» — зупиняється.
+    /// The `@confirm` step of a script: “Yes” — the script goes on, “No” — it stops.
     Script,
-    /// Кошик: видалити вибране назавжди.
+    /// Recycle Bin: delete the selected items permanently.
     RecyclePurge(Vec<PathBuf>),
-    /// Очистити весь Кошик.
+    /// Empty the whole Recycle Bin.
     EmptyBin,
-    /// Копіювання чи переміщення, про яке спитали (`NavPrefs::confirm_ops`).
+    /// Copying or moving that was asked about (`NavPrefs::confirm_ops`).
     Op(FileOp, Vec<PathBuf>, PathBuf),
 }
 
 pub enum Dialog {
-    /// Запит «Так / Ні» у стилі «Теки» (замість вікна Windows).
+    /// A “Yes / No” question in Teka's style (instead of a Windows window).
     Confirm { title: String, text: String, danger: bool, then: ConfirmThen },
     Rename { path: PathBuf, text: String, first: bool },
     NewFolder { dir: PathBuf, text: String, first: bool },
-    /// Пароль FTP: (сервер, пароль, зберегти в Диспетчері облікових даних).
+    /// FTP password: (server, password, save in Credential Manager).
     FtpPassword { base: String, text: String, save: bool, first: bool },
-    /// Вхід у хмарне сховище через браузер (0.37).
+    /// Signing in to cloud storage through the browser (0.37).
     CloudLogin { base: String },
-    /// «FTP → Підключитися»: протокол, сервер, порт, користувач, пароль, тека, зберегти пароль, додати в адресну книгу.
-    /// `edit` — змінити запис адресної книги з цим номером (0.46.7) замість нового підключення.
+    /// “FTP → Connect”: protocol, server, port, user, password, folder, save the password, add to the address book.
+    /// `edit` — change the address book entry with this number (0.46.7) instead of making a new connection.
     FtpConnect { proto: u8, host: String, port: String, user: String, pass: String, path: String, save: bool, book: bool, first: bool, edit: Option<usize> },
     AddressBook,
     NetMap(Box<crate::netmap::MapDlg>),
     NetUnmap(Box<crate::netmap::UnmapDlg>),
-    /// Виділення за умовами: шаблон, розмір від/до (МБ), змінено за N днів (0 — будь-коли), старше за N днів,
-    /// атрибути (приховані, лише читання, системні, архівний), що (0 — усе, 1 — файли, 2 — теки), зняти виділення.
+    /// Selecting by conditions: pattern, size from/to (MB), changed within N days (0 — any time), older than N days,
+    /// attributes (hidden, read-only, system, archive), what (0 — everything, 1 — files, 2 — folders), deselect.
     SelectAdvanced(Box<SelCond>),
-    /// Перетворення зображень: файли й параметри (формат, якість, розмір, поворот, куди).
+    /// Converting images: the files and the parameters (format, quality, size, rotation, where to).
     Convert(Vec<PathBuf>, Box<ConvForm>),
     CopyFilter(Vec<PathBuf>, PathBuf, Box<crate::copyfilter::CopyFilter>),
     Format(usize, Box<FolderFormat>),
-    /// Невідомий сервер SFTP: (адреса, відбиток ключа).
+    /// An unknown SFTP server: (address, key fingerprint).
     HostKey { base: String, fp: String },
     Hotkeys,
     About,
@@ -284,14 +286,14 @@ pub enum Dialog {
     Attrs(Box<AttrDlg>),
     Split(Box<SplitDlg>),
     TypeSummary(Vec<(String, usize, u64)>),
-    /// Назва колекції: нова (з файлами `add`) або перейменування `rename`.
+    /// Name of a collection: a new one (with the files `add`) or the renaming of `rename`.
     CollectionName { text: String, first: bool, add: Vec<PathBuf>, rename: Option<String> },
-    /// Назва нової розкладки.
+    /// Name of a new layout.
     LayoutName { text: String, first: bool },
-    /// Назва нової групи вкладок панелі `pane`.
+    /// Name of a new tab group of the pane `pane`.
     TabGroupName { pane: usize, text: String, first: bool },
     TabLabel { pane: usize, idx: usize, text: String, first: bool },
-    /// Назва нового ZIP-архіву.
+    /// Name of a new ZIP archive.
     ZipName { text: String, first: bool, files: Vec<PathBuf>, dir: PathBuf },
 }
 

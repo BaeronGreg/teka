@@ -1,4 +1,4 @@
-//! Обгортки над Win32 / Shell API: диски, іконки, назви типів, файлові операції, буфер обміну.
+//! Wrappers over the Win32 / Shell API: drives, icons, type names, file operations, clipboard.
 #![allow(clippy::missing_safety_doc)]
 
 use std::cmp::Ordering;
@@ -53,7 +53,7 @@ fn from_wide(buf: &[u16]) -> String {
     String::from_utf16_lossy(&buf[..n])
 }
 
-/// Викликати один раз на старті: без системних вікон «вставте диск», COM у режимі STA.
+/// Call once at start-up: without the system “insert a disk” windows, COM in STA mode.
 pub fn init() {
     unsafe {
         SetErrorMode(0x0001 | 0x8000); // SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX
@@ -95,7 +95,7 @@ mod tests {
         create_shortcut(&target, &lnk).unwrap();
         let info = read_shortcut(&lnk).expect("ярлик читається");
         assert!(info.is_path, "{info:?}");
-        // TEMP на CI — коротке ім'я (RUNNER~1), ярлик повертає повне: порівнюємо канонічні шляхи
+        // TEMP on CI is a short name (RUNNER~1), the shortcut returns the full one: compare canonical paths
         let same = |a: &str, b: &Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok();
         assert!(same(&info.target, &target), "{info:?}");
         assert!(same(&info.dir, &base), "{info:?}");
@@ -113,7 +113,7 @@ mod tests {
         std::fs::write(&f, "привіт").unwrap();
         file_op(FileOp::Copy, &[f.clone()], Some(&b)).unwrap();
         assert!(b.join("файл.txt").exists() && f.exists());
-        // копія в ту саму теку — Windows перейменує («файл - Копія.txt»)
+        // a copy into the same folder — Windows renames it (“file - Copy.txt”)
         file_op(FileOp::Copy, &[f.clone()], Some(&a)).unwrap();
         assert_eq!(std::fs::read_dir(&a).unwrap().count(), 2);
         file_op(FileOp::Move, &[f.clone()], Some(&b.join("sub"))).unwrap_or(());
@@ -125,13 +125,13 @@ mod tests {
         assert_eq!(net_root(Path::new(r"\\srv\share\a\b")), Some(PathBuf::from(r"\\srv\share\")));
         assert!(net_root(Path::new(r"C:\Windows")).is_none());
         assert!(!is_net_root(Path::new(r"C:\")));
-        // збережений, але не підключений диск (0.47.1)
+        // a saved but not connected drive (0.47.1)
         assert_eq!(drives::remote_name('Z', r"\\nas\photos"), r"photos (\\nas) (Z:)");
         assert_eq!(drives::remote_name('Z', r"\\nas"), r"\\nas (Z:)");
         assert!(!is_net_root(Path::new(r"C:\Windows")));
         assert!(dir_available(Path::new(r"C:\Windows")));
         assert!(!dir_available(Path::new(r"C:\немає такої")));
-        // недоступний сервер: відповідь одразу, а не після тайм-ауту мережі
+        // an unavailable server: the answer comes at once, not after the network timeout
         let t = std::time::Instant::now();
         assert!(!dir_available(Path::new(r"\\192.0.2.1\share\тека")));
         assert!(t.elapsed() < std::time::Duration::from_secs(1));
@@ -143,7 +143,7 @@ mod tests {
         assert!(!drives().is_empty());
         assert!(icon_rgba("file.txt", 0x80, true, false).is_some());
         assert!(icon_rgba("file.txt", 0x80, true, true).is_some_and(|(w, _, _)| w >= 32));
-        // шпалери Windows можуть бути відсутні (Windows Server у CI) — тоді частину з JPEG пропускаємо
+        // the Windows wallpaper may be missing (Windows Server on CI) — then skip the part with the JPEG
         let jpg = Path::new(r"C:\Windows\Web\Wallpaper\Windows\img0.jpg");
         if jpg.is_file() {
             jpeg_meta(jpg);
@@ -162,7 +162,7 @@ mod tests {
 
     fn jpeg_meta(jpg: &Path) {
         let props = file_properties(jpg);
-        // метадані: запис і читання на копії JPEG
+        // metadata: writing and reading on a copy of a JPEG
         let tmp = std::env::temp_dir().join(format!("teka-meta-{}.jpg", std::process::id()));
         std::fs::copy(jpg, &tmp).unwrap();
         com_init();

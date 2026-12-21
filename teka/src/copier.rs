@@ -1,14 +1,13 @@
-//! Власний рушій копіювання й переміщення (замість вікна Windows): прогрес із швидкістю й часом,
-//! пауза, скасування, діалог «Файл уже існує».
-//! Працює в потоці черги `jobs.rs`; головне вікно читає `current()` і показує прогрес і питання.
-//! Файли — `CopyFileExW` (зберігає атрибути й час, звітує про прогрес); переміщення в межах тома —
-//! миттєве перейменування.
-//! Пришвидшення (0.46.16): великі файли (від 256 МБ) — без кешу Windows (`COPY_FILE_NO_BUFFERING`),
-//! між SSD і мережевими теками — кілька файлів водночас (`Pool`, `win::copy_threads_auto`). Питання про
-//! конфлікти лишаються в потоці черги: він вирішує, куди класти файл, а копіюють потоки пулу.
-//! Помилки (0.46.16): файл, що не скопіювався, — питання «Повторити / Пропустити / Пропускати всі такі /
-//! Скасувати» (`Failure`, одне водночас — `ask_lock`; «Повторити» повторює й файли інших потоків, що впали
-//! тим часом); перед стартом — перевірка вільного місця; пропущені файли — у підсумок (`take_summary`).
+//! Our own copy and move engine (instead of the Windows window): progress with speed and time, pause, cancel, the
+//! “File already exists” dialog. It runs in the thread of the queue `jobs.rs`; the main window reads `current()` and
+//! shows the progress and the questions. Files — `CopyFileExW` (keeps attributes and times, reports progress);
+//! moving within a volume is an instant rename. Speed-ups (0.46.16): big files (from 256 MB) — without the Windows
+//! cache (`COPY_FILE_NO_BUFFERING`), between SSDs and network folders — several files at once (`Pool`,
+//! `win::copy_threads_auto`). Questions about conflicts stay in the queue thread: it decides where to put a file,
+//! and the pool threads copy. Errors (0.46.16): for a file that was not copied there is a question “Retry / Skip /
+//! Skip all like this / Cancel” (`Failure`, one at a time — `ask_lock`; “Retry” also repeats the files of other
+//! threads that failed meanwhile); before the start — a check of the free space; skipped files go to the summary
+//! (`take_summary`).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -18,31 +17,31 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::jobs::Undo;
 use crate::win::wide;
 
-/// Що робити з файлом, який уже є.
+/// What to do with a file that already exists.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Answer {
     Replace,
     Skip,
-    /// Нова копія отримає назву «назва (2).ext».
+    /// The new copy gets the name “name (2).ext”.
     RenameNew,
-    /// Замінити, лише якщо новий файл новіший.
+    /// Replace only if the new file is newer.
     KeepNewer,
-    /// Нова копія отримає назву з `Progress::rename_to` (ручне перейменування).
+    /// The new copy gets the name from `Progress::rename_to` (renaming by hand).
     RenameTo,
     Cancel,
 }
 
-/// Що робити з файлом, який не вдалося скопіювати.
+/// What to do with a file that could not be copied.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum OnError {
     Retry,
     Skip,
-    /// Пропускати всі файли з тією самою причиною (кодом помилки).
+    /// Skip all files with the same reason (error code).
     SkipAll,
     Cancel,
 }
 
-/// Питання «не вдалося скопіювати» (`space` — перед стартом: не вистачає місця).
+/// The “could not copy” question (`space` — before the start: not enough space).
 #[derive(Clone)]
 pub struct Failure {
     pub src: PathBuf,
@@ -52,7 +51,7 @@ pub struct Failure {
     pub space: bool,
 }
 
-/// Підсумок операції з пропущеними файлами: (звідки, куди, причина) і інші помилки.
+/// Summary of an operation with skipped files: (from, to, reason) and other errors.
 pub struct Summary {
     pub mv: bool,
     pub failed: Vec<(PathBuf, PathBuf, String)>,
@@ -61,12 +60,12 @@ pub struct Summary {
 
 static SUMMARY: Mutex<Option<Summary>> = Mutex::new(None);
 
-/// Підсумок останньої операції, якщо щось пропущено (забирається один раз — для вікна підсумку).
+/// Summary of the last operation if something was skipped (taken once — for the summary window).
 pub fn take_summary() -> Option<Summary> {
     SUMMARY.lock().unwrap().take()
 }
 
-/// Питання про конфлікт назв.
+/// A question about a name conflict.
 #[derive(Clone)]
 pub struct Conflict {
     pub src: PathBuf,
@@ -86,49 +85,52 @@ pub struct Progress {
     pub paused: AtomicBool,
     pub cancel: AtomicBool,
     pub current: Mutex<String>,
-    /// Файли, що копіюються зараз (у кількох потоках — кілька).
+    /// Files being copied now (several with several threads).
     pub active: Mutex<Vec<String>>,
-    /// Скільки потоків копіюють (1 — по одному файлу).
+    /// How many threads are copying (1 — file by file).
     pub threads: AtomicU64,
-    /// Звідки й куди (для вікна прогресу).
+    /// From where and to where (for the progress window).
     pub from: String,
     pub to: String,
     started: Instant,
-    /// Час, проведений на паузі або в очікуванні відповіді (не рахується у швидкість).
+    /// Time spent paused or waiting for an answer (not counted in the speed).
     idle_ms: AtomicU64,
-    /// Мітка (мс від початку) останнього обліку паузи: кілька потоків на паузі рахують час один раз.
+    /// Mark (ms from the start) of the last pause accounting: several paused threads count the time once.
     idle_mark: AtomicU64,
-    /// Остання швидкість поза паузою (біти f64): на паузі час простою додається стрибками, і швидкість «повзала» б.
+    /// The last speed outside a pause (the bits of an f64): while paused the idle time is added in jumps, and the
+    /// speed would “creep”.
     last_speed: AtomicU64,
     pub conflict: Mutex<Option<Conflict>>,
     answer: Mutex<Option<(Answer, bool)>>,
     cv: Condvar,
-    /// Власна назва для `Answer::RenameTo`.
+    /// The own name for `Answer::RenameTo`.
     pub rename_to: Mutex<Option<String>>,
-    /// Питання про помилку й відповідь на нього (своя `Condvar`: одна змінна умови — один м'ютекс).
+    /// The question about an error and the answer to it (a `Condvar` of its own: one condition variable — one
+    /// mutex).
     pub failure: Mutex<Option<Failure>>,
     err_answer: Mutex<Option<OnError>>,
     err_cv: Condvar,
-    /// Одне питання про помилку водночас (потоки пулу чекають черги).
+    /// One question about an error at a time (the pool threads wait their turn).
     ask_lock: Mutex<()>,
-    /// Лічильник відповідей і остання відповідь: потік, що впав, поки питали інший, повторює без питання.
+    /// Counter of answers and the last answer: a thread that failed while another was being asked about repeats
+    /// without a question.
     err_gen: AtomicU64,
     last_err: AtomicU8,
-    /// Коди помилок, які вирішено пропускати («Пропускати всі такі»).
+    /// Error codes that were decided to be skipped (“Skip all like this”).
     skip_codes: Mutex<Vec<i32>>,
-    /// Пропущені файли: (звідки, куди, причина).
+    /// Skipped files: (from, to, reason).
     pub failed: Mutex<Vec<(PathBuf, PathBuf, String)>>,
 }
 
 static CURRENT: Mutex<Option<Arc<Progress>>> = Mutex::new(None);
-/// «Налаштування → Копіювання»: типова відповідь на конфлікт (0 — питати) і зняття «лише читання».
+/// “Settings → Copying”: the default answer to a conflict (0 — ask) and removing “read-only”.
 static CONFLICT: AtomicU8 = AtomicU8::new(0);
 static CLEAR_RO: AtomicBool = AtomicBool::new(false);
-/// Великі файли без кешу Windows.
+/// Big files without the Windows cache.
 static UNBUFFERED: AtomicBool = AtomicBool::new(true);
-/// Скільки файлів копіювати водночас: 0 — залежно від дисків, 1 — по одному, 2…8.
+/// How many files to copy at once: 0 — depending on the drives, 1 — one by one, 2…8.
 static THREADS: AtomicU8 = AtomicU8::new(0);
-/// Поріг для копіювання без кешу.
+/// Threshold for copying without the cache.
 const BIG: u64 = 256 << 20;
 
 pub fn set_prefs(conflict: u8, clear_ro: bool, unbuffered: bool, threads: u8) {
@@ -149,7 +151,7 @@ fn default_answer() -> Option<Answer> {
 }
 static CTX: OnceLock<eframe::egui::Context> = OnceLock::new();
 
-/// Контекст для перемальовування вікна з потоку копіювання.
+/// The context for repainting the window from the copy thread.
 pub fn set_ctx(ctx: eframe::egui::Context) {
     let _ = CTX.set(ctx);
 }
@@ -160,8 +162,8 @@ fn repaint() {
     }
 }
 
-/// Поточна операція (для рядка стану й діалогу).
-/// Тести, що запускають `run`, не можуть іти паралельно: `CURRENT` один на процес.
+/// The current operation (for the status bar and the dialog). Tests that call `run` cannot go in parallel: there is
+/// one `CURRENT` per process.
 #[cfg(test)]
 pub static TEST_LOCK: Mutex<()> = Mutex::new(());
 
@@ -170,14 +172,14 @@ pub fn current() -> Option<Arc<Progress>> {
 }
 
 impl Progress {
-    /// Відповісти на питання про конфлікт (`all` — для всіх наступних).
-    /// Відповідь «перейменувати новий на …» з власною назвою.
+    /// Answer a question about a conflict (`all` — for all the next ones). The answer “rename the new one to …” with
+    /// an own name.
     pub fn answer_rename(&self, name: String) {
         *self.rename_to.lock().unwrap() = Some(name);
         self.answer(Answer::RenameTo, false);
     }
 
-    /// Відповісти на питання про помилку.
+    /// Answer a question about an error.
     pub fn answer_error(&self, a: OnError) {
         *self.err_answer.lock().unwrap() = Some(a);
         *self.failure.lock().unwrap() = None;
@@ -190,8 +192,7 @@ impl Progress {
         self.cv.notify_all();
     }
 
-    /// Байт за секунду (без пауз).
-    /// Копіювання стоїть: пауза або питання «файл уже існує».
+    /// Bytes per second (without pauses). The copying stands still: a pause or the question “file already exists”.
     pub fn waiting(&self) -> bool {
         self.paused.load(Ordering::Relaxed) || self.conflict.lock().unwrap().is_some() || self.failure.lock().unwrap().is_some()
     }
@@ -223,7 +224,7 @@ impl Progress {
         }
     }
 
-    /// Залишилось секунд (оцінка).
+    /// Seconds left (an estimate).
     pub fn eta(&self) -> Option<u64> {
         let s = self.speed();
         (s > 1.0).then(|| ((self.total.load(Ordering::Relaxed).saturating_sub(self.done.load(Ordering::Relaxed))) as f64 / s) as u64)
@@ -232,7 +233,7 @@ impl Progress {
     fn wait_if_paused(&self) {
         while self.paused.load(Ordering::Relaxed) && !self.cancel.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(100));
-            // кожен потік додає лише час від попередньої мітки будь-якого потоку
+            // every thread adds only the time since the previous mark of any thread
             let now = self.started.elapsed().as_millis() as u64;
             let prev = self.idle_mark.swap(now, Ordering::Relaxed);
             self.idle_ms.fetch_add(now.saturating_sub(prev).min(150), Ordering::Relaxed);
@@ -242,18 +243,18 @@ impl Progress {
 
 struct Run {
     p: Arc<Progress>,
-    /// Рішення «для всіх».
+    /// The “for all” decision.
     all: Option<Answer>,
     errors: Vec<String>,
-    /// Потоки копіювання (None — копіювати тут, по одному файлу).
+    /// The copy threads (None — copy here, file by file).
     pool: Option<Pool>,
-    /// Позначка «щось не вдалося» для поточного елемента верхнього рівня (пул ставить її пізніше).
+    /// The “something failed” mark for the current top-level item (the pool sets it later).
     top_fail: Arc<AtomicBool>,
-    /// Теки-джерела переміщення: прибираються в кінці, коли пул докопіює (порожні — `remove_dir`).
+    /// Source folders of a move: removed at the end, when the pool finishes copying (empty ones — `remove_dir`).
     rm_dirs: Vec<PathBuf>,
 }
 
-/// Файл для потоку пулу.
+/// A file for a pool thread.
 struct Task {
     src: PathBuf,
     dst: PathBuf,
@@ -306,7 +307,7 @@ impl Pool {
         Pool { tx: Some(tx), hs, errors }
     }
 
-    /// Дочекатися всіх файлів; помилки потоків.
+    /// Wait for all files; errors of the threads.
     fn finish(mut self) -> Vec<String> {
         drop(self.tx.take());
         for h in self.hs.drain(..) {
@@ -316,7 +317,7 @@ impl Pool {
     }
 }
 
-/// Спитати, що робити з помилкою, і дочекатися відповіді (або скасування).
+/// Ask what to do about an error and wait for the answer (or a cancel).
 fn ask_error(p: &Arc<Progress>, f: Failure) -> OnError {
     if !f.space && p.skip_codes.lock().unwrap().contains(&f.code) {
         return OnError::Skip;
@@ -377,7 +378,7 @@ impl Run {
     }
 }
 
-/// Вільна назва: «назва (2).ext», «назва (3).ext»…
+/// A free name: “name (2).ext”, “name (3).ext”…
 pub fn unique_name(p: &Path) -> PathBuf {
     let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
@@ -404,7 +405,7 @@ fn scan(p: &Path, files: &mut u64, bytes: &mut u64) {
 
 struct Cb {
     p: Arc<Progress>,
-    /// Скільки байтів цього файлу вже враховано в `done`.
+    /// How many bytes of this file are already counted in `done`.
     last: AtomicU64,
 }
 
@@ -421,7 +422,7 @@ unsafe extern "system" fn progress_cb(
 ) -> u32 {
     let cb = &*(data as *const Cb);
     if cfg!(debug_assertions) && std::env::var_os("TEKA_COPY_SLOW").is_some() {
-        std::thread::sleep(Duration::from_millis(25)); // перевірка вікна ходу: штучно повільне копіювання
+        std::thread::sleep(Duration::from_millis(25)); // check of the progress window: artificially slow copying
     }
     let t = transferred as u64;
     let prev = cb.last.swap(t, Ordering::Relaxed);
@@ -434,7 +435,7 @@ unsafe extern "system" fn progress_cb(
     }
 }
 
-/// Скопіювати один файл (у будь-якому потоці). None — вдалося; Some("") — скасовано; інакше текст помилки.
+/// Copy one file (in any thread). None — done; Some("") — cancelled; otherwise the error text.
 fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path) -> Option<String> {
     use windows_sys::Win32::Storage::FileSystem::CopyFileExW;
     let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -446,7 +447,8 @@ fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path) -> Option<String> {
         let ok = unsafe { CopyFileExW(wide(src).as_ptr(), wide(dst).as_ptr(), Some(progress_cb), &cb as *const Cb as *const _, std::ptr::null_mut(), flags) } != 0;
         (ok, std::io::Error::last_os_error(), cb.last.load(Ordering::Relaxed))
     };
-    // великі файли — без кешу Windows (COPY_FILE_NO_BUFFERING): не витісняють з пам'яті все інше й ідуть рівніше
+    // big files — without the Windows cache (COPY_FILE_NO_BUFFERING): they do not push everything else out of memory
+    // and go more evenly
     let big = UNBUFFERED.load(Ordering::Relaxed) && size >= BIG;
     let undo = |counted: u64| {
         p.done.fetch_sub(counted.min(p.done.load(Ordering::Relaxed)), Ordering::Relaxed);
@@ -454,15 +456,15 @@ fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path) -> Option<String> {
     let (ok, err, counted) = loop {
         let (mut ok, mut err, mut counted) = attempt(if big { 0x1000 } else { 0 });
         if !ok && big && !p.cancel.load(Ordering::Relaxed) {
-            // деякі файлові системи й мережеві теки не вміють без кешу — ще раз звичайно
+            // some file systems and network folders cannot do without the cache — once more in the ordinary way
             undo(counted);
             (ok, err, counted) = attempt(0);
         }
         if ok || p.cancel.load(Ordering::Relaxed) {
             break (ok, err, counted);
         }
-        // не вдалося: спитати (одне питання водночас); якщо тим часом на іншу помилку відповіли
-        // «Повторити» (напр. звільнили місце), повторити й цей файл без нового питання
+        // failed: ask (one question at a time); if meanwhile another error was answered with “Retry” (e.g. space was
+        // freed), repeat this file too without a new question
         let code = err.raw_os_error().unwrap_or(0);
         let g0 = p.err_gen.load(Ordering::Relaxed);
         let a = {
@@ -508,7 +510,8 @@ fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path) -> Option<String> {
     }
 }
 
-/// Файл: у пул (якщо є) або тут же. Під час переміщення джерело видаляється після вдалого копіювання.
+/// A file: into the pool (if there is one) or right here. When moving, the source is deleted after a successful
+/// copy.
 fn copy_file(run: &mut Run, src: &Path, dst: &Path, mv: bool) -> bool {
     if let Some(tx) = run.pool.as_ref().and_then(|p| p.tx.as_ref()) {
         let _ = tx.send(Task { src: src.to_path_buf(), dst: dst.to_path_buf(), mv, fail: run.top_fail.clone() });
@@ -530,13 +533,13 @@ fn copy_file(run: &mut Run, src: &Path, dst: &Path, mv: bool) -> bool {
     }
 }
 
-/// Куди класти файл з урахуванням конфлікту; None — пропустити.
+/// Where to put a file with regard to a conflict; None — skip.
 fn resolve(run: &mut Run, src: &Path, dst: PathBuf) -> Option<PathBuf> {
     if !dst.exists() {
         return Some(dst);
     }
     if src == dst {
-        return Some(unique_name(&dst)); // копія в ту саму теку
+        return Some(unique_name(&dst)); // a copy into the same folder
     }
     match run.ask(src, &dst) {
         Answer::Replace => Some(dst),
@@ -558,7 +561,7 @@ fn resolve(run: &mut Run, src: &Path, dst: PathBuf) -> Option<PathBuf> {
     }
 }
 
-/// Скопіювати (або перемістити копіюванням) дерево; повертає, чи вдалося все.
+/// Copy (or move by copying) a tree; returns whether everything succeeded.
 fn copy_tree(run: &mut Run, src: &Path, dst: &Path, mv: bool) -> bool {
     if run.p.cancel.load(Ordering::Relaxed) {
         return false;
@@ -590,7 +593,7 @@ fn copy_tree(run: &mut Run, src: &Path, dst: &Path, mv: bool) -> bool {
             }
         }
         if mv && all_ok {
-            run.rm_dirs.push(src.to_path_buf()); // після вмісту — порядок «спершу вкладені»
+            run.rm_dirs.push(src.to_path_buf()); // after the content — the order is “nested ones first”
         }
         all_ok
     } else {
@@ -603,7 +606,7 @@ fn same_volume(a: &Path, b: &Path) -> bool {
     root(a).is_some() && root(a) == root(b)
 }
 
-/// Копіювати або перемістити `paths` у теку `dest`. Повертає відміну (для журналу).
+/// Copy or move `paths` to the folder `dest`. Returns the undo (for the log).
 pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>, String> {
     let p = Arc::new(Progress {
         mv,
@@ -638,7 +641,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
     *CURRENT.lock().unwrap() = Some(p.clone());
     repaint();
     let mut run = Run { p: p.clone(), all: default_answer(), errors: Vec::new(), pool: None, top_fail: Arc::default(), rm_dirs: Vec::new() };
-    // що переносити миттєво (переміщення в межах тома), а що копіювати
+    // what to move instantly (moving within a volume) and what to copy
     let (mut files, mut bytes) = (0u64, 0u64);
     for s in &paths {
         if !(mv && same_volume(s, &dest)) {
@@ -647,7 +650,8 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
     }
     p.files_total.store(files, Ordering::Relaxed);
     p.total.store(bytes, Ordering::Relaxed);
-    // вільне місце — до початку, а не на 90 % (заміна наявних файлів звільнить трохи, тож це лише попередження)
+    // free space — before the start, not at 90 % (replacing existing files will free some, so this is only a
+    // warning)
     if bytes > 0 {
         loop {
             let Some(free) = crate::win::free_bytes(&dest) else { break };
@@ -662,7 +666,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
                 space: true,
             };
             if ask_error(&p, f) != OnError::Retry {
-                break; // «Копіювати все одно» або скасування
+                break; // “Copy anyway” or a cancel
             }
         }
     }
@@ -677,7 +681,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
         run.pool = Some(Pool::new(&p, n));
     }
     let mut created: Vec<PathBuf> = Vec::new();
-    // переміщене: (куди, звідки, чи вдалося тут, позначка помилок пулу)
+    // what was moved: (to, from, whether it succeeded here, the pool's error mark)
     let mut moved_pending: Vec<(PathBuf, PathBuf, bool, Arc<AtomicBool>)> = Vec::new();
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     for s in &paths {
@@ -687,7 +691,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
         let Some(name) = s.file_name() else { continue };
         let d = dest.join(name);
         if mv && s.parent() == Some(dest.as_path()) {
-            continue; // переміщення в ту саму теку — нічого не робити
+            continue; // moving into the same folder — do nothing
         }
         if dest.starts_with(s) {
             run.errors.push(format!("Не можна скопіювати «{}» саму в себе", s.display()));
@@ -695,7 +699,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
         }
         let is_dir = s.is_dir();
         let existed = d.exists();
-        // теки зливаються, файли — питання
+        // folders are merged, files — a question
         let target = if is_dir && existed && s != &d { Some(d.clone()) } else { resolve(&mut run, s, d.clone()) };
         let Some(t) = target else { continue };
         if mv && same_volume(s, &dest) && !t.exists() {
@@ -714,7 +718,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
             }
         }
         if t.exists() && !is_dir {
-            // замінюємо існуючий файл
+            // replace an existing file
         }
         let new_top = !t.exists();
         run.top_fail = Arc::default();
@@ -728,7 +732,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
     if let Some(pool) = run.pool.take() {
         run.errors.extend(pool.finish());
     }
-    // теки-джерела переміщення — лише порожні (файл, що не скопіювався, лишає теку на місці)
+    // source folders of a move — only empty ones (a file that was not copied leaves its folder in place)
     for d in &run.rm_dirs {
         let _ = std::fs::remove_dir(d);
     }
@@ -738,7 +742,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
         }
     }
     *CURRENT.lock().unwrap() = None;
-    // підсумок для вікна «Не все скопійовано» (після скасування — ні: користувач сам зупинив)
+    // the summary for the “Not everything was copied” window (not after a cancel: the user stopped it themselves)
     let failed = std::mem::take(&mut *p.failed.lock().unwrap());
     if !p.cancel.load(Ordering::Relaxed) && !failed.is_empty() {
         let shown: Vec<String> = failed.iter().map(|(s, _, e)| format!("«{}»: {}", s.display(), e)).collect();
@@ -775,7 +779,7 @@ mod tests {
         std::fs::write(a.join("1.txt"), "новий").unwrap();
         std::fs::write(a.join("тека").join("глибше").join("2.txt"), "два").unwrap();
         std::fs::write(b.join("1.txt"), "старий").unwrap();
-        // конфлікт: відповідаємо з іншого потоку «перейменувати»
+        // a conflict: answer “rename” from another thread
         let h = std::thread::spawn(|| loop {
             if let Some(p) = current() {
                 if p.conflict.lock().unwrap().is_some() {
@@ -791,7 +795,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(b.join("1 (2).txt")).unwrap(), "новий");
         assert_eq!(std::fs::read_to_string(b.join("тека").join("глибше").join("2.txt")).unwrap(), "два");
         assert!(matches!(undo, Some(Undo::Recycle(ref v)) if v.len() == 2));
-        // ручне перейменування в діалозі заміни
+        // renaming by hand in the replace dialog
         let h = std::thread::spawn(|| loop {
             if let Some(p) = current() {
                 if p.conflict.lock().unwrap().is_some() {
@@ -804,10 +808,10 @@ mod tests {
         run(vec![a.join("1.txt")], b.clone(), false).unwrap();
         h.join().unwrap();
         assert_eq!(std::fs::read_to_string(b.join("власна.txt")).unwrap(), "новий");
-        // копія в ту саму теку
+        // a copy into the same folder
         run(vec![a.join("1.txt")], a.clone(), false).unwrap();
         assert!(a.join("1 (2).txt").exists());
-        // переміщення в межах тома — перейменуванням
+        // moving within a volume — by renaming
         std::fs::create_dir_all(b.join("sub")).unwrap();
         let u = run(vec![a.join("тека")], b.join("sub"), true).unwrap();
         assert!(!a.join("тека").exists() && b.join("sub").join("тека").join("глибше").join("2.txt").exists());
@@ -825,7 +829,7 @@ mod tests {
         std::fs::create_dir_all(&b).unwrap();
         let f = a.join("busy.txt");
         std::fs::write(&f, "дані").unwrap();
-        // відповідач: чекає питання про помилку й відповідає по черзі
+        // the answerer: waits for a question about an error and answers in turn
         let wait_failure = || {
             for _ in 0..200 {
                 if let Some(p) = current() {
@@ -837,7 +841,7 @@ mod tests {
             }
             panic!("немає питання про помилку");
         };
-        // 1) файл зайнятий (без спільного доступу) → питання → звільнили → «Повторити» → скопійовано
+        // 1) the file is busy (no shared access) → a question → released → “Retry” → copied
         let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&f).unwrap();
         let (f2, b2) = (f.clone(), b.clone());
         let h = std::thread::spawn(move || run(vec![f2], b2, false));
@@ -848,7 +852,7 @@ mod tests {
         h.join().unwrap().unwrap();
         assert_eq!(std::fs::read_to_string(b.join("busy.txt")).unwrap(), "дані");
         assert!(take_summary().is_none());
-        // 2) знову зайнятий → «Пропустити» → помилка й підсумок з цим файлом
+        // 2) busy again → “Skip” → an error and a summary with this file
         std::fs::remove_file(b.join("busy.txt")).unwrap();
         let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&f).unwrap();
         let (f2, b2) = (f.clone(), b.clone());
@@ -876,14 +880,14 @@ mod tests {
         let mut pm = std::fs::metadata(&ro).unwrap().permissions();
         pm.set_readonly(true);
         std::fs::set_permissions(&ro, pm).unwrap();
-        // «пропускати» — без діалогу; знімати «лише читання»
+        // “skip” — without a dialog; remove “read-only”
         set_prefs(2, true, true, 0);
         let r = run(vec![a.join("1.txt"), ro.clone()], b.clone(), false);
         set_prefs(0, false, true, 0);
         r.unwrap();
         assert_eq!(std::fs::read_to_string(b.join("1.txt")).unwrap(), "старий");
         assert!(!std::fs::metadata(b.join("ro.txt")).unwrap().permissions().readonly());
-        // «перейменовувати новий»
+        // “rename the new one”
         set_prefs(3, false, true, 0);
         let r = run(vec![a.join("1.txt")], b.clone(), false);
         set_prefs(0, false, true, 0);
@@ -896,8 +900,8 @@ mod tests {
         std::fs::remove_dir_all(&base).unwrap();
     }
 
-    /// Замір швидкості (не входить у звичайні тести): TEKA_BENCH_SRC=<тека> TEKA_BENCH_DST=<тека>
-    /// cargo test --release bench_copy -- --ignored --nocapture. Копіює вміст SRC у DST (типові налаштування).
+    /// Measuring the speed (not a part of the ordinary tests): TEKA_BENCH_SRC=<folder> TEKA_BENCH_DST=<folder> cargo
+    /// test --release bench_copy -- --ignored --nocapture. Copies the content of SRC to DST (default settings).
     #[test]
     #[ignore]
     fn bench_copy() {

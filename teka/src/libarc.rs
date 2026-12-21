@@ -1,10 +1,10 @@
-//! Читання RAR, 7z, TAR та інших архівів засобами самої Windows (0.46): `archiveint.dll` — це
-//! libarchive, яким користуються вбудований `tar.exe` і Провідник. Ім'я й функції — з libarchive;
-//! документації для сторонніх програм немає, тому все береться динамічно, а якщо бібліотеки чи
-//! функції немає — архів відкривається через 7z.exe або не відкривається як тека (`supports`).
+//! Reading RAR, 7z, TAR and other archives by means of Windows itself (0.46): `archiveint.dll` is libarchive, used
+//! by the built-in `tar.exe` and Explorer. The name and the functions are those of libarchive; there is no
+//! documentation for third-party programs, so everything is loaded dynamically, and if there is no library or
+//! function — the archive is opened through 7z.exe or does not open as a folder (`supports`).
 //!
-//! Чужий архів розбирає окремий процес (`Teka.exe --arc …`, `serve`): зіпсований чи зловмисний файл може
-//! обвалити бібліотеку, і тоді завершиться лише він, а не «Тека» з відкритими вкладками й копіюванням.
+//! A foreign archive is parsed by a separate process (`Teka.exe --arc …`, `serve`): a damaged or malicious file can
+//! crash the library, and then only that process ends, not Teka with open tabs and copying.
 
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::path::{Path, PathBuf};
@@ -25,7 +25,7 @@ struct Api {
     rar: unsafe extern "C" fn(Arc) -> c_int,
     rar5: unsafe extern "C" fn(Arc) -> c_int,
     raw: unsafe extern "C" fn(Arc) -> c_int,
-    /// Формат поточного елемента (`ARCHIVE_FORMAT_RAW` = 0x90000).
+    /// Format of the current item (`ARCHIVE_FORMAT_RAW` = 0x90000).
     format: unsafe extern "C" fn(Arc) -> c_int,
     open: unsafe extern "C" fn(Arc, *const u16, usize) -> c_int,
     next: unsafe extern "C" fn(Arc, *mut Ent) -> c_int,
@@ -34,7 +34,7 @@ struct Api {
     name_u: unsafe extern "C" fn(Ent) -> *const c_char,
     size: unsafe extern "C" fn(Ent) -> i64,
     has_size: unsafe extern "C" fn(Ent) -> c_int,
-    /// `time_t`: у 64-розрядній Windows — 64 біти.
+    /// `time_t`: 64 bits in 64-bit Windows.
     mtime: unsafe extern "C" fn(Ent) -> i64,
     kind: unsafe extern "C" fn(Ent) -> u16,
     locked: unsafe extern "C" fn(Ent) -> c_int,
@@ -46,7 +46,7 @@ fn api() -> Option<&'static Api> {
     static API: OnceLock<Option<Api>> = OnceLock::new();
     API.get_or_init(|| unsafe {
         use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
-        // лише System32: бібліотека з такою назвою поруч з архівом чи з exe не підхопиться
+        // only System32: a library with this name next to the archive or the exe will not be picked up
         let h = LoadLibraryExW(crate::win::wide("archiveint.dll").as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
         if h.is_null() {
             return None;
@@ -84,14 +84,14 @@ fn api() -> Option<&'static Api> {
     .as_ref()
 }
 
-/// Стиснений один файл (не архів з переліком): «звіт.txt.gz».
+/// A single compressed file (not an archive with a listing): “report.txt.gz”.
 const SINGLE: &[&str] = &["gz", "bz2", "xz", "zst", "lzma"];
 
 fn ext(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
-/// Чи прочитає цей файл бібліотека Windows. У старіших Windows 10 вона зібрана без LZMA чи Zstandard.
+/// Whether the Windows library can read this file. In older Windows 10 it is built without LZMA or Zstandard.
 pub fn supports(p: &Path) -> bool {
     let Some(a) = api() else { return false };
     let ver = unsafe { CStr::from_ptr((a.version)()) }.to_string_lossy().into_owned();
@@ -100,9 +100,9 @@ pub fn supports(p: &Path) -> bool {
         "bz2" | "tbz" | "tbz2" => ver.contains("bz2lib"),
         "7z" | "xz" | "txz" | "lzma" => ver.contains("liblzma"),
         "zst" => ver.contains("libzstd"),
-        // багатотомні RAR бібліотека не збирає — їх відкриває архіватор
+        // the library does not assemble multi-volume RARs — an archiver opens them
         "rar" if multivolume(p) => false,
-        // RAR5 — з libarchive 3.4
+        // RAR5 — since libarchive 3.4
         "rar" => {
             let v: Vec<u32> = ver.split("libarchive ").nth(1).unwrap_or("").split(|c: char| !c.is_ascii_digit()).take(2).filter_map(|x| x.parse().ok()).collect();
             v.as_slice() >= [3, 4].as_slice()
@@ -111,7 +111,7 @@ pub fn supports(p: &Path) -> bool {
     }
 }
 
-/// «фільм.part1.rar», «фільм.part02.rar».
+/// “movie.part1.rar”, “movie.part02.rar”.
 fn multivolume(p: &Path) -> bool {
     let s = p.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
     s.rsplit_once(".part").is_some_and(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
@@ -119,8 +119,8 @@ fn multivolume(p: &Path) -> bool {
 
 type Row = (String, bool, u64, Option<SystemTime>);
 
-/// Процес-читач, що чекає наступних запитів (0.46.3): запуск нового `Teka.exe` для кожного архіву
-/// коштував ~75 мс — більше, ніж сам перелік 7z. Захист той самий: бібліотека працює не в «Теці».
+/// A reader process that waits for further requests (0.46.3): starting a new `Teka.exe` for every archive cost ~75
+/// ms — more than a 7z listing itself. The protection is the same: the library does not run inside Teka.
 struct Helper {
     child: std::process::Child,
     tx: std::process::ChildStdin,
@@ -134,9 +134,9 @@ impl Drop for Helper {
     }
 }
 
-/// Вільні процеси-читачі (не більше двох; зайняті тим часом — окремі).
+/// Free reader processes (no more than two; busy ones meanwhile are separate).
 static IDLE: std::sync::Mutex<Vec<Helper>> = std::sync::Mutex::new(Vec::new());
-/// Скільки процес-читач чекає без роботи, перш ніж завершитися.
+/// How long a reader process waits without work before it ends.
 const IDLE_EXIT: Duration = Duration::from_secs(600);
 
 fn spawn() -> std::io::Result<Helper> {
@@ -154,12 +154,12 @@ fn spawn() -> std::io::Result<Helper> {
     Ok(Helper { child, tx, rx })
 }
 
-/// Розширення архівів, які читає бібліотека (без перевірки її версії — для `warm`).
+/// Extensions of archives the library reads (without checking its version — for `warm`).
 pub fn maybe(ext: &str) -> bool {
     matches!(ext, "7z" | "rar" | "tar" | "gz" | "tgz" | "cab" | "bz2" | "tbz" | "tbz2" | "xz" | "txz" | "lzma" | "zst")
 }
 
-/// Запустити процес-читач заздалегідь — у теці є архів, який, можливо, зараз відкриють.
+/// Start a reader process ahead of time — the folder has an archive that may be opened now.
 pub fn warm() {
     static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if cfg!(test) || !IDLE.lock().unwrap().is_empty() || BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -176,9 +176,9 @@ pub fn warm() {
     });
 }
 
-/// Запит і відповідь: довжина (u32) і рядки `op`, `мова`, `архів`, `тека`, назви через «\n» (розділені нулем);
-/// відповідь — байт успіху, довжина (u64) і дані.
-/// Байт 2 — проміжна частина (`part`), за нею йде ще відповідь.
+/// A request and a response: the length (u32) and the strings `op`, `language`, `archive`, `folder`, the names
+/// separated by “\n” (divided by a zero); the response — a success byte, the length (u64) and the data. Byte 2 is an
+/// intermediate part (`part`), another response follows it.
 fn exchange(h: &mut Helper, req: &[u8], part: &mut dyn FnMut(&[u8])) -> std::io::Result<(u8, Vec<u8>)> {
     use std::io::{Read, Write};
     h.tx.write_all(&(req.len() as u32).to_le_bytes())?;
@@ -196,7 +196,7 @@ fn exchange(h: &mut Helper, req: &[u8], part: &mut dyn FnMut(&[u8])) -> std::io:
     }
 }
 
-/// Відповідь процесу-читача: дані або текст помилки.
+/// Response of a reader process: data or the error text.
 fn ask(op: &str, arc: &Path, dest: &Path, names: &[String]) -> Result<Vec<u8>, String> {
     ask_with(op, arc, dest, names, &mut |_| {})
 }
@@ -204,7 +204,7 @@ fn ask(op: &str, arc: &Path, dest: &Path, names: &[String]) -> Result<Vec<u8>, S
 fn ask_with(op: &str, arc: &Path, dest: &Path, names: &[String], part: &mut dyn FnMut(&[u8])) -> Result<Vec<u8>, String> {
     let err = |e: std::io::Error| crate::tr!("Не вдалося прочитати архів: {e}", crate::model::io_err(&e));
     let req = [op, crate::i18n::code(), &arc.to_string_lossy(), &dest.to_string_lossy(), &names.join("\n")].join("\0");
-    // вільний процес міг завершитися сам (довго без роботи) — тоді ще раз зі свіжим
+    // a free process could have ended by itself (long without work) — then once more with a fresh one
     let pooled = IDLE.lock().unwrap().pop();
     let reused = pooled.is_some();
     let mut h = match pooled {
@@ -227,13 +227,13 @@ fn ask_with(op: &str, arc: &Path, dest: &Path, names: &[String], part: &mut dyn 
             drop(idle);
             if ok == 0 { Ok(data) } else { Err(String::from_utf8_lossy(&data).into_owned()) }
         }
-        // процес упав на цьому архіві
+        // the process crashed on this archive
         Err(_) => Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into()),
     }
 }
 
-/// Окремий процес: `Teka.exe --arc pool <мова>`, запити — у stdin (`exchange`), доки «Тека» не закриє канал
-/// або IDLE_EXIT без роботи.
+/// A separate process: `Teka.exe --arc pool <language>`, requests come to stdin (`exchange`) until Teka closes the
+/// channel or IDLE_EXIT without work.
 pub fn serve(args: &[String]) -> i32 {
     use std::io::{Read, Write};
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -242,7 +242,7 @@ pub fn serve(args: &[String]) -> i32 {
         return 2;
     }
     crate::i18n::set(lang);
-    // збій — мовчки: без вікна Windows про помилку програми
+    // a crash — silently: without the Windows window about a program error
     unsafe { windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(0x1 | 0x2) };
     static LAST: AtomicU64 = AtomicU64::new(0);
     static WORKING: AtomicBool = AtomicBool::new(false);
@@ -296,16 +296,16 @@ pub fn serve(args: &[String]) -> i32 {
     }
 }
 
-/// Усі елементи: (шлях через «/», тека?, розмір, час).
+/// All items: (path with “/”, is it a folder, size, time).
 #[cfg(test)]
 pub fn items(arc: &Path) -> Result<Vec<Row>, String> {
     items_with(arc, &mut |_| {})
 }
 
-/// Як часто довгий перелік показує вже знайдене.
+/// How often a long listing shows what has been found so far.
 const PART_EVERY: Duration = Duration::from_millis(250);
 
-/// Усі елементи; довгий перелік — ще й частинами в `part` (нові елементи).
+/// All items; a long listing — also in portions through `part` (new items).
 pub fn items_with(arc: &Path, part: &mut dyn FnMut(Vec<Row>)) -> Result<Vec<Row>, String> {
     if cfg!(test) {
         return items_here_with(arc, &mut |r| part(r.to_vec()));
@@ -318,7 +318,7 @@ pub fn items_with(arc: &Path, part: &mut dyn FnMut(Vec<Row>)) -> Result<Vec<Row>
     serde_json::from_slice(&ask_with("list", arc, Path::new("."), &[], &mut on)?).map_err(|e| e.to_string())
 }
 
-/// Один файл архіву в пам'ять.
+/// One file of an archive into memory.
 pub fn read(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
     if cfg!(test) {
         return read_here(arc, inner);
@@ -326,7 +326,7 @@ pub fn read(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
     ask("read", arc, Path::new("."), &[inner.to_string()])
 }
 
-/// Розпакувати вибране (порожній список — усе) у `dest`; повертає створені елементи верхнього рівня.
+/// Extract the selected items (an empty list — everything) into `dest`; returns the created top-level items.
 pub fn extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<PathBuf>, String> {
     if cfg!(test) {
         return extract_here(arc, selected, dest);
@@ -334,7 +334,7 @@ pub fn extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<PathB
     serde_json::from_slice(&ask("extract", arc, dest, selected)?).map_err(|e| e.to_string())
 }
 
-/// Відкритий архів; елементи йдуть по черзі.
+/// An open archive; the items go in turn.
 struct Reader {
     a: &'static Api,
     h: Arc,
@@ -348,7 +348,7 @@ impl Drop for Reader {
     }
 }
 
-/// Елемент: назва через «/», тека?, розмір (якщо відомий), час, чи захищено паролем.
+/// An item: the name with “/”, is it a folder, the size (if known), the time, whether it is password-protected.
 struct Item {
     name: String,
     is_dir: bool,
@@ -361,7 +361,7 @@ struct Item {
 impl Reader {
     fn open(arc: &Path) -> Result<Reader, String> {
         let a = api().ok_or(crate::i18n::t("Не знайдено 7z.exe — встановіть 7-Zip або NanaZip"))?;
-        // спершу — звичайна помилка Windows (немає файлу, доступу)
+        // first — an ordinary Windows error (no file, no access)
         std::fs::File::open(arc).map_err(|e| crate::model::io_err(&e))?;
         let single = SINGLE.contains(&ext(arc).as_str());
         unsafe {
@@ -372,8 +372,8 @@ impl Reader {
             let stem = arc.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             let r = Reader { a, h, single, stem };
             (a.filters)(h);
-            // лише формати, що відповідають розширенню: інакше звичайний текст з назвою «.rar» бібліотека
-            // приймала за один зі своїх текстових форматів
+            // only the formats that match the extension: otherwise the library took plain text named “.rar” for one
+            // of its text formats
             match ext(arc).as_str() {
                 "rar" => {
                     (a.rar)(h);
@@ -430,7 +430,8 @@ impl Reader {
                 let p = (self.a.name_u)(e);
                 if p.is_null() { String::new() } else { CStr::from_ptr(p).to_string_lossy().into_owned() }
             };
-            // файл, стиснений без переліку, libarchive зве «data» або назвою з gzip у чужому кодуванні
+            // a file compressed without a listing is called “data” by libarchive, or by the name from the gzip in a
+            // foreign encoding
             if (self.a.format)(self.h) & 0xFF_0000 == 0x9_0000 {
                 name = self.stem.clone();
             }
@@ -448,7 +449,7 @@ impl Reader {
         }
     }
 
-    /// Вміст поточного елемента — частинами у `f`.
+    /// Content of the current item — in parts through `f`.
     fn read(&mut self, mut f: impl FnMut(&[u8]) -> Result<(), String>) -> Result<(), String> {
         let mut buf = vec![0u8; 1 << 17];
         loop {
@@ -471,8 +472,8 @@ pub fn locked() -> String {
     crate::i18n::t("Архів захищено паролем — відкрийте його в архіваторі").into()
 }
 
-/// Усі елементи; довгий перелік (TGZ: вміст іде одним потоком, без змісту) віддається
-/// частинами: `part` отримує нові елементи щонайрідше раз на PART_EVERY (0.46.3).
+/// All items; a long listing (TGZ: the content is one stream, without a table of contents) is given in portions:
+/// `part` gets new items at most once per PART_EVERY (0.46.3).
 fn items_here_with(arc: &Path, part: &mut dyn FnMut(&[Row])) -> Result<Vec<Row>, String> {
     let mut r = Reader::open(arc)?;
     let mut v = Vec::new();
@@ -485,7 +486,7 @@ fn items_here_with(arc: &Path, part: &mut dyn FnMut(&[Row])) -> Result<Vec<Row>,
         }
         let mut size = it.size;
         if size.is_none() && r.single {
-            // розмір стисненого файлу ніде не записано — порахувати (великі — без розміру)
+            // the size of a compressed file is not recorded anywhere — count it (big ones — without a size)
             let mut n = 0u64;
             let full = r.read(|b| {
                 n += b.len() as u64;
@@ -547,7 +548,7 @@ fn extract_here(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<Path
         let res = r.read(|b| f.write_all(b).map_err(io));
         drop(f);
         if let Err(e) = res {
-            // недочитаний файл виглядав би як справжній
+            // a file read only partly would look like the real one
             let _ = std::fs::remove_file(&out);
             return Err(e);
         }
@@ -556,7 +557,7 @@ fn extract_here(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<Path
     Ok(tops)
 }
 
-/// Шлях з архіву не виводить за межі теки призначення («../», «C:…», потоки NTFS).
+/// A path from an archive does not lead outside the destination folder (“../”, “C:…”, NTFS streams).
 fn safe(rel: &str) -> bool {
     !rel.is_empty() && !rel.starts_with('/') && !rel.contains(':') && rel.split('/').all(|c| !c.is_empty() && c != "." && c != "..")
 }
@@ -573,7 +574,7 @@ mod tests {
         }
     }
 
-    /// Готові архіви з українськими назвами: перелік, читання без розпакування, розпакування вибраного.
+    /// Ready archives with Ukrainian names: listing, reading without extracting, extracting the selected items.
     #[test]
     fn list_read_extract() {
         let base = std::env::temp_dir().join(format!("teka-libarc-{}", std::process::id()));
@@ -582,7 +583,7 @@ mod tests {
         for name in ["names.tgz", "names.7z", "names5.rar", "names4.rar"] {
             let arc = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("test").join(name);
             if !supports(&arc) {
-                continue; // стара Windows
+                continue; // an old Windows
             }
             let v = items(&arc).unwrap_or_else(|e| panic!("{name}: {e}"));
             let find = |n: &str| v.iter().find(|x| x.0 == n).map(|x| (x.1, x.2));

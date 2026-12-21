@@ -1,5 +1,5 @@
-//! Дії з файлами й виділенням: буфер обміну, копіювання, видалення, перейменування, мітки, архіви, інструменти файлів.
-//! Обробник для `App::apply` (0.32): повертає дію назад, якщо вона не з цієї теми.
+//! Actions on files and the selection: clipboard, copying, deleting, renaming, labels, archives, file tools. A
+//! handler for `App::apply` (0.32): returns the action back if it is not about this topic.
 
 use super::*;
 
@@ -45,7 +45,7 @@ impl App {
                 let paths = self.sel();
                 self.run_op(if mv { FileOp::Move } else { FileOp::Copy }, paths, Some(dest));
             }
-            // у Кошику «Видалити» — назавжди (повернути в Кошик те, що вже там, не можна)
+            // in the Recycle Bin “Delete” means permanently (what is already there cannot go to the Recycle Bin)
             Action::Delete(_) if self.tab(p).loc == Loc::Recycle => {
                 let paths = self.sel();
                 if paths.is_empty() {
@@ -69,7 +69,7 @@ impl App {
                     return None;
                 }
                 let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
-                // «Скасувати» — знову в Кошик
+                // “Undo” — back to the Recycle Bin
                 self.jobs.submit(crate::tr!("Відновлення з Кошика: {what}", what), move || {
                     let back = crate::recycle::restore(&paths)?;
                     Ok((!back.is_empty()).then_some(crate::jobs::Undo::Recycle(back)))
@@ -141,7 +141,7 @@ impl App {
                     Loc::Recycle => t.selection().into_iter().next(),
                 };
                 match target {
-                    // мережеві диски — стандартне вікно Windows (власне питало б недоступний диск)
+                    // network drives — the standard Windows window (our own would query an unavailable drive)
                     Some(path) if path.parent().is_none() && win::is_net_path(&path) => win::properties(&path),
                     Some(path) => self.props = Some(crate::propwin::PropWin::new(path, ctx)),
                     None => {}
@@ -401,7 +401,8 @@ impl App {
                 let tab = self.tab(i);
                 let (files, bg, items) = match &target {
                     MenuTarget::Selection if sel.is_empty() => return None,
-                    // Кошик і Мережа — лише пункти «Теки» (меню Windows для $R-файлів чи комп'ютерів тут ні до чого)
+                    // the Recycle Bin and Network — only Teka's items (the Windows menu for $R files or computers is
+                    // of no use here)
                     MenuTarget::Selection if matches!(tab.loc, Loc::Recycle | Loc::Network(_)) => (Vec::new(), None, cm::selection_items(i, tab, &colls, self.nav.menu_full)),
                     MenuTarget::Selection => (sel, None, cm::selection_items(i, tab, &colls, self.nav.menu_full)),
                     MenuTarget::Background(d) => (Vec::new(), Some(d.clone()), cm::background_items(i, tab, Some(d))),
@@ -411,8 +412,8 @@ impl App {
                     MenuTarget::Crumb(l) => (cm::crumb_file(l).into_iter().collect(), None, cm::crumb_items(i, l)),
                     MenuTarget::Tree(p, fav) => (vec![p.clone()], None, cm::tree_items(i, p, *fav, self.nav.menu_full)),
                 };
-                // власні кнопки з позначкою «Правий клік» (0.34); у меню дерева й дисків — зі шляхом вузла (0.35)
-                // у «Мережі» й Кошика в дереві шляху немає — там їх не показувати
+                // custom buttons marked “Right click” (0.34); in the tree and drive menus — with the path of the
+                // node (0.35); Network and the Recycle Bin have no path in the tree — do not show them there
                 let place = matches!(target, MenuTarget::Place(_));
                 let customs: Vec<(usize, String)> = self.custom.iter().enumerate().filter(|(_, c)| c.in_ctx && !place).map(|(i, c)| (i, c.label.clone())).collect();
                 let on = match &target {
@@ -430,7 +431,7 @@ impl App {
                 let intercept = matches!(target, MenuTarget::Selection | MenuTarget::Background(_)) || crumb.as_ref().is_some_and(|p| p.parent().is_some());
                 match crate::shellmenu::show(&files, bg.as_deref(), extended, intercept, items) {
                     Ok(Picked::Teka(a)) => self.apply(a, ctx),
-                    // «Видалити»/«Перейменувати» з меню Windows — через «Теку» (журнал, перейменування в списку)
+                    // “Delete”/“Rename” from the Windows menu go through Teka (log, renaming in the list)
                     Ok(Picked::Delete) if on_selection => self.apply(Action::Delete(extended), ctx),
                     Ok(Picked::Delete) if !matches!(target, MenuTarget::Drive(_)) => {
                         self.run_op(if extended { FileOp::Delete } else { FileOp::Recycle }, files, None)
@@ -444,7 +445,7 @@ impl App {
                 }
             }
             Action::ExtractAll(to_other) => {
-                // архів: відкритий у вкладці або вибраний .zip
+                // an archive: open in the tab or a selected .zip
                 let zip = match &self.tab(p).loc {
                     Loc::Archive(z, _) => Some(z.clone()),
                     _ => self.tab(p).cursor_entry().filter(|e| crate::archive::is_archive(&e.path)).map(|e| e.path.clone()),

@@ -1,12 +1,12 @@
-//! Гарячі клавіші, які можна перепризначити («Налаштування → Клавіші»).
-//! Поєднання записуються як «Ctrl+Shift+F»; кілька поєднань — через «, ». Порожньо — вимкнено.
-//! Ті самі id команд використовуються в сценаріях власних кнопок (`script.rs`).
+//! Shortcuts that can be reassigned (“Settings → Keys”). Combinations are written as “Ctrl+Shift+F”; several
+//! combinations — separated by “, ”. Empty — turned off. The same command ids are used in the scripts of custom
+//! buttons (`script.rs`).
 
 use std::collections::BTreeMap;
 
 use eframe::egui::{Key, Modifiers};
 
-/// (id, підпис, типові поєднання)
+/// (id, label, default combinations)
 pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("rename", "Перейменувати", "F2"),
     ("batch_rename", "Пакетне перейменування", "Shift+F2"),
@@ -68,7 +68,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("close_window", "Закрити вікно", ""),
 ];
 
-/// Поєднання для натиснутої клавіші: «Ctrl+Alt+Shift+Key».
+/// The combination for a pressed key: “Ctrl+Alt+Shift+Key”.
 pub fn combo(key: Key, m: Modifiers) -> String {
     let mut s = String::new();
     if m.ctrl || m.command {
@@ -77,7 +77,7 @@ pub fn combo(key: Key, m: Modifiers) -> String {
     if m.alt {
         s.push_str("Alt+");
     }
-    // для «+», «=», «-» Shift залежить від розкладки — не враховуємо
+    // for “+”, “=”, “-” Shift depends on the layout — ignore it
     if m.shift && !matches!(key, Key::Plus | Key::Equals | Key::Minus) {
         s.push_str("Shift+");
     }
@@ -85,9 +85,9 @@ pub fn combo(key: Key, m: Modifiers) -> String {
     s
 }
 
-/// Чи можна призначати цю клавішу (самі модифікатори та службові — ні).
+/// Whether this key can be assigned (modifiers alone and service keys — no).
 pub fn assignable(key: Key, m: Modifiers) -> bool {
-    // Shift+Enter — окрема команда (переглянути), звичайний Enter — відкрити
+    // Shift+Enter is a separate command (view), plain Enter — open
     let plain = !(m.ctrl || m.alt || m.command || (m.shift && key == Key::Enter));
     let nav = matches!(
         key,
@@ -96,7 +96,7 @@ pub fn assignable(key: Key, m: Modifiers) -> bool {
     !(plain && nav)
 }
 
-/// Привести запис («ctrl + shift + f») до канонічного вигляду. None — не розібрано.
+/// Bring a notation (“ctrl + shift + f”) to the canonical form. None — not understood.
 pub fn normalize(s: &str) -> Option<String> {
     if s.trim().is_empty() {
         return None;
@@ -115,7 +115,7 @@ pub fn normalize(s: &str) -> Option<String> {
     Some(combo(key?, m))
 }
 
-/// Поєднання команди: власне (з налаштувань) або типове.
+/// Combination of a command: the own one (from the settings) or the default.
 pub fn binding<'a>(map: &'a BTreeMap<String, String>, id: &str) -> &'a str {
     match map.get(id) {
         Some(s) => s.as_str(),
@@ -127,7 +127,7 @@ pub fn split(b: &str) -> impl Iterator<Item = String> + '_ {
     b.split(',').filter_map(|x| normalize(x.trim())).filter(|x| !x.is_empty())
 }
 
-/// Таблиця «поєднання → id команди» з урахуванням перепризначень.
+/// The table “combination → command id” with regard to reassignments.
 pub fn table(map: &BTreeMap<String, String>) -> BTreeMap<String, &'static str> {
     let mut t = BTreeMap::new();
     for (id, _, _) in COMMANDS {
@@ -138,7 +138,7 @@ pub fn table(map: &BTreeMap<String, String>) -> BTreeMap<String, &'static str> {
     t
 }
 
-/// Гарний запис для показу: «Ctrl+Shift+F», стрілки — символами.
+/// A nice notation for showing: “Ctrl+Shift+F”, arrows as symbols.
 pub fn display(b: &str) -> String {
     b.replace("Left", "←").replace("Right", "→").replace("Up", "↑").replace("Down", "↓").replace("Comma", ",").replace("Plus", "+").replace("Equals", "=").replace("Minus", "−")
 }
@@ -164,7 +164,7 @@ mod tests {
         assert_eq!(t.get("Ctrl+Alt+N"), Some(&"new_folder"));
         assert_eq!(t.get("Ctrl+N"), Some(&"new_window"));
         assert!(t.get("F7").is_none() && t.get("F5").is_none());
-        // усі типові поєднання розбираються
+        // all default combinations are understood
         for (id, _, d) in COMMANDS {
             assert_eq!(split(d).count(), d.split(',').filter(|x| !x.trim().is_empty()).count(), "{id}");
         }

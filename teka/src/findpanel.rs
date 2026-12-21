@@ -1,6 +1,6 @@
-//! Панель пошуку внизу вікна: ліворуч — умови (назва, текст, тип, дата, час,
-//! розмір), праворуч — де шукати (прив'язано до активної панелі), виключення, індекс, куди виводити.
-//! Стан `FindState` зберігається в `teka.json` (останній пошук і пресети). Сам пошук — `search.rs`.
+//! The search panel at the bottom of the window: on the left — the conditions (name, text, type, date, time, size),
+//! on the right — where to search (linked to the active pane), exclusions, the index, where to send the results. The
+//! state `FindState` is stored in `teka.json` (the last search and presets). The search itself is in `search.rs`.
 
 use std::path::PathBuf;
 
@@ -9,17 +9,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::search::{Kind, SearchSpec, DEFAULT_EXCLUDE};
 
-/// Куди виводити результати.
+/// Where to send the results.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Output {
-    /// Активна панель (вкладка з результатами замість поточної).
+    /// The active pane (a tab with the results instead of the current one).
     #[default]
     Source,
-    /// Інша панель.
+    /// The other pane.
     Dest,
-    /// Нова вкладка активної панелі.
+    /// A new tab of the active pane.
     NewTab,
-    /// Колекція з назвою.
+    /// A collection with a name.
     Collection,
 }
 
@@ -31,7 +31,7 @@ const TIME_MODES: [&str; 4] = ["Ігнорувати", "Після", "До", "М
 const SIZE_MODES: [&str; 5] = ["Ігнорувати", "Більше за", "Менше за", "Між", "Рівно"];
 const UNITS: [(&str, u64); 4] = [("Б", 1), ("КБ", 1 << 10), ("МБ", 1 << 20), ("ГБ", 1 << 30)];
 
-/// Умови й параметри пошуку (зберігаються; без тимчасового стану вигляду).
+/// Conditions and parameters of a search (saved; without the temporary view state).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct FindState {
@@ -46,7 +46,7 @@ pub struct FindState {
     pub text_any: bool,
     pub text_case: bool,
     pub text_utf8: bool,
-    /// 0 — файли й теки, 1 — файли, 2 — теки.
+    /// 0 — files and folders, 1 — files, 2 — folders.
     pub kind: u8,
     pub exts: String,
     pub date_mode: u8,
@@ -61,7 +61,7 @@ pub struct FindState {
     pub size_b: String,
     pub unit: u8,
     pub locs: Vec<PathBuf>,
-    /// «Шукати в» іде за активною панеллю, поки користувач сам не змінить теки.
+    /// “Search in” follows the active pane until the user changes the folders themselves.
     pub linked: bool,
     pub subfolders: bool,
     pub archives: bool,
@@ -74,7 +74,7 @@ pub struct FindState {
     pub coll_name: String,
     pub clear_prev: bool,
     pub history: Vec<String>,
-    /// Розширений режим: умови — дерево з І/АБО (як у бібліотеці фільтрів).
+    /// Advanced mode: the conditions are a tree with AND/OR (as in the filter library).
     pub advanced: bool,
     pub adv: crate::filters::Node,
 }
@@ -127,7 +127,7 @@ impl Default for FindState {
 }
 
 impl FindState {
-    /// Скинути умови (теки, виключення, вивід та історія лишаються).
+    /// Reset the conditions (folders, exclusions, output and history stay).
     fn reset_conditions(&mut self) {
         let keep = (
             std::mem::take(&mut self.locs),
@@ -142,7 +142,7 @@ impl FindState {
         (self.locs, self.linked, self.exclude, self.output, self.coll_name, self.history, self.hidden) = keep;
     }
 
-    /// Умови пошуку з полів форми.
+    /// Search conditions from the fields of the form.
     pub fn spec(&self) -> Result<SearchSpec, String> {
         let mut roots = Vec::new();
         for l in &self.locs {
@@ -284,19 +284,19 @@ fn today() -> String {
     crate::win::local_parts(std::time::SystemTime::now()).map(|[y, m, d, _, _]| format!("{d:02}.{m:02}.{y}")).unwrap_or_default()
 }
 
-/// Що повідомляє «Тека» панелі щокадру.
+/// What Teka tells the panel every frame.
 pub struct FindCx {
-    /// Теки активної панелі для прив'язки «Шукати в» (для «Цей ПК» — усі локальні диски).
+    /// Folders of the active pane for linking “Search in” (for “This PC” — all local drives).
     pub cur: Vec<PathBuf>,
-    /// Тека іншої панелі (для «+»).
+    /// The other pane's folder (for “+”).
     pub other: Option<PathBuf>,
-    /// Пошук у активній вкладці: (іде, текст стану).
+    /// The search in the active tab: (running, state text).
     pub status: Option<(bool, String)>,
-    /// В активній вкладці є результати, серед яких можна уточнити.
+    /// The active tab has results that can be refined.
     pub can_refine: bool,
-    /// Збережені фільтри (для розширеного режиму).
+    /// Saved filters (for the advanced mode).
     pub filters: Vec<crate::filters::Filter>,
-    /// Вкладки нижньої панелі утиліт (перша — пошук).
+    /// Tabs of the bottom utility panel (the first one is the search).
     pub tabs: Vec<String>,
 }
 
@@ -305,11 +305,11 @@ pub enum FindOut {
     Refine(SearchSpec, Output, String, bool),
     Stop,
     Close,
-    /// Змінилися пресети або стан, який варто зберегти.
+    /// The presets or the state worth saving have changed.
     Save,
-    /// Додати фільтр до бібліотеки.
+    /// Add a filter to the library.
     SaveFilter(crate::filters::Filter),
-    /// Відкрити бібліотеку фільтрів.
+    /// Open the filter library.
     OpenLibrary,
 }
 
@@ -317,9 +317,9 @@ pub struct FindPanel {
     pub st: FindState,
     pub presets: Vec<(String, FindState)>,
     pub focus: bool,
-    /// Згорнуто до рядка заголовка.
+    /// Collapsed to the header row.
     pub collapsed: bool,
-    /// Вкладка нижньої панелі: 0 — пошук, 1 — журнал, 2 — синхронізація.
+    /// Tab of the bottom panel: 0 — search, 1 — log, 2 — synchronization.
     pub tab: u8,
     new_loc: String,
     new_excl: String,
@@ -330,24 +330,25 @@ pub struct FindPanel {
 
 impl FindPanel {
     pub fn new(mut st: FindState, presets: Vec<(String, FindState)>) -> Self {
-        // після запуску «Шукати в» завжди йде за активною панеллю
+        // after start-up “Search in” always follows the active pane
         st.linked = true;
         FindPanel { st, presets, focus: true, collapsed: false, tab: 0, new_loc: String::new(), new_excl: String::new(), preset_name: String::new(), filter_name: String::new(), err: None }
     }
 
-    /// Знову прив'язати «Шукати в» до теки активної панелі (після ручної зміни списку тек).
+    /// Link “Search in” to the active pane's folder again (after the list of folders was changed by hand).
     pub fn relink(&mut self) {
         self.st.linked = true;
     }
 
-    /// Прив'язка до активної панелі: теку пошуку змінюємо разом із нею.
+    /// Linking to the active pane: the search folder changes together with it.
     pub fn follow(&mut self, cur: &[PathBuf]) {
         if self.st.linked && !cur.is_empty() && self.st.locs != cur {
             self.st.locs = cur.to_vec();
         }
     }
 
-    /// Малює вміст панелі; `text_focus` — чи якесь поле має фокус (щоб клавіші не йшли до списку).
+    /// Draws the content of the panel; `text_focus` — whether some field has the focus (so that the keys do not go
+    /// to the list).
     pub fn ui(&mut self, ui: &mut Ui, cx: &FindCx, text_focus: &mut bool) -> Option<FindOut> {
         self.follow(&cx.cur);
         let mut out = None;
@@ -356,7 +357,7 @@ impl FindPanel {
         if self.tab as usize >= cx.tabs.len().max(1) {
             self.tab = 0;
         }
-        // заголовок: вкладки панелі утиліт
+        // the header: tabs of the utility panel
         ui.horizontal(|ui| {
             for (i, t) in cx.tabs.iter().enumerate() {
                 let on = self.tab as usize == i;
@@ -453,7 +454,7 @@ impl FindPanel {
         let w = ui.available_width();
         let left_w = (w * 0.55).max(420.0).min(w - 300.0).max(200.0);
         ui.horizontal_top(|ui| {
-            // ------------------------------------------------ ліворуч: умови
+            // ------------------------------------------------ left: conditions
             ui.allocate_ui_with_layout(egui::vec2(left_w, ui.available_height()), egui::Layout::top_down(egui::Align::LEFT), |ui| {
                 egui::ScrollArea::vertical().id_salt("find-left").auto_shrink([false, false]).show(ui, |ui| {
                     if self.st.advanced {
@@ -466,7 +467,7 @@ impl FindPanel {
                 });
             });
             ui.separator();
-            // ------------------------------------------------ праворуч: де й куди
+            // ------------------------------------------------ right: where to search and where to send
             ui.vertical(|ui| {
                 let h = ui.available_height() - 34.0;
                 egui::ScrollArea::vertical().id_salt("find-right").max_height(h.max(40.0)).auto_shrink([false, true]).show(ui, |ui| {
@@ -501,7 +502,7 @@ impl FindPanel {
         out
     }
 
-    /// Розширений режим: редактор дерева умов + бібліотека фільтрів.
+    /// Advanced mode: the editor of the tree of conditions + the filter library.
     fn advanced_ui(&mut self, ui: &mut Ui, cx: &FindCx, tf: &mut bool) -> Option<FindOut> {
         let mut out = None;
         ui.horizontal(|ui| {
@@ -536,7 +537,7 @@ impl FindPanel {
         });
         ui.add_space(4.0);
         crate::filters::editor(ui, &mut self.st.adv, "find");
-        // поля редактора — текстові: клавіші не мають іти до списку
+        // the editor's fields are text fields: the keys must not go to the list
         if ui.ctx().memory(|m| m.focused()).is_some() {
             *tf = true;
         }
@@ -822,7 +823,7 @@ mod tests {
         s.date_mode = 0;
         s.locs.clear();
         assert!(s.spec().is_err());
-        // скидання умов не чіпає теки й історію
+        // resetting the conditions does not touch the folders and history
         s.locs = vec![dir.clone()];
         s.remember();
         s.reset_conditions();

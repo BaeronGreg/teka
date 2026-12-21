@@ -1,6 +1,6 @@
-//! Значки пунктів меню: набір Lucide (ISC, `assets/menuicons/LICENSE`), вшитий у програму як SVG
-//! і намальований resvg у колір теми. Тут же — спільний вигляд пункту меню: значок ліворуч,
-//! увімкнений перемикач — підсвічений значок (або позначка «✓»), без прапорців ☑/☐.
+//! Menu item icons: the Lucide set (ISC, `assets/menuicons/LICENSE`), built into the program as SVG and drawn by
+//! resvg in the theme's colour. Also here is the shared look of a menu item: the icon on the left, a toggle that is
+//! on — a highlighted icon (or a “✓” mark), without the ☑/☐ checkboxes.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -9,12 +9,12 @@ use eframe::egui::{self, vec2, Button, Color32, Context, Image, InnerResponse, R
 
 include!("menuicons_data.rs");
 
-/// Колір значка (за змістом дії).
+/// Colour of an icon (by the meaning of the action).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Tone {
-    /// Колір тексту теми.
+    /// The theme's text colour.
     Text,
-    /// Акцент теми.
+    /// The theme's accent.
     Blue,
     Yellow,
     Green,
@@ -24,10 +24,10 @@ pub enum Tone {
 
 use Tone::*;
 
-/// Підпис пункту (без «…», клавіш і службових символів на початку) → значок і колір.
+/// Label of an item (without “…”, keys and service symbols at the start) → icon and colour.
 const MAP: &[(&str, &str, Tone)] = &[
     ("Перевірити оновлення", "arrow-down-to-line", Blue),
-    // Файл
+    // File
     ("Нова вкладка", "square-plus", Green),
     ("Відновити закриту вкладку", "history", Blue),
     ("Закрити вкладку", "square-x", Red),
@@ -37,7 +37,7 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Властивості", "info", Blue),
     ("Друк списку файлів", "printer", Text),
     ("Вихід із «Теки»", "log-out", Red),
-    // Правка
+    // Edit
     ("Скасувати дію", "undo-2", Blue),
     ("Журнал операцій", "scroll-text", Yellow),
     ("Вирізати", "scissors", Text),
@@ -74,7 +74,7 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Зняти виділення", "list-x", Red),
     ("Перейменувати", "pencil", Blue),
     ("Пакетне перейменування", "text-cursor-input", Blue),
-    // Сервери
+    // Servers
     ("Підключитися", "plug", Green),
     ("Підключити мережевий диск", "hard-drive", Green),
     ("Підключити як диск", "hard-drive", Green),
@@ -82,7 +82,7 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Прибрати мережевий диск", "unplug", Red),
     ("Адресна книга", "book-open", Blue),
     ("Додати до адресної книги", "bookmark-plus", Green),
-    // Інструменти
+    // Tools
     ("Панель пошуку", "search", Blue),
     ("Синхронізувати теки", "refresh-cw", Green),
     ("Завдання синхронізації", "list-todo", Green),
@@ -103,7 +103,7 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("PowerShell тут (адміністратор)", "shield", Yellow),
     ("Командний рядок тут", "square-chevron-right", Text),
     ("Командний рядок тут (адміністратор)", "shield", Yellow),
-    // Налаштування
+    // Settings
     ("Налаштування", "settings", Blue),
     ("Резервні копії налаштувань", "save", Blue),
     ("Гарячі клавіші", "keyboard", Blue),
@@ -116,7 +116,7 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Перезапустити від імені адміністратора", "shield", Yellow),
     ("Про програму", "info", Blue),
     ("Журнал збоїв", "triangle-alert", Red),
-    // Вигляд, панелі, тека
+    // View, panes, folder
     ("Деталі", "rows-2", Blue),
     ("Список", "list", Blue),
     ("Плитки", "layout-list", Blue),
@@ -144,7 +144,7 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Зворотний порядок", "arrow-up-down", Text),
     ("Типова ширина стовпців", "ruler", Text),
     ("Розмір мініатюр", "image", Blue),
-    // вкладки
+    // tabs
     ("Дублювати вкладку", "copy-plus", Blue),
     ("Дублювати в іншій панелі", "copy-plus", Blue),
     ("Відкрити в іншій панелі", "columns-2", Blue),
@@ -155,7 +155,7 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Перейменувати вкладку", "pencil", Blue),
     ("Колір вкладки", "palette", Purple),
     ("Групи вкладок", "layers", Blue),
-    // файли
+    // files
     ("Копіювати в іншу панель", "copy", Blue),
     ("Перемістити в іншу панель", "move", Blue),
     ("Копіювати з фільтром", "filter", Blue),
@@ -183,7 +183,7 @@ thread_local! {
 
 pub fn tone_color(t: Tone) -> Color32 {
     let p = crate::theme::pal();
-    // світла тема: темніші відтінки, щоб значок читався на світлому тлі
+    // light theme: darker shades, so that the icon is readable on a light background
     let dark = p.text.r() as u32 + p.text.g() as u32 + p.text.b() as u32 > 380;
     match t {
         Text => p.text,
@@ -199,14 +199,14 @@ pub fn tone_color(t: Tone) -> Color32 {
     }
 }
 
-/// Підпис без прапорця, клавіші після табуляції, «…» і службових символів на початку.
+/// The label without the checkbox, the key after the tab character, “…” and service symbols at the start.
 fn clean(label: &str) -> &str {
     let s = label.split('\t').next().unwrap_or(label);
     let s = s.trim_start_matches(['☑', '☐', '▶', '★', '➕', '📚', '🗂', ' ']);
     s.trim_end().trim_end_matches('…').trim_end()
 }
 
-/// Стан перемикача з підпису (`check(on, …)` дає «☑ …» / «☐ …») і підпис без прапорця.
+/// State of a toggle from its label (`check(on, …)` gives “☑ …” / “☐ …”) and the label without the checkbox.
 pub fn split_check(label: &str) -> (Option<bool>, &str) {
     if let Some(r) = label.strip_prefix('☑') {
         (Some(true), r.trim_start())
@@ -217,19 +217,19 @@ pub fn split_check(label: &str) -> (Option<bool>, &str) {
     }
 }
 
-/// Значок і колір для підпису пункту меню.
+/// Icon and colour for the label of a menu item.
 pub fn lookup(label: &str) -> Option<(&'static str, Tone)> {
     let key = clean(label);
     MAP.iter().find(|m| m.0 == key).map(|m| (m.1, m.2))
 }
 
-/// SVG значка, намальований у заданий колір (32×32, RGBA без премультиплікації).
+/// SVG of an icon drawn in the given colour (32×32, RGBA not premultiplied).
 fn render(name: &str, c: Color32) -> Option<egui::ColorImage> {
     const N: u32 = 32;
     Some(egui::ColorImage::from_rgba_premultiplied([N as usize, N as usize], &pixels(name, c, N)?))
 }
 
-/// Значок як пікселі RGBA (премультипліковані), `n`×`n` — для текстур і для малюнків нативного меню.
+/// An icon as RGBA pixels (premultiplied), `n`×`n` — for textures and for the bitmaps of the native menu.
 pub fn pixels(name: &str, c: Color32, n: u32) -> Option<Vec<u8>> {
     use resvg::{tiny_skia, usvg};
     let hex = format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
@@ -247,12 +247,12 @@ pub fn pixels(name: &str, c: Color32, n: u32) -> Option<Vec<u8>> {
     Some(pm.data().to_vec())
 }
 
-/// Текстура значка (кеш на потік; колір — з поточної теми).
+/// Texture of an icon (cached per thread; the colour comes from the current theme).
 pub fn icon(ctx: &Context, name: &'static str, tone: Tone) -> Option<TextureId> {
     icon_color(ctx, name, tone_color(tone))
 }
 
-/// Текстура значка в довільному кольорі.
+/// Texture of an icon in any colour.
 pub fn icon_color(ctx: &Context, name: &'static str, c: Color32) -> Option<TextureId> {
     let key = (name, [c.r(), c.g(), c.b()]);
     CACHE.with_borrow_mut(|m| {
@@ -267,8 +267,8 @@ pub fn icon_color(ctx: &Context, name: &'static str, c: Color32) -> Option<Textu
     })
 }
 
-/// Старі підписи починалися із символу-емодзі («🔍 Шукати»). Тут символ → значок набору:
-/// підпис у коді лишається той самий, а малюється значок Lucide (`gbutton`, `glabel`, `gimage`).
+/// Old labels began with an emoji symbol (“🔍 Search”). Here a symbol → an icon of the set: the label in the code
+/// stays the same, and the Lucide icon is drawn (`gbutton`, `glabel`, `gimage`).
 const GLYPHS: &[(&str, &str)] = &[
     ("🔍+", "zoom-in"),
     ("🔍−", "zoom-out"),
@@ -332,7 +332,7 @@ const GLYPHS: &[(&str, &str)] = &[
     ("▢", "square-dashed"),
 ];
 
-/// «🔍 Шукати» → (значок «search», «Шукати»); без відомого символу на початку — (None, увесь підпис).
+/// “🔍 Search” → (the icon “search”, “Search”); without a known symbol at the start — (None, the whole label).
 pub fn split(s: &str) -> (Option<&'static str>, &str) {
     for (g, name) in GLYPHS {
         if let Some(rest) = s.strip_prefix(g) {
@@ -342,19 +342,19 @@ pub fn split(s: &str) -> (Option<&'static str>, &str) {
     (None, s)
 }
 
-/// Значок за символом на початку підпису (у кольорі `c`).
+/// Icon by the symbol at the start of a label (in the colour `c`).
 pub fn gimage(ctx: &Context, s: &str, c: Color32, size: f32) -> Option<Image<'static>> {
     let name = split(s).0?;
     let t = icon_color(ctx, name, c)?;
     Some(Image::new(egui::load::SizedTexture::new(t, vec2(size, size))))
 }
 
-/// Кнопка з підпису із символом на початку: значок набору + решта тексту (або лише значок).
+/// A button from a label with a symbol at the start: an icon of the set + the rest of the text (or only the icon).
 pub fn gbutton<'a>(ui: &Ui, s: &'a str) -> Button<'a> {
     gbutton_c(ui, s, None)
 }
 
-/// Те саме, з власним кольором значка й тексту.
+/// The same with an own colour of the icon and text.
 pub fn gbutton_c<'a>(ui: &Ui, s: &'a str, color: Option<Color32>) -> Button<'a> {
     let c = color.unwrap_or_else(|| tone_color(Tone::Text));
     let (name, rest) = split(s);
@@ -377,13 +377,13 @@ pub fn gbutton_c<'a>(ui: &Ui, s: &'a str, color: Option<Color32>) -> Button<'a> 
     }
 }
 
-/// `ui.button("🔍 Шукати")` зі значком набору.
+/// `ui.button("🔍 Шукати")` with an icon of the set.
 pub fn gbtn(ui: &mut Ui, s: &str) -> Response {
     let b = gbutton(ui, s);
     ui.add(b)
 }
 
-/// Вкладка-перемикач (як `selectable_label`) зі значком набору замість символу на початку.
+/// A toggle tab (like `selectable_label`) with an icon of the set instead of the symbol at the start.
 pub fn gtab(ui: &mut Ui, s: &str, on: bool, text: impl FnOnce(&str) -> RichText) -> Response {
     let c = if on { ui.visuals().selection.stroke.color } else { ui.visuals().text_color() };
     let rest = crate::i18n::t(split(s).1);
@@ -395,7 +395,7 @@ pub fn gtab(ui: &mut Ui, s: &str, on: bool, text: impl FnOnce(&str) -> RichText)
     ui.add(b.selected(on).frame_when_inactive(on))
 }
 
-/// Кнопка-меню зі значком набору замість символу на початку підпису.
+/// A menu button with an icon of the set instead of the symbol at the start of the label.
 pub fn gmenu<R>(ui: &mut Ui, s: &str, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
     let c = ui.visuals().text_color();
     match gimage(ui.ctx(), s, c, SIZE - 2.0) {
@@ -404,7 +404,7 @@ pub fn gmenu<R>(ui: &mut Ui, s: &str, add: impl FnOnce(&mut Ui) -> R) -> InnerRe
     }
 }
 
-/// Напис із символом на початку: значок набору в кольорі тексту + решта тексту.
+/// A label with a symbol at the start: an icon of the set in the text colour + the rest of the text.
 pub fn glabel(ui: &mut Ui, s: &str, color: Option<Color32>, text: impl FnOnce(&str) -> RichText) -> Response {
     let (name, rest) = split(s);
     let mut rt = text(crate::i18n::t(rest));
@@ -427,7 +427,8 @@ pub fn glabel(ui: &mut Ui, s: &str, color: Option<Color32>, text: impl FnOnce(&s
 
 const SIZE: f32 = 16.0;
 
-/// Малюнок у стовпчику значків: значок, порожнє місце (щоб підписи стояли рівно) і підсвітка ввімкненого.
+/// The picture in the icon column: an icon, an empty place (so that the labels line up) and the highlight of what is
+/// on.
 fn slot(tex: Option<TextureId>, on: bool) -> Image<'static> {
     let mut im = match tex {
         Some(t) => Image::new(egui::load::SizedTexture::new(t, vec2(SIZE, SIZE))),
@@ -439,7 +440,8 @@ fn slot(tex: Option<TextureId>, on: bool) -> Image<'static> {
     im
 }
 
-/// Значок для пункту: з набору за підписом, інакше переданий (`fallback`), для ввімкненого без значка — «✓».
+/// Icon for an item: from the set by the label, otherwise the one passed (`fallback`), for an item that is on and
+/// has no icon — “✓”.
 fn pick(ctx: &Context, text: &str, fallback: Option<TextureId>, on: bool) -> Option<TextureId> {
     lookup(text)
         .and_then(|(n, t)| icon(ctx, n, t))
@@ -447,7 +449,7 @@ fn pick(ctx: &Context, text: &str, fallback: Option<TextureId>, on: bool) -> Opt
         .or_else(|| if on { icon(ctx, "check", Text) } else { None })
 }
 
-/// Пункт меню: значок, підпис без прапорця, клавіша праворуч.
+/// A menu item: icon, label without the checkbox, the key on the right.
 pub fn item(ui: &mut Ui, enabled: bool, ic: Option<TextureId>, label: &str, shortcut: &str) -> Response {
     let (state, text) = split_check(label);
     let on = state == Some(true);
@@ -455,7 +457,8 @@ pub fn item(ui: &mut Ui, enabled: bool, ic: Option<TextureId>, label: &str, shor
     ui.add_enabled(enabled, Button::image_and_text(slot(tex, on), shown(tex, crate::i18n::t(text))).shortcut_text(crate::i18n::t(shortcut)))
 }
 
-/// Підпис поруч зі значком: без символу на початку («★ Додати в обране»), інакше два значки поспіль.
+/// The label next to an icon: without the symbol at the start (“★ Add to favorites”), otherwise there are two icons
+/// in a row.
 fn shown(tex: Option<TextureId>, s: &str) -> &str {
     match (tex, split(s)) {
         (Some(_), (Some(_), rest)) if !rest.is_empty() => rest,
@@ -463,7 +466,7 @@ fn shown(tex: Option<TextureId>, s: &str) -> &str {
     }
 }
 
-/// Підменю зі значком у тому ж стовпчику, що й пункти.
+/// A submenu with an icon in the same column as the items.
 pub fn submenu<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
     let tex = pick(ui.ctx(), title, None, false);
     ui.menu_image_text_button(slot(tex, false), shown(tex, crate::i18n::t(title)), add)
@@ -487,7 +490,7 @@ mod tests {
 
     #[test]
     fn map_is_complete() {
-        // кожен значок із таблиці є серед вшитих SVG, підписи не повторюються
+        // every icon of the table is among the built-in SVGs, the labels do not repeat
         let mut seen = std::collections::HashSet::new();
         for (label, name, _) in MAP {
             assert!(ICONS.iter().any(|i| i.0 == *name), "немає значка {name} для «{label}»");
@@ -511,7 +514,7 @@ mod tests {
 
     #[test]
     fn renders() {
-        // SVG кожного значка малюється й не порожній
+        // the SVG of every icon is drawn and is not empty
         for (name, _) in ICONS {
             let img = render(name, Color32::from_rgb(200, 100, 50)).unwrap_or_else(|| panic!("{name}"));
             assert!(img.pixels.iter().any(|p| p.a() > 0), "порожній значок {name}");

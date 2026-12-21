@@ -1,7 +1,7 @@
-//! Власні стовпці з виразами (0.28): невелика мова виразів над
-//! властивостями файлу — `розмір / 1024`, `regex(назва, "\d+")`, `якщо(тека, "📁", розширення)`.
-//! Стовпці задаються в «Налаштування → Список файлів → Власні стовпці» (`NavPrefs::custom_cols`),
-//! у формат вкладки потрапляють як `SortKey::Custom(id)` — `id` стабільний, не номер у списку.
+//! Custom columns with expressions (0.28): a small language of expressions over the properties of a file — `розмір /
+//! 1024`, `regex(назва, "\d+")`, `якщо(тека, "📁", розширення)`. The columns are defined in “Settings → File list →
+//! Custom columns” (`NavPrefs::custom_cols`) and get into a tab's format as `SortKey::Custom(id)` — the `id` is
+//! stable, not a number in the list.
 
 use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -13,22 +13,22 @@ use crate::model::{ColVal, Entry};
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 #[serde(default)]
 pub struct CustomCol {
-    /// Стабільний номер (зберігається у форматах вкладок).
+    /// A stable number (stored in the tab formats).
     pub id: u16,
     pub name: String,
     pub expr: String,
-    /// Вирівнювати праворуч (числа).
+    /// Align right (numbers).
     pub right: bool,
 }
 
-/// Значення виразу.
+/// Value of an expression.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Val {
     Null,
     Num(f64),
     Str(String),
     Bool(bool),
-    /// Час: секунди від 1970-01-01 (UTC).
+    /// Time: seconds since 1970-01-01 (UTC).
     Date(f64),
 }
 
@@ -129,7 +129,7 @@ const VARS: &[(&str, &str, Var)] = &[
     ("зараз", "now", Var::Now),
 ];
 
-/// Функції: (українська назва, англійська, мін. аргументів, макс.).
+/// Functions: (Ukrainian name, English name, min. arguments, max.).
 const FUNCS: &[(&str, &str, usize, usize)] = &[
     ("якщо", "if", 3, 3),
     ("великі", "upper", 1, 1),
@@ -190,11 +190,11 @@ enum Expr {
     Neg(Box<Expr>),
     Not(Box<Expr>),
     Bin(Op, Box<Expr>, Box<Expr>),
-    /// Номер у FUNCS, аргументи, заздалегідь скомпільований regex (якщо шаблон — сталий рядок).
+    /// Number in FUNCS, the arguments, a regex compiled beforehand (if the pattern is a constant string).
     Call(usize, Vec<Expr>, Option<regex::Regex>),
 }
 
-// ---------- лексер ----------
+// ---------- lexer ----------
 
 #[derive(Clone, Debug, PartialEq)]
 enum Tok {
@@ -279,7 +279,7 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
     Ok(v)
 }
 
-// ---------- синтаксичний розбір ----------
+// ---------- parser ----------
 
 struct P {
     t: Vec<Tok>,
@@ -418,7 +418,7 @@ fn tok_text(t: &Tok) -> String {
     }
 }
 
-/// Скомпільований вираз.
+/// A compiled expression.
 #[derive(Debug)]
 pub struct Compiled(Expr);
 
@@ -435,13 +435,13 @@ pub fn compile(src: &str) -> Result<Compiled, String> {
     Ok(Compiled(e))
 }
 
-// ---------- обчислення ----------
+// ---------- evaluation ----------
 
 impl Compiled {
     pub fn eval(&self, e: &Entry) -> Val {
         ev(&self.0, e)
     }
-    /// Без елемента (змінні файлу порожні) — для сценаріїв без вибраного файлу.
+    /// Without an item (the file variables are empty) — for scripts without a selected file.
     pub fn eval_blank(&self) -> Val {
         ev(&self.0, &blank())
     }
@@ -511,14 +511,14 @@ fn bin(op: Op, a: Val, b: Val) -> Val {
         Op::Ge => return Val::Bool(matches!(cmp(&a, &b), Some(Greater | Equal))),
         _ => {}
     }
-    // «+» з рядком — склеювання
+    // “+” with a string joins strings
     if op == Op::Add && (matches!(a, Val::Str(_)) || matches!(b, Val::Str(_))) {
         return Val::Str(format!("{}{}", a.text(), b.text()));
     }
     let (Some(x), Some(y)) = (a.num(), b.num()) else { return Val::Null };
     const DAY: f64 = 86_400.0;
     match (op, &a, &b) {
-        // дата − дата = дні; дата ± число = дата (число — дні)
+        // date − date = days; date ± number = date (the number is days)
         (Op::Sub, Val::Date(_), Val::Date(_)) => Val::Num((x - y) / DAY),
         (Op::Add | Op::Sub, Val::Date(_), _) => Val::Date(if op == Op::Add { x + y * DAY } else { x - y * DAY }),
         (Op::Add, _, Val::Date(_)) => Val::Date(y + x * DAY),
@@ -563,7 +563,7 @@ fn call(f: &str, args: &[Expr], re: Option<&regex::Regex>, e: &Entry) -> Val {
             Val::Str(c[c.len() - k..].iter().collect())
         }
         "mid" => {
-            // частина(рядок, початок з 1, [довжина])
+            // part(string, start from 1, [length])
             let c = chars(&s(0));
             let st = (n(1).unwrap_or(1.0).max(1.0) as usize - 1).min(c.len());
             let len = n(2).map_or(c.len(), |l| l.max(0.0) as usize);
@@ -613,7 +613,7 @@ fn call(f: &str, args: &[Expr], re: Option<&regex::Regex>, e: &Entry) -> Val {
         "day" => date(0).map_or(Val::Null, |d| Val::Num(d[2] as f64)),
         "hour" => date(0).map_or(Val::Null, |d| Val::Num(d[3] as f64)),
         "weekday" => match a.first() {
-            // 1 — понеділок … 7 — неділя (за місцевим днем)
+            // 1 — Monday … 7 — Sunday (by the local day)
             Some(Val::Date(d)) => to_time(*d).and_then(crate::win::local_day).map_or(Val::Null, |z| Val::Num(((z + 3).rem_euclid(7) + 1) as f64)),
             _ => Val::Null,
         },
@@ -641,7 +641,7 @@ fn call(f: &str, args: &[Expr], re: Option<&regex::Regex>, e: &Entry) -> Val {
     }
 }
 
-// ---------- набір стовпців ----------
+// ---------- the set of columns ----------
 
 struct Col {
     id: u16,
@@ -652,8 +652,8 @@ struct Col {
 
 static COLS: RwLock<Vec<Col>> = RwLock::new(Vec::new());
 
-/// Застосувати власні стовпці з налаштувань (у `App::new` і після «Застосувати»).
-/// Назви «витікають» у `&'static str` навмисно — як назви міток (`SortKey::title`).
+/// Apply the custom columns from the settings (in `App::new` and after “Apply”). The names are “leaked” into
+/// `&'static str` on purpose — like the label names (`SortKey::title`).
 pub fn set_cols(defs: &[CustomCol]) {
     let mut v = COLS.write().unwrap();
     let old: Vec<&'static str> = v.iter().map(|c| c.name).collect();
@@ -667,7 +667,7 @@ pub fn set_cols(defs: &[CustomCol]) {
         .collect();
 }
 
-/// Номери всіх власних стовпців (для меню).
+/// Numbers of all custom columns (for the menu).
 pub fn ids() -> Vec<u16> {
     COLS.read().unwrap().iter().map(|c| c.id).collect()
 }
@@ -680,7 +680,7 @@ pub fn right(id: u16) -> bool {
     COLS.read().unwrap().iter().find(|c| c.id == id).is_some_and(|c| c.right)
 }
 
-/// Значення стовпця для елемента.
+/// Value of a column for an item.
 pub fn value(id: u16, e: &Entry) -> Val {
     COLS.read().unwrap().iter().find(|c| c.id == id).and_then(|c| c.expr.as_ref()).map_or(Val::Null, |x| x.eval(e))
 }
@@ -695,7 +695,7 @@ pub fn col_val(id: u16, e: &Entry) -> ColVal {
     ColVal { text: v.text(), num }
 }
 
-/// Готові приклади для сторінки налаштувань: (назва, вираз, праворуч).
+/// Ready examples for the settings page: (name, expression, right-aligned).
 pub const EXAMPLES: &[(&str, &str, bool)] = &[
     ("Розмір, КБ", "округлити(розмір / 1024)", true),
     ("Розмір, МБ", "округлити(розмір / 1048576, 1)", true),
@@ -707,7 +707,7 @@ pub const EXAMPLES: &[(&str, &str, bool)] = &[
     ("Довжина назви", "довжина(назва)", true),
 ];
 
-/// Значення виразу для прикладу «Фото_2024_0042.jpg» (3,5 МБ, змінено 3 дні тому) або текст помилки.
+/// Value of an expression for the example “Фото_2024_0042.jpg” (3.5 MB, changed 3 days ago) or the error text.
 pub fn sample(src: &str) -> Result<String, String> {
     if src.trim().is_empty() {
         return Err("Порожній вираз".into());
@@ -735,9 +735,9 @@ pub fn sample(src: &str) -> Result<String, String> {
     Ok(c.eval(&e).text())
 }
 
-/// Довідка для сторінки налаштувань.
+/// Help for the settings page.
 pub fn help() -> String {
-    // не українською — англійські назви: у виразах працюють і ті, й інші
+    // not in Ukrainian — English names: both work in expressions
     let uk = crate::i18n::is_uk();
     let vars: Vec<&str> = VARS.iter().map(|v| if uk { v.0 } else { v.1 }).collect();
     let funcs: Vec<&str> = FUNCS.iter().map(|f| if uk { f.0 } else { f.1 }).collect();
@@ -798,19 +798,19 @@ mod tests {
         assert_eq!(run("частина(назва, 5, 4)", &f), "2024");
         assert_eq!(run(r#"заміна(основа, "_", " ")"#, &f), "IMG 2024 0042");
         assert_eq!(run(r##"regex_заміна(назва, "\d", "#")"##, &f), "IMG_####_####.JPG");
-        assert_eq!(run(r#"збіг(назва, "^img")"#, &f), "ні"); // regex чутливий до регістру
+        assert_eq!(run(r#"збіг(назва, "^img")"#, &f), "ні"); // the regex is case-sensitive
         assert_eq!(run(r#"містить(назва, "img")"#, &f), "так");
         assert_eq!(run("розмір_текст(розмір)", &f), "3,50 МБ");
         assert_eq!(run("1 / 0", &f), "");
         assert_eq!(run("перше(мітка, \"—\")", &f), "—");
         assert_eq!(run("довжина(назва)", &f), "17");
         assert_eq!(run("'a' == 'A'", &f), "так");
-        // тека без обчисленого розміру — порожньо
+        // a folder without a counted size — empty
         let d = entry("Альбом", 0, true);
         assert_eq!(run("розмір", &d), "");
         assert_eq!(run("розширення", &d), "");
         assert!(run("рік(змінено)", &d).starts_with("2023"));
-        // помилки розбору
+        // parsing errors
         assert!(compile("розмір +").is_err());
         assert!(compile("невідоме").is_err());
         assert!(compile("ліворуч(назва)").is_err());

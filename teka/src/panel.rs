@@ -1,5 +1,5 @@
-//! Панель файлів: рядок навігації, хлібні крихти, вкладки, рядок стану, «Цей ПК».
-//! Вміст теки малює list.rs.
+//! The file pane: navigation row, breadcrumbs, tabs, status line, “This PC”. The content of a folder is drawn by
+//! list.rs.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -31,48 +31,48 @@ pub struct Cx<'a> {
     pub dual: bool,
     pub hover: &'a mut Option<usize>,
     pub text_focus: &'a mut bool,
-    /// Прямокутники панелей (для підказки пошуку під час набору).
+    /// Rectangles of the panes (for the quick-search hint while typing).
     pub rects: &'a mut [Rect; 2],
-    /// Поточна вкладка — колекція (виставляється в pane_ui).
+    /// The current tab is a collection (set in pane_ui).
     pub in_coll: bool,
-    /// Анімація переходу для кожної панелі: (прогрес 0…1 з пом'якшенням, напрямок −1/0/1, прогрес смуг дисків).
+    /// The move animation for each pane: (progress 0…1 with easing, direction −1/0/1, progress of the drive bars).
     pub anim: [(f32, f32, f32); 2],
-    /// Показувати підказки при наведенні на файли.
+    /// Show tooltips when hovering over files.
     pub info_tips: bool,
-    /// Обчислювати розмір теки під курсором.
+    /// Count the size of the folder under the pointer.
     pub hover_size: bool,
-    /// Режим прапорців (галочки для виділення).
+    /// Checkbox mode (ticks for selecting).
     pub checkboxes: bool,
-    /// Значення додаткових стовпців, яких ще немає: (шлях, стовпець) — App передає їх `ColLoader`.
+    /// Values of additional columns that are not there yet: (path, column) — App passes them to `ColLoader`.
     pub col_req: &'a mut Vec<(PathBuf, SortKey)>,
-    /// Як показувати мітки (див. NavPrefs::label_style).
+    /// How to show labels (see NavPrefs::label_style).
     pub label_style: u8,
     pub slow_rename: bool,
-    /// Клік по значку: теку розгорнути на місці, файл відкрити (`NavPrefs::list_icon_click`).
+    /// A click on an icon: expand a folder in place, open a file (`NavPrefs::list_icon_click`).
     pub icon_click: bool,
-    /// Шрифт списку: розмір (%) і моноширинний.
+    /// List font: size (%) and monospaced.
     pub list_font: u32,
     pub list_mono: bool,
-    /// Режим Power (виділення не скидається кліком).
+    /// Power mode (a click does not clear the selection).
     pub power: bool,
-    /// Кнопки дисків над списком; панелі пов'язані (гортаються разом).
+    /// Drive buttons above the list; the panes are linked (browsed together).
     pub drive_buttons: bool,
-    /// «Цей ПК»: розгортати диски на місці (`NavPrefs::pc_expand`).
+    /// “This PC”: expand drives in place (`NavPrefs::pc_expand`).
     pub pc_expand: bool,
-    /// «Цей ПК»: відсотки на смужках (`NavPrefs::bar_percent`).
+    /// “This PC”: percentages on the bars (`NavPrefs::bar_percent`).
     pub bar_percent: bool,
-    /// Показувати приховані файли (для розгорнутих дисків).
+    /// Show hidden files (for expanded drives).
     pub show_hidden: bool,
-    /// Типи файлів (свої рядки підказки).
+    /// File types (own tooltip lines).
     pub file_types: &'a [crate::filetypes::FileType],
-    /// Смуга вкладок над списком.
+    /// The tab strip above the list.
     pub tabs_top: bool,
-    /// Стоси вкладок у два рівні (0.46.30).
+    /// Two-level tab stacks (0.46.30).
     pub tab_stacks: bool,
-    /// «✕» на вкладках і «+» одразу після останньої (`NavPrefs::tab_close_btn`, `tab_plus_near`).
+    /// “✕” on tabs and “+” right after the last one (`NavPrefs::tab_close_btn`, `tab_plus_near`).
     pub tab_close_btn: bool,
     pub tab_plus_near: bool,
-    /// Назви збережених груп вкладок (меню вкладки).
+    /// Names of the saved tab groups (the tab menu).
     pub tab_groups: &'a [String],
 }
 
@@ -99,7 +99,7 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
     }
 
     if cx.tabs_top {
-        // вкладки над списком, рядок стану лишається внизу
+        // the tabs above the list, the status line stays at the bottom
         egui::Panel::top(Id::unique(("tabs-top", pi)))
             .frame(Frame::default().fill(pl.tabs).inner_margin(Margin::symmetric(4, 2)))
             .show(ui, |ui| tabs_bar(ui, pi, pane, cx));
@@ -118,15 +118,15 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
     egui::CentralPanel::default().frame(Frame::default().fill(pl.list_bg)).show(ui, |ui| {
         // the custom theme's background photo — under the rows
         crate::backdrop::paint(ui, pi, ui.max_rect());
-        // анімація відкриття: вміст в'їжджає збоку й проявляється
+        // the opening animation: the content slides in from the side and fades in
         let (t, dir, _) = cx.anim[pi];
         let full = ui.max_rect();
         let dx = (1.0 - t) * 36.0 * dir;
         if t < 1.0 {
             ui.multiply_opacity(0.15 + 0.85 * t);
         }
-        // вміст лише стискається всередині панелі, а не зсувається за її межі:
-        // інакше ліва панель (resizable) розширюється до вмісту й лишається ширшою
+        // the content only shrinks inside the pane instead of shifting beyond it: otherwise the left (resizable)
+        // panel grows to the content and stays wider
         let dy = (1.0 - t) * if dir == 0.0 { 10.0 } else { 0.0 };
         let mut inner = full;
         if dx > 0.0 {
@@ -219,7 +219,7 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
     }
 }
 
-/// Кнопки дисків: клік — перейти в корінь диска, правий клік — меню диска.
+/// Drive buttons: a click — go to the root of the drive, a right click — the drive menu.
 fn drive_bar(ui: &mut Ui, pi: usize, tab: &Tab, cx: &mut Cx) {
     let cur = tab.loc.dir().and_then(|d| d.components().next()).map(|c| c.as_os_str().to_string_lossy().to_uppercase());
     ui.horizontal_wrapped(|ui| {
@@ -230,7 +230,7 @@ fn drive_bar(ui: &mut Ui, pi: usize, tab: &Tab, cx: &mut Cx) {
             let used = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
             let tip = crate::tr!("{} — вільно {} з {}", d.name, crate::model::fmt_size(d.free), crate::model::fmt_size(d.total));
             let r = ui.add(Button::new(RichText::new(&letter).small()).selected(on).min_size(vec2(30.0, 18.0))).on_hover_text(tip);
-            // смужка заповнення під літерою
+            // a usage bar under the letter
             if d.total > 0 {
                 let b = egui::Rect::from_min_size(egui::pos2(r.rect.left() + 3.0, r.rect.bottom() - 3.0), vec2((r.rect.width() - 6.0) * used, 2.0));
                 ui.painter().rect_filled(b, 0.0, if used > 0.9 { BAR_RED } else { accent() });
@@ -246,8 +246,8 @@ fn drive_bar(ui: &mut Ui, pi: usize, tab: &Tab, cx: &mut Cx) {
 }
 
 fn nav_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
-    // рядок сталої висоти з вирівнюванням посередині: у звичайному `horizontal` перші кнопки
-    // лишалися вгорі, бо рядок виростав уже після них (через вище поле шляху)
+    // a row of a constant height with alignment in the middle: in a plain `horizontal` the first buttons stayed at
+    // the top, because the row grew after them (due to the taller path field)
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         if nav_btn(ui, "⬅", crate::i18n::t("Назад (Alt+←)"), !tab.back.is_empty()) {
@@ -272,7 +272,7 @@ fn nav_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
         }
         ui.add_space(6.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            // кнопки панелі: закрити, поміняти місцями, показати цю теку в іншій панелі
+            // buttons of the pane: close, swap, show this folder in the other pane
             if cx.dual {
                 ui.spacing_mut().item_spacing.x = 1.0;
                 if pane_btn(ui, "x", crate::i18n::t("Закрити цю панель (лишити одну)")) {
@@ -292,7 +292,7 @@ fn nav_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     });
 }
 
-/// Маленька кнопка зі значком Lucide в рядку шляху.
+/// A small button with a Lucide icon in the path bar.
 fn pane_btn(ui: &mut Ui, icon: &'static str, tip: &str) -> bool {
     let b = match crate::menuicons::icon(ui.ctx(), icon, crate::menuicons::Tone::Text) {
         Some(t) => Button::image(egui::Image::new(egui::load::SizedTexture::new(t, vec2(17.0, 17.0)))),
@@ -304,10 +304,10 @@ fn pane_btn(ui: &mut Ui, icon: &'static str, tip: &str) -> bool {
 fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     let pl = crate::theme::pal();
     let h = 26.0;
-    // рядок шляху активної панелі залитий кольором акценту, текст білий
+    // the path bar of the active pane is filled with the accent colour, the text is white
     let active = cx.active == pi && tab.path_edit.is_none();
     let fill = if active { pl.path_active } else { pl.list_bg };
-    // на світлому полі (власна тема) — чорний текст і темні напівпрозорі відтінки
+    // on a light field (a custom theme) — black text and dark translucent shades
     let f = pl.path_active;
     let light = (f.r() as u32 * 299 + f.g() as u32 * 587 + f.b() as u32 * 114) / 1000 > 150;
     let ink = |a: u8| if light { Color32::from_black_alpha(a) } else { Color32::from_white_alpha(a) };
@@ -336,7 +336,7 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                 r.request_focus();
                 *cx.text_focus = true;
                 tab.focus_path_edit = false;
-                // виділити весь шлях, щоб новий введений текст його замінив
+                // select the whole path, so that newly typed text replaces it
                 let mut st = out.state.clone();
                 st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
                     egui::text::CCursor::new(0),
@@ -356,11 +356,11 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
             return;
         }
         let (mut segs, ghost) = crumbs(tab);
-        // «Цей ПК» — корінь, до якого веде кнопка «Додому»: у рядку лише коли це саме місце (0.44.2)
+        // “This PC” is the root the “Home” button leads to: in the bar only when it is this very place (0.44.2)
         if segs.len() > 1 && matches!(segs[0].1, Loc::ThisPc) {
             segs.remove(0);
         }
-        // частини шляху й стрілки — без фону; рамка з підсвіткою лише при наведенні
+        // parts of the path and arrows — without a background; a frame with a highlight only on hover
         {
             let v = ui.visuals_mut();
             for w in [&mut v.widgets.inactive, &mut v.widgets.noninteractive] {
@@ -379,7 +379,7 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
         }
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            // іконка місця
+            // icon of the place
             let ic = match &tab.loc {
                 Loc::Dir(p) => cx.icons.real(ui.ctx(), p),
                 Loc::Archive(z, _) => cx.icons.real(ui.ctx(), z),
@@ -401,12 +401,13 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                 }
             }
             ui.add_space(4.0);
-            // праворуч завжди лишається порожнє місце (≥ 56 точок): клік туди — редагування шляху
+            // an empty spot always stays on the right (≥ 56 points): a click there edits the path
             let maxw = (ui.available_width() - 26.0 - 56.0).max(40.0);
             ScrollArea::horizontal()
                 .id_salt(("crumbs", pi))
                 .max_width(maxw)
-                // зі «слідом» не притискати вправо: інакше сірий хвіст виштовхує поточну теку («Цей ПК») за край
+                // do not press to the right with a trail: otherwise the grey tail pushes the current folder (“This
+                // PC”) over the edge
                 .stick_to_right(ghost.is_empty())
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                 .show(ui, |ui| {
@@ -428,7 +429,7 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                             if r.middle_clicked() {
                                 cx.actions.push(Action::NewTab(pi, loc.clone()));
                             }
-                            // стрілка — ширша зона наведення; підменю підтек
+                            // the arrow — a wider hover area; a submenu of subfolders
                             ui.scope(|ui| {
                                 ui.spacing_mut().button_padding = egui::vec2(2.0, 3.0);
                                 ui.menu_button(RichText::new("›").color(sep), |ui| {
@@ -439,7 +440,7 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                                 .on_hover_text(crate::i18n::t("Підтеки"));
                             });
                         }
-                        // «майбутній» шлях з історії «Вперед» — сірим курсивом
+                        // the “future” path from the Forward history — in grey italics
                         for (name, loc) in &ghost {
                             let r = ui.add(Button::new(RichText::new(name).italics().color(ghost_c)).min_size(egui::vec2(0.0, h - 4.0)));
                             if r.clicked() {
@@ -453,9 +454,10 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                             ui.add_space(2.0);
                         }
                         if !ghost.is_empty() {
-                            // видно поточну теку й скільки влізе сліду після неї — лише коли шлях, слід
-                            // чи ширина змінилися: щокадрове прохання до місця, якого область не досягає
-                            // (зсув обмежується назад), давало безперервні кадри й ≈ 70 % ядра (0.46.16)
+                            // the current folder is visible and as much of the trail after it as fits — only when
+                            // the path, trail or width has changed: asking every frame for a place the area cannot
+                            // reach (the offset is clamped back) gave continuous frames and ≈ 70 % of a core
+                            // (0.46.16)
                             use std::hash::{Hash, Hasher};
                             let mut hs = std::collections::hash_map::DefaultHasher::new();
                             segs.iter().chain(ghost.iter()).for_each(|(n, _)| n.hash(&mut hs));
@@ -471,7 +473,7 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                         }
                     });
                 });
-            // порожнє місце поля — перейти до редагування шляху
+            // an empty spot of the field — go to editing the path
             let rest_w = (ui.available_width() - 22.0).max(0.0);
             let (_, resp) = ui.allocate_exact_size(egui::vec2(rest_w, h), Sense::click());
             if resp.clicked() {
@@ -480,7 +482,7 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
             }
-            // історія тек
+            // folder history
             ui.menu_button(RichText::new("▾").color(sep), |ui| {
                 restore_menu_visuals(ui);
                 history_menu(ui, pi, tab, cx)
@@ -491,13 +493,13 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     });
 }
 
-/// Меню зі стрілок рядка шляху — зі звичайним виглядом (рядок шляху міняє стилі кнопок).
+/// A menu from the arrows of the path bar — with the ordinary look (the path bar changes the button styles).
 fn restore_menu_visuals(ui: &mut Ui) {
     let v = ui.ctx().global_style().visuals.clone();
     *ui.visuals_mut() = v;
 }
 
-/// Частини шляху (назва, куди веде) і «примарні» частини з історії «Вперед».
+/// Parts of the path (name, where it leads) and “ghost” parts from the Forward history.
 fn crumbs(tab: &Tab) -> (Vec<(String, Loc)>, Vec<(String, Loc)>) {
     let mut segs: Vec<(String, Loc)> = vec![(crate::i18n::t("Цей ПК").into(), Loc::ThisPc)];
     let base = match &tab.loc {
@@ -548,7 +550,7 @@ fn crumbs(tab: &Tab) -> (Vec<(String, Loc)>, Vec<(String, Loc)>) {
         Loc::ThisPc => None,
         _ => return (segs, ghost),
     };
-    // «слід»: найглибша тека, у якій побували на цьому шляху, інакше — ланцюжок «Вперед»
+    // the trail: the deepest folder visited on this path, otherwise — the Forward chain
     let mut best: Option<&PathBuf> = tab.trail.as_ref().filter(|t| match &cur {
         Some(c) => t.starts_with(c) && *t != c,
         None => true,
@@ -629,14 +631,14 @@ fn crumb_menu(ui: &mut Ui, pi: usize, loc: &Loc, cx: &mut Cx) {
     });
 }
 
-/// Вкладка, яку перетягують (панель, номер); `whole` — цілий стос, у якому вона (0.46.30).
+/// The tab being dragged (pane, number); `whole` — the whole stack it is in (0.46.30).
 pub struct DragTab {
     pub pane: usize,
     pub idx: usize,
     pub whole: bool,
 }
 
-/// Підменю «Групи вкладок»: відкрити (замінити вкладки панелі) / додати / видалити, зберегти поточні.
+/// The “Tab groups” submenu: open (replace the pane's tabs) / add / delete, save the current ones.
 fn tab_groups_menu(ui: &mut Ui, pi: usize, groups: &[String], a: &mut Vec<Action>) {
     crate::menuicons::submenu(ui, crate::i18n::t("Групи вкладок"), |ui| {
         mi(ui, a, crate::i18n::t("Зберегти вкладки панелі як групу…"), "", Action::SaveTabGroup(pi));
@@ -655,7 +657,7 @@ fn tab_groups_menu(ui: &mut Ui, pi: usize, groups: &[String], a: &mut Vec<Action
     });
 }
 
-/// Підпис вкладки (значок місця, власна назва, замок).
+/// Label of a tab (icon of the place, own name, lock).
 fn tab_label(t: &Tab) -> String {
     let label = match &t.loc {
         Loc::ThisPc => format!("🖥 {}", t.loc.title()),
@@ -671,8 +673,8 @@ fn tab_label(t: &Tab) -> String {
     if t.locked { format!("🔒 {label}") } else { label }
 }
 
-/// Кнопка гортання смуги вкладок («««» / «»»): повертає `true` на короткий клік;
-/// утримання ≥ 0,45 с відкриває список усіх вкладок.
+/// A scroll button of the tab strip (“««” / “»”): returns `true` on a short click; holding it ≥ 0.45 s opens the
+/// list of all tabs.
 fn tab_scroll_btn(ui: &mut Ui, icon: &'static str, tip: &str, enabled: bool, pi: usize, pane: &Pane, actions: &mut Vec<Action>) -> bool {
     let ctx = ui.ctx().clone();
     let b = match crate::menuicons::icon(&ctx, icon, crate::menuicons::Tone::Text) {
@@ -682,7 +684,7 @@ fn tab_scroll_btn(ui: &mut Ui, icon: &'static str, tip: &str, enabled: bool, pi:
     let r = ui.add_enabled(enabled, b.frame(false)).on_hover_text(crate::i18n::t(tip));
     let hid = r.id.with("hold");
     let now = ctx.input(|i| i.time);
-    // (коли натиснули, чи список уже відкрито цим утриманням)
+    // (when it was pressed, whether this hold has already opened the list)
     let (start, fired): (f64, bool) = ctx.data(|d| d.get_temp(hid)).unwrap_or((-1.0, false));
     let mut open_cmd = None;
     let mut click = false;
@@ -707,19 +709,20 @@ fn tab_scroll_btn(ui: &mut Ui, icon: &'static str, tip: &str, enabled: bool, pi:
     click
 }
 
-/// Смуга вкладок (0.44.9): прокручується вбік (коліщатко над смугою) з плавною анімацією, вибрана вкладка
-/// сама прокручується у видиму частину; коли вкладки не вміщуються — «««» ліворуч і «»» праворуч
-/// (клік — гортати, утримання — список усіх вкладок).
+/// The tab strip (0.44.9): scrolls sideways (the wheel over the strip) with a smooth animation, the selected tab
+/// scrolls into view by itself; when the tabs do not fit — “««” on the left and “»” on the right (a click scrolls,
+/// holding shows the list of all tabs).
 fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
     ui.horizontal(|ui| {
         let ctx = ui.ctx().clone();
         let n = pane.tabs.len();
         let sid = ui.make_persistent_id(("tabs-scroll", pi));
-        // (ціль прокрутки, активна вкладка й кількість минулого кадру, чи не вміщувались, найбільший зсув)
+        // (scroll target, the active tab and the number of tabs in the previous frame, whether they did not fit, the
+        // greatest offset)
         let (mut target, last_active, last_n, overflow, max_off): (f32, usize, usize, bool, f32) =
             ctx.data(|d| d.get_temp(sid)).unwrap_or((0.0, usize::MAX, 0, false, 0.0));
         let reveal = last_active != pane.active || last_n != n;
-        // «+» після останньої вкладки; коли вкладки не вміщуються, він стоїть біля краю, щоб не прокручувався геть
+        // “+” after the last tab; when the tabs do not fit, it stands at the edge so as not to scroll away
         let plus_near = cx.tab_plus_near && !overflow;
         let btn_w = if overflow { 26.0 + 2.0 * 22.0 } else if plus_near { 0.0 } else { 26.0 };
         let strip_w = (ui.available_width() - btn_w).max(60.0);
@@ -731,12 +734,12 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
         }
         let mut new_overflow = overflow;
         let mut new_max = max_off;
-        // ширина самих вкладок (без порожнього місця для подвійного кліку)
+        // width of the tabs themselves (without the empty place for a double click)
         let mut tabs_w = 0.0_f32;
-        // місце вибраної вкладки в смузі (від початку вкладок)
+        // place of the selected tab in the strip (from the start of the tabs)
         let mut active_x: Option<(f32, f32)> = None;
         ui.allocate_ui_with_layout(egui::vec2(strip_w, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            // коліщатко над смугою — гортати вкладки вбік
+            // the wheel over the strip — scroll the tabs sideways
             if ui.rect_contains_pointer(ui.max_rect()) {
                 let d = ctx.input(|i| i.smooth_scroll_delta);
                 let d = if d.x.abs() > d.y.abs() { d.x } else { d.y };
@@ -744,7 +747,7 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                     target = (target - d * 1.5).clamp(0.0, max_off.max(0.0));
                 }
             }
-            // показаний зсув плавно йде за ціллю
+            // the shown offset smoothly follows the target
             let off = ctx.animate_value_with_time(sid.with("anim"), target, 0.22);
             let out = egui::ScrollArea::horizontal()
                 .id_salt(("tabs-scroll-area", pi))
@@ -755,7 +758,8 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
         ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         let x0 = ui.max_rect().left();
-        // стоси (0.46.30): у смузі стос — одна вкладка; показана — вибрана в ньому або вибрана востаннє
+        // stacks (0.46.30): in the strip a stack is one tab; the shown one is the tab selected in it or selected
+        // last
         let stacks = cx.tab_stacks;
         let shown_id = |s: u32| egui::Id::unique(("stack-shown", pi, s));
         if stacks && pane.tab().stack != 0 {
@@ -790,7 +794,7 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 Some(r) => format!("{}  ({})", tab_label(t), r.len()),
                 None => tab_label(t),
             };
-            // закріплена чи єдина вкладка — без «✕»
+            // a locked or the only tab — without “✕”
             let closable = cx.tab_close_btn && n > 1 && !t.locked;
             let label = if closable { label + CLOSE_PAD } else { label };
             let col = crate::tools::label_color(t.color);
@@ -803,18 +807,19 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
             if selected {
                 active_x = Some((r.rect.left() - x0, r.rect.right() - x0));
             }
-            // стос — риска згори: «тут кілька вкладок»
+            // a stack — a line on top: “there are several tabs here”
             if range.is_some() {
                 let rr = r.rect;
                 ui.painter().line_segment([egui::pos2(rr.left() + 4.0, rr.top() + 1.0), egui::pos2(rr.right() - 4.0, rr.top() + 1.0)], Stroke::new(2.0_f32, accent()));
             }
-            // колір вкладки — смужка знизу
+            // colour of the tab — a strip at the bottom
             if let Some(c) = col {
                 let rr = r.rect;
                 ui.painter().line_segment([egui::pos2(rr.left() + 3.0, rr.bottom() - 1.0), egui::pos2(rr.right() - 3.0, rr.bottom() - 1.0)], Stroke::new(3.0_f32, c));
             }
             let ctx = ui.ctx().clone();
-            // перетягування самої вкладки (стосу — цілого): інше місце в смузі, інша панель, інший стос
+            // dragging the tab itself (a stack — as a whole): another place in the strip, the other pane, another
+            // stack
             if r.dragged() && ctx.input(|i| i.pointer.is_decidedly_dragging()) && !egui::DragAndDrop::has_any_payload(&ctx) {
                 egui::DragAndDrop::set_payload(&ctx, DragTab { pane: pi, idx: i, whole: range.is_some() });
             }
@@ -823,7 +828,7 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 if r.contains_pointer() && !(pl.pane == pi && span.contains(&pl.idx)) {
                     let x = ctx.pointer_hover_pos().map_or(r.rect.center().x, |p| p.x);
                     let rel = (x - r.rect.left()) / r.rect.width().max(1.0);
-                    // середина вкладки — скласти стос, краї — поставити перед/за
+                    // the middle of a tab — make a stack, the edges — put before/after
                     let mid = stacks && !pl.whole && (0.25..0.75).contains(&rel);
                     let after = rel > 0.5;
                     if mid {
@@ -856,13 +861,13 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
             if r.middle_clicked() {
                 cx.actions.push(Action::CloseTab(pi, i));
             }
-            // «пружинна» вкладка (будь-яка): затримати над нею файли — перемкнутися на неї
+            // a spring tab (any): hold files over it — switch to it
             if !selected && r.contains_pointer() && egui::DragAndDrop::has_payload_of_type::<crate::app::DragFiles>(&ctx) {
                 if crate::app::spring_hover(&ctx, crate::app::spring_key(("tab", pi, i))) {
                     cx.actions.push(Action::SelectTab(pi, i));
                 }
             }
-            // файли, кинуті на вкладку, копіюються в її теку (Shift — переміщуються)
+            // files dropped on a tab are copied to its folder (Shift — moved)
             if let Loc::Dir(d) = &t.loc {
                 let ctx = ui.ctx().clone();
                 if egui::DragAndDrop::has_payload_of_type::<crate::app::DragFiles>(&ctx) && r.contains_pointer() {
@@ -892,7 +897,7 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                     mi(ui, a, crate::i18n::t("Прибрати зі стосу"), "", Action::UnstackTab(pi, i));
                     mi(ui, a, crate::i18n::t("Розібрати стос"), "", Action::DissolveStack(pi, i));
                 }
-                // без перетягування: до якої вкладки (чи стосу) покласти цю
+                // without dragging: which tab (or stack) to put this one with
                 if stacks && n > 1 {
                     crate::menuicons::submenu(ui, crate::i18n::t("Додати до стосу"), |ui| {
                         let mut seen: Vec<u32> = Vec::new();
@@ -949,12 +954,12 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
             let r = plus_btn(ui, pi, cx.actions);
             tabs_w += r.width() + 2.0;
         }
-        // подвійний клік по порожньому місцю смуги — нова вкладка
+        // a double click on an empty spot of the strip — a new tab
         let rest = ui.allocate_response(egui::vec2((strip_w - tabs_w - 4.0).max(24.0), 18.0), egui::Sense::click());
         if rest.double_clicked() {
             cx.actions.push(Action::NewTabDefault(pi));
         }
-        // вкладку кинуто на порожнє місце смуги — у кінець
+        // a tab was dropped on an empty spot of the strip — to the end
         let ctx = ui.ctx().clone();
         if egui::DragAndDrop::has_payload_of_type::<DragTab>(&ctx) && rest.contains_pointer() {
             ui.painter().vline(rest.rect.left() + 1.0, rest.rect.y_range(), Stroke::new(2.5_f32, accent()));
@@ -969,7 +974,7 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
             let view_w = out.inner_rect.width();
             new_overflow = tabs_w > view_w + 1.0;
             new_max = (tabs_w - view_w + 4.0).max(0.0);
-            // вибрана вкладка змінилась — плавно довести її у видиму частину
+            // the selected tab changed — bring it smoothly into view
             if let (true, Some((l, r))) = (reveal, active_x) {
                 if l < target {
                     target = (l - 6.0).max(0.0);
@@ -985,21 +990,21 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
         if !plus_near {
             plus_btn(ui, pi, cx.actions);
         }
-        // «»» (як на панелі інструментів): клік — гортати праворуч (з кінця — знову на початок)
+        // “»” (as on the toolbar): a click scrolls to the right (from the end — back to the start)
         if overflow && tab_scroll_btn(ui, "chevrons-right", "Клік — гортати вкладки праворуч, утримання — список усіх вкладок", true, pi, pane, cx.actions) {
             target = if at_end { 0.0 } else { (target + step).min(new_max) };
         }
-        // з'явилися «««/»»» — смуга звузилась: довести вибрану вкладку у видиму частину ще раз
+        // “««/»” appeared — the strip got narrower: bring the selected tab into view once more
         let seen = if new_overflow != overflow { usize::MAX } else { pane.active };
         ctx.data_mut(|d| d.insert_temp(sid, (target, seen, n, new_overflow, new_max)));
     });
     stack_row(ui, pi, pane, cx);
 }
 
-/// Місце під «✕» у кінці підпису вкладки (нерозривні пробіли: звичайні в кінці рядка не рахуються).
+/// Room for “✕” at the end of a tab's label (non-breaking spaces: ordinary ones at the end of a line do not count).
 const CLOSE_PAD: &str = "\u{a0}\u{a0}\u{a0}\u{a0}\u{a0}";
 
-/// «+» — нова вкладка.
+/// “+” — a new tab.
 fn plus_btn(ui: &mut Ui, pi: usize, actions: &mut Vec<Action>) -> egui::Rect {
     let r = ui.small_button("+").on_hover_text(crate::i18n::t("Нова вкладка (Ctrl+T; або подвійний клік по смузі вкладок)"));
     if r.clicked() {
@@ -1008,7 +1013,7 @@ fn plus_btn(ui: &mut Ui, pi: usize, actions: &mut Vec<Action>) -> egui::Rect {
     r.rect
 }
 
-/// «✕» біля правого краю вкладки (0.46.34); `true` — вкладку закривають цим кліком.
+/// “✕” at the right edge of a tab (0.46.34); `true` — this click closes the tab.
 fn tab_close(ui: &mut Ui, r: &egui::Response, key: (&str, usize, usize)) -> bool {
     let rect = egui::Rect::from_center_size(egui::pos2(r.rect.right() - 11.0, r.rect.center().y), egui::vec2(16.0, 16.0));
     let x = ui.interact(rect, Id::unique(key), egui::Sense::click()).on_hover_text(crate::i18n::t("Закрити вкладку (Ctrl+W)"));
@@ -1024,7 +1029,7 @@ fn tab_close(ui: &mut Ui, r: &egui::Response, key: (&str, usize, usize)) -> bool
     x.clicked() || x.middle_clicked()
 }
 
-/// Другий рядок смуги: вкладки стосу, у якому вибрана вкладка (0.46.30).
+/// The second row of the strip: tabs of the stack the selected tab is in (0.46.30).
 fn stack_row(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
     let Some(range) = pane.stack_range(pane.active).filter(|_| cx.tab_stacks) else { return };
     let ctx = ui.ctx().clone();
@@ -1035,7 +1040,7 @@ fn stack_row(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                // відступ і стрілка — видно, що це вкладки стосу з рядка вище
+                // an indent and an arrow — it is visible that these are tabs of the stack from the row above
                 ui.add_space(10.0);
                 ui.label(RichText::new("↳").color(crate::theme::pal().dim));
                 for j in range.clone() {
@@ -1064,7 +1069,8 @@ fn stack_row(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                             ui.painter().vline(x, r.rect.y_range(), Stroke::new(2.5_f32, accent()));
                             if ctx.input(|i| i.pointer.any_released()) {
                                 if let Some(pl) = egui::DragAndDrop::take_payload::<DragTab>(&ctx) {
-                                    // своя вкладка — інше місце в стосі, чужа — у цей стос
+                                    // a tab of this stack — another place in the stack, a foreign one — into this
+                                    // stack
                                     cx.actions.push(if pl.pane == pi && range.contains(&pl.idx) {
                                         Action::MoveTab { from: (pl.pane, pl.idx), to: (pi, j + after as usize) }
                                     } else {
@@ -1153,7 +1159,7 @@ fn status_line(ui: &mut Ui, tab: &Tab, cx: &Cx) {
     ui.add(Label::new(RichText::new(s).small().color(dim())).truncate());
 }
 
-/// Частка заповнення диска (0…1).
+/// Share of the drive that is used (0…1).
 fn drive_used(d: &DriveInfo) -> f32 {
     if d.total == 0 {
         0.0
@@ -1162,7 +1168,7 @@ fn drive_used(d: &DriveInfo) -> f32 {
     }
 }
 
-/// Текст клітинки «Цей ПК» (і для автоширини стовпця).
+/// Text of a “This PC” cell (also for the automatic column width).
 fn drive_text(k: SortKey, d: &DriveInfo) -> String {
     match k {
         SortKey::Name => d.name.clone(),
@@ -1171,7 +1177,7 @@ fn drive_text(k: SortKey, d: &DriveInfo) -> String {
         SortKey::DriveFree if d.total > 0 => fmt_size(d.free),
         SortKey::DriveUsed if d.total > 0 => format!("{}%", (100.0 * drive_used(d)).round()),
         SortKey::Type => match (d.kind == DriveKind::Network).then(|| crate::win::net_drive_state(&d.root)).flatten() {
-            // тип видно з назви групи, а разом вони у стовпець не вміщаються
+            // the type is visible from the group name, and together they do not fit the column
             Some(st) => st.into(),
             None => d.kind.type_name().into(),
         },
@@ -1180,7 +1186,7 @@ fn drive_text(k: SortKey, d: &DriveInfo) -> String {
     }
 }
 
-/// Меню заголовка «Цей ПК»: стовпці дисків, сортування, типова ширина.
+/// The header menu of “This PC”: drive columns, sorting, default width.
 fn drives_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) {
     ui.add_enabled(false, Button::new(crate::i18n::t("✓  Назва")));
     for k in [SortKey::Size, SortKey::Type, SortKey::DriveFree, SortKey::DriveUsed, SortKey::FileSys] {
@@ -1197,8 +1203,8 @@ fn drives_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) 
     mi(ui, a, crate::i18n::t("Типова ширина стовпців"), "", Action::SetColWidths(pi, Vec::new()));
 }
 
-/// «Цей ПК»: та сама таблиця й заголовок, що й у теках (клік — сортування, межа — ширина,
-/// перетягування — порядок, правий клік — стовпці); диски згруповано за типом.
+/// “This PC”: the same table and header as in folders (a click — sorting, a border — width, dragging — order, a
+/// right click — columns); drives are grouped by type.
 pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     use std::cmp::Ordering;
     let ctx = ui.ctx().clone();
@@ -1211,12 +1217,12 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     enum DRow {
         Group(DriveKind, usize, bool),
         Drive(usize),
-        /// Тека чи файл розгорнутого диска: (вміст теки, номер, глибина, номер диска).
+        /// A folder or file of an expanded drive: (content of the folder, number, depth, number of the drive).
         Child(Arc<Vec<Entry>>, usize, u8, usize),
-        /// Тека ще читається (глибина).
+        /// The folder is still being read (depth).
         Loading(u8),
     }
-    // розгорнуті диски й теки (0.46.33) — лише коли ввімкнено `pc_expand`
+    // expanded drives and folders (0.46.33) — only when `pc_expand` is on
     let open_id = Id::unique(("pc-open", pi, tab.uid));
     let mut open_set: HashSet<PathBuf> = if cx.pc_expand { ctx.data(|d| d.get_temp(open_id)).unwrap_or_default() } else { HashSet::new() };
     let mut toggle: Option<PathBuf> = None;
@@ -1252,15 +1258,15 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     }
 
     let pane_clip = ui.clip_rect();
-    // порожнє місце під дисками й між ними (0.44.11): клік — зняти виділення, перетягування — рамка;
-    // зареєстроване до таблиці, тож рядки (лише клік) лежать поверх, а перетягування з рядка теж іде сюди
+    // the empty spot under the drives and between them (0.44.11): a click clears the selection, a drag is a rubber
+    // band; registered before the table, so the rows (click only) lie on top, and a drag from a row comes here too
     let bg = ui.interact(ui.available_rect_before_wrap(), Id::unique(("drv-bg", pi, tab.uid)), Sense::click_and_drag());
     let order: Vec<PathBuf> = rows.iter().filter_map(|r| if let DRow::Drive(i) = r { Some(cx.drives[*i].root.clone()) } else { None }).collect();
     let mut hit_rects: Vec<(PathBuf, Rect)> = Vec::new();
     ui.push_id(("drives", tab.uid), |ui| {
-        // відступ від лівого краю панелі: значки дисків не впираються в межу
+        // an indent from the left edge of the pane: the drive icons do not touch the border
         Frame::default().inner_margin(Margin { left: 6, ..Margin::ZERO }).show(ui, |ui| {
-        // смуга — лише коли стовпці справді не вміщуються (як у list.rs: інакше блимає під час зміни розміру)
+        // the bar — only when the columns really do not fit (as in list.rs: otherwise it flickers while resizing)
         let overflow = {
             let avail = ui.available_width() - ui.spacing().scroll.allocated_width();
             let nw = fmt.name_width(avail, &cols, 0.0);
@@ -1293,8 +1299,8 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                 let rows = &rows;
                 body.heterogeneous_rows(heights.into_iter(), |mut row| match &rows[row.index()] {
                     &DRow::Group(kind, n, open) => {
-                        row.set_hovered(false); // підсвічує `paint_group`
-                        // підпис групи — смугою на всю ширину рядка (як групи в теках)
+                        row.set_hovered(false); // `paint_group` does the highlighting
+                        // the group caption — a strip over the whole width of the row (like groups in folders)
                         row.col(|ui| {
                             let cell = ui.max_rect();
                             let clip = Rect::from_x_y_ranges(cell.left()..=pane_clip.right(), cell.y_range()).intersect(pane_clip);
@@ -1392,7 +1398,7 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                                     if let Some(t) = cx.icons.real(&ctx, &d.root) {
                                         ui.painter().image(t, ir, crate::app::uv(), Color32::WHITE);
                                     }
-                                    // клік по значку диска — розгорнути/згорнути (як ⏵)
+                                    // a click on the drive icon — expand/collapse (like ⏵)
                                     if cx.pc_expand {
                                         if ir_resp.hovered() {
                                             ui.painter().rect_stroke(ir.expand(2.0), 3.0, Stroke::new(1.0_f32, dim()), StrokeKind::Inside);
@@ -1432,14 +1438,14 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                         } else if resp.double_clicked() {
                             cx.actions.push(Action::Open(pi, d.root.clone(), true));
                         } else if resp.clicked() && m.command {
-                            // Ctrl — додати/зняти диск
+                            // Ctrl — add/remove a drive
                             if !tab.selected.remove(&d.root) {
                                 tab.selected.insert(d.root.clone());
                             }
                             tab.cursor = Some(d.root.clone());
                             tab.anchor = Some(d.root.clone());
                         } else if resp.clicked() && m.shift {
-                            // Shift — від попереднього до цього
+                            // Shift — from the previous one to this one
                             let a = tab.anchor.as_ref().and_then(|a| order.iter().position(|p| p == a));
                             let b = order.iter().position(|p| p == &d.root);
                             if let (Some(a), Some(b)) = (a, b) {
@@ -1472,12 +1478,12 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
         ctx.data_mut(|d| d.insert_temp(open_id, open_set));
         ctx.request_repaint();
     }
-    // клік по порожньому місцю — зняти виділення
+    // a click on an empty spot — clear the selection
     if bg.clicked() && !ctx.input(|i| i.modifiers.command || i.modifiers.shift) {
         tab.selected.clear();
         tab.cursor = None;
     }
-    // рамка: диски, яких вона торкається
+    // the rubber band: the drives it touches
     let press = if bg.drag_started() { ctx.input(|i| i.pointer.press_origin()) } else { None };
     if let Some((l, r, _)) = crate::list::lasso_track(&ctx, pi, press, tab, |p| p) {
         tab.selected = l.base.iter().cloned().collect();
@@ -1493,9 +1499,9 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
         crate::list::lasso_paint(&ctx, pi, r, pane_clip);
     }
 
-    // межа в заголовку: ширина (як у теках)
+    // a border in the header: the width (as in folders)
     if let Some((k, d, done)) = resize {
-        // «Назва» тримає свою теперішню ширину: межа іншого стовпця зсуває лише стовпці праворуч
+        // “Name” keeps its current width: the border of another column shifts only the columns to the right
         let cur = if k == SortKey::Name { name_w } else { tab.fmt.width_of(k) };
         tab.fmt.set_width(SortKey::Name, name_w);
         tab.fmt.set_width(k, cur + d);
@@ -1503,7 +1509,7 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
             cx.actions.push(Action::SetColWidths(pi, tab.fmt.widths.clone()));
         }
     }
-    // подвійний клік по межі: ширина за вмістом
+    // double click on a border: the width by the content
     if let Some(k) = autofit.filter(|k| *k != SortKey::DriveUsed) {
         let font = egui::TextStyle::Body.resolve(ui.style());
         let tw = |s: String| ctx.fonts_mut(|f| f.layout_no_wrap(s, font.clone(), Color32::WHITE).size().x);
@@ -1516,7 +1522,8 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     }
 }
 
-/// Смужка заповнення (диск чи тека відносно диска); `pct` — відсотки на ній (0.46.33, `NavPrefs::bar_percent`).
+/// A usage bar (a drive, or a folder relative to the drive); `pct` — a percentage on it (0.46.33,
+/// `NavPrefs::bar_percent`).
 fn used_bar(ui: &mut Ui, used: f32, anim: f32, pct: bool) {
     let w = (ui.available_width() - 8.0).max(10.0);
     let (br, _) = ui.allocate_exact_size(vec2(w, 14.0), Sense::hover());
@@ -1527,7 +1534,8 @@ fn used_bar(ui: &mut Ui, used: f32, anim: f32, pct: bool) {
     p.rect_filled(fr, CornerRadius::ZERO, if used >= 0.88 { BAR_RED } else { crate::theme::pal().bar_fill });
     p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(1.0_f32, crate::theme::pal().bar_border), StrokeKind::Inside);
     if pct && br.width() >= 44.0 {
-        // число з тінню: читається і над синім/червоним, і над порожнім тлом (у світлій темі теж)
+        // the number has a shadow: readable both over blue/red and over the empty background (in the light theme
+        // too)
         let s = format!("{:.1} %", used.clamp(0.0, 1.0) * 100.0);
         let font = egui::FontId::proportional(10.5);
         let at = br.right_center() - vec2(4.0, 0.0);
@@ -1536,8 +1544,8 @@ fn used_bar(ui: &mut Ui, used: f32, anim: f32, pct: bool) {
     }
 }
 
-/// Вміст розгорнутих у «Цьому ПК» тек — рядками під диском (0.46.33). Теки читаються у фоні (`pc_list`),
-/// поки читаються — рядок «Читання…».
+/// Content of the folders expanded in “This PC” — rows under the drive (0.46.33). Folders are read in the background
+/// (`pc_list`); while they are being read — a “Reading…” row.
 #[allow(clippy::too_many_arguments)]
 fn pc_rows<R>(rows: &mut Vec<R>, dir: &Path, depth: u8, drive: usize, open: &HashSet<PathBuf>, hidden: bool,
     child: &dyn Fn(Arc<Vec<Entry>>, usize, u8, usize) -> R, loading: &dyn Fn(u8) -> R) {
@@ -1555,11 +1563,12 @@ fn pc_rows<R>(rows: &mut Vec<R>, dir: &Path, depth: u8, drive: usize, open: &Has
     }
 }
 
-/// Прочитаний вміст теки для «Цього ПК»: (коли прочитано, список, чи читається зараз).
+/// Content of a folder read for “This PC”: (when it was read, the list, whether it is being read now).
 type PcLists = HashMap<(PathBuf, bool), (std::time::Instant, Option<Arc<Vec<Entry>>>, bool)>;
 static PC_LISTS: std::sync::Mutex<Option<PcLists>> = std::sync::Mutex::new(None);
 
-/// Вміст теки з фонового читання; `None` — ще читається. Раз на 5 с поки тека на екрані — перечитується (старе видно далі).
+/// Content of a folder from the background read; `None` — still being read. Once every 5 s, while the folder is on
+/// the screen, it is read again (the old one stays visible).
 fn pc_list(dir: &Path, hidden: bool) -> Option<Arc<Vec<Entry>>> {
     let key = (dir.to_path_buf(), hidden);
     let mut g = PC_LISTS.lock().unwrap();
@@ -1581,13 +1590,13 @@ fn pc_list(dir: &Path, hidden: bool) -> Option<Arc<Vec<Entry>>> {
     slot.1.clone()
 }
 
-/// «Читання…» з крутилкою — лише коли читання затяглося: велика тека чи архів з'являються за кілька
-/// кадрів, і напис лише блимнув би (0.46.3). Доти місце порожнє.
+/// “Reading…” with a spinner — only when the reading takes long: a big folder or archive appears within a few
+/// frames, and the text would only flicker (0.46.3). Until then the place is empty.
 fn busy(ui: &mut Ui, uid: u64, text: &str) {
     let id = egui::Id::unique(("busy-since", uid, text));
     let now = ui.input(|i| i.time);
-    // відлік — з першого кадру, у якому напис знадобився (не з давнішого читання цієї ж вкладки);
-    // номер кадру — до data_mut: виклик контексту всередині нього заблокував би вікно
+    // the countdown is from the first frame in which the text was needed (not from an earlier read of the same tab);
+    // the frame number is taken before data_mut: calling the context inside it would lock the window
     let pass = ui.ctx().cumulative_pass_nr();
     let since = ui.data_mut(|d| {
         let last = egui::Id::unique(("busy-seen", uid));

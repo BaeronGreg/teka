@@ -1,11 +1,11 @@
-//! Кошик Windows у панелі «Теки» (0.44.13): перелік видалених файлів з усіх локальних дисків,
-//! відновлення, остаточне видалення, очищення.
+//! The Windows Recycle Bin in Teka's pane (0.44.13): listing deleted files from all local drives, restoring,
+//! deleting for good, emptying.
 //!
-//! Кошик кожного диска — `X:\$Recycle.Bin\<SID користувача>`: на кожен видалений елемент там дві
-//! записи — `$Rxxxxxx.ext` (сам файл чи тека) і `$Ixxxxxx.ext` (звідки видалено, коли й розмір).
-//! Формат `$I`: версія (8 байт: 1 — Windows Vista…8, 2 — Windows 10+), розмір (8), час видалення
-//! (FILETIME, 8), далі шлях у UTF-16: у версії 2 — довжина в символах (4 байти) і рядок,
-//! у версії 1 — рядок фіксованої довжини 260 символів.
+//! The Recycle Bin of each drive is `X:\$Recycle.Bin\<user SID>`: every deleted item has two entries there —
+//! `$Rxxxxxx.ext` (the file or folder itself) and `$Ixxxxxx.ext` (where it was deleted from, when, and the size).
+//! Format of `$I`: the version (8 bytes: 1 — Windows Vista…8, 2 — Windows 10+), the size (8), the time of deletion
+//! (FILETIME, 8), then the path in UTF-16: in version 2 — the length in characters (4 bytes) and the string, in
+//! version 1 — a string of a fixed length of 260 characters.
 
 use std::path::{Path, PathBuf};
 use std::collections::BTreeMap;
@@ -15,20 +15,20 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::model::{ColVal, Entry, SortKey};
 
-/// Один видалений елемент.
+/// One deleted item.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
-    /// Сам вміст (`$R…`).
+    /// The content itself (`$R…`).
     pub r: PathBuf,
-    /// Запис про нього (`$I…`).
+    /// The entry about it (`$I…`).
     pub i: PathBuf,
-    /// Звідки видалено (повний шлях разом із назвою).
+    /// Where it was deleted from (the full path with the name).
     pub orig: PathBuf,
     pub size: u64,
     pub deleted: Option<SystemTime>,
 }
 
-/// Розібрати вміст файла `$I…`.
+/// Parse the content of a `$I…` file.
 pub fn parse_info(b: &[u8]) -> Option<(u64, Option<SystemTime>, PathBuf)> {
     let ver = u64::from_le_bytes(b.get(0..8)?.try_into().ok()?);
     let size = u64::from_le_bytes(b.get(8..16)?.try_into().ok()?);
@@ -45,13 +45,13 @@ pub fn parse_info(b: &[u8]) -> Option<(u64, Option<SystemTime>, PathBuf)> {
     if w.is_empty() {
         return None;
     }
-    // FILETIME — сотні наносекунд від 1601 року
+    // FILETIME — hundreds of nanoseconds since 1601
     const EPOCH_DIFF: u64 = 116_444_736_000_000_000;
     let deleted = ft.checked_sub(EPOCH_DIFF).map(|t| UNIX_EPOCH + Duration::from_nanos(t.saturating_mul(100)));
     Some((size, deleted, PathBuf::from(String::from_utf16_lossy(&w))))
 }
 
-/// Теки Кошика поточного користувача на локальних дисках (лише ті, що існують).
+/// Recycle Bin folders of the current user on local drives (only existing ones).
 fn bins() -> Vec<PathBuf> {
     let Some(sid) = crate::system::user_sid() else { return Vec::new() };
     crate::win::drives_known()
@@ -61,7 +61,7 @@ fn bins() -> Vec<PathBuf> {
         .collect()
 }
 
-/// Усі видалені елементи однієї теки Кошика.
+/// All deleted items of one Recycle Bin folder.
 pub fn list_bin(bin: &Path) -> Vec<Item> {
     let mut v = Vec::new();
     let Ok(rd) = std::fs::read_dir(bin) else { return v };
@@ -70,7 +70,7 @@ pub fn list_bin(bin: &Path) -> Vec<Item> {
         let Some(rest) = name.strip_prefix("$I") else { continue };
         let r = bin.join(format!("$R{rest}"));
         if std::fs::symlink_metadata(&r).is_err() {
-            continue; // запис без вмісту (вміст уже прибрано)
+            continue; // an entry without content (the content has already been removed)
         }
         let Ok(b) = std::fs::read(en.path()) else { continue };
         if let Some((size, deleted, orig)) = parse_info(&b) {
@@ -80,16 +80,17 @@ pub fn list_bin(bin: &Path) -> Vec<Item> {
     v
 }
 
-/// Чи шлях — вміст Кошика (`…\$Recycle.Bin\…\$R…`).
+/// Whether a path is the content of the Recycle Bin (`…\$Recycle.Bin\…\$R…`).
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn is_bin_path(p: &Path) -> bool {
     p.to_string_lossy().to_lowercase().contains("\\$recycle.bin\\")
 }
 
-/// Елементи списку для панелі «Кошик»: шлях — справжній `$R…` (відкриття, перегляд, мініатюри
-/// працюють як для звичайних файлів), назва — первісна.
+/// List items for the “Recycle Bin” pane: the path is the real `$R…` (opening, viewing and thumbnails work as for
+/// ordinary files), the name is the original one.
 pub fn list() -> Result<Vec<Entry>, String> {
-    // кожен диск читає свій потік: сплячий не тримає решти, його файли додадуться, коли він прокинеться
+    // each drive is read by its own thread: a sleeping one does not hold up the rest, its files are added when it
+    // wakes up
     let (tx, rx) = std::sync::mpsc::channel();
     let mut left = 0;
     let mut v = Vec::new();
@@ -112,24 +113,24 @@ pub fn list() -> Result<Vec<Entry>, String> {
     drop(tx);
     let until = Instant::now() + Duration::from_millis(120);
     while left > 0 {
-        // поки показати нічого, чекати далі: порожній список означав би «Кошик порожній»
+        // while there is nothing to show, keep waiting: an empty list would mean “the Recycle Bin is empty”
         let wait = if v.is_empty() { Duration::from_secs(3600) } else { until.saturating_duration_since(Instant::now()) };
         let Ok(part) = rx.recv_timeout(wait) else { break };
         v.extend(part);
         left -= 1;
     }
-    // відповідь могла прийти між останнім очікуванням і закриттям каналу
+    // the answer could have come between the last wait and closing the channel
     while let Ok(part) = rx.try_recv() {
         v.extend(part);
     }
     Ok(v)
 }
 
-/// Перелік диска, що не встиг до показу списку: забере наступне читання.
+/// Listing of a drive that was late for showing the list: the next read will take it.
 static LATE: Mutex<BTreeMap<PathBuf, (Vec<Entry>, Instant)>> = Mutex::new(BTreeMap::new());
 static LATE_READY: AtomicBool = AtomicBool::new(false);
 
-/// Чи відповів диск, якого список не дочекався (тоді перечитати вкладки Кошика).
+/// Whether a drive the list did not wait for has answered (then read the Recycle Bin tabs again).
 pub fn take_late() -> bool {
     LATE_READY.swap(false, Ordering::Relaxed)
 }
@@ -165,13 +166,13 @@ fn entries(items: Vec<Item>) -> Vec<Entry> {
     v
 }
 
-/// Елемент Кошика за шляхом `$R…`.
+/// A Recycle Bin item by its path `$R…`.
 fn find(r: &Path) -> Option<Item> {
     let bin = r.parent()?;
     list_bin(bin).into_iter().find(|i| i.r == r)
 }
 
-/// Вільна назва поруч: «назва (2).ext», «назва (3).ext»…
+/// A free name next to it: “name (2).ext”, “name (3).ext”…
 fn free_name(p: &Path) -> PathBuf {
     if std::fs::symlink_metadata(p).is_err() {
         return p.to_path_buf();
@@ -186,8 +187,8 @@ fn free_name(p: &Path) -> PathBuf {
     (2..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|c| std::fs::symlink_metadata(c).is_err()).unwrap()
 }
 
-/// Відновити на місце (якщо там уже є елемент з такою назвою — під вільною назвою поруч).
-/// Повертає шляхи відновлених елементів.
+/// Restore to its place (if there is already an item with this name — next to it under a free name). Returns the
+/// paths of the restored items.
 pub fn restore(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut done = Vec::new();
     for r in paths {
@@ -203,7 +204,7 @@ pub fn restore(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     Ok(done)
 }
 
-/// Видалити назавжди (вміст і запис).
+/// Delete permanently (the content and the entry).
 pub fn purge(paths: &[PathBuf]) -> Result<(), String> {
     for r in paths {
         let it = find(r).ok_or_else(|| crate::tr!("«{}» уже немає в Кошику", r.display()))?;
@@ -214,12 +215,12 @@ pub fn purge(paths: &[PathBuf]) -> Result<(), String> {
     Ok(())
 }
 
-/// Очистити весь Кошик (усі диски) — засобами Windows, без її запиту (запит показує «Тека»).
+/// Empty the whole Recycle Bin (all drives) — by means of Windows, without its question (Teka shows the question).
 pub fn empty() -> Result<(), String> {
     use windows_sys::Win32::UI::Shell::SHEmptyRecycleBinW;
     // SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND
     let hr = unsafe { SHEmptyRecycleBinW(std::ptr::null_mut(), std::ptr::null(), 0x1 | 0x2 | 0x4) };
-    // E_UNEXPECTED (0x8000FFFF) — Кошик уже порожній
+    // E_UNEXPECTED (0x8000FFFF) — the Recycle Bin is already empty
     if hr >= 0 || hr as u32 == 0x8000_FFFF {
         Ok(())
     } else {
@@ -246,12 +247,12 @@ mod tests {
 
     #[test]
     fn parse_versions() {
-        // 2026-01-01 00:00:00 UTC у FILETIME
+        // 2026-01-01 00:00:00 UTC as a FILETIME
         let ft = 116_444_736_000_000_000u64 + 1_767_225_600u64 * 10_000_000;
         let (size, t, p) = parse_info(&info_v2(r"C:\Тека\фото.jpg", 1234, ft)).unwrap();
         assert_eq!((size, p), (1234, PathBuf::from(r"C:\Тека\фото.jpg")));
         assert_eq!(t.unwrap().duration_since(UNIX_EPOCH).unwrap().as_secs(), 1_767_225_600);
-        // версія 1: 260 символів фіксовано
+        // version 1: a fixed 260 characters
         let mut b = Vec::new();
         b.extend(1u64.to_le_bytes());
         b.extend(7u64.to_le_bytes());
@@ -266,7 +267,7 @@ mod tests {
         assert!(parse_info(&[0u8; 40]).is_none());
     }
 
-    /// Відновлення й остаточне видалення на штучній теці Кошика (справжній Кошик не чіпаємо).
+    /// Restoring and deleting for good in an artificial Recycle Bin folder (the real one is left alone).
     #[test]
     fn restore_and_purge() {
         let base = std::env::temp_dir().join(format!("teka-recycle-{}", std::process::id()));
@@ -279,7 +280,7 @@ mod tests {
         std::fs::write(bin.join("$IABC123.txt"), info_v2(&orig.to_string_lossy(), 10, 0)).unwrap();
         std::fs::create_dir_all(bin.join("$RDEF456").join("в")).unwrap();
         std::fs::write(bin.join("$IDEF456"), info_v2(&home.join("стара тека").to_string_lossy(), 0, 0)).unwrap();
-        // на місці вже є файл з такою назвою — відновиться поруч
+        // there is already a file with this name in the place — it is restored next to it
         std::fs::write(&orig, "новий").unwrap();
         let v = list_bin(&bin);
         assert_eq!(v.len(), 2);

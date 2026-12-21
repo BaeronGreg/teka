@@ -1,10 +1,10 @@
-//! Перетягування файлів з «Теки» назовні — на робочий стіл, у Провідник, в інше вікно «Теки» (0.44.8).
+//! Dragging files out of Teka — to the desktop, to Explorer, to another Teka window (0.44.8).
 //!
-//! Усередині вікна файли тягне egui (`DragFiles`); щойно вказівник виходить за межі вікна,
-//! перетягування передається Windows: об'єкт даних оболонки (`BHID_DataObject` масиву елементів)
-//! і `SHDoDragDrop` — з мініатюрою й підказками «Копіювати / Перемістити», як у Провіднику.
-//! `SHDoDragDrop` модальний (свій цикл повідомлень), кадри egui на цей час стоять.
-//! The hand-off also happens on Alt or a lost focus, so files can be carried to another window with Alt+Tab.
+//! Inside the window egui drags the files (`DragFiles`); as soon as the pointer leaves the window, the drag is
+//! handed to Windows: a shell data object (`BHID_DataObject` of an item array) and `SHDoDragDrop` — with a thumbnail
+//! and the “Copy / Move” hints, as in Explorer.
+//! `SHDoDragDrop` is modal (it has its own message loop), egui frames stand still meanwhile. The hand-off also
+//! happens on Alt or a lost focus, so files can be carried to another window with Alt+Tab.
 
 use std::path::PathBuf;
 
@@ -16,7 +16,8 @@ use windows::Win32::UI::Shell::{BHID_DataObject, Common::ITEMIDLIST, ILCreateFro
 use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetCursorPos, GetWindowRect, WindowFromPoint, GA_ROOT, PostMessageW, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 
-/// Чи вказівник зараз поза вікном `hwnd` (екранні координати) — or over another window lying on top of it.
+/// Whether the pointer is now outside the window `hwnd` (screen coordinates) — or over another window lying on top
+/// of it.
 pub fn cursor_outside(hwnd: *mut core::ffi::c_void) -> bool {
     let h = HWND(hwnd);
     let mut pt = POINT::default();
@@ -44,7 +45,7 @@ pub fn button_down(right: bool) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
-/// Об'єкт даних оболонки для файлів (можуть бути з різних тек).
+/// A shell data object for files (they can be from different folders).
 pub(crate) fn data_object(paths: &[PathBuf]) -> Option<IDataObject> {
     let pidls: Vec<*mut ITEMIDLIST> = paths.iter().map(|p| unsafe { ILCreateFromPathW(&HSTRING::from(p.as_os_str())) }).filter(|p| !p.is_null()).collect();
     if pidls.is_empty() {
@@ -58,8 +59,8 @@ pub(crate) fn data_object(paths: &[PathBuf]) -> Option<IDataObject> {
     unsafe { arr?.BindToHandler(None, &BHID_DataObject).ok() }
 }
 
-/// Віддати перетягування Windows. Повертає дію, яку виконала ціль (`None` — скасовано чи не вдалося).
-/// Потік — потік вікна (OLE вже ініціалізовано winit для прийому перетягувань).
+/// Hand the drag to Windows. Returns the action the target carried out (`None` — cancelled or failed). The thread is
+/// the window thread (winit has already initialised OLE for accepting drags).
 pub fn start(hwnd: *mut core::ffi::c_void, paths: &[PathBuf], right: bool) -> Option<DROPEFFECT> {
     let paths: Vec<PathBuf> = paths.iter().filter(|p| p.exists()).cloned().collect();
     let data = data_object(&paths)?;
@@ -85,8 +86,8 @@ pub fn start(hwnd: *mut core::ffi::c_void, paths: &[PathBuf], right: bool) -> Op
         });
     }
     let r = if dropped_early { Ok(DROPEFFECT(0)) } else { unsafe { SHDoDragDrop(Some(h), &data, None::<&IDropSource>, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK) } };
-    // кнопку миші відпустили всередині модального циклу — winit/egui цього не бачили:
-    // інакше egui вважав би кнопку натиснутою, і наступний рух почав би нове перетягування
+    // the mouse button was released inside the modal loop — winit/egui did not see it: otherwise egui would think
+    // the button is down, and the next move would start a new drag
     let mut pt = POINT::default();
     unsafe {
         let _ = GetCursorPos(&mut pt);

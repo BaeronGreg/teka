@@ -1,11 +1,11 @@
-//! Діалоги egui (перейменування, нова тека, FTP, «файл існує» тощо).
-//! Частина `impl App`, винесена з app.rs (0.31).
+//! egui dialogs (renaming, new folder, FTP, “file exists” and others). A part of `impl App` moved out of app.rs
+//! (0.31).
 
 use super::*;
 
 impl App {
-    /// Діалог «Файл уже існує» для поточного копіювання.
-    /// Питання «не вдалося скопіювати» (або «не вистачає місця» перед стартом) — 0.46.16.
+    /// The “File already exists” dialog for the current copying. The question “could not copy” (or “not enough
+    /// space” before the start) — 0.46.16.
     pub(super) fn error_dialog(&mut self, ctx: &egui::Context) {
         let Some(p) = crate::copier::current() else { return };
         let Some(f) = p.failure.lock().unwrap().clone() else { return };
@@ -92,7 +92,7 @@ impl App {
         use crate::copier::Answer;
         let mut pick: Option<(Answer, bool)> = None;
         let t = |x: Option<std::time::SystemTime>| crate::model::fmt_time(x);
-        // поле власної назви — для кожного нового конфлікту своє
+        // the own-name field is separate for every new conflict
         if self.replace_name.as_ref().is_none_or(|(d, _)| *d != c.dst) {
             let n = crate::copier::unique_name(&c.dst).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             self.replace_name = Some((c.dst.clone(), n));
@@ -103,7 +103,8 @@ impl App {
         let pl = crate::theme::pal();
         let fname = c.dst.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let bigger = |a: u64, b: u64| a > b;
-        // 0.44.8: дві картки «новий / наявний» і великі кнопки з поясненням — замість таблиці й рядка дрібних кнопок
+        // 0.44.8: two cards “new / existing” and big buttons with an explanation — instead of a table and a row of
+        //   small buttons
         egui::Window::new(crate::i18n::t("Файл уже існує"))
             .id(egui::Id::unique("replace-dialog"))
             .collapsible(false)
@@ -121,7 +122,7 @@ impl App {
                     });
                 });
                 ui.add_space(10.0);
-                // картки обох файлів
+                // the cards of both files
                 let card_w = (ui.available_width() - 12.0) / 2.0;
                 ui.horizontal_top(|ui| {
                     for k in 0..2 {
@@ -137,7 +138,8 @@ impl App {
                             .inner_margin(egui::Margin::same(10))
                             .show(ui, |ui| {
                                 ui.set_width(card_w - 22.0);
-                                // рамка успадковує горизонтальне розташування рядка — вміст картки стовпчиком
+                                // the frame inherits the row's horizontal layout — the content of the card goes in a
+                                // column
                                 ui.vertical(|ui| {
                                 ui.label(RichText::new(title).strong());
                                 ui.add_space(4.0);
@@ -166,7 +168,7 @@ impl App {
                     }
                 });
                 ui.add_space(12.0);
-                // великі кнопки: значок, назва, пояснення
+                // big buttons: icon, name, explanation
                 let bw = (ui.available_width() - 8.0) / 2.0;
                 let big = |ui: &mut Ui, icon: &'static str, tone: crate::menuicons::Tone, title: &str, sub: String| -> bool {
                     let w = bw;
@@ -206,7 +208,7 @@ impl App {
                     ui.label(crate::i18n::t("Або нова назва:"));
                     if let Some((_, n)) = &mut self.replace_name {
                         let r = ui.add(TextEdit::singleline(n).desired_width(300.0));
-                        // інакше фокус знімається в кінці кадру, а клавіші йдуть до списку файлів
+                        // otherwise the focus is dropped at the end of the frame and the keys go to the file list
                         if r.has_focus() || r.gained_focus() || r.clicked() {
                             self.text_focus = true;
                         }
@@ -235,7 +237,7 @@ impl App {
         }
     }
 
-    /// Запит «Так / Ні»: Enter — «Так», Esc — «Ні».
+    /// A “Yes / No” question: Enter — “Yes”, Esc — “No”.
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(Dialog::Confirm { title, text, danger, .. }) = &self.dialog else { return };
         let pl = crate::theme::pal();
@@ -255,7 +257,7 @@ impl App {
                 ui.add(egui::Label::new(text.as_str()).wrap());
             });
             ui.add_space(10.0);
-            // стала висота: розташування «справа наліво» інакше забирає всю доступну висоту вікна
+            // fixed height: otherwise a right-to-left layout takes the whole available height of the window
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(crate::i18n::t("Ні")).clicked() {
                     answer = Some(false);
@@ -459,7 +461,7 @@ impl App {
                         ui.radio_value(proto, 3, "WebDAV (HTTPS)");
                         ui.radio_value(proto, 2, "WebDAV (HTTP)");
                     });
-                    // хмарні сховища (0.37): «сервер» — назва облікового запису, вхід — у браузері
+                    // cloud storage (0.37): the “server” is the name of the account, signing in is in the browser
                     ui.horizontal(|ui| {
                         ui.radio_value(proto, 4, "Google Drive");
                         ui.radio_value(proto, 5, "OneDrive");
@@ -509,7 +511,7 @@ impl App {
                     if *proto >= 2 {
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new(crate::i18n::t("Пароль передається відкрито лише в режимі HTTP.")).weak().small());
-                            // Nextcloud/ownCloud: особиста тека користувача — /remote.php/dav/files/ім'я (0.36)
+                            // Nextcloud/ownCloud: the user's personal folder is /remote.php/dav/files/name (0.36)
                             if ui.small_button("Nextcloud").on_hover_text(crate::i18n::t("Тека «/remote.php/dav/files/ім'я» і HTTPS (для облікового запису з двофакторним входом — пароль застосунку)")).clicked() {
                                 *proto = 3;
                                 *path = format!("/remote.php/dav/files/{}", user.trim());
@@ -680,7 +682,7 @@ impl App {
                     let mut del = None;
                     egui::Grid::new("ftp-book").num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
                         for (i, site) in self.ftp_sites.iter_mut().enumerate() {
-                            // add_sized: у Grid desired_width стискається до ширини стовпця
+                            // add_sized: in a Grid desired_width shrinks to the width of the column
                             ui.add_sized([160.0, 20.0], TextEdit::singleline(&mut site.name));
                             ui.label(crate::ftp::kind_label(&site.url));
                             ui.label(RichText::new(&site.url).small().color(dim()));
@@ -908,7 +910,7 @@ impl App {
         match net_out {
             Some(crate::netmap::Out::Close) => close = true,
             Some(crate::netmap::Out::Unmap(roots, force)) => {
-                // вкладки на цих дисках — до «Цього ПК»: відкрита тека й стеження за нею тримали б диск
+                // tabs on these drives go to “This PC”: an open folder and watching it would keep the drive busy
                 for tab in crate::app::wins::all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
                     if matches!(&tab.loc, Loc::Dir(d) if roots.iter().any(|r| d.starts_with(r))) {
                         tab.navigate(Loc::ThisPc);
@@ -939,7 +941,7 @@ impl App {
         }
         match batch {
             Some(Outcome::Apply { plan, close }) => {
-                // останні налаштування — наступного разу ті самі
+                // the last settings — the same ones next time
                 if let Some(Dialog::BatchRename(br)) = &self.dialog {
                     let mut last = br.p.clone();
                     last.name = String::new();
@@ -970,7 +972,7 @@ impl App {
                 match crate::rename::execute(&list) {
                     Ok(redo) => {
                         let what = plural(redo.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
-                        // у журналі — як окрема дія: Ctrl+Z поверне нові назви
+                        // in the log — as a separate action: Ctrl+Z brings the new names back
                         self.jobs.record(crate::tr!("Відміна пакетного перейменування: {what}", what), Some(Undo::Rename(redo)));
                         if let Some(Dialog::BatchRename(br)) = &mut self.dialog {
                             br.undone();

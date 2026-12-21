@@ -1,9 +1,9 @@
-//! Сценарії мовою Rhai для власних кнопок (0.30).
-//! «Програма» кнопки починається рядком `#rhai` (або це шлях до файлу `.rhai`).
-//! Сценарій виконується одразу (синхронно) над знімком стану: теки панелей, виділені й видимі
-//! файли. Читати можна вільно (`list`, `exists`, `read_text`, `calc`), а все, що змінює файли
-//! чи панелі (`copy`, `move_to`, `rename`, `recycle`, `go`, `select`…), лише записується в список
-//! дій і виконується потім чергою звичайних кроків сценарію (`script::Step`) — через журнал і Ctrl+Z.
+//! Rhai scripts for custom buttons (0.30). The button's “Program” starts with the line `#rhai` (or it is the path to
+//! a `.rhai` file). A script runs at once (synchronously) over a snapshot of the state: the panes' folders, the
+//! selected and visible files. Reading is free (`list`, `exists`, `read_text`, `calc`), while everything that
+//! changes files or panes (`copy`, `move_to`, `rename`, `recycle`, `go`, `select`…) is only written into a list of
+//! actions and carried out later through the queue of ordinary script steps (`script::Step`) — with the log and
+//! Ctrl+Z.
 
 use crate::model::Entry;
 use crate::script::{Side, Step};
@@ -12,26 +12,26 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-/// Стан панелей на момент запуску.
+/// State of the panes at the moment of the start.
 pub struct Snapshot {
     pub dir: String,
     pub other: String,
     pub selected: Vec<PathBuf>,
-    /// Видимі елементи активної панелі (для `files` і `calc`).
+    /// Visible items of the active pane (for `files` and `calc`).
     pub entries: Vec<Entry>,
-    /// Назва події (0.31): "button", "start", "enter"; з 0.32 — "select", "op"; з 0.33 — "tab", "new".
+    /// Name of the event (0.31): "button", "start", "enter"; since 0.32 — "select", "op"; since 0.33 — "tab", "new".
     pub event: String,
-    /// Подробиці події (0.32, для "op": title, error, secs) — функція `event_data()`.
+    /// Details of the event (0.32, for "op": title, error, secs) — the function `event_data()`.
     pub data: Vec<(String, Dynamic)>,
 }
 
-/// Чи є «Програма» кнопки сценарієм Rhai.
+/// Whether the button's “Program” is a Rhai script.
 pub fn is_rhai(program: &str) -> bool {
     let p = program.trim_start();
     p.starts_with("#rhai") || (!p.contains('\n') && p.trim().to_lowercase().ends_with(".rhai"))
 }
 
-/// Текст сценарію: сам текст або вміст файлу `.rhai`.
+/// Text of the script: the text itself or the content of a `.rhai` file.
 pub fn source(program: &str) -> Result<String, String> {
     let p = program.trim();
     if p.starts_with("#rhai") {
@@ -78,7 +78,7 @@ fn disk_entry(path: &Path) -> Option<Entry> {
     Some(crate::model::make_entry(path.to_path_buf(), name, &md))
 }
 
-/// Виконати сценарій. Повертає кроки для черги сценарію й рядки `print`.
+/// Run a script. Returns the steps for the script queue and the `print` lines.
 pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String> {
     let ops: Rc<RefCell<Vec<Step>>> = Rc::default();
     let out: Rc<RefCell<Vec<String>>> = Rc::default();
@@ -94,7 +94,7 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
         let out = out.clone();
         eng.on_print(move |t| out.borrow_mut().push(t.to_string()));
     }
-    // ---- дані ----
+    // ---- data ----
     {
         let sn = snap.clone();
         eng.register_fn("dir", move || sn.dir.clone());
@@ -150,7 +150,7 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
     eng.register_fn("env", |k: ImmutableString| std::env::var(k.as_str()).unwrap_or_default());
     eng.register_fn("now", || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64));
     eng.register_fn("confirm", |t: ImmutableString| crate::win::confirm("Тека — сценарій", &t));
-    // ---- дії (виконуються після сценарію) ----
+    // ---- actions (carried out after the script) ----
     macro_rules! op {
         ($name:literal, |$($a:ident : $t:ty),*| $body:expr) => {{
             let ops = ops.clone();
@@ -195,7 +195,7 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
     Ok((ops, out))
 }
 
-/// Короткий довідник для вікна налаштувань.
+/// A short reference for the settings window.
 pub const HELP: &str = "Перший рядок — #rhai (або шлях до файлу .rhai).\n\
 Дані: dir(), other(), event() — \"button\"/\"start\"/\"enter\"/\"select\"/\"op\"/\"tab\"/\"new\", event_data() — подробиці (\"op\": title, ok, error, secs; \"select\": count; \"tab\": index, count, pane; \"new\": dir, files), selected() — шляхи виділених, files() — мапи name/path/ext/size/is_dir/modified/created; info(шлях), list(тека), exists, is_dir, read_text, file_name, stem, ext, parent, join(a, b), env(\"ім'я\"), now(), calc(\"вираз стовпця\", шлях), confirm(\"питання?\"), print(…) — у рядок стану.\n\
 Дії (виконуються після сценарію, через журнал): go, new_tab, left/right/other_pane, select(шлях або масив), select_pattern, select_all, clear_selection, filter, copy(шляхи, тека), move_to(шляхи, тека), rename(шлях, нова назва), recycle(шляхи), mkdir(шлях), run(програма, аргументи), command(\"id команди\"), status(текст).";
@@ -223,7 +223,7 @@ command("refresh");
         assert_eq!(ops[1], Step::TransferPaths(vec![PathBuf::from(r"C:\a\y.jpg")], PathBuf::from(r"D:\b"), false));
         assert_eq!(ops[2], Step::MkDir(PathBuf::from(r"C:\a\нова")));
         assert_eq!(ops[3], Step::Cmd("refresh"));
-        // помилки й нескінченний цикл не вішають програму
+        // errors and an endless loop do not hang the program
         let snap = || Snapshot { dir: String::new(), other: String::new(), selected: Vec::new(), entries: Vec::new(), event: "start".into(), data: Vec::new() };
         assert!(run("#rhai\ncommand(\"нема\")", snap()).is_err());
         assert!(run("#rhai\nlet x = ;", snap()).is_err());

@@ -1,4 +1,4 @@
-//! Сторінки налаштувань «Клавіші», «Запуск і навігація» і «Скидання й резервна копія» (винесено з settings.rs, 0.33).
+//! The settings pages “Keys”, “Startup and navigation” and “Reset and backup” (moved out of settings.rs, 0.33).
 
 use super::*;
 
@@ -29,7 +29,7 @@ impl SettingsWin {
                     } else {
                         crate::keys::display(&cur)
                     };
-                    // конфлікт: те саме поєднання в іншої команди
+                    // a conflict: another command has the same combination
                     let clash = crate::keys::split(&cur).any(|c| table.get(&c).is_some_and(|o| o != id));
                     let mut rt = RichText::new(txt);
                     if clash {
@@ -89,8 +89,8 @@ impl SettingsWin {
         });
     }
 
-    /// Сторінка «Скидання й резервна копія»: швидка копія й автоматичні копії; решта — у вікні
-    /// «Резервні копії налаштувань» (`backupwin.rs`).
+    /// The “Reset and backup” page: a quick backup and automatic backups; the rest is in the “Settings backups”
+    /// window (`backupwin.rs`).
     pub(super) fn backup_page(&mut self, ui: &mut egui::Ui) -> Option<SettingsOut> {
         let mut out = None;
         head(ui, crate::i18n::t("Резервна копія"));

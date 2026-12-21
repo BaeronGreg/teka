@@ -1,16 +1,16 @@
-//! Спільні дії над панелями: розміри тек, формат вкладки (`change_fmt`), перейменування, виділення за шаблоном,
-//! стеження за теками, пов'язані панелі (винесено з app.rs, 0.34).
+//! Shared actions on panes: folder sizes, a tab's format (`change_fmt`), renaming, selecting by pattern, watching
+//! folders, linked panes (moved out of app.rs, 0.34).
 
 use super::*;
 
 impl App {
-    /// Задати фоновому потоку теки, розміри яких потрібні.
+    /// Give the background thread the folders whose sizes are needed.
     pub(super) fn request_sizes(&mut self) {
         if !self.sizes_dirty {
             return;
         }
         self.sizes_dirty = false;
-        // тека під курсором — перша: на неї дивляться зараз
+        // the folder under the pointer goes first: it is being looked at now
         let mut want: Vec<PathBuf> = self.hover_size.iter().chain(self.manual_sizes.iter()).cloned().collect();
         if self.folder_sizes {
             let local = self.nav.sizes_local;
@@ -34,7 +34,7 @@ impl App {
         self.sizes.set_wanted(want);
     }
 
-    /// Підставити нові обчислені розміри тек у списки.
+    /// Put the newly counted folder sizes into the lists.
     pub(super) fn apply_sizes(&mut self) {
         if !self.sizes.take_changed() {
             return;
@@ -58,8 +58,8 @@ impl App {
         }
     }
 
-    /// Перейшли в інше вікно, панель, вкладку чи теку — розміри, пораховані під курсором, прибрати:
-    /// доки користувач був деінде, у теці могло побільшати файлів, а число лишалося б старим.
+    /// The user went to another window, pane, tab or folder — remove the sizes counted under the pointer: while the
+    /// user was elsewhere, the folder may have got more files, and the number would stay old.
     pub(super) fn drop_hover_sizes(&mut self, ctx: &egui::Context) {
         let here = (ctx.input(|i| i.focused), self.cur_win(), self.active, self.tab(self.active).loc.clone());
         if self.place.as_ref() == Some(&here) {
@@ -68,8 +68,8 @@ impl App {
         self.place = Some(here);
         self.hover_size = None;
         crate::list::restart_hover(ctx);
-        // так само — розміри з «Обчислити розміри тек» і «Розміри тек завжди» (0.46.7): лишаються лише ті,
-        // що видно зараз у панелях; повернетеся в теку — розміри порахуються заново, свіжі
+        // the same for the sizes from “Calculate folder sizes” and “Always show folder sizes” (0.46.7): only those
+        // visible in the panes now stay; come back to a folder and the sizes are counted again, fresh
         let mut shown: HashSet<PathBuf> = HashSet::new();
         for p in self.visible_panes() {
             shown.extend(self.tab(p).entries.iter().filter(|e| e.is_dir).map(|e| e.path.clone()));
@@ -87,16 +87,16 @@ impl App {
                 e.dir_size = None;
             }
         }
-        // «Розміри тек завжди» порахує їх знову саме
+        // “Always show folder sizes” will count them again itself
         self.sizes_dirty = true;
     }
 
-    /// Змінити формат вкладки; якщо формат збережений для теки — оновити й збережений.
+    /// Change a tab's format; if the format is saved for the folder, update the saved one too.
     pub(super) fn change_fmt(&mut self, p: usize, f: impl FnOnce(&mut FolderFormat)) {
         let tab = self.panes[p].tab_mut();
         f(&mut tab.fmt);
         let fmt = tab.fmt.clone();
-        // «Цей ПК» має власний формат (стовпці дисків), не чіпаємо формат тек
+        // “This PC” has its own format (drive columns), do not touch the folder formats
         if tab.loc == Loc::ThisPc {
             self.drives_fmt = fmt;
             return;
@@ -186,16 +186,16 @@ impl App {
         self.watched = want;
     }
 
-    // ------------------------------------------------------------ клавіатура
+    // ------------------------------------------------------------ keyboard
 
-    /// Пов'язані панелі: вхід у підтеку чи перехід угору в одній панелі повторюється в іншій.
+    /// Linked panes: entering a subfolder or going up in one pane is repeated in the other.
     pub(super) fn sync_linked(&mut self) {
         let now = [0, 1].map(|k| self.tab(k).loc.dir().map(Path::to_path_buf));
         if self.linked && self.dual {
             for k in 0..2 {
                 let (Some(old), Some(new)) = (&self.link_prev[k], &now[k]) else { continue };
                 if old == new || now[1 - k] != self.link_prev[1 - k] {
-                    continue; // без змін або інша панель теж щойно змінилася
+                    continue; // no change, or the other pane has just changed as well
                 }
                 let Some(other) = now[1 - k].clone() else { continue };
                 let target = if let Ok(rel) = new.strip_prefix(old) {

@@ -1,5 +1,5 @@
-//! Розміри тек: обчислюються у фоновому потоці, результати кешуються.
-//! Головний потік задає «бажаний» набір тек (`set_wanted`); робота над текою, що випала з набору, переривається.
+//! Folder sizes: counted in a background thread, the results are cached. The main thread sets the wanted set of
+//! folders (`set_wanted`); work on a folder that dropped out of the set is interrupted.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::os::windows::fs::MetadataExt;
@@ -19,7 +19,7 @@ struct State {
 
 pub struct DirSizes {
     st: Arc<(Mutex<State>, Condvar)>,
-    /// Збільшується з кожним новим результатом — щоб знати, коли оновити списки.
+    /// Grows with every new result — to know when to update the lists.
     pub version: Arc<AtomicU64>,
     seen_version: u64,
 }
@@ -40,12 +40,12 @@ impl DirSizes {
         self.st.0.lock().ok()?.cache.get(p).map(|x| x.0)
     }
 
-    /// Чи пораховано давніше ніж `age` тому (або не пораховано).
+    /// Whether it was counted longer than `age` ago (or not counted).
     pub fn older(&self, p: &Path, age: Duration) -> bool {
         self.st.0.lock().map_or(true, |s| s.cache.get(p).is_none_or(|x| x.1.elapsed() > age))
     }
 
-    /// Забути розміри — наступний запит порахує заново.
+    /// Forget the sizes — the next request counts anew.
     pub fn forget<'a>(&self, dirs: impl IntoIterator<Item = &'a PathBuf>) {
         if let Ok(mut s) = self.st.0.lock() {
             for d in dirs {
@@ -54,14 +54,14 @@ impl DirSizes {
         }
     }
 
-    /// Лишити в кеші лише теки, для яких `keep` — так (0.46.7).
+    /// Keep in the cache only the folders for which `keep` says yes (0.46.7).
     pub fn retain(&self, keep: impl Fn(&Path) -> bool) {
         if let Ok(mut s) = self.st.0.lock() {
             s.cache.retain(|d, _| keep(d));
         }
     }
 
-    /// Чи є нові результати з минулого виклику.
+    /// Whether there are new results since the previous call.
     pub fn take_changed(&mut self) -> bool {
         let v = self.version.load(Ordering::Relaxed);
         let ch = v != self.seen_version;
@@ -69,7 +69,7 @@ impl DirSizes {
         ch
     }
 
-    /// Задати набір тек, розміри яких зараз потрібні (без уже обчислених).
+    /// Set the folders whose sizes are needed now (without those already counted).
     pub fn set_wanted(&self, dirs: Vec<PathBuf>) {
         let (m, cv) = &*self.st;
         let mut s = m.lock().unwrap();
@@ -83,14 +83,14 @@ impl DirSizes {
         self.st.0.lock().map(|s| s.wanted.contains(p)).unwrap_or(false)
     }
 
-    /// Скинути кеш для тек, що містять змінені теки (вони самі або їхні предки).
+    /// Drop the cache for folders that contain changed folders (themselves or their ancestors).
     pub fn invalidate(&self, changed: &HashSet<PathBuf>) {
         if let Ok(mut s) = self.st.0.lock() {
             s.cache.retain(|k, _| !changed.iter().any(|c| c.starts_with(k)));
         }
     }
 
-    /// Скинути кеш для всього, що лежить у `dir` (оновлення F5).
+    /// Drop the cache for everything in `dir` (F5 refresh).
     pub fn clear_under(&self, dir: &Path) {
         if let Ok(mut s) = self.st.0.lock() {
             s.cache.retain(|k, _| !k.starts_with(dir) && !dir.starts_with(k));
@@ -106,7 +106,7 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, version: Arc<AtomicU64>, ctx: egui::
             loop {
                 if let Some(j) = s.queue.pop_front() {
                     if s.cache.contains_key(&j) {
-                        continue; // уже пораховано, поки набір задавали знову
+                        continue; // already counted while the set was being given again
                     }
                     break j;
                 }
@@ -125,8 +125,8 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, version: Arc<AtomicU64>, ctx: egui::
     }
 }
 
-/// Сумарний розмір файлів у теці (рекурсивно, без переходу за посиланнями/junction).
-/// None — якщо роботу скасовано.
+/// Total size of the files in a folder (recursively, without following links/junctions). None — if the work was
+/// cancelled.
 fn dir_size(root: &Path, still_wanted: &dyn Fn() -> bool) -> Option<u64> {
     const REPARSE: u32 = 0x400;
     let mut total = 0u64;

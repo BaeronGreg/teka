@@ -1,11 +1,11 @@
-//! Клавіатура: обробка клавіш, команди за id, курсор, швидкий пошук набором.
-//! Частина `impl App`, винесена з app.rs (0.31).
+//! Keyboard: handling keys, commands by id, the cursor, quick search by typing. A part of `impl App` moved out of
+//! app.rs (0.31).
 
 use super::*;
 
 impl App {
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context) {
-        // Ctrl+V без тексту в буфері egui взагалі не передає — ловимо натискання самі.
+        // egui does not pass Ctrl+V at all when there is no text in the clipboard — catch the key press ourselves.
         let v_down = win::key_down(0x11) && win::key_down(0x56);
         let v_edge = v_down && !self.paste_was_down;
         self.paste_was_down = v_down;
@@ -14,7 +14,7 @@ impl App {
         }
         let (events, focused) = ctx.input(|i| (i.events.clone(), i.focused));
         if self.show_tree && self.tree.focus {
-            // дерево у фокусі: його клавіші; зі списком працюють лише поєднання з Ctrl/Alt і F-клавіші
+            // the tree has the focus: its own keys; for the list only combinations with Ctrl/Alt and the F keys work
             let cur = self.panes[self.active].tab().loc.dir().map(Path::to_path_buf);
             for ev in &events {
                 match ev {
@@ -47,7 +47,7 @@ impl App {
             match ev {
                 egui::Event::Copy => self.actions.push(Action::ClipCopy(false)),
                 egui::Event::Cut => {
-                    // Shift+Delete теж приходить як Cut
+                    // Shift+Delete arrives as Cut too
                     let m = ctx.input(|i| i.modifiers);
                     if m.shift && !m.ctrl {
                         self.actions.push(Action::Delete(true));
@@ -64,7 +64,7 @@ impl App {
 
     pub(super) fn key(&mut self, key: Key, m: Modifiers) {
         let p = self.active;
-        // власні кнопки й команди з перепризначуваними клавішами
+        // custom buttons and commands with reassignable keys
         if crate::keys::assignable(key, m) {
             let c = crate::keys::combo(key, m);
             if let Some(i) = self.custom.iter().position(|x| crate::keys::split(&x.key).any(|k| k == c)) {
@@ -85,7 +85,7 @@ impl App {
             Key::ArrowLeft if !m.alt && self.is_grid() => return self.move_cursor(-1, m.shift),
             Key::ArrowRight if !m.alt && self.is_grid() => return self.move_cursor(1, m.shift),
             Key::ArrowRight if !m.alt && !m.ctrl => {
-                // розгорнути теку під курсором прямо в списку
+                // expand the folder under the cursor right in the list
                 let t = self.tab(p);
                 match t.cursor_entry().filter(|e| e.is_dir && !t.expanded.contains(&e.path) && !t.loc.is_virtual()) {
                     Some(e) => Action::ToggleExpand(p, e.path.clone()),
@@ -98,7 +98,7 @@ impl App {
                 if e.is_dir && t.expanded.contains(&e.path) {
                     Action::ToggleExpand(p, e.path.clone())
                 } else if e.depth > 0 {
-                    // до батьківської теки
+                    // to the parent folder
                     let parent = e.path.parent().map(Path::to_path_buf);
                     let tab = self.tab_mut(p);
                     if let Some(par) = parent {
@@ -144,7 +144,7 @@ impl App {
         self.cur_dir(1 - self.active).map(|d| format!("\"{}\"", d.display())).unwrap_or_default()
     }
 
-    /// Дія для команди з `keys::COMMANDS` (клавіші й сценарії власних кнопок).
+    /// The action for a command from `keys::COMMANDS` (keys and scripts of custom buttons).
     pub(super) fn command(&self, id: &str) -> Option<Action> {
         let p = self.active;
         Some(match id {
@@ -265,14 +265,14 @@ impl App {
         tab.scroll_to_cursor = true;
     }
 
-    /// Пробіл / Insert: додати або зняти виділення з елемента під курсором (Insert — і перейти далі).
-    /// Пробіл на теці ще й обчислює її розмір.
+    /// Space / Insert: select or deselect the item under the cursor (Insert also moves on). Space on a folder counts
+    /// its size as well.
     pub(super) fn toggle_cursor(&mut self, next: bool) {
         let p = self.active;
         let power = self.nav.power_select;
         let tab = self.tab_mut(p);
         let Some(c) = tab.cursor.clone() else { return };
-        // поза режимом Power одиночне виділення під курсором — це лише курсор: лишаємо його виділеним
+        // outside Power mode a single selection under the cursor is just the cursor: leave it selected
         let sole = tab.selected.len() == 1 && tab.selected.contains(&c);
         if !(sole && !power) && !tab.selected.remove(&c) {
             tab.selected.insert(c.clone());
@@ -320,5 +320,5 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------ дії
+    // ------------------------------------------------------------ actions
 }

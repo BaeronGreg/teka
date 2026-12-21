@@ -1,20 +1,20 @@
-//! Перелік файлів RAR — лише із заголовків (0.46.1). Бібліотека Windows, щоб дійти до наступного
-//! елемента суцільного (solid) архіву, розпаковує все перед ним: 1 ГБ — понад 4 с. Тут вміст
-//! пропускається, тож перелік готовий за частки секунди за будь-якого розміру.
-//! Формат — https://www.rarlab.com/technote.htm (RAR 5) і technote старих версій (RAR 2.9–4).
+//! Listing the files of a RAR from the headers only (0.46.1). To get to the next item of a solid archive the Windows
+//! library unpacks everything before it: 1 GB — over 4 s. Here the content is skipped, so the listing is ready in a
+//! fraction of a second for any size. The format — https://www.rarlab.com/technote.htm (RAR 5) and the technotes of
+//! old versions (RAR 2.9–4).
 
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// (шлях через «/», тека?, розмір, час).
+/// (path with “/”, is it a folder, size, time).
 pub type Row = (String, bool, u64, Option<SystemTime>);
 
 #[derive(Debug, PartialEq)]
 pub enum Fail {
-    /// Назви зашифровано — потрібен пароль.
+    /// The names are encrypted — a password is needed.
     Locked,
-    /// Не RAR або незнайомий різновид — хай читає бібліотека.
+    /// Not a RAR or an unknown variety — let the library read it.
     Unknown,
 }
 
@@ -25,7 +25,7 @@ pub struct Listing {
 
 const SIG5: &[u8] = b"Rar!\x1A\x07\x01\x00";
 const SIG4: &[u8] = b"Rar!\x1A\x07\x00";
-/// Найбільший заголовок за форматом — 2 МБ.
+/// The greatest header by the format is 2 MB.
 const MAX_HEAD: u64 = 2 << 20;
 
 pub fn list(p: &Path) -> Result<Listing, Fail> {
@@ -47,7 +47,7 @@ pub fn parse<R: Read + Seek>(mut r: BufReader<R>, len: u64) -> Result<Listing, F
     }
 }
 
-/// Послідовне читання полів заголовка; вихід за межі — `None`.
+/// Reading the header fields in sequence; going out of bounds — `None`.
 struct Cur<'a>(&'a [u8]);
 
 impl<'a> Cur<'a> {
@@ -71,7 +71,7 @@ impl<'a> Cur<'a> {
     fn u64(&mut self) -> Option<u64> {
         self.take(8).map(|b| u64::from_le_bytes(b.try_into().unwrap()))
     }
-    /// Число змінної довжини RAR 5: по 7 бітів у байті.
+    /// A RAR 5 variable-length number: 7 bits per byte.
     fn vint(&mut self) -> Option<u64> {
         let mut v = 0u64;
         for i in 0..10 {
@@ -99,7 +99,7 @@ fn filetime(t: u64) -> Option<SystemTime> {
     UNIX_EPOCH.checked_add(Duration::new(t / 10_000_000, (t % 10_000_000) as u32 * 100))
 }
 
-/// Пропустити вміст; «назад» зіпсоване число вести не може.
+/// Skip the content; a damaged number must not lead “backwards”.
 fn skip<R: Read + Seek>(r: &mut BufReader<R>, n: u64) -> Result<(), Fail> {
     i64::try_from(n).ok().and_then(|n| r.seek_relative(n).ok()).ok_or(Fail::Unknown)
 }
@@ -110,7 +110,7 @@ fn v5<R: Read + Seek>(mut r: BufReader<R>, len: u64) -> Result<Listing, Fail> {
     let mut out = Listing { rows: Vec::new(), solid: false };
     let mut pos = 8u64;
     while pos + 7 < len {
-        // CRC32 (4) і розмір заголовка (vint до 3 байтів)
+        // CRC32 (4) and the header size (a vint of up to 3 bytes)
         let mut crc = [0u8; 4];
         if r.read_exact(&mut crc).is_err() {
             break;
@@ -143,14 +143,14 @@ fn v5<R: Read + Seek>(mut r: BufReader<R>, len: u64) -> Result<Listing, Fail> {
         }
         pos = (pos + 4 + used + size).checked_add(data).ok_or(Fail::Unknown)?;
         if pos > len {
-            break; // архів обірваний або далі — наступний том
+            break; // the archive is cut off or the next volume follows
         }
         skip(&mut r, data)?;
     }
     Ok(out)
 }
 
-/// Один блок: тип і розмір даних після заголовка.
+/// One block: the type and the size of the data after the header.
 fn block5(c: &mut Cur, out: &mut Listing) -> Option<(u64, u64)> {
     let kind = c.vint()?;
     let flags = c.vint()?;
@@ -159,19 +159,19 @@ fn block5(c: &mut Cur, out: &mut Listing) -> Option<(u64, u64)> {
     if kind == 1 {
         out.solid = c.vint()? & 4 != 0;
     }
-    // 0x08 — продовження файлу з попереднього тому: його вже показано там
+    // 0x08 — continuation of a file from the previous volume: it has already been shown there
     if kind != 2 || flags & 8 != 0 {
         return Some((kind, data));
     }
     let ff = c.vint()?;
     let size = c.vint()?;
-    c.vint()?; // атрибути
+    c.vint()?; // attributes
     let mut time = if ff & 2 != 0 { unix(c.u32()?) } else { None };
     if ff & 4 != 0 {
-        c.u32()?; // CRC32 вмісту
+        c.u32()?; // CRC32 of the content
     }
-    c.vint()?; // стиснення
-    c.vint()?; // система
+    c.vint()?; // compression
+    c.vint()?; // system
     let n = c.vint()? as usize;
     let name = String::from_utf8_lossy(c.take(n)?).into_owned();
     let mut link = false;
@@ -238,21 +238,21 @@ fn v4<R: Read + Seek>(mut r: BufReader<R>, len: u64) -> Result<Listing, Fail> {
     Ok(out)
 }
 
-/// Заголовок файлу (0x74) чи службового запису (0x7A); повертає розмір стиснених даних.
+/// Header of a file (0x74) or a service entry (0x7A); returns the size of the compressed data.
 fn file4(c: &mut Cur, kind: u8, flags: u16, out: &mut Listing) -> Option<u64> {
     let mut pack = c.u32()? as u64;
     let mut size = c.u32()? as u64;
-    c.take(5)?; // система, CRC32
+    c.take(5)?; // system, CRC32
     let dos = c.u32()?;
-    c.take(2)?; // версія, метод
+    c.take(2)?; // version, method
     let n = c.u16()? as usize;
-    c.u32()?; // атрибути
+    c.u32()?; // attributes
     if flags & 0x100 != 0 {
         pack |= (c.u32()? as u64) << 32;
         size |= (c.u32()? as u64) << 32;
     }
     let raw = c.take(n)?;
-    // 0x01 — продовження з попереднього тому
+    // 0x01 — continuation from the previous volume
     if kind == 0x74 && flags & 1 == 0 {
         let name = clean(name4(raw, flags & 0x200 != 0));
         let (d, t) = ((dos >> 16) as u16, dos as u16);
@@ -265,7 +265,7 @@ fn file4(c: &mut Cur, kind: u8, flags: u16, out: &mut Listing) -> Option<u64> {
     Some(pack)
 }
 
-/// Назва: «звичайна» (OEM або UTF-8), а з прапорцем Unicode — ще й стиснений UTF-16 після нуля.
+/// A name: the “ordinary” one (OEM or UTF-8), and with the Unicode flag also a compressed UTF-16 one after a zero.
 fn name4(raw: &[u8], unicode: bool) -> String {
     let cut = raw.iter().position(|&b| b == 0);
     let Some(cut) = cut.filter(|_| unicode) else {
@@ -322,7 +322,7 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("test").join(n)
     }
 
-    /// Перелік збігається з тим, що читає бібліотека Windows.
+    /// The listing matches what the Windows library reads.
     #[test]
     fn same_as_library() {
         for n in ["names4.rar", "names5.rar"] {
@@ -343,7 +343,7 @@ mod tests {
         }
     }
 
-    /// Зіпсовані файли: без паніки й без нескінченного циклу.
+    /// Damaged files: no panic and no endless loop.
     #[test]
     fn damaged() {
         let run = |b: &[u8]| parse(BufReader::new(std::io::Cursor::new(b)), b.len() as u64);

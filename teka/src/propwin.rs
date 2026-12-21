@@ -1,6 +1,6 @@
-//! Власне вікно «Властивості» (0.41): назва, тип, розміри, дати, атрибути, програма, що
-//! відкриває файл, зняття позначки «з інтернету», SHA-256. Повільне (розмір теки, мініатюра,
-//! властивості Windows, хеш) рахується у фонових потоках. Стандартне вікно Windows — кнопкою.
+//! Teka's own “Properties” window (0.41): name, type, sizes, dates, attributes, the program that opens the file,
+//! removing the “from the internet” mark, SHA-256. Slow things (folder size, thumbnail, Windows properties, hash)
+//! are worked out in background threads. The standard Windows window — with a button.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -15,7 +15,7 @@ pub enum PropOut {
     Close,
     Rename(PathBuf, String),
     Reveal(PathBuf),
-    /// Встановити / зняти біти атрибутів (через чергу операцій — зі скасуванням).
+    /// Set / clear attribute bits (through the operation queue — with undo).
     Attrs(PathBuf, u32, u32),
     Status(String),
 }
@@ -26,16 +26,16 @@ struct Slow {
     dims: Option<String>,
     app: Option<String>,
     thumb: Option<(usize, usize, Vec<u8>, bool)>,
-    /// Тека: розмір, файлів, тек, чи ще рахується.
+    /// Folder: size, files, folders, whether it is still being counted.
     total: u64,
     files: usize,
     dirs: usize,
     counting: bool,
     hash: Option<Result<String, String>>,
     hashing: bool,
-    /// Диск (0.46.4): назва, тип, файлова система, місце.
+    /// Drive (0.46.4): name, type, file system, space.
     drive: Option<crate::win::DriveInfo>,
-    /// Ярлик, символьне посилання чи з'єднання (0.46.12): на що вказує.
+    /// A shortcut, symbolic link or junction (0.46.12): what it points to.
     link: Option<(LinkKind, crate::win::ShortcutInfo)>,
 }
 
@@ -46,7 +46,7 @@ enum LinkKind {
     Junction,
 }
 
-/// Символьне посилання чи з'єднання (junction): тип і ціль (без префікса `\\?\`).
+/// A symbolic link or junction: the type and target (without the prefix `\\?\`).
 fn reparse_link(path: &Path) -> Option<(LinkKind, crate::win::ShortcutInfo)> {
     use std::os::windows::fs::MetadataExt;
     let md = std::fs::symlink_metadata(path).ok()?;
@@ -56,7 +56,7 @@ fn reparse_link(path: &Path) -> Option<(LinkKind, crate::win::ShortcutInfo)> {
     let t = std::fs::read_link(path).ok()?;
     let t = t.to_string_lossy();
     let t = t.strip_prefix(r"\\?\UNC\").map(|r| format!(r"\\{r}")).unwrap_or_else(|| t.strip_prefix(r"\\?\").unwrap_or(&t).to_string());
-    // std вважає символьним посиланням і з'єднання — тип береться з тегу (dwReserved0 у FindFirstFileW)
+    // std takes junctions for symbolic links too — the type comes from the tag (dwReserved0 in FindFirstFileW)
     let kind = unsafe {
         use windows_sys::Win32::Storage::FileSystem::{FindClose, FindFirstFileW, WIN32_FIND_DATAW};
         let mut fd: WIN32_FIND_DATAW = std::mem::zeroed();
@@ -75,7 +75,7 @@ pub struct PropWin {
     path: PathBuf,
     name: String,
     is_dir: bool,
-    /// Корінь диска: замість розміру теки й дат — місце на диску й інструменти Windows.
+    /// A drive root: instead of the folder size and dates — the space on the drive and Windows tools.
     drive: bool,
     type_name: String,
     size: u64,
@@ -88,13 +88,13 @@ pub struct PropWin {
     cancel: Arc<AtomicBool>,
     thumb: Option<egui::TextureHandle>,
     first: bool,
-    /// Відкрито «Програми за замовчуванням»: 1 — чекаємо, поки «Тека» втратить фокус, 2 — поки поверне;
-    /// тоді перечитати назву програми.
+    /// “Default apps” was opened: 1 — waiting for Teka to lose the focus, 2 — to get it back; then read the program
+    /// name again.
     app_changing: u8,
-    /// Ярлик .lnk: рядок «Відкривається в» не показується.
+    /// A .lnk shortcut: the “Opens with” row is not shown.
     is_lnk: bool,
-    /// Висота вмісту карток минулого кадру: [лівий, правий] першого ряду, потім другого.
-    /// Картки одного ряду тягнуться до вищої — межі й заголовки ліворуч і праворуч на одному рівні.
+    /// Height of the cards' content in the previous frame: [left, right] of the first row, then of the second. Cards
+    /// of one row stretch to the taller one — the borders and titles on the left and right are on the same level.
     card_h: [f32; 4],
 }
 
@@ -107,7 +107,7 @@ impl Drop for PropWin {
 const RO: u32 = 0x1;
 const HIDDEN: u32 = 0x2;
 
-/// «46 864» — число з пробілами між трійками цифр.
+/// “46 864” — a number with spaces between groups of three digits.
 pub fn grouped(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
@@ -120,7 +120,7 @@ pub fn grouped(n: u64) -> String {
     out
 }
 
-/// «45,8 КБ (46 864 байти)».
+/// “45,8 КБ (46 864 байти)”.
 pub fn size_text(b: u64) -> String {
     if b < 1024 {
         return plural(b as usize, crate::i18n::t("байт"), crate::i18n::t("байти"), crate::i18n::t("байтів"));
@@ -140,7 +140,7 @@ fn zone_stream(p: &Path) -> PathBuf {
     PathBuf::from(format!("{}:Zone.Identifier", p.display()))
 }
 
-/// Чи позначено файл як завантажений з інтернету (потік NTFS `Zone.Identifier`).
+/// Whether a file is marked as downloaded from the internet (the NTFS stream `Zone.Identifier`).
 pub fn is_blocked(p: &Path) -> bool {
     std::fs::File::open(zone_stream(p)).is_ok()
 }
@@ -149,7 +149,7 @@ pub fn unblock(p: &Path) -> Result<(), String> {
     std::fs::remove_file(zone_stream(p)).map_err(|e| crate::tr!("Не вдалося зняти позначку: {}", crate::model::io_err(&e)))
 }
 
-/// Назва програми, якою Windows відкриває такі файли.
+/// Name of the program Windows opens such files with.
 fn assoc_app(path: &Path) -> Option<String> {
     use windows::core::{PCWSTR, PWSTR};
     use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_INIT_DEFAULTTOSTAR, ASSOCSTR_FRIENDLYAPPNAME};
@@ -286,7 +286,7 @@ impl PropWin {
         });
     }
 
-    /// Вікно. `text_focus` — щоб поле назви не втрачало фокус наприкінці кадру.
+    /// The window. `text_focus` — so that the name field does not lose the focus at the end of the frame.
     pub fn ui(&mut self, ctx: &egui::Context, text_focus: &mut bool) -> Option<PropOut> {
         let pl = crate::theme::pal();
         let mut out = None;
@@ -312,7 +312,7 @@ impl PropWin {
             let s = self.slow.lock().unwrap();
             (s.on_disk, s.dims.clone(), s.app.clone(), s.total, s.files, s.dirs, s.counting, s.hash.clone(), s.hashing, s.drive.clone(), s.link.clone())
         };
-        // найменша висота картки в комірці i — висота вищої з пари в минулому кадрі
+        // the least height of the card in cell i is the height of the taller one of the pair in the previous frame
         let ch = self.card_h;
         let mins = [0, 1, 2, 3].map(|i: usize| ch[i].max(ch[i ^ 1]));
         let mut nat = [0.0f32; 4];
@@ -326,7 +326,7 @@ impl PropWin {
             egui::Frame::new().fill(pl.list_bg).stroke(egui::Stroke::new(1.0, pl.line)).corner_radius(6).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let h = egui::Grid::new(id).num_columns(2).spacing(vec2(16.0, 11.0)).min_col_width(118.0).show(ui, |ui| body(ui)).response.rect.height();
-                // set_min_height рахує від курсора після вмісту — розтягуємо від верху картки
+                // set_min_height counts from the cursor after the content — stretch from the top of the card
                 let top = ui.min_rect().top();
                 ui.expand_to_include_y(top + min_h);
                 h
@@ -342,9 +342,9 @@ impl PropWin {
         egui::Window::new(title).id(egui::Id::unique("prop-win")).collapsible(false).resizable(false).default_pos(ctx.content_rect().center() - vec2(360.0, 270.0)).open(&mut open).show(ctx, |ui| {
             ui.set_width(720.0);
             ui.spacing_mut().button_padding = vec2(9.0, 4.0);
-            // кнопки з тонкою рамкою: на тлі вікна звичайні кнопки «Теки» зливаються з ним
+            // buttons with a thin frame: on the window background Teka's ordinary buttons merge with it
             ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
-            // шапка: мініатюра, назва, тип і кнопки
+            // the header: thumbnail, name, type and buttons
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::hover());
                 ui.painter().rect_filled(r, 6, pl.list_bg);
@@ -411,7 +411,7 @@ impl PropWin {
                                 out = Some(PropOut::Status(e));
                             }
                         }
-                        // вікно вибору програми Windows (там же — програма за замовчуванням, 0.46.8)
+                        // the Windows window for choosing a program (the default program is there too, 0.46.8)
                         if !self.is_dir && btn(ui, "app-window", crate::i18n::t("Відкрити за допомогою…")).clicked() {
                             crate::win::choose_default_app(self.path.clone());
                         }
@@ -433,7 +433,8 @@ impl PropWin {
                         Some(d) if d.total > 0 => {
                             let used = d.total.saturating_sub(d.free);
                             let k = used as f32 / d.total as f32;
-                            // коротко; точне число байтів — у підказці (довгий рядок розсував картку на сусідню)
+                            // short; the exact number of bytes is in the tooltip (a long line pushed the card onto
+                            // its neighbour)
                             for (k, v) in [(crate::i18n::t("Зайнято"), used), (crate::i18n::t("Вільно"), d.free), (crate::i18n::t("Ємність"), d.total)] {
                                 ui.label(RichText::new(k).color(pl.dim));
                                 ui.label(fmt_size(v)).on_hover_text(size_text(v));
@@ -499,8 +500,8 @@ impl PropWin {
                         ui.label(RichText::new(crate::i18n::t("Відкривається в")).color(pl.dim));
                         ui.horizontal(|ui| {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                // Windows 11 не дає програмам вибирати програму за замовчуванням (у вікні вибору —
-                                // лише «Лише один раз»), тож — «Параметри → Програми за замовчуванням»
+                                // Windows 11 does not let programs set the default program (the choosing window has
+                                // only “Just once”), hence “Settings → Default apps”
                                 if ui.button(crate::i18n::t("Змінити…")).on_hover_text(crate::i18n::t("Параметри Windows → Програми за замовчуванням: уведіть розширення файлу (напр. .jpg) і виберіть програму")).clicked() {
                                     crate::win::run_verb("open", "ms-settings:defaultapps", "", None);
                                     self.app_changing = 1;
@@ -656,7 +657,7 @@ mod tests {
         let p = std::env::temp_dir().join(format!("teka-prop-test-{}.txt", std::process::id()));
         std::fs::write(&p, b"abc").unwrap();
         assert!(!is_blocked(&p));
-        // позначка «з інтернету» — потік NTFS; на іншій файловій системі цю частину пропускаємо
+        // the “from the internet” mark is an NTFS stream; on another file system skip this part
         if std::fs::write(zone_stream(&p), b"[ZoneTransfer]\r\nZoneId=3\r\n").is_ok() {
             assert!(is_blocked(&p));
             unblock(&p).unwrap();

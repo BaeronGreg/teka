@@ -1,8 +1,8 @@
-//! Диски: перелік, тип, мережеві диски, «повільні» шляхи й очікування диска.
+//! Drives: the list, type, network drives, “slow” paths and waiting for a drive.
 
 use super::*;
 
-// ---------------------------------------------------------------- диски
+// ---------------------------------------------------------------- drives
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DriveKind {
@@ -55,29 +55,29 @@ pub struct DriveInfo {
     pub fs: String,
 }
 
-/// Чи лежить шлях на локальному незнімному диску (для «Розміри тек лише на локальних дисках»).
+/// Whether a path is on a local non-removable drive (for “Folder sizes only on local drives”).
 pub fn is_fixed_drive(p: &Path) -> bool {
     let Some(root) = p.components().next().map(|c| c.as_os_str().to_string_lossy().to_uppercase()) else { return false };
     if !root.ends_with(':') {
-        return false; // UNC-шлях — мережа
+        return false; // a UNC path is the network
     }
     let w = wide(&format!("{root}\\"));
     unsafe { GetDriveTypeW(w.as_ptr()) == 3 } // DRIVE_FIXED
 }
 
-/// Назва, розмір і файлова система диска. Для недоступного мережевого диска кожен із цих викликів
-/// чекає на тайм-аут мережі (≈ 20 с) — не викликати для мережевих дисків у потоці вікна.
+/// Name, size and file system of a drive. For an unavailable network drive each of these calls waits for the network
+/// timeout (≈ 20 s) — do not call them for network drives in the window thread.
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct DriveData {
     name: Option<String>,
     total: u64,
     free: u64,
     fs: String,
-    /// `seek_penalty`: true — жорсткий диск, false — SSD.
+    /// `seek_penalty`: true — a hard disk, false — an SSD.
     seek: Option<bool>,
 }
 
-/// Вільне місце (для користувача) на томі, де лежить `path` (тека; підходить і мережевий шлях).
+/// Free space (for the user) on the volume of `path` (a folder; a network path is fine too).
 pub fn free_bytes(path: &std::path::Path) -> Option<u64> {
     let w = wide(path);
     let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
@@ -111,7 +111,7 @@ pub(super) fn drive_data(root: &str) -> DriveData {
     }
 }
 
-/// Відомості про диск з останнього фонового опитування.
+/// Information about a drive from the last background poll.
 #[derive(Default)]
 pub(super) struct NetDrive {
     data: DriveData,
@@ -127,8 +127,9 @@ pub fn set_drives_waker(ctx: eframe::egui::Context) {
     let _ = NET_WAKER.set(ctx);
 }
 
-/// Стежити, чи з'явилася або зникла літера диска (флешка, мережевий диск, підключений деінде або відключений
-/// у вікні Windows): `GetLogicalDrives` лише читає маску й дисків не будить. Викликати раз.
+/// Watch whether a drive letter appears or disappears (a USB stick, a network drive connected elsewhere or
+/// disconnected in a Windows window): `GetLogicalDrives` only reads the mask and does not wake the drives. Call
+/// once.
 pub fn watch_drives() {
     let _ = std::thread::Builder::new().name("drive-letters".into()).spawn(|| {
         let mut old = unsafe { GetLogicalDrives() };
@@ -143,13 +144,13 @@ pub fn watch_drives() {
     });
 }
 
-/// Чи змінилися відомості про диски від минулого разу (тоді перечитати `drives`).
+/// Whether the information about drives has changed since the last time (then read `drives` again).
 pub fn take_drives_changed() -> bool {
     NET_CHANGED.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Диск: одразу — те, що вже відомо, а свіжі відомості збирає окремий потік (не більше одного на диск
-/// і не частіше ніж раз на `every`). Друге значення — чи цей виклик почав опитування.
+/// A drive: at once — what is already known, while fresh information is collected by a separate thread (no more than
+/// one per drive and no more than once per `every`). The second value — whether this call started a poll.
 pub(super) fn poll_drive(letter: char, net: bool, every: std::time::Duration) -> (DriveData, bool) {
     let mut m = NET_DRIVES.lock().unwrap();
     let d = m.entry(letter).or_default();
@@ -184,32 +185,32 @@ pub(super) fn poll_drive(letter: char, net: bool, every: std::time::Duration) ->
 
 pub(super) const NET_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Скільки потік вікна може чекати на диск. Звичайний відповідає за частки мілісекунди, тож список
-/// з'являється в тому ж кадрі; сплячий розкручується секундами — його відповідь прийде пізніше (0.44.19).
+/// How long the window thread may wait for a drive. An ordinary one answers in a fraction of a millisecond, so the
+/// list appears in the same frame; a sleeping one spins up for seconds — its answer comes later (0.44.19).
 pub const DISK_WAIT: std::time::Duration = std::time::Duration::from_millis(150);
 
-/// Скільки вікно чекає на список теки чи архіву, перш ніж показати місце порожнім і дочекатися його
-/// в наступних кадрах. Мала тека встигає (без миготіння), велика не зупиняє вікна (0.46.3).
+/// How long the window waits for the list of a folder or archive before it shows the place empty and gets it in the
+/// next frames. A small folder is in time (no flicker), a big one does not stop the window (0.46.3).
 pub const LIST_WAIT: std::time::Duration = std::time::Duration::from_millis(20);
 
 pub(super) static DRIVE_READY: std::sync::Condvar = std::sync::Condvar::new();
 
-/// Диски, що не відповіли за `DISK_WAIT`: поки запит триває, на них більше не чекати.
+/// Drives that did not answer within `DISK_WAIT`: while the request goes on, do not wait for them any more.
 pub(super) static STUCK: std::sync::Mutex<std::collections::BTreeMap<PathBuf, usize>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 pub(super) fn disk_of(p: &Path) -> PathBuf {
     p.components().next().map(|c| PathBuf::from(c.as_os_str())).unwrap_or_default()
 }
 
-/// Запит до диска, на який вікно чекає щонайбільше `DISK_WAIT`. `None` — диск ще не відповів
-/// (або досі зайнятий попереднім запитом); коли відповість, вікно перемалюється.
+/// A request to a drive the window waits for at most `DISK_WAIT`. `None` — the drive has not answered yet (or is
+/// still busy with the previous request); when it answers, the window is repainted.
 pub fn quick<T: Send + 'static>(p: &Path, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let disk = disk_of(p);
     if STUCK.lock().unwrap().contains_key(&disk) {
         return None;
     }
     let (tx, rx) = std::sync::mpsc::channel();
-    let stuck = std::sync::Arc::new(std::sync::Mutex::new((false, false))); // (відповів, не дочекалися)
+    let stuck = std::sync::Arc::new(std::sync::Mutex::new((false, false))); // (answered, not waited for)
     let (st, d) = (stuck.clone(), disk.clone());
     std::thread::Builder::new()
         .name("disk".into())
@@ -243,7 +244,8 @@ pub fn quick<T: Send + 'static>(p: &Path, work: impl FnOnce() -> T + Send + 'sta
     None
 }
 
-/// Чи може диск відповідати секундами: мережа або не SSD (жорсткий диск, флешка, дисковод — вони засинають).
+/// Whether a drive may take seconds to answer: the network or not an SSD (a hard disk, a USB stick, a disc drive —
+/// they fall asleep).
 pub fn is_slow_path(p: &Path) -> bool {
     use std::path::{Component, Prefix};
     let Some(Component::Prefix(pre)) = p.components().next() else { return false };
@@ -256,7 +258,7 @@ pub fn is_slow_path(p: &Path) -> bool {
     }
 }
 
-/// Чи це тека, без довгого очікування. `None` — невідомо: мережа або диск ще не відповів.
+/// Whether it is a folder, without a long wait. `None` — unknown: the network or the drive has not answered yet.
 pub fn is_dir_quick(p: &Path) -> Option<bool> {
     if !is_slow_path(p) {
         return Some(p.is_dir());
@@ -268,7 +270,7 @@ pub fn is_dir_quick(p: &Path) -> Option<bool> {
     quick(p, move || q.is_dir())
 }
 
-/// Раз на 30 с перевірити мережеві диски у фоні: комп'ютер міг прокинутися або заснути.
+/// Check network drives in the background once every 30 s: the computer may have woken up or fallen asleep.
 pub fn poll_net_drives(drives: &[DriveInfo]) {
     for l in drives.iter().filter(|d| d.kind == DriveKind::Network).filter_map(|d| d.root.to_string_lossy().chars().next()) {
         let old = NET_DRIVES.lock().unwrap().get(&l).is_some_and(|d| d.checked.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(30)));
@@ -278,17 +280,17 @@ pub fn poll_net_drives(drives: &[DriveInfo]) {
     }
 }
 
-/// Чи не відповів мережевий диск на останню перевірку (комп'ютер вимкнено або він спить).
+/// Whether a network drive did not answer the last check (the computer is off or asleep).
 pub fn net_drive_offline(root: &Path) -> bool {
     let Some(l) = root.to_string_lossy().chars().next() else { return false };
     NET_DRIVES.lock().unwrap().get(&l).is_some_and(|d| d.checked.is_some() && d.data.total == 0)
 }
 
-/// Збережені мережеві диски, яких у цьому сеансі немає (0.47.1): сервер не відповідав під час входу в Windows
-/// або «Теку» запущено від адміністратора (у такого процесу свої підключення). Літера → «\\сервер\ресурс».
+/// Saved network drives that are not in this session (0.47.1): the server did not answer when signing in to Windows,
+/// or Teka was started as administrator (such a process has its own connections). Letter → “\\server\share”.
 static UNCONNECTED: std::sync::Mutex<std::collections::BTreeMap<char, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-/// Куди веде збережений диск `letter` (HKCU\Network; без звертання до мережі).
+/// Where the saved drive `letter` leads (HKCU\Network; without touching the network).
 fn remembered(letter: char) -> Option<String> {
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
     let mut buf = [0u16; 1024];
@@ -298,7 +300,7 @@ fn remembered(letter: char) -> Option<String> {
     (r == 0 && !s.is_empty()).then_some(s)
 }
 
-/// Чи `letter` — мережевий диск: підключений або лише збережений.
+/// Whether `letter` is a network drive: connected or only saved.
 fn is_net_letter(letter: char) -> bool {
     match unsafe { GetDriveTypeW(wide(&format!("{letter}:\\")).as_ptr()) } {
         4 => true,
@@ -307,7 +309,7 @@ fn is_net_letter(letter: char) -> bool {
     }
 }
 
-/// Чому мережевий диск недоступний — для показу поруч із назвою; `None` — з ним усе гаразд.
+/// Why a network drive is unavailable — for showing next to the name; `None` — it is all right.
 pub fn net_drive_state(root: &Path) -> Option<&'static str> {
     let l = root.to_string_lossy().chars().next()?;
     if UNCONNECTED.lock().unwrap().contains_key(&l) {
@@ -316,9 +318,9 @@ pub fn net_drive_state(root: &Path) -> Option<&'static str> {
     net_drive_offline(root).then(|| crate::i18n::t("не в мережі"))
 }
 
-/// Підключити збережений диск, якщо шлях веде на нього, з обліковими даними, які пам'ятає Windows. Чекає на
-/// мережу — лише у фоні й лише коли теку відкриває користувач: повторні спроби з хибним паролем
-/// могли б заблокувати його обліковий запис.
+/// Connect a saved drive if a path leads to it, with the credentials Windows remembers. Waits for the network — only
+/// in the background and only when the user opens the folder: repeated attempts with a wrong password could lock
+/// their account.
 pub fn connect_net_drive(p: &Path) -> std::io::Result<()> {
     use windows_sys::Win32::NetworkManagement::WNet::{WNetAddConnection2W, NETRESOURCEW, RESOURCETYPE_DISK};
     use std::path::{Component, Prefix};
@@ -326,7 +328,7 @@ pub fn connect_net_drive(p: &Path) -> std::io::Result<()> {
     let Prefix::Disk(l) = pre.kind() else { return Ok(()) };
     let l = l.to_ascii_uppercase() as char;
     if net_root(p).is_some_and(|r| SIGNING_IN.lock().unwrap().contains(&r)) {
-        return Ok(()); // відкрито вікно входу — не підключати тим часом зі старим паролем
+        return Ok(()); // the sign-in window is open — do not connect with the old password meanwhile
     }
     let Some(remote) = UNCONNECTED.lock().unwrap().get(&l).cloned() else { return Ok(()) };
     let (mut local, mut remote) = (wide(&format!("{l}:")), wide(&remote));
@@ -335,7 +337,7 @@ pub fn connect_net_drive(p: &Path) -> std::io::Result<()> {
     nr.lpLocalName = local.as_mut_ptr();
     nr.lpRemoteName = remote.as_mut_ptr();
     let r = unsafe { WNetAddConnection2W(&nr, null(), null(), 0) };
-    // 85 (ERROR_ALREADY_ASSIGNED), 1202 (ERROR_DEVICE_ALREADY_REMEMBERED) — диск тим часом уже підключено
+    // 85 (ERROR_ALREADY_ASSIGNED), 1202 (ERROR_DEVICE_ALREADY_REMEMBERED) — the drive has been connected meanwhile
     if r != 0 && !matches!(r, 85 | 1202) {
         return Err(std::io::Error::from_raw_os_error(r as i32));
     }
@@ -343,7 +345,7 @@ pub fn connect_net_drive(p: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Диск `l` щойно підключено: назву й розмір прочитати заново.
+/// The drive `l` has just been connected: read the name and size anew.
 fn connected(l: char) {
     UNCONNECTED.lock().unwrap().remove(&l);
     if let Some(d) = NET_DRIVES.lock().unwrap().get_mut(&l) {
@@ -352,28 +354,30 @@ fn connected(l: char) {
     net_changed();
 }
 
-/// Перечитати диски й мережеві теки, які не вдалося відкрити.
+/// Read the drives and the network folders that could not be opened again.
 pub fn net_changed() {
     NET_CHANGED.store(true, std::sync::atomic::Ordering::Relaxed);
     wake();
 }
 
-/// Мережеві корені, куди сервер не пустив без входу (`note_net_error`), — для кнопки «Увійти на сервер…».
+/// Network roots where the server refused access without a sign-in (`note_net_error`) — for the “Sign in to the
+/// server…” button.
 static NEED_LOGIN: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
 
-/// Корені, для яких зараз відкрито вікно входу: диск на цей час відключено, тож помилки читання нічого не значать.
+/// Roots for which the sign-in window is open now: the drive is disconnected for this time, so read errors mean
+/// nothing.
 static SIGNING_IN: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
 
-/// Запам'ятати, чи причина невдачі з мережевою текою — облікові дані (`None` — теку прочитано).
+/// Remember whether credentials are the reason of a failure with a network folder (`None` — the folder was read).
 pub fn note_net_error(p: &Path, e: Option<&std::io::Error>) {
     let Some(root) = net_root(p) else { return };
     if SIGNING_IN.lock().unwrap().contains(&root) {
         return;
     }
     let login = match e.and_then(|e| e.raw_os_error()) {
-        // хибний пароль, невідоме ім'я, порожній пароль заборонено, потрібен вхід
+        // a wrong password, an unknown name, an empty password not allowed, a sign-in needed
         Some(86 | 1326 | 1327 | 1244 | 2202) => true,
-        // «доступ заборонено» до самого ресурсу, а не до однієї з його тек
+        // “access denied” to the share itself, not to one of its folders
         Some(5) => p.components().count() <= root.components().count(),
         _ => false,
     };
@@ -389,12 +393,12 @@ pub fn net_login_needed(p: &Path) -> bool {
     net_root(p).is_some_and(|r| NEED_LOGIN.lock().unwrap().contains(&r))
 }
 
-/// Увійти на сервер через вікно Windows (пароль «Тека» не бачить; запам'ятати його пропонує сама Windows).
-/// Чекає на користувача — лише у фоні. Помилка 1223 — користувач передумав.
+/// Sign in to a server through the Windows window (Teka does not see the password; Windows itself offers to remember
+/// it). Waits for the user — only in the background. Error 1223 — the user changed their mind.
 pub fn net_login(p: &Path, owner: isize) -> std::io::Result<()> {
     let Some(root) = net_root(p) else { return Ok(()) };
     if !SIGNING_IN.lock().unwrap().insert(root.clone()) {
-        return Ok(()); // вікно входу вже відкрите
+        return Ok(()); // the sign-in window is already open
     }
     let r = sign_in(&root, owner);
     SIGNING_IN.lock().unwrap().remove(&root);
@@ -407,7 +411,7 @@ fn sign_in(root: &Path, owner: isize) -> std::io::Result<()> {
     let letter = text.strip_suffix(':').and_then(|s| s.chars().next()).map(|c| c.to_ascii_uppercase());
     let mut local = letter.map(|l| wide(&format!("{l}:")));
     let saved = letter.and_then(|l| UNCONNECTED.lock().unwrap().get(&l).cloned());
-    // диск підключено, але під іменем, якому сервер не дає читати
+    // the drive is connected, but under a name the server does not allow to read
     let was = local.is_some() && saved.is_none();
     let remote = match (&local, saved) {
         (_, Some(r)) => r,
@@ -426,8 +430,8 @@ fn sign_in(root: &Path, owner: isize) -> std::io::Result<()> {
     nr.dwType = RESOURCETYPE_DISK;
     nr.lpLocalName = local.as_mut().map_or(null_mut(), |l| l.as_mut_ptr());
     nr.lpRemoteName = remote.as_mut_ptr();
-    // з іншим іменем сервер прийме лише нове підключення; запис про диск у профілі лишається. Відкриті на
-    // диску файли не обривати (останнє значення — FALSE)
+    // with another name the server accepts only a new connection; the entry about the drive in the profile stays. Do
+    // not break files open on the drive (the last value is FALSE)
     let name = local.as_ref().map_or(nr.lpRemoteName as *const u16, |l| l.as_ptr());
     if letter.is_none() || was {
         let r = unsafe { WNetCancelConnection2W(name, 0, 0) };
@@ -437,9 +441,9 @@ fn sign_in(root: &Path, owner: isize) -> std::io::Result<()> {
     }
     let r = unsafe { WNetAddConnection3W(owner as _, &nr, null(), null(), CONNECT_INTERACTIVE | CONNECT_PROMPT) };
     if r != 0 && was {
-        // не ввійшли — повернути підключення, яке було
+        // not signed in — bring back the connection there was
         unsafe { WNetAddConnection3W(null_mut(), &nr, null(), null(), 0) };
-        // і прочитати теку знову: причина невдачі визначиться заново
+        // and read the folder again: the reason of the failure will be found anew
         NEED_LOGIN.lock().unwrap().remove(root);
         net_changed();
     }
@@ -453,15 +457,16 @@ fn sign_in(root: &Path, owner: isize) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Вільні літери дисків, від Z: назад; A: і B: — в кінці. Літери збережених дисків теж зайняті.
+/// Free drive letters, from Z: backwards; A: and B: at the end. Letters of saved drives are taken too.
 pub fn free_letters() -> Vec<char> {
     let mask = unsafe { GetLogicalDrives() };
     let saved = UNCONNECTED.lock().unwrap();
     ('A'..='Z').rev().filter(|l| mask & (1 << (*l as u8 - b'A')) == 0 && !saved.contains_key(l)).collect()
 }
 
-/// Підключити спільну теку як диск `letter`. `keep` — підключати й під час входу у Windows, `other` — спершу спитати
-/// ім'я й пароль. Пароль питає Windows у своєму вікні; помилка 1223 — користувач передумав. Чекає — лише у фоні.
+/// Map a shared folder as the drive `letter`. `keep` — connect when signing in to Windows too, `other` — ask for a
+/// name and password first. Windows asks for the password in its own window; error 1223 — the user changed their
+/// mind. Waits — only in the background.
 pub fn map_drive(letter: char, share: &str, keep: bool, other: bool, owner: isize) -> std::io::Result<()> {
     use windows_sys::Win32::NetworkManagement::WNet::{WNetAddConnection3W, CONNECT_INTERACTIVE, CONNECT_PROMPT, CONNECT_TEMPORARY, CONNECT_UPDATE_PROFILE, NETRESOURCEW, RESOURCETYPE_DISK};
     let (mut local, mut remote) = (wide(&format!("{letter}:")), wide(share));
@@ -479,14 +484,14 @@ pub fn map_drive(letter: char, share: &str, keep: bool, other: bool, owner: isiz
     }
 }
 
-/// Відключити мережевий диск і забути його. `force` — навіть з відкритими файлами. Чекає — лише у фоні.
+/// Disconnect a network drive and forget it. `force` — even with open files. Waits — only in the background.
 pub fn unmap_drive(root: &Path, force: bool) -> std::io::Result<()> {
     use windows_sys::Win32::NetworkManagement::WNet::{WNetCancelConnection2W, CONNECT_UPDATE_PROFILE};
     let name = wide(root.to_string_lossy().trim_end_matches('\\'));
     let mut tries = 0;
     let r = loop {
         let r = unsafe { WNetCancelConnection2W(name.as_ptr(), CONNECT_UPDATE_PROFILE, force as i32) };
-        // «Тека» щойно вийшла з диска, але стеження за текою й читання ще закінчуються
+        // Teka has just left the drive, but watching the folder and reading are still ending
         if r == 0 || tries == 5 || !drive_in_use(&std::io::Error::from_raw_os_error(r as i32)) {
             break r;
         }
@@ -497,17 +502,17 @@ pub fn unmap_drive(root: &Path, force: bool) -> std::io::Result<()> {
     if r == 0 { Ok(()) } else { Err(std::io::Error::from_raw_os_error(r as i32)) }
 }
 
-/// Диск не відключено, бо на ньому відкриті файли (ERROR_OPEN_FILES, ERROR_DEVICE_IN_USE).
+/// The drive was not disconnected because files are open on it (ERROR_OPEN_FILES, ERROR_DEVICE_IN_USE).
 pub fn drive_in_use(e: &std::io::Error) -> bool {
     matches!(e.raw_os_error(), Some(2401 | 2404))
 }
 
-/// Чи це збережений мережевий диск, не підключений у цьому сеансі.
+/// Whether it is a saved network drive not connected in this session.
 pub fn is_unconnected(root: &Path) -> bool {
     root.to_string_lossy().chars().next().is_some_and(|l| UNCONNECTED.lock().unwrap().contains_key(&l.to_ascii_uppercase()))
 }
 
-/// Назва ще не підключеного диска, як у Провіднику: «ресурс (\\сервер) (Z:)».
+/// Name of a drive that is not connected yet, as in Explorer: “share (\\server) (Z:)”.
 pub(super) fn remote_name(letter: char, remote: &str) -> String {
     match remote.trim_end_matches('\\').rsplit_once('\\') {
         Some((srv, share)) if srv.len() > 2 && !share.is_empty() => format!("{share} ({srv}) ({letter}:)"),
@@ -515,7 +520,7 @@ pub(super) fn remote_name(letter: char, remote: &str) -> String {
     }
 }
 
-/// Корінь мережевого шляху: «M:\» для мережевого диска, «\\сервер\ресурс\» для UNC; `None` — шлях локальний.
+/// Root of a network path: “M:\” for a network drive, “\\server\share\” for UNC; `None` — the path is local.
 pub(super) fn net_root(p: &Path) -> Option<PathBuf> {
     use std::path::{Component, Prefix};
     let Some(Component::Prefix(pre)) = p.components().next() else { return None };
@@ -527,20 +532,20 @@ pub(super) fn net_root(p: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Чи шлях на мережевому диску або сервері (без звертання до мережі). Такі шляхи не читати в потоці вікна:
-/// комп'ютер може спати, і кожен запит чекатиме на тайм-аут.
+/// Whether a path is on a network drive or a server (without touching the network). Do not read such paths in the
+/// window thread: the computer may be asleep, and every request will wait for the timeout.
 pub fn is_net_path(p: &Path) -> bool {
     net_root(p).is_some()
 }
 
-/// Перемалювати вікно (фоновий потік закінчив роботу).
+/// Repaint the window (a background thread has finished its work).
 pub fn wake() {
     if let Some(c) = NET_WAKER.get() {
         c.request_repaint();
     }
 }
 
-/// Перевірені мережеві теки: чи є і коли перевірено (`None` — ще в черзі).
+/// Checked network folders: whether it exists and when it was checked (`None` — still in the queue).
 #[derive(Default)]
 pub(super) struct NetDirs {
     known: std::collections::BTreeMap<PathBuf, (bool, Option<std::time::Instant>)>,
@@ -550,9 +555,9 @@ pub(super) struct NetDirs {
 
 pub(super) static NET_DIRS: std::sync::Mutex<NetDirs> = std::sync::Mutex::new(NetDirs { known: std::collections::BTreeMap::new(), queue: Vec::new(), running: false });
 
-/// Чи є тека, без очікування на мережу: на SSD перевіряється одразу, для мережевої повертається останній
-/// відомий стан (спершу — «немає»), а перевіряє її один фоновий потік, раз на 30 с.
-/// Для інших дисків — так само останній стан, але спершу «є» і раз на 5 с (0.44.19).
+/// Whether a folder exists, without waiting for the network: on an SSD it is checked at once, for a network one the
+/// last known state is returned (at first — “no”), and one background thread checks it, once every 30 s. For other
+/// drives the last state too, but at first “yes” and once every 5 s (0.44.19).
 pub fn dir_available(p: &Path) -> bool {
     if !is_slow_path(p) {
         return p.is_dir();
@@ -562,7 +567,7 @@ pub fn dir_available(p: &Path) -> bool {
         let Some((ok, at)) = known else {
             let r = is_dir_quick(p);
             let now = std::time::Instant::now();
-            // не відповів — перевірити ще раз у наступних кадрах
+            // no answer — check once more in the next frames
             if let Some(ok) = r {
                 NET_DIRS.lock().unwrap().known.insert(p.to_path_buf(), (ok, Some(now)));
             }
@@ -597,7 +602,7 @@ pub fn dir_available(p: &Path) -> bool {
 }
 
 pub(super) fn check_net_dirs() {
-    // недоступний сервер відповідає тайм-аутом на кожен запит — решту його тек у цій черзі не питати
+    // an unavailable server answers every request with a timeout — do not ask about its other folders in this queue
     let mut dead: Vec<PathBuf> = Vec::new();
     loop {
         let p = {
@@ -624,28 +629,28 @@ pub(super) fn check_net_dirs() {
     }
 }
 
-/// Корінь мережевого диска («M:\»); сам диск не опитується.
+/// Root of a network drive (“M:\”); the drive itself is not queried.
 pub fn is_net_root(p: &Path) -> bool {
     let s = p.to_string_lossy();
     let b = s.as_bytes();
     (b.len() == 2 || (b.len() == 3 && b[2] == b'\\')) && b[1] == b':' && is_net_letter(b[0] as char)
 }
 
-/// Усі диски, впорядковані за групою, потім за літерою, зі свіжими відомостями. Не чекає на мережу,
-/// а на локальні диски — щонайбільше `DISK_WAIT` (`poll_drive`): сплячий покаже останнє відоме, а коли
-/// прокинеться — `take_drives_changed`.
+/// All drives ordered by group, then by letter, with fresh information. Does not wait for the network, and for local
+/// drives — at most `DISK_WAIT` (`poll_drive`): a sleeping one shows the last known state, and when it wakes up —
+/// `take_drives_changed`.
 pub fn drives() -> Vec<DriveInfo> {
     drives_with(Some(std::time::Duration::from_millis(300)))
 }
 
-/// Те саме, але з уже відомого: диски, які вже опитано, не чіпаються.
+/// The same, but from what is already known: drives that have been polled are left alone.
 pub fn drives_known() -> Vec<DriveInfo> {
     drives_with(None)
 }
 
 pub(super) fn drives_with(every: Option<std::time::Duration>) -> Vec<DriveInfo> {
     let mask = unsafe { GetLogicalDrives() };
-    // збережені мережеві диски, яких у сеансі немає, теж показати (Провідник показує їх з хрестиком)
+    // show the saved network drives that are not in the session too (Explorer shows them with a cross)
     let gone: std::collections::BTreeMap<char, String> =
         (0..26u32).filter(|i| mask & (1 << i) == 0).map(|i| (b'A' + i as u8) as char).filter_map(|l| remembered(l).map(|r| (l, r))).collect();
     *UNCONNECTED.lock().unwrap() = gone.clone();
@@ -661,7 +666,7 @@ pub(super) fn drives_with(every: Option<std::time::Duration>) -> Vec<DriveInfo> 
             (letter, root, dt)
         })
         .collect();
-    // усі диски питати одночасно, чекати — лише на ті, що почали щойно
+    // ask all drives at once, wait only for those that have just started
     let mut wait: Vec<char> = Vec::new();
     for (l, _, dt) in found.iter().filter(|f| !gone.contains_key(&f.0)) {
         let (_, started) = poll_drive(*l, *dt == 4, if *dt == 4 { NET_EVERY } else { every.unwrap_or(std::time::Duration::MAX) });
@@ -694,8 +699,8 @@ pub(super) fn drives_with(every: Option<std::time::Duration>) -> Vec<DriveInfo> 
     v
 }
 
-/// Диск підключено через USB чи це картка пам'яті (SD/MMC) — і для «незнімних» USB-дисків,
-/// які Windows показує як звичайні (StorageDeviceProperty → BusType).
+/// The drive is connected through USB or is a memory card (SD/MMC) — also for “non-removable” USB drives that
+/// Windows shows as ordinary ones (StorageDeviceProperty → BusType).
 pub fn is_usb(letter: char) -> bool {
     unsafe {
         let p = wide(&format!("\\\\.\\{letter}:"));
@@ -711,13 +716,13 @@ pub fn is_usb(letter: char) -> bool {
         if ok == 0 || ret < 32 {
             return false;
         }
-        // STORAGE_DEVICE_DESCRIPTOR.BusType — зсув 28: 7 — USB, 12 — SD, 13 — MMC
+        // STORAGE_DEVICE_DESCRIPTOR.BusType — offset 28: 7 — USB, 12 — SD, 13 — MMC
         let bus = u32::from_le_bytes([buf[28], buf[29], buf[30], buf[31]]);
         matches!(bus, 7 | 12 | 13)
     }
 }
 
-/// true — диск має «штраф за позиціонування» (HDD), false — SSD.
+/// true — the drive has a seek penalty (HDD), false — an SSD.
 pub(super) fn seek_penalty(letter: char) -> Option<bool> {
     #[repr(C)]
     struct Query {
@@ -760,10 +765,10 @@ pub(super) fn seek_penalty(letter: char) -> Option<bool> {
     }
 }
 
-/// Скільки файлів копіювати водночас для пари тек (0.46.16): на HDD, флешках і невідомих носіях — по одному
-/// (кілька потоків на одній механічній головці лише сповільнюють), між SSD і мережевими теками — 4.
+/// How many files to copy at once for a pair of folders (0.46.16): on HDDs, USB sticks and unknown media — one by
+/// one (several threads on one mechanical head only slow it down), between SSDs and network folders — 4.
 pub fn copy_threads_auto(src: &std::path::Path, dst: &std::path::Path) -> usize {
-    // 0 — повільний/невідомий носій, 1 — SSD, 2 — мережа
+    // 0 — a slow/unknown medium, 1 — an SSD, 2 — the network
     let medium = |p: &std::path::Path| -> u8 {
         let s = p.to_string_lossy();
         if s.starts_with(r"\\") {
@@ -776,7 +781,7 @@ pub fn copy_threads_auto(src: &std::path::Path, dst: &std::path::Path) -> usize 
         let letter = (b[0] as char).to_ascii_uppercase();
         match unsafe { GetDriveTypeW(wide(&format!("{letter}:\\")).as_ptr()) } {
             4 => 2,                                                // DRIVE_REMOTE
-            3 if seek_penalty(letter) == Some(false) && !is_usb(letter) => 1, // DRIVE_FIXED без «штрафу» — SSD
+            3 if seek_penalty(letter) == Some(false) && !is_usb(letter) => 1, // DRIVE_FIXED without a penalty — an SSD
             _ => 0,
         }
     };
@@ -787,7 +792,7 @@ pub fn copy_threads_auto(src: &std::path::Path, dst: &std::path::Path) -> usize 
     }
 }
 
-/// Активне вікно цього потоку — власник вікон Windows, які відкриває «Тека».
+/// The active window of this thread is the owner of the Windows windows that Teka opens.
 pub fn active_window() -> isize {
     unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow() as isize }
 }
@@ -796,8 +801,8 @@ pub fn active_window() -> isize {
 mod tests {
     use super::*;
 
-    /// Наживо: збережений диск T: (запис HKCU\Network\T, RemotePath), підключення й відключення вільної літери.
-    /// Запуск: TEKA_NET_LIVE=<спільна тека> `cargo test net_drives_live -- --ignored --nocapture`.
+    /// Live: a saved drive T: (the entry HKCU\Network\T, RemotePath), connecting and disconnecting a free letter. To
+    /// run: TEKA_NET_LIVE=<shared folder> `cargo test net_drives_live -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn net_drives_live() {
@@ -815,7 +820,7 @@ mod tests {
             map_drive(l, &share, keep, false, 0).unwrap();
             assert!(std::fs::read_dir(&root).is_ok() && remembered(l).is_some() == keep);
             assert_eq!(map_drive(l, &share, false, false, 0).unwrap_err().raw_os_error(), Some(85));
-            // відкритий на диску файл: без `force` — відмова
+            // a file open on the drive: without `force` — a refusal
             let f = std::fs::read_dir(&root).unwrap().flatten().find_map(|e| e.file_type().is_ok_and(|t| t.is_file()).then(|| std::fs::File::open(e.path()).ok()).flatten());
             if let Some(f) = f {
                 let e = unmap_drive(&root, false).unwrap_err();

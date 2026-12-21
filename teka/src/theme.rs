@@ -1,5 +1,5 @@
-//! Теми: темна, світла, як у Windows, чорна (OLED) і власна; колір акценту. Палітра доступна всім
-//! модулям через `pal()`; з неї ж беруться кольори egui (`apply`), тож власна тема міняє все вікно.
+//! Themes: dark, light, as in Windows, black (OLED) and custom; the accent colour. The palette is available to all
+//! modules through `pal()`; egui's colours come from it too (`apply`), so a custom theme changes the whole window.
 
 use std::collections::BTreeMap;
 use std::sync::RwLock;
@@ -12,24 +12,23 @@ pub enum ThemeKind {
     #[default]
     Dark,
     Light,
-    /// Як налаштовано в Windows (Параметри → Персоналізація → Кольори).
+    /// As set in Windows (Settings → Personalization → Colors).
     System,
-    /// Чорна тема для OLED-екранів (0.48.1): тло списків і панелей — чистий чорний.
+    /// A black theme for OLED screens (0.48.1): the background of lists and panels is pure black.
     Oled,
-    /// Власна тема (0.49): основа (темна, світла чи чорна) + змінені кольори `CustomTheme`.
+    /// A custom theme (0.49): a base (dark, light or black) + the changed colours `CustomTheme`.
     Custom,
 }
 
-/// Власна тема: на якій темі заснована й які кольори в ній змінено (ключі — `KEYS`).
-/// Кольори, яких немає в `colors`, беруться з основи — так файл теми не застаріває, коли
-/// з'являються нові кольори.
+/// A custom theme: which theme it is based on and which colours are changed in it (the keys are `KEYS`). Colours
+/// missing in `colors` come from the base — so a theme file does not go stale when new colours appear.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CustomTheme {
     pub name: String,
     pub base: ThemeKind,
     pub colors: BTreeMap<String, [u8; 3]>,
-    /// Колір акценту теми (лише в збережених темах і файлах; `None` — не міняти).
+    /// Accent colour of the theme (only in saved themes and files; `None` — do not change it).
     pub accent: Option<[u8; 3]>,
     /// Panel background photos (0.49.1, `backdrop.rs`).
     #[serde(flatten)]
@@ -76,7 +75,7 @@ pub struct Theme {
     pub kind: ThemeKind,
     pub accent: [u8; 3],
     pub custom: CustomTheme,
-    /// Збережені власні теми (0.49): перемикаються одним клацанням у налаштуваннях.
+    /// Saved custom themes (0.49): switched with one click in the settings.
     pub saved: Vec<CustomTheme>,
 }
 
@@ -86,7 +85,7 @@ impl Default for Theme {
     }
 }
 
-/// Готові кольори акценту.
+/// Ready accent colours.
 pub const ACCENTS: [(&str, [u8; 3]); 7] = [
     ("Синій", [58, 150, 221]),
     ("Бірюзовий", [32, 178, 170]),
@@ -97,8 +96,8 @@ pub const ACCENTS: [(&str, [u8; 3]); 7] = [
     ("Рожевий", [225, 90, 160]),
 ];
 
-/// Кольори, які можна змінити у власній темі: (ключ у файлі теми, назва в налаштуваннях).
-/// Ключі — назви в файлах тем: лише дописувати, не перейменовувати.
+/// Colours that can be changed in a custom theme: (key in the theme file, name in the settings). The keys are the
+/// names in theme files: only append, do not rename.
 pub const KEYS: [(&str, &str); 24] = [
     ("list_bg", "Тло списку файлів"),
     ("faint", "Смуги рядків і групи"),
@@ -129,12 +128,12 @@ pub const KEYS: [(&str, &str); 24] = [
 #[derive(Clone, Copy)]
 pub struct Pal {
     pub accent: Color32,
-    /// Фон списків файлів.
+    /// Background of the file lists.
     pub list_bg: Color32,
-    /// Рядок навігації неактивної / активної панелі.
+    /// Navigation row of an inactive / active pane.
     pub head: Color32,
     pub head_active: Color32,
-    /// Панель інструментів, дерево, панель перегляду, смуга вкладок.
+    /// Toolbar, tree, preview pane, tab strip.
     pub toolbar: Color32,
     pub side: Color32,
     pub tabs: Color32,
@@ -147,8 +146,8 @@ pub struct Pal {
     pub bar_border: Color32,
     pub error: Color32,
     pub status: Color32,
-    /// Кольори egui: тло вікна й панелей, діалогів і меню, полів, смуг рядків; прапорці й
-    /// перемикачі (`control`), кнопки (`button`), виділення.
+    /// egui's colours: the background of the window and panels, of dialogs and menus, fields, row stripes;
+    /// checkboxes and radio buttons (`control`), buttons (`button`), selection.
     pub panel: Color32,
     pub window: Color32,
     pub field: Color32,
@@ -156,16 +155,17 @@ pub struct Pal {
     pub control: Color32,
     pub button: Color32,
     pub selection: Color32,
-    /// Заголовок вікна (Windows 11; у вбудованих темах — системний, див. `win::set_dark_titlebar`).
+    /// The window title bar (Windows 11; in the built-in themes it is the system one, see `win::set_dark_titlebar`).
     pub title: Color32,
-    /// Поле шляху активної панелі (типово — темніший акцент; текст на ньому — білий чи чорний за яскравістю).
+    /// The path field of the active pane (by default a darker accent; the text on it is white or black by the
+    /// brightness).
     pub path_active: Color32,
-    /// Зайняте місце на смузі диска (майже повний диск — червоний `app::BAR_RED`).
+    /// The used space on a drive bar (an almost full drive is red, `app::BAR_RED`).
     pub bar_fill: Color32,
 }
 
 impl Pal {
-    /// Колір за ключем із `KEYS`.
+    /// A colour by a key from `KEYS`.
     pub fn get_mut(&mut self, key: &str) -> Option<&mut Color32> {
         Some(match key {
             "list_bg" => &mut self.list_bg,
@@ -212,7 +212,7 @@ fn rgb(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
-/// Палітра вбудованої теми (`System` тут — уже вирішена: темна чи світла).
+/// Palette of a built-in theme (`System` here has already been resolved to dark or light).
 fn base(kind: ThemeKind, a: [u8; 3]) -> Pal {
     let accent = rgb(a);
     let mix = |c: Color32, base: u8, k: f32| {
@@ -222,7 +222,8 @@ fn base(kind: ThemeKind, a: [u8; 3]) -> Pal {
     let dark_sel = Color32::from_rgb(a[0] / 3 + 20, a[1] / 3 + 30, a[2] / 3 + 45);
     match kind {
         ThemeKind::Oled => Pal {
-            // чорне тло; межі й наведення — ледь світліші, щоб частини вікна не зливалися
+            // a black background; borders and hover are slightly lighter, so that the parts of the window do not
+            // merge
             accent,
             list_bg: Color32::BLACK,
             head: Color32::from_gray(12),
@@ -243,7 +244,7 @@ fn base(kind: ThemeKind, a: [u8; 3]) -> Pal {
             window: Color32::from_gray(14),
             field: Color32::BLACK,
             faint: Color32::from_gray(8),
-            // світліші за тло, щоб прапорці й кружечки було видно на чорному
+            // lighter than the background, so that checkboxes and circles are visible on black
             control: Color32::from_gray(60),
             button: Color32::from_gray(20),
             selection: dark_sel,
@@ -310,8 +311,8 @@ fn base(kind: ThemeKind, a: [u8; 3]) -> Pal {
     }
 }
 
-/// Колір тексту й позначок на тлі акценту: білий, а на світлому акценті (жовтий, світло-зелений
-/// у власній темі) — чорний, щоб напис лишався читабельним.
+/// Colour of text and marks on the accent background: white, and on a light accent (yellow, light green in a custom
+/// theme) — black, so that the text stays readable.
 pub fn on_accent() -> Color32 {
     on_color(pal().accent)
 }
@@ -326,8 +327,8 @@ pub fn on_color(a: Color32) -> Color32 {
     }
 }
 
-/// Лінія над активною панеллю й рамка її поля шляху: акцент, а у власній темі — від кольору
-/// поля шляху (щоб один колір міняв усе виділення активної панелі).
+/// The line above the active pane and the frame of its path field: the accent, and in a custom theme — from the
+/// colour of the path field (so that one colour changes the whole highlight of the active pane).
 pub fn active_mark() -> Color32 {
     let p = pal();
     if CUSTOM.load(std::sync::atomic::Ordering::Relaxed) {
@@ -339,10 +340,10 @@ pub fn active_mark() -> Color32 {
 
 static CUSTOM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Кольори, що у власній темі йдуть слідом за тлом списку, якщо їх не змінено окремо.
+/// Colours that follow the list background in a custom theme unless they are changed separately.
 const SURFACES: [&str; 15] = ["title", "faint", "side", "panel", "toolbar", "tabs", "head", "head_active", "window", "field", "button", "control", "hover", "line", "bar_bg"];
 
-/// Основа власної теми (лише темна, світла чи чорна).
+/// Base of a custom theme (only dark, light or black).
 pub fn custom_base(k: ThemeKind) -> ThemeKind {
     match k {
         ThemeKind::Light | ThemeKind::Oled => k,
@@ -350,7 +351,7 @@ pub fn custom_base(k: ThemeKind) -> ThemeKind {
     }
 }
 
-/// Палітра теми (для `System` — за поточним налаштуванням Windows).
+/// Palette of a theme (for `System` — by the current Windows setting).
 pub fn palette_of(t: &Theme) -> Pal {
     match t.kind {
         ThemeKind::System => base(if system_dark() { ThemeKind::Dark } else { ThemeKind::Light }, t.accent),
@@ -358,9 +359,9 @@ pub fn palette_of(t: &Theme) -> Pal {
             let b = base(custom_base(t.custom.base), t.accent);
             let mut p = b;
             let set = |k: &str| t.custom.colors.get(k).map(|c| rgb(*c));
-            // незмінені поверхні йдуть слідом за тлом списку, другорядний текст — за текстом:
-            // зсув на ту саму різницю, що між основою й новим кольором (відтінок і світлість
-            // переходять на всі панелі, вікна й кнопки, а не лише на змінений колір)
+            // unchanged surfaces follow the list background, secondary text follows the text: a shift by the same
+            // difference as between the base and the new colour (the hue and lightness go to all panels, windows and
+            // buttons, not only to the changed colour)
             let shift = |c: Color32, from: Color32, to: Color32| {
                 let m = |x: u8, f: u8, t: u8| (x as i32 + t as i32 - f as i32).clamp(0, 255) as u8;
                 Color32::from_rgb(m(c.r(), from.r(), to.r()), m(c.g(), from.g(), to.g()), m(c.b(), from.b(), to.b()))
@@ -413,10 +414,10 @@ pub fn palette_of(t: &Theme) -> Pal {
                 if set("selection").is_none() {
                     p.selection = lerp(bg, p.accent, 0.35);
                 }
-                // поле шляху — акцент, приглушений у тон нового тла (чистий акцент на
-                // кольоровому тлі випадав з теми)
+                // the path field is the accent toned down to the new background (a pure accent on a coloured
+                // background fell out of the theme)
                 p.path_active = lerp(p.accent, bg, 0.6);
-                // смуга дисків — кольором акценту теми, а не сталим синім
+                // the drive bar is in the theme's accent colour instead of a constant blue
                 p.bar_fill = p.accent;
             }
             if let Some(tx) = set("text") {
@@ -431,14 +432,14 @@ pub fn palette_of(t: &Theme) -> Pal {
                     *x = rgb(*c);
                 }
             }
-            // смуга активної панелі ледь торкається кольору поля шляху (не акценту): один
-            // колір міняє все виділення активної панелі
+            // the strip of the active pane is slightly tinted with the colour of the path field (not the accent):
+            // one colour changes the whole highlight of the active pane
             if set("list_bg").is_some() || set("path_active").is_some() {
                 if set("head_active").is_none() {
                     p.head_active = lerp(p.head, p.path_active, 0.3);
                 }
             }
-            // рамка смуги заповнення — між тлом смуги й текстом
+            // the frame of the usage bar is between the bar's background and the text
             if t.custom.colors.contains_key("bar_bg") {
                 p.bar_border = lerp(p.bar_bg, p.text, 0.25);
             }
@@ -512,7 +513,7 @@ fn lerp(a: Color32, b: Color32, k: f32) -> Color32 {
     Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
 }
 
-/// Чи темна тема (для заголовка вікна, меню Windows і набору кольорів egui).
+/// Whether the theme is dark (for the title bar, Windows menus and egui's set of colours).
 pub fn theme_is_dark(t: &Theme) -> bool {
     match t.kind {
         ThemeKind::Dark | ThemeKind::Oled => true,
@@ -522,7 +523,7 @@ pub fn theme_is_dark(t: &Theme) -> bool {
     }
 }
 
-/// Чи увімкнена в Windows темна тема для програм.
+/// Whether the dark theme for programs is on in Windows.
 fn system_dark() -> bool {
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
     let key = crate::win::wide("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
@@ -535,22 +536,22 @@ fn system_dark() -> bool {
     r == 0 && data == 0
 }
 
-/// Чи темна зараз тема (для заголовка вікна й меню Windows).
+/// Whether the theme is dark now (for the title bar and Windows menus).
 pub static DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 pub fn is_dark() -> bool {
     DARK.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Поточна тема — не вбудована темна/світла (чорна чи власна): тоді тло вікна переглядача
-/// й порожні прапорці беруть кольори з палітри.
+/// The current theme is not a built-in dark/light one (black or custom): then the viewer window's background and
+/// empty checkboxes take their colours from the palette.
 static OWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn is_own() -> bool {
     OWN.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Застосувати тему до egui й палітри.
+/// Apply a theme to egui and the palette.
 pub fn apply(ctx: &egui::Context, t: &Theme) {
     let dark = theme_is_dark(t);
     let own = matches!(t.kind, ThemeKind::Oled | ThemeKind::Custom);
@@ -560,7 +561,7 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
         *b = (t.kind == ThemeKind::Custom).then(|| t.custom.backdrop.clone());
     }
     let p = palette_of(t);
-    // меню Windows і заголовок вікна — у тон теми
+    // Windows menus and the title bar match the theme
     crate::win::set_dark_menus(dark);
     DARK.store(dark, std::sync::atomic::Ordering::Relaxed);
     let h = crate::system::main_window();
@@ -581,7 +582,8 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
     v.widgets.noninteractive.fg_stroke.color = p.text;
     v.widgets.inactive.fg_stroke.color = p.text;
     if own {
-        // чорна й власна теми: стани віджетів — від їхніх кольорів (у вбудованих — типові egui)
+        // the black and custom themes: widget states come from their colours (in the built-in ones — egui's
+        // defaults)
         v.window_stroke.color = lerp(p.line, p.text, 0.08);
         let w = &mut v.widgets;
         w.noninteractive.bg_fill = p.panel;
@@ -600,11 +602,11 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
             s.fg_stroke.color = p.text;
         }
     }
-    // однакові кольори для обох режимів egui (інакше зміна теми Windows перемикала б на нестилізований набір)
+    // the same colours for both egui modes (otherwise a change of the Windows theme would switch to an unstyled set)
     ctx.all_styles_mut(|s| {
         s.visuals = v.clone();
-        // смуги прокрутки товсті й помітні завжди: 8 px у спокої (з власним місцем, щоб не
-        // накривати текст), 14 px під курсором; повзунок — кольором тексту, напівпрозорий
+        // the scrollbars are thick and always visible: 8 px at rest (with their own room, so as not to cover the
+        // text), 14 px under the pointer; the handle is in the text colour, translucent
         let sc = &mut s.spacing.scroll;
         sc.floating_width = 8.0;
         sc.floating_allocated_width = 8.0;
@@ -617,7 +619,7 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
     });
 }
 
-/// Файл теми (`*.teka-theme.json`): назва, основа, кольори "#rrggbb" за ключами `KEYS`.
+/// A theme file (`*.teka-theme.json`): name, base, colours "#rrggbb" by the keys `KEYS`.
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 struct ThemeFile {
@@ -640,7 +642,7 @@ fn unhex(s: &str) -> Option<[u8; 3]> {
     Some([b(0)?, b(2)?, b(4)?])
 }
 
-/// Тема у вигляді файлу (усі кольори, не лише змінені, — так файл зрозумілий і без «Теки»).
+/// A theme as a file (all colours, not only the changed ones — so the file is clear without Teka too).
 pub fn to_file(t: &Theme) -> String {
     let p = palette_of(&Theme { kind: ThemeKind::Custom, ..t.clone() });
     let base = match custom_base(t.custom.base) {
@@ -653,8 +655,8 @@ pub fn to_file(t: &Theme) -> String {
     serde_json::to_string_pretty(&f).unwrap_or_default()
 }
 
-/// Прочитати файл теми: власна тема й колір акценту (якщо є). Невідомі ключі й зіпсовані кольори
-/// пропускаються.
+/// Read a theme file: a custom theme and the accent colour (if there is one). Unknown keys and damaged colours are
+/// skipped.
 pub fn from_file(text: &str) -> Option<(CustomTheme, Option<[u8; 3]>)> {
     let f: ThemeFile = serde_json::from_str(text).ok()?;
     let base = match f.base.to_lowercase().as_str() {
@@ -755,13 +757,13 @@ mod tests {
         assert_eq!(c.base, ThemeKind::Oled);
         assert_eq!(c.name, "Ніч");
         assert_eq!(c.colors.get("list_bg"), Some(&[1, 2, 3]));
-        // файл містить усі кольори, і вони дають ту саму палітру
+        // the file has all the colours, and they give the same palette
         let t2 = Theme { kind: ThemeKind::Custom, accent: [10, 20, 30], custom: c, saved: Vec::new() };
         let (p1, p2) = (palette_of(&t), palette_of(&t2));
         for (k, _) in KEYS {
             assert_eq!(p1.get(k), p2.get(k), "{k}");
         }
-        // незмінені поверхні йдуть слідом за тлом списку
+        // unchanged surfaces follow the list background
         let mut t3 = Theme { kind: ThemeKind::Custom, accent: [10, 20, 30], ..Default::default() };
         t3.custom.colors.insert("list_bg".into(), [32, 52, 42]);
         let p3 = palette_of(&t3);

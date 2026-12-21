@@ -1,5 +1,5 @@
-//! Дії вигляду: сортування, стовпці, групи, формати тек, режими показу, панелі, меню, розкладки, вікна.
-//! Обробник для `App::apply` (0.32): повертає дію назад, якщо вона не з цієї теми.
+//! View actions: sorting, columns, groups, folder formats, view modes, panes, menus, layouts, windows. A handler for
+//! `App::apply` (0.32): returns the action back if it is not about this topic.
 
 use super::*;
 
@@ -11,7 +11,7 @@ impl App {
             Action::SaveManualOrder(dir, names) => {
                 let key = dir.to_string_lossy().to_lowercase();
                 self.manual_orders.insert(key, names.clone());
-                // та сама тека в інших вкладках — той самий порядок
+                // the same folder in other tabs — the same order
                 for pane in &mut self.panes {
                     for t in &mut pane.tabs {
                         if t.loc.dir() == Some(dir.as_path()) && t.fmt.sort == SortKey::Manual && t.manual != names {
@@ -23,7 +23,7 @@ impl App {
                 self.save_config();
             }
             Action::Sort(i, SortKey::Manual) => {
-                // перший вибір ручного сортування: поточний порядок стає ручним
+                // manual sorting chosen for the first time: the current order becomes the manual one
                 let t = self.panes[i].tab_mut();
                 if t.manual.is_empty() {
                     t.manual = t.view.iter().map(|&x| t.entries[x].name.clone()).collect();
@@ -91,7 +91,7 @@ impl App {
             }),
             Action::ComputeSizes => {
                 let dirs: Vec<PathBuf> = self.sel().into_iter().filter(|p| p.is_dir()).collect();
-                self.sizes.forget(&dirs); // попросили порахувати — порахувати заново
+                self.sizes.forget(&dirs); // asked to count — count again
                 self.manual_sizes.extend(dirs);
                 self.sizes_dirty = true;
             }
@@ -103,15 +103,17 @@ impl App {
                 }
             }
             Action::HoverSize(p) => {
-                // наступна тека під курсором скасовує попередню, якщо та ще рахується: велика не тримає черги
-                // у вмісті архіву й на серверах рахувати нічого: таких тек на диску немає
+                // the next folder under the pointer cancels the previous one if it is still being counted: a big one
+                // does not hold the queue; inside an archive and on servers there is nothing to count: such folders
+                // do not exist on disk
                 let in_arc = self.visible_panes().into_iter().any(|i| matches!(&self.tab(i).loc, Loc::Archive(z, _) if p.starts_with(z)));
                 if !win::is_net_path(&p) && p.is_absolute() && !in_arc && self.hover_size.as_ref() != Some(&p) {
                     self.sizes.forget([&p]);
                     self.hover_size = Some(p);
                     self.sizes_dirty = true;
-                    // дії йдуть у кінці кадру, а набір тек задається на початку наступного — без нового кадру
-                    // (курсор стоїть) підрахунок не починався й «…» не з'являлося
+                    // actions run at the end of a frame, and the set of folders is given at the start of the next
+                    // one — without a new frame (the pointer is still) the counting did not start and “…” did not
+                    // appear
                     ctx.request_repaint();
                 }
             }

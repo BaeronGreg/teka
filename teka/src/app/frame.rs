@@ -1,5 +1,5 @@
-//! Малювання вікна: дерево, центральна частина, анімація панелей, перегляд, тіло вікна й вікна інструментів.
-//! Частина `impl App`, винесена з app.rs (0.31).
+//! Drawing the window: the tree, the central part, the animation of the panes, the preview, the window body and the
+//! tool windows. A part of `impl App` moved out of app.rs (0.31).
 
 use super::*;
 
@@ -12,11 +12,11 @@ impl App {
             .size_range(160.0..=520.0)
             .frame(Frame::default().fill(crate::theme::pal().side).inner_margin(Margin::symmetric(6, 4)))
             .show_collapsible(root, &mut open, |ui| {
-                // заголовок панелі
+                // the panel header
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::t("Дерево тек")).small().color(dim()));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        // значки Lucide (0.44.4), як кнопки в рядку шляху панелей
+                        // Lucide icons (0.44.4), like the buttons in the panes' path bar
                         let ibtn = |ui: &mut Ui, icon: &'static str| {
                             let b = match crate::menuicons::icon(ui.ctx(), icon, crate::menuicons::Tone::Text) {
                                 Some(t) => Button::image(egui::Image::new(egui::load::SizedTexture::new(t, vec2(15.0, 15.0)))),
@@ -27,7 +27,8 @@ impl App {
                         if ibtn(ui, "x").on_hover_text(crate::i18n::t("Сховати дерево")).clicked() {
                             self.actions.push(Action::ToggleTree);
                         }
-                        // клік — усе, крім шляху до поточної теки; подвійний клік — усе дерево (0.44.4)
+                        // a click — everything except the path to the current folder; a double click — the whole
+                        // tree (0.44.4)
                         let r = ibtn(ui, "copy-minus").on_hover_text(crate::i18n::t("Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево."));
                         if r.double_clicked() {
                             self.actions.push(Action::TreeCollapseAll);
@@ -37,9 +38,9 @@ impl App {
                     });
                 });
                 ui.separator();
-                // назви вузлів і так скорочуються «…» під ширину панелі; смуга вбік з'являлася через глибокі
-                // вузли, яких майже не видно, — тож прокрутка вбік без смуги (колесо з Shift), а панель не
-                // розростається (0.46.7)
+                // the node names are shortened with “…” to the panel's width anyway; a sideways bar appeared because
+                // of deep nodes that are hardly visible — so sideways scrolling has no bar (Shift+wheel), and the
+                // panel does not grow (0.46.7)
                 ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
                 ScrollArea::horizontal().id_salt("tree-h").auto_shrink([false, true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                     let favs = self.favorites.clone();
@@ -66,12 +67,12 @@ impl App {
                     };
                     self.tree.ui(ui, &mut cx);
                 });
-                // прокрутка до вузла — тут, у вертикальній області (див. `Tree::scroll_req`)
+                // scrolling to a node — here, in the vertical area (see `Tree::scroll_req`)
                 if let Some((r, align)) = self.tree.scroll_req.take() {
                     ui.scroll_to_rect(r, align);
                 }
                 });
-                // клік поза деревом — клавіші знову йдуть до списку файлів
+                // a click outside the tree — the keys go to the file list again
                 let rect = ui.max_rect();
                 if ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !rect.contains(p))) {
                     self.tree.focus = false;
@@ -80,7 +81,7 @@ impl App {
         self.show_tree = open;
     }
 
-    /// Прогрес анімації переходу для обох панелей; помічає зміну місця.
+    /// Progress of the move animation for both panes; notices a change of place.
     pub(super) fn pane_anim(&mut self, ctx: &egui::Context) -> [(f32, f32, f32); 2] {
         let mut out = [(1.0, 0.0, 1.0); 2];
         for p in 0..2 {
@@ -90,7 +91,7 @@ impl App {
                 if let Loc::Dir(d) = &loc {
                     *self.nav.visits.entry(d.to_string_lossy().into_owned()).or_insert(0) += 1;
                     if self.nav.visits.len() > 300 {
-                        // забути найрідше відвідувані
+                        // forget the least visited ones
                         let mut v: Vec<(String, u32)> = self.nav.visits.drain().collect();
                         v.sort_by(|a, b| b.1.cmp(&a.1));
                         v.truncate(200);
@@ -167,8 +168,8 @@ impl App {
         let mut frac = if vertical { self.split_v } else { self.split_h };
         egui::CentralPanel::default().frame(Frame::default()).show(root, |ui| {
             if dual {
-                // поділ зберігається часткою (0…1), а не шириною: після зміни розміру вікна обидві панелі
-                // змінюються пропорційно; звужене вікно не «з'їдає» ліву панель назавжди. Частка — у teka.json
+                // the split is stored as a share (0…1), not a width: after resizing the window both panes change in
+                // proportion; a narrowed window does not “eat” the left pane forever. The share is in teka.json
                 let full = ui.available_rect_before_wrap();
                 let sid = egui::Id::unique(("pane-split", ui.scope_id(), vertical));
                 let total = if vertical { full.height() } else { full.width() };
@@ -270,7 +271,7 @@ impl App {
         let payload = egui::DragAndDrop::payload::<DragFiles>(ctx).filter(|p| p.from == EXTERNAL);
         let ours = payload.is_some();
         if files.is_empty() {
-            // файли винесли з вікна, не відпустивши, — прибрати «чуже» перетягування
+            // the files left the window without being dropped — remove the “foreign” drag
             if ours && !hovering {
                 egui::DragAndDrop::clear_payload(ctx);
             }
@@ -278,7 +279,7 @@ impl App {
         }
         let hooked = EXT_DROP.swap(false, std::sync::atomic::Ordering::Relaxed);
         if hooked && !ours {
-            // файли вже взяла ціль під курсором (тека в списку, вкладка, вузол дерева)
+            // the target under the pointer (a folder in the list, a tab, a tree node) has already taken the files
             return;
         }
         if ours {
@@ -295,12 +296,12 @@ impl App {
         }
     }
 
-    /// Файли тягнуть у вікно ззовні (Провідник, робочий стіл) — 0.44.11. Windows у цей час не надсилає
-    /// вікну рухів миші, тож egui не знав, над чим курсор: файли падали в поточну теку останньої
-    /// активної панелі, а в «Цей ПК» — лише повідомлення. Тепер позиція береться з `GetCursorPos`
-    /// і додається подією, а самі файли стають звичайним перетягуванням «Теки» (`DragFiles`), яке
-    /// приймають теки списку, вкладки й дерево; відпускання — подія відпускання кнопки.
-    /// Викликається з `raw_input_hook` (лише головне вікно).
+    /// Files are dragged into the window from outside (Explorer, the desktop) — 0.44.11. Windows sends the window no
+    /// mouse moves meanwhile, so egui did not know what was under the pointer: the files fell into the current
+    /// folder of the last active pane, and in “This PC” there was only a message. Now the position is taken from
+    /// `GetCursorPos` and added as an event, and the files become an ordinary Teka drag (`DragFiles`), which folders
+    /// of the list, tabs and the tree accept; the drop is a button release event. Called from `raw_input_hook` (the
+    /// main window only).
     pub(super) fn external_hover(ctx: &egui::Context, raw: &mut egui::RawInput) {
         let hovered: Vec<PathBuf> = raw.hovered_files.iter().filter_map(|f| f.path.clone()).collect();
         let dropped: Vec<PathBuf> = raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect();
@@ -322,7 +323,7 @@ impl App {
 
 }
 
-/// `DragFiles::from` для файлів, які тягнуть ззовні.
+/// `DragFiles::from` for files dragged from outside.
 pub(super) const EXTERNAL: usize = usize::MAX;
 static EXT_DROP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -333,7 +334,7 @@ fn dragged_in_right(pos: egui::Pos2) -> Option<egui::Pos2> {
     (keys & MK_RBUTTON != 0).then_some(pos)
 }
 
-/// Курсор у точках egui головного вікна.
+/// The pointer in egui points of the main window.
 fn cursor_in_window(ctx: &egui::Context) -> Option<egui::Pos2> {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
@@ -353,18 +354,18 @@ fn cursor_in_window(ctx: &egui::Context) -> Option<egui::Pos2> {
 }
 
 impl App {
-    /// Файли витягнуто за межі вікна — далі перетягування веде Windows: робочий стіл, Провідник,
-    /// інше вікно «Теки» (воно приймає їх як звичайне перетягування ззовні, `external_drop`).
+    /// The files were dragged out of the window — from here Windows leads the drag: the desktop, Explorer, another
+    /// Teka window (it takes them as an ordinary drag from outside, `external_drop`).
     pub(super) fn drag_out(&mut self, ctx: &egui::Context) {
         thread_local! {
-            /// Файли, перетягування яких віддається Windows на початку наступного кадру.
-            /// (вікно, файли, скільки кадрів ще почекати, права кнопка)
+            /// Files whose drag is handed to Windows at the start of the next frame. (window, files, how many more
+            /// frames to wait, right button)
             static PENDING: std::cell::RefCell<Option<(usize, Vec<PathBuf>, u8, bool)>> = const { std::cell::RefCell::new(None) };
             /// Window the drag started in: after Alt+Tab `GetActiveWindow` is already null.
             static FROM_WND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
         }
-        // кадр без підказки має дійти до екрана (показ відстає на кадр-два) — тоді модальний цикл Windows
-        // (кадри egui на цей час стоять, і на екрані «застигла» б підказка)
+        // a frame without the hint must reach the screen (showing lags by a frame or two) — then the modal Windows
+        // loop (egui frames stand still meanwhile, and a “frozen” hint would stay on the screen)
         let wait = PENDING.with(|p| match p.borrow_mut().as_mut() {
             Some((_, _, n, _)) if *n > 0 => {
                 *n -= 1;
@@ -377,7 +378,7 @@ impl App {
             return;
         }
         if let Some((h, paths, _, right)) = PENDING.with(|p| p.borrow_mut().take()) {
-            // переміщення робить сама ціль; зміни на диску «Тека» побачить через стеження за теками
+            // the target does the moving itself; Teka will see the changes on disk by watching the folders
             let _ = crate::dragout::start(h as *mut std::ffi::c_void, &paths, right);
             ctx.request_repaint();
             return;
@@ -401,7 +402,7 @@ impl App {
         if !switching && !crate::dragout::cursor_outside(hwnd) {
             return;
         }
-        // файли архівів і серверів на диску не існують — їх лише всередині «Теки»
+        // files in archives and on servers do not exist on disk — they can be dragged only inside Teka
         if !pl.paths.iter().any(|p| p.exists()) {
             return;
         }
@@ -412,14 +413,15 @@ impl App {
         ctx.request_repaint();
     }
 
-    /// Що тягнемо — компактно біля курсора: «стос» значків (фото — мініатюрами) ліворуч і вище курсора,
-    /// лічильник і позначка дії («+» — копіювати, стрілка — перемістити з Shift). Без тексту.
+    /// What is being dragged — compact, next to the pointer: a “stack” of icons (thumbnails for photos) to the left
+    /// of and above the pointer, a counter and a mark of the action (“+” — copy, an arrow — move with Shift). No
+    /// text.
     pub(super) fn drag_tooltip(&mut self, ctx: &egui::Context) {
         let Some(pl) = DragAndDrop::payload::<DragFiles>(ctx) else { return };
         let Some(pos) = ctx.pointer_hover_pos() else { return };
         let shift = ctx.input(|i| i.modifiers.shift);
         let n = pl.paths.len();
-        // до трьох перших елементів: (текстура, розмір)
+        // up to the first three items: (texture, size)
         let mut pics: Vec<(egui::TextureId, egui::Vec2)> = Vec::new();
         if let Some(pn) = self.panes.get(pl.from) {
             for p in pl.paths.iter().take(3) {
@@ -437,7 +439,7 @@ impl App {
         }
         let pal = crate::theme::pal();
         let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, Id::unique("drag-ghost")));
-        // курсор «тримає» файл за правий нижній кут
+        // the pointer “holds” the file by its lower right corner
         let side = 44.0;
         let r = egui::Rect::from_min_max(pos - vec2(side + 6.0, side + 6.0), pos - vec2(6.0, 6.0));
         painter.rect(r.expand(3.0), 6.0, pal.list_bg.gamma_multiply(0.85), egui::Stroke::new(1.0, pal.line), egui::StrokeKind::Inside);
@@ -454,17 +456,18 @@ impl App {
             painter.rect_filled(egui::Rect::from_center_size(c, vec2(w, 18.0)), 9.0, crate::app::accent());
             painter.text(c, egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(11.5), crate::theme::on_accent());
         }
-        // дія — біля курсора
+        // the action — next to the pointer
         let c = r.right_bottom() - vec2(1.0, 1.0);
         painter.circle(c, 8.0, pal.accent, egui::Stroke::new(1.5, pal.list_bg));
         painter.text(c, egui::Align2::CENTER_CENTER, if shift { "→" } else { "+" }, egui::FontId::proportional(12.0), crate::theme::on_accent());
     }
 
-    /// Усе, що належить одному вікну: клавіші, меню, панелі, діалоги, дії (0.28 — і для другого вікна).
+    /// Everything that belongs to one window: keys, menus, panes, dialogs, actions (0.28 — for the second window
+    /// too).
     pub(super) fn window_body(&mut self, root: &mut egui::Ui, ctx: &egui::Context, main: bool) {
         self.sync_linked();
         self.ensure_loaded();
-        // вікно, з яким працюють, — туди йдуть діалоги (поки діалог відкрито, він не «перескакує»)
+        // the window in use — dialogs go there (while a dialog is open, it does not “jump” over)
         let modal = self.dialog.is_some() || self.replace_name.is_some() || crate::copier::current().is_some_and(|c| c.conflict.lock().unwrap().is_some() || c.failure.lock().unwrap().is_some());
         if !modal && ctx.input(|i| i.viewport().focused == Some(true)) {
             self.ui_win = self.cur_win();
@@ -483,7 +486,7 @@ impl App {
             self.nav.menu_order.insert(g, order);
         }
         if let Some(m) = menubar::take_menu_move() {
-            // повернення в типову групу — просто прибрати перенесення
+            // back to the default group — simply remove the move
             if m.target == m.home {
                 self.nav.menu_place.remove(&m.item);
             } else {
@@ -518,7 +521,7 @@ impl App {
             self.viewer.end_frame();
         }
         self.typeahead_hint(ctx);
-        // діалоги й вікна інструментів — у вікні, з яким працювали останнім
+        // dialogs and tool windows — in the window that was used last
         let tools_here = self.ui_win == self.cur_win();
         if tools_here {
             self.tool_windows(ctx);
@@ -539,7 +542,7 @@ impl App {
         }
 
 
-        // Кнопки не повинні тримати фокус: Enter/пробіл мають іти до списку файлів.
+        // Buttons must not keep the focus: Enter/Space must go to the file list.
         if self.dialog.is_none() && self.sync.is_none() && self.dupes.is_none() && self.props.is_none() && self.backup_win.is_none() && self.settings.is_none() && self.filter_win.is_none() && !self.text_focus {
             if let Some(id) = ctx.memory(|m| m.focused()) {
                 ctx.memory_mut(|m| m.surrender_focus(id));
@@ -547,10 +550,9 @@ impl App {
         }
     }
 
-    /// Діалоги й вікна інструментів (синхронізація, фільтри, налаштування, дублікати).
-    /// Вікно «Резервні копії налаштувань» (0.44): записує налаштування перед копією; після
-    /// відновлення чи скидання читає новий teka.json і застосовує його наступного кадру
-    /// (`apply_config`) — без перезапуску програми.
+    /// Dialogs and tool windows (synchronization, filters, settings, duplicates). The “Settings backups” window
+    /// (0.44): writes the settings before a backup; after restoring or resetting it reads the new teka.json and
+    /// applies it in the next frame (`apply_config`) — without restarting the program.
     fn backup_window(&mut self, ctx: &egui::Context) {
         use crate::backupwin::BackupOut;
         let Some(w) = &mut self.backup_win else { return };
@@ -593,14 +595,14 @@ impl App {
         }
     }
 
-    /// Після відновлення чи скидання: застосувати новий teka.json наступного кадру, вікно копій — з
-    /// новою мовою й текою копій.
+    /// After restoring or resetting: apply the new teka.json in the next frame, the backups window — with the new
+    /// language and backup folder.
     fn after_restore(&mut self, r: Result<(), String>, done: &str) {
         match r {
             Ok(()) => {
                 let cfg = Config::load();
-                // вікно копій замінюється в тому ж кадрі (без кадру, де його немає): розділ «Відновити»,
-                // тека копій — з нових налаштувань
+                // the backups window is replaced in the same frame (no frame without it): the “Restore” section, the
+                // backup folder from the new settings
                 let mut w = crate::backupwin::BackupWin::new(&cfg.nav.backup_dir);
                 w.page = 1;
                 w.msg = Some((crate::i18n::t("Готово — налаштування застосовано без перезапуску.").into(), true));
@@ -623,7 +625,7 @@ impl App {
                 self.sync_out(o);
             }
         }
-        // вікно ходу копіювання (або хід на панелі інструментів — «Налаштування → Копіювання»)
+        // the copy progress window (or the progress on the toolbar — “Settings → Copying”)
         if let Some(pr) = crate::copier::current() {
             if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("copywin-reopen"))).is_some() {
                 self.copy_win.reopen();
@@ -636,7 +638,7 @@ impl App {
         }
         self.replace_dialog(ctx);
         self.error_dialog(ctx);
-        // підсумок «Не все скопійовано» — «Повторити пропущені» знову ставить їх у чергу
+        // the “Not everything was copied” summary — “Retry skipped” puts them into the queue again
         if let Some(s) = crate::copier::take_summary() {
             self.copy_win.summary = Some(s);
         }
@@ -696,7 +698,7 @@ impl App {
                     if s.nav.custom_cols != self.nav.custom_cols {
                         crate::evalcol::set_cols(&s.nav.custom_cols);
                         crate::decoders::set_ext(&s.nav.ext_decoders);
-                        // пересортувати вкладки, відсортовані за власним стовпцем
+                        // re-sort the tabs that are sorted by a custom column
                         for p in all_panes!(self) {
                             for t in p.tabs.iter_mut() {
                                 if matches!(t.fmt.sort, SortKey::Custom(_)) || matches!(t.fmt.group, GroupKey::Col(SortKey::Custom(_))) {
@@ -712,7 +714,7 @@ impl App {
                     }
                     if s.saved_formats != self.formats.saved {
                         self.formats.saved = s.saved_formats.clone();
-                        // відкриті теки — за новим списком: забуті повертаються до формату вкладки
+                        // open folders — by the new list: forgotten ones return to the tab's format
                         let formats = self.formats.clone();
                         for p in all_panes!(self) {
                             for t in p.tabs.iter_mut() {
@@ -827,7 +829,7 @@ impl App {
     }
 
     pub(super) fn track_window(&mut self, ctx: &egui::Context) {
-        // точки egui = логічні пікселі / масштаб інтерфейсу; вікно створюється в логічних пікселях
+        // egui points = logical pixels / interface scale; the window is created in logical pixels
         let z = ctx.zoom_factor();
         ctx.input(|i| {
             let vp = i.viewport();
@@ -845,34 +847,34 @@ impl App {
     }
 }
 
-/// Довжина першої панелі й ширина межі за часткою поділу: частка лишається, якою її задав
-/// користувач, а показ обмежується мінімальним розміром панелі (якщо місця вистачає на обидві).
-/// Скільки гасне підсвітка після відпускання кнопки, с.
+/// Length of the first pane and width of the border for a split share: the share stays as the user set it, and the
+/// display is limited by the minimum size of a pane (if there is room for both). How long the highlight fades after
+/// the button is released, s.
 const PRESS_FX: f64 = 0.45;
-/// Непрозорість підсвітки, поки кнопку тримають.
+/// Opacity of the highlight while the button is held.
 const PRESS_ALPHA: f32 = 0.34;
 
-/// Вигляд підсвітки в момент `t` (0…1 від відпускання): наскільки розширити рамку кнопки (точки)
-/// і непрозорість заливки. Поки кнопку тримають — `t = 0`: вона «втиснута» й підсвічена повністю;
-/// після відпускання рамка розходиться й гасне.
+/// Look of the highlight at the moment `t` (0…1 from the release): how much to expand the button's frame (points)
+/// and the opacity of the fill. While the button is held, `t = 0`: it is “pressed in” and fully lit; after the
+/// release the frame spreads and fades.
 pub(super) fn press_curve(t: f32) -> (f32, f32) {
     let t = t.clamp(0.0, 1.0);
     let ease = 1.0 - (1.0 - t) * (1.0 - t);
     (1.0 + 2.0 * ease, PRESS_ALPHA * (1.0 - t) * (1.0 - t))
 }
 
-/// Відгук на натискання: кнопка підсвічена вся, поки її тримають, і плавно гасне після відпускання
-/// (будь-де — панелі, меню, діалоги). Загальне для всіх кнопок: натиснутий віджет береться зі
-/// знімка взаємодії egui, а не з кожної кнопки.
+/// Feedback on a press: the whole button is lit while it is held and fades smoothly after the release (anywhere —
+/// panels, menus, dialogs). Shared by all buttons: the pressed widget is taken from egui's interaction snapshot, not
+/// from every button.
 fn press_fx(ctx: &egui::Context) {
-    // (віджет, рамка кнопки, час відпускання; від'ємний — ще тримають)
+    // (widget, the button's frame, time of the release; negative — still held)
     let key = Id::unique(("press-fx", ctx.viewport_id()));
     let now = ctx.input(|i| i.time);
-    // лише кнопки: не рядки списку (вони ще й перетягуються) і не великі ділянки (тло панелі)
+    // buttons only: not list rows (they can be dragged as well) and not big areas (the background of a pane)
     let button = |r: &egui::Response| !r.sense.senses_drag() && r.sense.senses_click() && r.rect.height() <= 44.0 && r.rect.width() <= 340.0;
     let (down, clicked, hovered) = (ctx.input(|i| i.pointer.primary_down()), ctx.interaction_snapshot(|s| s.clicked), ctx.interaction_snapshot(|s| s.hovered.clone()));
     let mut st = ctx.data(|d| d.get_temp::<(Id, Rect, f64)>(key));
-    // поки кнопка миші натиснута, egui лишає «під курсором» тільки той віджет, який натискають
+    // while the mouse button is down, egui keeps only the pressed widget “hovered”
     let held = if down { hovered.iter().filter_map(|id| ctx.read_response(*id)).find(|r| r.is_pointer_button_down_on() && button(r)) } else { None };
     if let Some(r) = held {
         st = Some((r.id, r.rect, -1.0));
@@ -880,14 +882,15 @@ fn press_fx(ctx: &egui::Context) {
         st = Some((r.id, r.rect, now));
     } else if let Some((id, rect, t)) = st {
         if t < 0.0 {
-            // відпустили (або відвели курсор) — почати згасання
+            // released (or the pointer moved away) — start fading
             st = Some((id, rect, now));
         }
     }
     let Some((id, rect, t0)) = st else { return };
-    // кнопки в цьому кадрі вже немає (закрилося вікно чи меню) — без неї підсвітка висіла б «тінню» (0.45.1)
+    // the button is no longer in this frame (the window or menu closed) — without it the highlight would hang as a
+    // “shadow” (0.45.1)
     let shown = ctx.viewport(|v| v.this_pass.widgets.get(id).is_some());
-    // у debug-збірці тривалість можна розтягнути (TEKA_PRESS_FX_MS), щоб зловити згасання на знімку
+    // in a debug build the duration can be stretched (TEKA_PRESS_FX_MS) to catch the fading in a screenshot
     let dur = if cfg!(debug_assertions) { std::env::var("TEKA_PRESS_FX_MS").ok().and_then(|v| v.parse::<f64>().ok()).map_or(PRESS_FX, |ms| ms / 1000.0) } else { PRESS_FX };
     let t = if t0 < 0.0 { 0.0 } else { ((now - t0) / dur) as f32 };
     if t >= 1.0 || !shown {
@@ -899,7 +902,8 @@ fn press_fx(ctx: &egui::Context) {
     let c = crate::theme::pal().accent;
     let fill = Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (alpha * 255.0) as u8);
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, Id::unique("press-fx-layer")));
-    // рамка трохи більша за сам віджет — підсвічується вся кнопка з полями, а не лише підпис
+    // the frame is a little bigger than the widget itself — the whole button with its padding is lit, not just the
+    // label
     p.rect_filled(rect.expand2(vec2(grow + 2.0, grow)), 5.0, fill);
     if t0 >= 0.0 {
         ctx.request_repaint();
@@ -917,7 +921,7 @@ pub(super) fn split_len(frac: f32, total: f32, min: f32) -> (f32, f32) {
 mod tests {
     use super::split_len;
 
-    /// Підсвітка зникає разом з кнопкою, а не гасне на порожньому місці.
+    /// The highlight disappears together with the button instead of fading on an empty spot.
     #[test]
     fn press_flash_goes_with_button() {
         use eframe::egui;
@@ -956,15 +960,15 @@ mod tests {
 
     #[test]
     fn panes_keep_proportion() {
-        // навпіл
+        // in half
         assert_eq!(split_len(0.5, 1005.0, 260.0), (500.0, 5.0));
-        // частка 0,3: широке вікно — 30 %, вузьке — не менше мінімуму, знову широке — знову 30 %
+        // a share of 0.3: a wide window — 30 %, a narrow one — no less than the minimum, wide again — 30 % again
         assert_eq!(split_len(0.3, 2005.0, 260.0).0, 600.0);
         assert_eq!(split_len(0.3, 705.0, 260.0).0, 260.0);
         assert_eq!(split_len(0.3, 2005.0, 260.0).0, 600.0);
-        // місця менше за два мінімуми — навпіл
+        // less room than two minimums — in half
         assert_eq!(split_len(0.3, 405.0, 260.0).0, 200.0);
-        // права панель теж не вужча за мінімум
+        // the right pane is not narrower than the minimum either
         assert_eq!(split_len(0.9, 1005.0, 260.0).0, 740.0);
     }
 }

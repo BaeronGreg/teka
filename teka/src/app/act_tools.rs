@@ -1,5 +1,5 @@
-//! Інструменти й система: пошук, синхронізація, дублікати, колекції, налаштування, власні кнопки, FTP, термінал, вихід.
-//! Обробник для `App::apply` (0.32): повертає дію назад, якщо вона не з цієї теми.
+//! Tools and the system: search, synchronization, duplicates, collections, settings, custom buttons, FTP, terminal,
+//! exit. A handler for `App::apply` (0.32): returns the action back if it is not about this topic.
 
 use super::*;
 
@@ -16,12 +16,12 @@ impl App {
             }
             Action::ShowDialog(d) => self.dialog = Some(d),
             Action::Exit => {
-                crate::background::request_quit(); // у фоновому режимі «Вихід» справді закриває
+                crate::background::request_quit(); // in background mode “Exit” really closes Teka
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             Action::PrintList => {
                 let t = self.tab(p);
-                // кілька виділених — лише їх, інакше весь видимий список
+                // several selected — only those, otherwise the whole visible list
                 let only = if t.selected.len() > 1 { t.selected.clone() } else { Default::default() };
                 let (html, n) = crate::list::print_html(t, &self.sizes, &only);
                 let path = std::env::temp_dir().join("teka-print.html");
@@ -55,7 +55,7 @@ impl App {
                         self.apply(a, ctx);
                     }
                 } else if let Some(k) = id.strip_prefix("m:") {
-                    // пункт вбудованого меню: дію віддасть наступна побудова меню
+                    // an item of a built-in menu: the next build of the menu will give the action
                     menubar::request_item(k);
                     ctx.request_repaint();
                 } else if let Some(l) = id.strip_prefix("c:") {
@@ -71,7 +71,7 @@ impl App {
                 self.find.tab = 0;
                 self.find.focus = self.find_open;
                 if self.find_open {
-                    // щоразу, коли панель відкривають, «Шукати в» знову йде за активною панеллю
+                    // every time the panel is opened, “Search in” follows the active pane again
                     self.find.relink();
                 }
             }
@@ -223,7 +223,7 @@ impl App {
                     self.run_rhai(&c.label, &c.program);
                 } else if crate::script::is_script(&c.program) {
                     match crate::script::parse(&c.program) {
-                        // вузол — як елемент @foreach: {item}, @rename… діють на нього
+                        // the node is like an item of @foreach: {item}, @rename… act on it
                         Ok(steps) => {
                             let mut v = vec![crate::script::Step::Item(path)];
                             v.extend(steps);
@@ -258,7 +258,8 @@ impl App {
             }
             Action::OpenDupesAt(root) => self.dupes = Some(DupWin::new(root, self.show_hidden)),
             Action::ViewImage(i, path) => {
-                // фото — серед фото теки; документ чи текст — серед усього, що вміє показати переглядач
+                // a photo — among the photos of the folder; a document or text — among everything the viewer can
+                // show
                 let img = crate::imaging::is_image(&path);
                 let mut files: Vec<PathBuf> = self
                     .tab(i)
@@ -266,11 +267,11 @@ impl App {
                     .filter(|e| !e.is_dir && if img { crate::imaging::is_image(&e.path) } else { crate::docview::viewable(&e.path) })
                     .map(|e| e.path.clone())
                     .collect();
-                // будь-який інший файл (двійковий — у hex) показується сам
+                // any other file (a binary one — in hex) is shown alone
                 if !files.contains(&path) {
                     files = vec![path.clone()];
                 }
-                // кожен файл — у своєму вікні; якщо він уже відкритий, показати те вікно
+                // every file has a window of its own; if it is already open, show that window
                 match self.imgviews.iter().find(|v| v.shows(&path)) {
                     Some(v) => v.focus(),
                     None => {

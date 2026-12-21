@@ -1,5 +1,5 @@
-//! Вікно «Налаштування»: тема й акцент, кнопки панелі інструментів, власні кнопки-команди,
-//! гарячі клавіші, системні параметри (гаряча клавіша, заміна Провідника, адміністратор).
+//! The “Settings” window: theme and accent, toolbar buttons, custom command buttons, shortcuts, system options
+//! (global shortcut, Explorer replacement, administrator).
 
 use eframe::egui::{self, Color32, RichText, TextEdit};
 
@@ -13,7 +13,7 @@ pub mod reorder;
 
 use look::{check, head, note, radio, sub};
 
-/// Вбудовані кнопки панелі інструментів: (id, підпис).
+/// Built-in toolbar buttons: (id, label).
 pub const TOOLBAR: &[(&str, &str)] = &[
     ("copy", "Копіювати ▾"),
     ("move", "Перемістити ▾"),
@@ -29,8 +29,8 @@ pub const TOOLBAR: &[(&str, &str)] = &[
     ("terminal", "Термінал"),
 ];
 
-/// Кнопки панелі інструментів у заданому порядку: збережений порядок (лише чинні id),
-/// далі нові вбудовані й власні кнопки. Власна кнопка — «c:підпис».
+/// Toolbar buttons in the given order: the saved order (only valid ids), then new built-in ones and custom buttons.
+/// A custom button is “c:label”.
 pub fn toolbar_items(order: &[String], custom: &[CustomCmd]) -> Vec<String> {
     let all: Vec<String> = TOOLBAR.iter().map(|(id, _)| id.to_string()).chain(custom.iter().filter(|c| !c.hide_bar).map(|c| format!("c:{}", c.label))).collect();
     let mut out: Vec<String> = order.iter().filter(|o| all.contains(o)).cloned().collect();
@@ -50,19 +50,19 @@ pub struct Settings {
     pub toolbar_order: Vec<String>,
     pub custom: Vec<CustomCmd>,
     pub hotkey: bool,
-    /// Перепризначені клавіші (id → поєднання); відсутній id — типове.
+    /// Reassigned keys (id → combination); a missing id — the default.
     pub keys: std::collections::BTreeMap<String, String>,
     pub image_viewer: bool,
     pub toolbar_size: u8,
     pub nav: crate::config::NavPrefs,
-    /// Автоматично обчислювати розміри тек.
+    /// Count folder sizes automatically.
     pub folder_sizes: bool,
-    /// Формати, збережені для тек (0.46.7): дані, а не налаштування — «Типові» їх не чіпають.
+    /// Formats saved for folders (0.46.7): data, not settings — “Defaults” does not touch them.
     pub saved_formats: Vec<crate::format::SavedFormat>,
 }
 
 impl Settings {
-    /// Заводські значення. Власні кнопки й лічильники відвідувань — це дані, а не налаштування: лишаються.
+    /// Factory values. Custom buttons and visit counters are data, not settings: they stay.
     pub fn defaults(keep: &Settings) -> Settings {
         let c = crate::config::Config::default();
         let mut nav = c.nav;
@@ -83,8 +83,8 @@ impl Settings {
     }
 }
 
-/// Тека резервних копій налаштувань (у теці даних). Назва стала, однакова для всіх мов
-/// (до 0.43 вона перекладалася — після зміни мови копії «губилися»); стару теку перейменовує.
+/// The folder of settings backups (in the data folder). The name is constant, the same for all languages (before
+/// 0.43 it was translated — after a change of the language the backups “got lost”); renames the old folder.
 pub fn backup_dir() -> std::path::PathBuf {
     let own = BACKUP_OWN.lock().map(|s| s.clone()).unwrap_or_default();
     if !own.trim().is_empty() {
@@ -93,7 +93,7 @@ pub fn backup_dir() -> std::path::PathBuf {
     default_backup_dir()
 }
 
-/// Власна тека копій (`NavPrefs::backup_dir`), задає `set_backup_dir`.
+/// An own backup folder (`NavPrefs::backup_dir`), set by `set_backup_dir`.
 static BACKUP_OWN: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 pub fn set_backup_dir(d: &str) {
@@ -102,7 +102,7 @@ pub fn set_backup_dir(d: &str) {
     }
 }
 
-/// Типова тека копій — «Backups» поруч з налаштуваннями.
+/// The default backup folder is “Backups” next to the settings.
 pub fn default_backup_dir() -> std::path::PathBuf {
     let dir = crate::config::path().with_file_name(BACKUP_DIR);
     if !dir.exists() {
@@ -116,21 +116,21 @@ pub fn default_backup_dir() -> std::path::PathBuf {
     dir
 }
 
-/// Назва теки резервних копій.
+/// Name of the backup folder.
 pub const BACKUP_DIR: &str = "Backups";
 
-/// Скопіювати teka.json у теку резервних копій; повертає шлях копії.
+/// Copy teka.json into the backup folder; returns the path of the copy.
 pub fn export_backup() -> Result<std::path::PathBuf, String> {
     export_named("teka-")
 }
 
-/// Початок назви автоматичних копій (лише їх прибирає `auto_backup`).
+/// Start of the names of automatic backups (`auto_backup` removes only those).
 pub const AUTO_PREFIX: &str = "teka-auto-";
 
 fn export_named(prefix: &str) -> Result<std::path::PathBuf, String> {
     let dir = backup_dir();
     std::fs::create_dir_all(&dir).map_err(|e| crate::tr!("Не вдалося створити теку копій: {}", crate::model::io_err(&e)))?;
-    // «РРРР-ММ-ДД_гг-хх-сс» — копії впорядковуються за назвою й не перезаписують одна одну
+    // “YYYY-MM-DD_hh-mm-ss” — backups are ordered by name and do not overwrite one another
     let now = std::time::SystemTime::now();
     let sec = now.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() % 60);
     let stamp = match crate::win::local_parts(now) {
@@ -139,22 +139,23 @@ fn export_named(prefix: &str) -> Result<std::path::PathBuf, String> {
     };
     let to = dir.join(format!("{prefix}{stamp}.json"));
     std::fs::copy(crate::config::path(), &to).map_err(|e| crate::tr!("Не вдалося зберегти копію: {}", crate::model::io_err(&e)))?;
-    // copy зберігає час зміни teka.json — а копії впорядковуються й «старіють» за часом створення копії
+    // copy keeps the modification time of teka.json — and backups are ordered and “grow old” by the time the backup
+    // was made
     if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&to) {
         let _ = f.set_modified(now);
     }
     Ok(to)
 }
 
-/// Налаштування автоматичних копій: увімкнено, раз на скільки днів (0 — лише перед оновленням), скільки тримати.
+/// Settings of automatic backups: on, once in how many days (0 — only before an update), how many to keep.
 static AUTO: std::sync::Mutex<(bool, u32, u32)> = std::sync::Mutex::new((false, 1, 10));
 
 pub fn set_auto_backup(on: bool, days: u32, keep: u32) {
     *AUTO.lock().unwrap() = (on, days, keep);
 }
 
-/// Фоновий потік: перевірка під час запуску й далі щогодини — «Тека», що працює тижнями
-/// у фоновому режимі, теж робить копії вчасно.
+/// A background thread: a check at start-up and then every hour — a Teka that runs for weeks in background mode
+/// makes its backups in time too.
 pub fn start_auto_backup() {
     std::thread::spawn(|| loop {
         let (on, days, keep) = *AUTO.lock().unwrap();
@@ -165,10 +166,10 @@ pub fn start_auto_backup() {
     });
 }
 
-/// Автоматична копія: якщо `force` або останній автоматичній копії не менше `days` днів (з запасом 4 години,
-/// щоб щоденна копія не «з'їжджала» на годину щодня). Копію не робить, якщо налаштування не змінилися
-/// від останньої автоматичної копії — інакше нові однакові копії витісняли б старі в Кошик.
-/// Потім лишає `keep` найновіших автоматичних копій, старіші — у Кошик. Ручні копії не чіпає.
+/// An automatic backup: if `force`, or the last automatic one is at least `days` days old (with a margin of 4 hours,
+/// so that a daily backup does not drift by an hour every day). It makes no backup if the settings have not changed
+/// since the last automatic one — otherwise new identical backups would push the old ones into the Recycle Bin. Then
+/// it keeps the `keep` newest automatic backups, older ones go to the Recycle Bin. Manual backups are left alone.
 pub fn auto_backup(keep: usize, days: u32, force: bool) -> Result<Option<std::path::PathBuf>, String> {
     if !crate::config::path().is_file() {
         return Ok(None);
@@ -197,17 +198,17 @@ pub fn auto_backup(keep: usize, days: u32, force: bool) -> Result<Option<std::pa
 }
 
 pub enum SettingsOut {
-    /// Налаштування змінено (застосувати й зберегти).
+    /// The settings were changed (apply and save).
     Changed(Settings),
     Close,
     ExplorerReplace(bool),
-    /// Зареєструвати «Теку» для архівів і відкрити «Програми за замовчуванням».
+    /// Register Teka for archives and open “Default apps”.
     ArchiveApps,
     WinE(bool),
     RestartAdmin,
-    /// Зберегти резервну копію налаштувань.
+    /// Save a backup of the settings.
     Export,
-    /// Відкрити вікно «Резервні копії налаштувань».
+    /// Open the “Settings backups” window.
     OpenBackups,
 }
 
@@ -217,30 +218,30 @@ pub struct SettingsWin {
     explorer: bool,
     win_e: bool,
     pub hotkey_error: Option<String>,
-    /// Очікується натискання для: id команди або «custom:N».
+    /// A key press is expected for: a command id or “custom:N”.
     capture: Option<String>,
     key_filter: String,
-    /// Застосовані значення (зміни діють лише після «Застосувати» або «OK»).
+    /// The applied values (changes take effect only after “Apply” or “OK”).
     applied: Settings,
-    /// Пошук категорії.
+    /// Searching for a category.
     search: String,
-    /// Підписи параметрів кожної сторінки — для пошуку (збираються за першого пошуку, `index`).
+    /// Labels of the options of every page — for the search (collected on the first search, `index`).
     index: Vec<(u8, Vec<String>)>,
     index_lang: &'static str,
-    /// Розгорнуті групи ліворуч — скільки завгодно (згорнути можна й поточну).
+    /// Groups expanded on the left — as many as wanted (the current one can be collapsed too).
     open_groups: std::collections::BTreeSet<&'static str>,
     last_page: u8,
-    /// Встановлені архіватори (назва, програма).
+    /// Installed archivers (name, program).
     archivers: Vec<(&'static str, std::path::PathBuf)>,
-    /// «OK» натиснуто: головне вікно закриє налаштування після застосування.
+    /// “OK” was pressed: the main window closes the settings after applying.
     pub close_after: bool,
-    /// Нова тека для індексу файлів (поле введення).
+    /// A new folder for the file index (the input field).
     index_new: String,
-    /// Повідомлення про збереження чи відкриття файлу теми.
+    /// A message about saving or opening a theme file.
     theme_msg: String,
 }
 
-/// Сторінки налаштувань, згруповані за темами: (група, назва, слова для пошуку, номер сторінки).
+/// Settings pages grouped by topic: (group, name, search words, page number).
 const CATS: &[(&str, &str, &str, u8)] = &[
     ("Інтерфейс", "Теми й акцент", "тема темна світла акцент колір кольори", 0),
     ("Інтерфейс", "Мова й масштаб", "мова language масштаб розмір шрифт збільшити зменшити", 6),
@@ -272,7 +273,7 @@ const CATS: &[(&str, &str, &str, u8)] = &[
     ("Система", "Скидання й резервна копія", "скинути заводські типові резервна копія експорт імпорт відновити флешка портативна backup", 17),
 ];
 
-/// Групи сторінок і їхні значки (порядок — як у `CATS`).
+/// Page groups and their icons (the order is as in `CATS`).
 const GROUPS: &[(&str, &str)] = &[
     ("Інтерфейс", "palette"),
     ("Список файлів", "list"),
@@ -307,7 +308,7 @@ impl SettingsWin {
     }
 
 
-    /// Повернути типові значення лише поточної сторінки.
+    /// Restore the defaults of the current page only.
     fn reset_page(&mut self) {
         let d = Settings::defaults(&self.s);
         let mut nav = self.s.nav.clone();
@@ -433,7 +434,7 @@ impl SettingsWin {
     pub fn ui(&mut self, ctx: &egui::Context) -> Option<SettingsOut> {
         let mut out = None;
         let mut open = true;
-        // захоплення поєднання клавіш
+        // capturing a key combination
         if let Some(target) = self.capture.clone() {
             let got = ctx.input(|i| {
                 i.events.iter().find_map(|e| match e {
@@ -495,7 +496,7 @@ impl SettingsWin {
                     });
                 });
             });
-            // ліворуч: пошук і групи сторінок
+            // on the left: the search and the page groups
             egui::Panel::left("prefs-cats").resizable(false).exact_size(250.0).show(ui, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
@@ -544,7 +545,7 @@ impl SettingsWin {
         out
     }
 
-    /// Сторінка змінилася (клік, пошук або відкриття з іншого місця програми) — розгорнути її групу.
+    /// The page changed (a click, the search or opening from another place of the program) — expand its group.
     fn page_changed(&mut self) {
         if self.page != self.last_page {
             self.last_page = self.page;
@@ -552,7 +553,7 @@ impl SettingsWin {
         }
     }
 
-    /// Групи ліворуч; кожна розгортається й згортається окремо.
+    /// Groups on the left; each one expands and collapses separately.
     fn groups(&mut self, ui: &mut egui::Ui) {
         for (group, icon) in GROUPS {
             let open = self.open_groups.contains(group);
@@ -575,7 +576,7 @@ impl SettingsWin {
         }
     }
 
-    /// Результати пошуку: сторінки, а під ними — параметри, у підписі яких є цей текст.
+    /// Search results: pages, and under them — options whose label contains this text.
     fn results(&mut self, ui: &mut egui::Ui) {
         self.build_index(ui);
         let q = self.search.trim().to_lowercase();
@@ -608,7 +609,7 @@ impl SettingsWin {
         }
     }
 
-    /// Зібрати підписи параметрів: намалювати кожну сторінку невидимо, на копії налаштувань.
+    /// Collect the option labels: draw every page invisibly, on a copy of the settings.
     fn build_index(&mut self, ui: &mut egui::Ui) {
         if !self.index.is_empty() && self.index_lang == crate::i18n::code() {
             return;
@@ -631,11 +632,11 @@ impl SettingsWin {
         self.s = saved;
     }
 
-    /// Редактор власної теми: основа, кольори (кнопки вибору кольору), файли тем.
+    /// The custom theme editor: base, colours (colour picker buttons), theme files.
     fn custom_theme_ui(&mut self, ui: &mut egui::Ui) {
         use crate::theme::{custom_base, palette_of, CustomTheme, KEYS};
         head(ui, crate::i18n::t("Власна тема"));
-        // збережені теми: клацання — взяти тему, ✕ — прибрати зі списку
+        // saved themes: a click takes the theme, ✕ removes it from the list
         if !self.s.theme.saved.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(crate::i18n::t("Збережені:"));
@@ -774,7 +775,7 @@ impl SettingsWin {
                 if let Some(p) = crate::win::open_file_dialog(crate::i18n::t("Відкрити тему"), None, &flt) {
                     match std::fs::read_to_string(&p).ok().and_then(|s| crate::theme::from_file(&s)) {
                         Some((c, accent)) => {
-                            // імпортована тема одразу йде й у збережені
+                            // an imported theme goes to the saved ones at once too
                             let saved = CustomTheme { accent: accent.or(Some(self.s.theme.accent)), ..c.clone() };
                             match self.s.theme.saved.iter_mut().find(|x| x.name.trim() == c.name.trim()) {
                                 Some(x) => *x = saved,
@@ -796,7 +797,7 @@ impl SettingsWin {
         }
     }
 
-    /// Вміст сторінки `self.page`.
+    /// Content of the page `self.page`.
     fn page_ui(&mut self, ui: &mut egui::Ui, out: &mut Option<SettingsOut>) {
         match self.page {
             0 => {
@@ -880,7 +881,7 @@ impl SettingsWin {
                 });
                 ui.add_space(4.0);
                 let mut remove = None;
-                // широка таблиця гортається вбік, а не розпирає вікно
+                // a wide table scrolls sideways instead of stretching the window
                 egui::ScrollArea::horizontal().id_salt("custom-scroll").show(ui, |ui| {
                 if self.s.custom.is_empty() {
                     return;
@@ -990,7 +991,7 @@ impl SettingsWin {
                 head(ui, crate::i18n::t("Заміна Провідника"));
                 ui.label(crate::i18n::t("Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку». У вікні Провідника, яке ви відкрили самі, теки відкриваються там само; правий клік → «Відкрити в «Теці»»."));
                 note(ui, crate::i18n::t("Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було. Панель керування та інші особливі теки Windows відкриваються в Провіднику."));
-                // режим: 0 — не замінювати, 1 — усі звичайні теки й диски, 2 — усі, крім вибраних
+                // mode: 0 — do not replace, 1 — all ordinary folders and drives, 2 — all except the selected ones
                 let n = &mut self.s.nav;
                 let old = if !self.explorer { 0 } else if n.explorer_except_on { 2 } else { 1 };
                 let mut mode = old;
@@ -1059,8 +1060,8 @@ impl SettingsWin {
         }
     }
 
-    /// Нові сторінки (6–12).
-    /// «Формати тек» (0.46.7): що бере тека без свого формату, і збережені формати тек.
+    /// New pages (6–12). “Folder formats” (0.46.7): what a folder without its own format takes, and the saved folder
+    /// formats.
     fn formats_page(&mut self, ui: &mut egui::Ui) {
         let t = crate::i18n::t;
         head(ui, t("Тека без збереженого формату"));
@@ -1081,7 +1082,7 @@ impl SettingsWin {
             ui.label("");
             ui.end_row();
             for (i, f) in self.s.saved_formats.iter_mut().enumerate() {
-                // довгий шлях — з кінця: назву самої теки видно
+                // a long path — from the end: the name of the folder itself is visible
                 let n = f.path.chars().count();
                 let shown = if n > 48 { format!("…{}", f.path.chars().skip(n - 47).collect::<String>()) } else { f.path.clone() };
                 ui.add_sized([320.0, 20.0], egui::Label::new(shown).truncate()).on_hover_text(&f.path);
@@ -1186,7 +1187,7 @@ impl SettingsWin {
                 radio(ui, &mut n.confirm_ops, 2, crate::i18n::t("Питати перед копіюванням і переміщенням"));
                 note(ui, crate::i18n::t("Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають."));
                 head(ui, crate::i18n::t("Архіви"));
-                // «Тека», встановлені архіватори, інша програма, програма Windows
+                // Teka, installed archivers, another program, the Windows program
                 let mut cur = (n.archives_as_folders, if n.archives_as_folders { String::new() } else { n.archive_app.clone() });
                 let was = cur.clone();
                 radio(ui, &mut cur, (true, String::new()), crate::i18n::t("Відкривати в «Теці» як теку: файли видно й можна переглянути, нічого не розпаковуючи"));
@@ -1206,7 +1207,7 @@ impl SettingsWin {
                 }
                 if cur != was {
                     n.archives_as_folders = cur.0;
-                    // вибрана раніше «інша програма» лишається в списку
+                    // the “another program” chosen earlier stays in the list
                     if !cur.0 {
                         n.archive_app = cur.1;
                     }
@@ -1229,7 +1230,7 @@ impl SettingsWin {
                 note(ui, crate::i18n::t("У переглядачі: B — фон, T — поверх усіх вікон, F10 — дані файлу, Ctrl+1…8 — масштаб 100…800 %, 1 — справжній розмір, 0 — вмістити."));
                 head(ui, crate::i18n::t("Документи"));
                 check(ui, &mut n.view_docs, crate::i18n::t("Подвійний клік по документу чи тексту (PDF, Office, Markdown, код…) — вбудований переглядач"));
-                // які саме документи — у «Теці», а які програмою Windows (0.44.8)
+                // which documents exactly open in Teka and which with the Windows program (0.44.8)
                 ui.add_enabled_ui(n.view_docs, |ui| {
                     ui.indent("doc-groups", |ui| {
                         ui.label(crate::i18n::t("Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):"));
@@ -1383,7 +1384,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// Усі сторінки малюються, а пошук знаходить параметр на його сторінці й нічого не змінює.
+    /// All pages are drawn, and the search finds an option on its page and changes nothing.
     #[test]
     fn pages_and_search() {
         assert!(CATS.iter().all(|c| GROUPS.iter().any(|g| g.0 == c.0)), "сторінка без групи не видна ліворуч");
@@ -1426,7 +1427,7 @@ mod tests {
         }
     }
 
-    /// Клік по групі ліворуч розгортає її, клік по сторінці — відкриває.
+    /// A click on a group on the left expands it, a click on a page opens it.
     #[test]
     fn groups_open_by_click() {
         let c = crate::config::Config::default();
@@ -1470,7 +1471,7 @@ mod tests {
         assert!(pages.len() > 5, "{pages:?}");
     }
 
-    /// Довідник «Де що шукати» називає кожну групу й сторінку так, як вони звуться у вікні.
+    /// The guide “Where to find things” names every group and page the way they are called in the window.
     #[test]
     fn guide_lists_every_page() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -1514,16 +1515,16 @@ mod tests {
     }
 }
 
-/// Вікно налаштувань у `reorder`.
+/// The settings window in `reorder`.
 const PREFS: &str = "prefs";
 
-/// Назва пункту списку; схований — блідий і закреслений.
+/// Name of a list item; a hidden one is pale and struck through.
 fn shown_text(s: &str, on: bool) -> RichText {
     let t = RichText::new(s);
     if on { t } else { t.color(crate::theme::pal().dim).strikethrough() }
 }
 
-/// Редактор розділів дерева: порядок, видимість, розгорнуто на старті (0.46.34).
+/// Editor of the tree sections: order, visibility, expanded at start-up (0.46.34).
 fn tree_sections(ui: &mut egui::Ui, saved: &mut Vec<crate::tree::TreeSection>) {
     use crate::tree::{layout, layout_libs_first, SECTIONS};
     head(ui, crate::i18n::t("Розділи дерева"));
@@ -1566,7 +1567,7 @@ fn tree_sections(ui: &mut egui::Ui, saved: &mut Vec<crate::tree::TreeSection>) {
         }
     });
     if l != before {
-        // типовий вигляд не записується — нові розділи наступних версій стануть на свої місця
+        // the default look is not written — new sections of later versions will take their places
         *saved = if l == layout(&[]) { Vec::new() } else { l };
     }
 }

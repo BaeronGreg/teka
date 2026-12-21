@@ -1,5 +1,6 @@
-//! Вікна «Підключити мережевий диск» і «Відключити мережеві диски» у стилі «Теки» (0.48). Пароль питає саме
-//! Windows (`WNetAddConnection3W`) — «Тека» його не бачить. Усе, що чекає на мережу, — у фонових потоках.
+//! The “Map network drive” and “Disconnect network drives” windows in Teka's style (0.48). Windows itself asks for
+//! the password (`WNetAddConnection3W`) — Teka does not see it. Everything that waits for the network is in
+//! background threads.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -9,14 +10,14 @@ use eframe::egui::{self, Key, RichText, ScrollArea, TextEdit, Ui};
 use crate::i18n::t;
 use crate::win;
 
-/// Що зробити з вікном після кадру.
+/// What to do with the window after a frame.
 pub enum Out {
     Close,
-    /// Відключити диски; `true` — навіть коли на них відкриті файли.
+    /// Disconnect drives; `true` — even when files are open on them.
     Unmap(Vec<PathBuf>, bool),
 }
 
-/// Результат фонової роботи: `None` — ще триває.
+/// Result of background work: `None` — still running.
 type Slot<T> = Arc<Mutex<Option<T>>>;
 
 fn run<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Slot<T> {
@@ -31,7 +32,7 @@ fn run<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Slot<T> {
     slot
 }
 
-/// Забрати готовий результат (і прибрати роботу).
+/// Take the ready result (and remove the work).
 fn take<T>(job: &mut Option<Slot<T>>) -> Option<T> {
     let r = job.as_ref()?.lock().unwrap().take();
     if r.is_some() {
@@ -40,8 +41,8 @@ fn take<T>(job: &mut Option<Slot<T>>) -> Option<T> {
     r
 }
 
-/// Адреса, як її вводять люди, → `\\сервер\тека`: лапки, `/`, `smb://`, без `\\` на початку.
-/// Лише сервер теж годиться (`\\сервер`); `None` — це не мережева адреса.
+/// An address as people type it → `\\server\folder`: quotes, `/`, `smb://`, without `\\` at the start. A server
+/// alone is fine too (`\\server`); `None` — it is not a network address.
 pub fn normalize(s: &str) -> Option<String> {
     let s = s.trim().trim_matches('"').trim().replace('/', "\\");
     let s = match s.get(..4) {
@@ -55,7 +56,7 @@ pub fn normalize(s: &str) -> Option<String> {
     Some(format!(r"\\{body}"))
 }
 
-/// Чи в адресі є не лише сервер, а й тека.
+/// Whether the address has a folder, not just a server.
 fn has_share(p: &str) -> bool {
     p.trim_start_matches('\\').contains('\\')
 }
@@ -66,19 +67,19 @@ fn error(ui: &mut Ui, e: &str) {
 
 type Found = Result<Vec<(String, PathBuf)>, String>;
 
-/// Вікно підключення.
+/// The connection window.
 pub struct MapDlg {
     letters: Vec<char>,
     letter: char,
     path: String,
-    /// Підключати під час входу у Windows.
+    /// Connect when signing in to Windows.
     keep: bool,
-    /// Увійти під іншим обліковим записом.
+    /// Sign in with a different account.
     other: bool,
     first: bool,
     err: Option<String>,
     job: Option<Slot<std::io::Result<()>>>,
-    /// «Огляд…»: комп'ютери мережі або теки сервера.
+    /// “Browse…”: computers of the network or folders of a server.
     search: Option<Slot<Found>>,
     found: Option<Found>,
 }
@@ -100,7 +101,7 @@ impl MapDlg {
         }
     }
 
-    /// Теки сервера з поля або, якщо воно порожнє, комп'ютери мережі.
+    /// Folders of the server from the field or, if it is empty, computers of the network.
     fn browse(&mut self) {
         let srv = normalize(&self.path).map(|p| format!(r"\\{}", p[2..].split('\\').next().unwrap_or("")));
         self.found = None;
@@ -135,7 +136,7 @@ impl MapDlg {
         ui.set_width(440.0);
         match take(&mut self.job) {
             Some(Ok(())) => return Some(Out::Close),
-            Some(Err(e)) if e.raw_os_error() == Some(1223) => {} // вікно входу закрито — лишитися тут
+            Some(Err(e)) if e.raw_os_error() == Some(1223) => {} // the sign-in window was closed — stay here
             Some(Err(e)) => self.err = Some(map_err(&e)),
             None => {}
         }
@@ -195,7 +196,7 @@ impl MapDlg {
                 None => {}
             }
             if let Some(p) = pick {
-                // комп'ютер — одразу показати його теки
+                // a computer — show its folders at once
                 browse |= !has_share(&p);
                 self.path = p;
                 self.err = None;
@@ -235,7 +236,7 @@ fn map_err(e: &std::io::Error) -> String {
     }
 }
 
-/// Диск у вікні відключення.
+/// A drive in the disconnect window.
 struct Row {
     root: PathBuf,
     name: String,
@@ -243,11 +244,11 @@ struct Row {
     on: bool,
 }
 
-/// Вікно відключення.
+/// The disconnect window.
 pub struct UnmapDlg {
     rows: Vec<Row>,
     err: Option<String>,
-    /// На диску відкриті файли — запропонувати відключити все одно.
+    /// Files are open on the drive — offer to disconnect anyway.
     in_use: bool,
     job: Option<Slot<Vec<(PathBuf, std::io::Result<()>)>>>,
 }
@@ -271,7 +272,7 @@ impl UnmapDlg {
             .collect();
     }
 
-    /// Почати відключення (`App` перед цим виводить свої вкладки з цих дисків).
+    /// Start disconnecting (before this `App` takes its tabs off these drives).
     pub fn start(&mut self, roots: Vec<PathBuf>, force: bool) {
         self.err = None;
         self.in_use = false;

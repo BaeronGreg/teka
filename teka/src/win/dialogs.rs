@@ -1,8 +1,8 @@
-//! Діалоги Windows «Зберегти» й «Відкрити».
+//! The Windows “Save” and “Open” dialogs.
 
 use super::*;
 
-/// Стандартний діалог «Зберегти як». `filter` — пари (опис, маска).
+/// The standard “Save as” dialog. `filter` — pairs (description, mask).
 pub fn save_file_dialog(title: &str, default_name: &str, dir: Option<&Path>, filter: &[(&str, &str)], ext: &str) -> Option<PathBuf> {
     use windows_sys::Win32::UI::Controls::Dialogs::{GetSaveFileNameW, OPENFILENAMEW};
     let mut f: Vec<u16> = Vec::new();
@@ -29,7 +29,8 @@ pub fn save_file_dialog(title: &str, default_name: &str, dir: Option<&Path>, fil
         o.lpstrTitle = t.as_ptr();
         o.lpstrDefExt = e.as_ptr();
         o.lpstrInitialDir = d.as_ref().map_or(null(), |x| x.as_ptr());
-        // власник — вікно «Теки»: діалог модальний і завжди поверх нього (без власника ховався за вікном)
+        // the owner is Teka's window: the dialog is modal and always above it (without an owner it hid behind the
+        // window)
         o.hwndOwner = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow();
         o.Flags = 0x2 | 0x800; // OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST
         if GetSaveFileNameW(&mut o) == 0 {
@@ -39,7 +40,7 @@ pub fn save_file_dialog(title: &str, default_name: &str, dir: Option<&Path>, fil
     Some(PathBuf::from(from_wide(&buf)))
 }
 
-/// Діалог Windows «Відкрити» для одного наявного файлу.
+/// The Windows “Open” dialog for one existing file.
 pub fn open_file_dialog(title: &str, dir: Option<&Path>, filter: &[(&str, &str)]) -> Option<PathBuf> {
     use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OPENFILENAMEW};
     let mut f: Vec<u16> = Vec::new();
@@ -61,7 +62,8 @@ pub fn open_file_dialog(title: &str, dir: Option<&Path>, filter: &[(&str, &str)]
         o.nMaxFile = buf.len() as u32;
         o.lpstrTitle = t.as_ptr();
         o.lpstrInitialDir = d.as_ref().map_or(null(), |x| x.as_ptr());
-        // власник — вікно «Теки»: діалог модальний і завжди поверх нього (без власника ховався за вікном)
+        // the owner is Teka's window: the dialog is modal and always above it (without an owner it hid behind the
+        // window)
         o.hwndOwner = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow();
         o.Flags = 0x1000 | 0x800 | 0x8; // OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
         if GetOpenFileNameW(&mut o) == 0 {

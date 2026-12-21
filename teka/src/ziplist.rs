@@ -1,10 +1,10 @@
-//! Зміст ZIP — власним читачем центрального каталогу (0.46.3). Бібліотека `zip` перед будь-якою дією
-//! розбирає весь каталог по-своєму: 21 тис. елементів — 80 мс на відкриття і 140 мс на перелік, і так
-//! щоразу, коли з архіву береться файл для перегляду. Тут каталог читається одним шматком, а розібраний
-//! зміст останніх архівів лишається в пам'яті: перелік — мілісекунди, файл для перегляду — одразу з
-//! його місця в архіві. Назви — так само, як їх бачить `zip` (ним розпаковується), інакше вибране не
-//! знайшлося б. Чого тут немає (шифрування, рідкісні методи стиснення), — робить `zip`.
-//! Формат — https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
+//! Table of contents of a ZIP — with our own reader of the central directory (0.46.3). The `zip` library parses the
+//! whole directory in its own way before any action: 21 thousand items take 80 ms to open and 140 ms to list, and so
+//! every time a file is taken from the archive for viewing. Here the directory is read in one piece, and the parsed
+//! contents of the last archives stay in memory: a listing takes milliseconds, a file for viewing comes straight
+//! from its place in the archive. Names are the same as `zip` sees them (it does the extracting), otherwise the
+//! selected items would not be found. What is missing here (encryption, rare compression methods) is done by `zip`.
+//! The format — https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
 
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -21,7 +21,7 @@ pub struct Item {
     method: u16,
     flags: u16,
     crc: u32,
-    /// Початок локального заголовка (уже з поправкою на дані перед архівом, як у SFX).
+    /// Start of the local header (already corrected for the data before the archive, as in an SFX).
     offset: u64,
 }
 
@@ -32,7 +32,7 @@ pub struct Index {
 
 type Key = (PathBuf, u64, Option<SystemTime>);
 
-/// Зміст архіву; `None` — каталог незвичний, хай розбирає `zip`.
+/// Contents of an archive; `None` — the directory is unusual, let `zip` parse it.
 pub fn index(p: &Path) -> Option<Arc<Index>> {
     static SEEN: Mutex<Vec<(Key, Arc<Index>)>> = Mutex::new(Vec::new());
     let md = std::fs::metadata(p).ok()?;
@@ -67,11 +67,11 @@ fn read_at<R: Read + Seek>(r: &mut R, pos: u64, n: usize) -> Option<Vec<u8>> {
     Some(b)
 }
 
-/// Найбільший центральний каталог, який читаємо в пам'ять (≈ 4 млн елементів).
+/// The biggest central directory we read into memory (≈ 4 million items).
 const MAX_CD: u64 = 512 << 20;
 
 pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
-    // кінцевий запис: 22 байти + коментар до 64 КБ
+    // the end record: 22 bytes + a comment of up to 64 KB
     let tail = len.min(22 + 65535);
     let t = read_at(r, len - tail, tail as usize)?;
     let e = (0..t.len().saturating_sub(21)).rev().find(|&i| t[i..i + 4] == [0x50, 0x4b, 0x05, 0x06])?;
@@ -81,7 +81,7 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
     let mut cd_off = u32_at(&t, e + 16)? as u64;
     let base;
     if count == 0xFFFF || cd_size == 0xFFFF_FFFF || cd_off == 0xFFFF_FFFF {
-        // ZIP64: покажчик (20 байтів) перед кінцевим записом веде до більшого запису
+        // ZIP64: the locator (20 bytes) before the end record leads to the bigger record
         let loc_pos = eocd_pos.checked_sub(20)?;
         let loc = read_at(r, loc_pos, 20)?;
         if u32_at(&loc, 0)? != 0x0706_4b50 {
@@ -98,7 +98,7 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
         cd_off = u64_at(&rec, 48)?;
         base = rec_pos.checked_sub(cd_off.checked_add(cd_size)?)?;
     } else {
-        // дані перед архівом (SFX): каталог стоїть просто перед кінцевим записом
+        // data before the archive (SFX): the directory stands right before the end record
         base = eocd_pos.checked_sub(cd_off.checked_add(cd_size)?)?;
     }
     if cd_size > MAX_CD || base + cd_off + cd_size > len {
@@ -128,7 +128,7 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
             let f = extra.get(j + 4..j + 4 + l)?;
             match id {
                 0x0001 => {
-                    // ZIP64: справжні значення — лише ті, що в каталозі «переповнені»
+                    // ZIP64: the real values are only those that have “overflowed” in the directory
                     let mut c = 0;
                     for v in [&mut size, &mut csize, &mut offset] {
                         if *v == 0xFFFF_FFFF {
@@ -138,7 +138,7 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
                     }
                 }
                 0x7075 if f.len() >= 5 => {
-                    // Info-ZIP Unicode Path: назва UTF-8, якщо контрольна сума збігається з «простою»
+                    // Info-ZIP Unicode Path: a UTF-8 name if the checksum matches the “plain” one
                     if u32_at(f, 1)? == crc32(raw) {
                         name = String::from_utf8(f[5..].to_vec()).ok()?;
                     }
@@ -152,7 +152,7 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
         items.push(Item { name: name.trim_end_matches('/').to_string(), dir, size, time: dos_time(dt, tm), csize, method, flags, crc, offset: base + offset });
         i += 46 + n + m + k;
     }
-    // число елементів не збіглося — каталог незвичний
+    // the number of items did not match — the directory is unusual
     if items.len() as u64 != count && count != 0xFFFF {
         return None;
     }
@@ -169,7 +169,7 @@ fn dos_time(d: u16, t: u16) -> Option<SystemTime> {
     crate::win::local_to_system(year, month, day, hour, minute, second)
 }
 
-/// Один файл: `Ok(None)` — цього тут не прочитати (шифрування, незнайомий метод), хай читає `zip`.
+/// One file: `Ok(None)` — it cannot be read here (encryption, an unknown method), let `zip` read it.
 pub fn read(p: &Path, inner: &str) -> Result<Option<Vec<u8>>, String> {
     let Some(ix) = index(p) else { return Ok(None) };
     let Some(&n) = ix.by_name.get(inner) else { return Ok(None) };
@@ -203,7 +203,7 @@ fn crc32(b: &[u8]) -> u32 {
     h.finalize()
 }
 
-/// Назви без позначки UTF-8 — у кодуванні IBM 437, як їх читає `zip`.
+/// Names without the UTF-8 mark are in the IBM 437 encoding, as `zip` reads them.
 fn cp437(b: &[u8]) -> String {
     const HI: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}";
     let hi: Vec<char> = HI.chars().collect();
@@ -214,7 +214,7 @@ fn cp437(b: &[u8]) -> String {
 mod tests {
     use std::io::Write;
 
-    /// Зміст і вміст — ті самі, що бачить бібліотека `zip`.
+    /// The contents and the data are the same as the `zip` library sees.
     #[test]
     fn same_as_zip_crate() {
         let mut buf = std::io::Cursor::new(Vec::new());
@@ -229,7 +229,7 @@ mod tests {
             w.write_all(b"stored").unwrap();
             w.finish().unwrap();
         }
-        // дані перед архівом, як у SFX
+        // data before the archive, as in an SFX
         let mut v = b"MZ-stub".repeat(10);
         v.extend(buf.into_inner());
         let dir = std::env::temp_dir().join(format!("teka-ziplist-{}", std::process::id()));

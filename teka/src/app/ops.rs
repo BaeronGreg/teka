@@ -1,14 +1,14 @@
-//! Файлові операції, відповіді синхронізації, підтвердження діалогів.
-//! Частина `impl App`, винесена з app.rs (0.31).
+//! File operations, answers of the synchronization, confirming dialogs. A part of `impl App` moved out of app.rs
+//! (0.31).
 
 use super::*;
 
 impl App {
-    /// Нова адреса збереженого сервера (0.46.7): назва лишається, якщо її задали самі; автоматична
-    /// («користувач@сервер») — оновлюється разом з адресою.
+    /// A new address of a saved server (0.46.7): the name stays if the user set it; an automatic one (“user@server”)
+    /// is updated together with the address.
     fn save_site(&mut self, i: usize, url: String) {
         let Some(site) = self.ftp_sites.get_mut(i) else { return };
-        // автоматична назва — «користувач@сервер» без порту й теки (як у `submit_dialog`)
+        // the automatic name is “user@server” without the port and folder (as in `submit_dialog`)
         let auto = |u: &str| {
             let a = crate::ftp::strip_scheme(u).split('/').next().unwrap_or("");
             match a.rsplit_once(':') {
@@ -24,7 +24,7 @@ impl App {
         self.status(crate::i18n::t("Підключення збережено"));
     }
 
-    /// Відповідь вікна/вкладки синхронізації.
+    /// An answer of the synchronization window/tab.
     pub(super) fn sync_out(&mut self, o: SyncOut) {
         match o {
             SyncOut::Close => self.sync = None,
@@ -57,13 +57,13 @@ impl App {
         }
     }
 
-    /// Поставити файлову операцію в чергу завдань (з записом у журнал і відміною, де можливо).
+    /// Put a file operation into the job queue (with a log entry and undo where possible).
     pub(super) fn run_op(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
         if paths.is_empty() {
             self.status(crate::i18n::t("Нічого не обрано"));
             return;
         }
-        // FTP: завантаження, вивантаження, видалення
+        // FTP: downloading, uploading, deleting
         if crate::ftp::is_ftp_path(&paths[0]) {
             let dirs: std::collections::HashSet<PathBuf> = self.tab(self.active).entries.iter().filter(|e| e.is_dir).map(|e| e.path.clone()).collect();
             let items: Vec<(PathBuf, bool)> = paths.iter().map(|p| (p.clone(), dirs.contains(p))).collect();
@@ -94,7 +94,7 @@ impl App {
             }
             return;
         }
-        // елементи всередині архіву: можна лише розпакувати (копіювати)
+        // items inside an archive can only be extracted (copied)
         if let Some(zip) = paths[0].ancestors().skip(1).find(|a| a.is_file() && crate::archive::is_archive(a)).map(Path::to_path_buf) {
             match (op, dest) {
                 (FileOp::Copy, Some(d)) => {
@@ -135,7 +135,7 @@ impl App {
         self.submit_op(op, paths, dest);
     }
 
-    /// Ставить операцію в чергу — без перевірок і без запитання (їх робить `run_op`).
+    /// Puts an operation into the queue — without checks and without asking (`run_op` does that).
     pub(super) fn submit_op(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
         let what = if paths.len() == 1 {
             format!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
@@ -276,7 +276,7 @@ impl App {
                 }
             }
             Some(Dialog::FtpConnect { proto, host, path, book, edit, .. }) if proto >= 4 => {
-                // хмарне сховище: «хост» адреси — назва облікового запису
+                // cloud storage: the “host” of the address is the name of the account
                 let scheme = crate::ftp::SCHEMES[(proto as usize).min(6)].0;
                 let mut acc: String = host.trim().chars().map(|c| if "/\\:@?#".contains(c) { '-' } else { c }).collect();
                 if acc.is_empty() {
@@ -302,7 +302,7 @@ impl App {
                 self.status(crate::tr!("Відкрито сторінку входу {kind} у браузері — увійдіть там", kind));
             }
             Some(Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, edit, .. }) => {
-                // у полі «Сервер» можна вписати й повну адресу «ftp://ім'я@сервер:порт/тека» (0.44.5)
+                // the “Server” field also accepts a full address “ftp://name@server:port/folder” (0.44.5)
                 let f = crate::ftp::host_field(&host);
                 let host = f.host;
                 if host.is_empty() {
@@ -453,10 +453,10 @@ impl App {
         self.tree.clear();
     }
 
-    // ------------------------------------------------------------ інтерфейс
+    // ------------------------------------------------------------ interface
 }
 
-/// «назва» або «N об'єктів» і « → «тека»» для запитання перед копіюванням/переміщенням.
+/// “name” or “N items” and “ → «folder»” for the question before copying/moving.
 fn op_words(paths: &[PathBuf], d: &Path) -> (String, String) {
     let what = if paths.len() == 1 {
         format!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| paths[0].display().to_string()))

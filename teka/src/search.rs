@@ -1,6 +1,7 @@
-//! Пошук файлів: умови `SearchSpec`, фоновий пошук з видачею результатів порціями.
-//! Результати показуються у вкладці `Loc::Search` або в колекції; умови задає панель пошуку (`findpanel.rs`).
-//! Режим Everything: імена бере з індексу запущеного Everything (`everything.rs`), решту умов перевіряє сама «Тека».
+//! File search: the conditions `SearchSpec`, a background search that gives its results in portions. The results are
+//! shown in a tab `Loc::Search` or in a collection; the search panel (`findpanel.rs`) sets the conditions. The
+//! Everything mode: names come from the index of a running Everything (`everything.rs`), Teka checks the other
+//! conditions itself.
 
 use std::collections::VecDeque;
 use std::io::Read;
@@ -24,71 +25,71 @@ pub enum Kind {
     Dirs,
 }
 
-/// Умови пошуку. Зберігаються в `Loc::Search`, тож «Назад» до результатів запускає пошук знову.
+/// Search conditions. They are kept in `Loc::Search`, so going “Back” to the results starts the search again.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct SearchSpec {
     pub root: PathBuf,
-    /// Інші теки пошуку (крім `root`).
+    /// Other search folders (besides `root`).
     pub more_roots: Vec<PathBuf>,
     pub recursive: bool,
-    /// Назва: шаблони через «;» (`*.jpg;звіт*`), без `*`/`?` — входження; або регулярний вираз.
+    /// Name: patterns separated by “;” (`*.jpg;report*`), without `*`/`?` — a substring; or a regular expression.
     pub name: String,
     pub regex: bool,
-    /// Назва: «;» і пробіли розділяють слова, достатньо будь-якого.
+    /// Name: “;” and spaces separate words, any of them is enough.
     pub any_word: bool,
-    /// Назва без шаблонів має збігатися повністю (не частково).
+    /// A name without patterns must match fully (not partly).
     pub exact: bool,
-    /// Регістр у назві.
+    /// Case of the name.
     pub match_case: bool,
-    /// Ігнорувати діакритику (é = e, ї = і) у назві й тексті.
+    /// Ignore diacritics (é = e, ї = і) in the name and text.
     pub no_diacritics: bool,
-    /// Текст усередині файлів (порожньо — не шукати).
+    /// Text inside files (empty — do not search).
     pub content: String,
     pub content_regex: bool,
     pub content_case: bool,
     pub content_any_word: bool,
-    /// Вважати файли без BOM текстом UTF-8 (а не кодуванням Windows).
+    /// Treat files without a BOM as UTF-8 text (not the Windows encoding).
     pub content_utf8: bool,
-    /// Розширення (без крапки, малими), порожньо — будь-які.
+    /// Extensions (without a dot, lowercase), empty — any.
     pub exts: Vec<String>,
     pub min_size: Option<u64>,
     pub max_size: Option<u64>,
-    /// Змінено за останні N днів (0 — сьогодні).
+    /// Changed within the last N days (0 — today).
     pub days: Option<u32>,
-    /// Змінено не раніше / не пізніше.
+    /// Changed not earlier / not later than.
     pub after: Option<SystemTime>,
     pub before: Option<SystemTime>,
-    /// Час доби зміни, хвилини від півночі: від / до (якщо «від» > «до» — через північ).
+    /// Time of day of the change, minutes from midnight: from / to (if “from” > “to” — across midnight).
     pub time_from: Option<u16>,
     pub time_to: Option<u16>,
     pub kind: Kind,
     pub hidden: bool,
-    /// Виключити: шаблони назв або шляхів відносно теки пошуку (`$Recycle.Bin\*`).
+    /// Exclude: patterns of names or of paths relative to the search folder (`$Recycle.Bin\*`).
     pub exclude: Vec<String>,
-    /// Шукати й усередині архівів (ZIP напряму, решта — через 7-Zip).
+    /// Search inside archives too (ZIP directly, the rest — through 7-Zip).
     pub archives: bool,
-    /// Не повідомляти про теки без доступу.
+    /// Do not report folders without access.
     pub quiet_denied: bool,
-    /// Уточнення: перевіряти лише ці шляхи (попередні результати), без обходу тек.
+    /// Refining: check only these paths (the previous results), without walking folders.
     pub within: Vec<PathBuf>,
-    /// Плоский вигляд теки: усі файли підтек одним списком.
+    /// Flat view of a folder: all files of the subfolders in one list.
     pub flat: bool,
     /// Take names from a running Everything (`everything.rs`); folders it does not know are walked.
     pub everything: bool,
-    /// Брати назви з власного індексу «Теки» (`findex.rs`), якщо тека пошуку в ньому є.
+    /// Take names from Teka's own index (`findex.rs`) if the search folder is in it.
     pub own_index: bool,
-    /// Додатковий запит до індексу Everything (його синтаксис).
+    /// An additional query to the Everything index (in its syntax).
     pub index_query: String,
-    /// Розширений режим: дерево умов з бібліотеки фільтрів (діє разом з рештою умов).
+    /// Advanced mode: a tree of conditions from the filter library (works together with the other conditions).
     pub filter: Option<Box<crate::filters::Node>>,
-    /// Мітки файлів (для умов «Мітка» у фільтрі): ключ `tools::label_key` → мітка.
+    /// File labels (for the “Label” conditions of a filter): the key `tools::label_key` → label.
     pub labels: Arc<std::collections::HashMap<String, u8>>,
-    /// Значки стану (для умов «Значок стану»): ключ `tools::label_key` → значок.
+    /// Status icons (for the “Status icon” conditions): the key `tools::label_key` → icon.
     pub statuses: Arc<std::collections::HashMap<String, u8>>,
 }
 
 impl SearchSpec {
-    /// Плоский вигляд теки (без умов).
+    /// Flat view of a folder (without conditions).
     pub fn flat(root: std::path::PathBuf, hidden: bool) -> Self {
         SearchSpec { root, recursive: true, kind: Kind::Files, hidden, flat: true, ..Default::default() }
     }
@@ -128,11 +129,11 @@ impl SearchSpec {
     }
 }
 
-/// Найбільший файл, у якому шукається текст.
+/// The biggest file in which text is searched for.
 const MAX_CONTENT: u64 = 64 << 20;
 const MAX_RESULTS: usize = 200_000;
 
-/// Типові виключення.
+/// Default exclusions.
 pub const DEFAULT_EXCLUDE: [&str; 2] = ["$Recycle.Bin\\*", "System Volume Information\\*"];
 
 struct Shared {
@@ -167,7 +168,8 @@ impl SearchJob {
                 match Matcher::new(&spec) {
                     Ok(m) if !spec.within.is_empty() => run_within(&spec, &m, &sh, &ctx),
                     Ok(m) => {
-                        // власний індекс: лише коли є умова на назву чи розширення; теки поза індексом — обходом
+                        // our own index: only when there is a condition on the name or extension; folders outside
+                        // the index are walked
                         let mut walk: Vec<PathBuf> = Vec::new();
                         let mut total = 0usize;
                         let indexed = spec.own_index && !spec.archives && (!m.name.is_any() || !spec.exts.is_empty());
@@ -201,7 +203,7 @@ impl SearchJob {
         SearchJob { shared, last_take: Instant::now() - Duration::from_secs(1) }
     }
 
-    /// Нові результати (не частіше ніж раз на 300 мс, поки пошук іде — щоб не пересортовувати щокадру).
+    /// New results (no more than once in 300 ms while the search is running — so as not to re-sort every frame).
     pub fn take_found(&mut self) -> Vec<Entry> {
         if self.running() && self.last_take.elapsed() < Duration::from_millis(300) {
             return Vec::new();
@@ -233,7 +235,7 @@ impl Drop for SearchJob {
     }
 }
 
-/// Прибрати діакритику: латиниця з наголосами → без них, ї/й/ґ/ё → і/и/г/е.
+/// Remove diacritics: Latin letters with accents → without them, ї/й/ґ/ё → і/и/г/е.
 pub fn strip_diacritics(s: &str) -> String {
     s.chars()
         .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
@@ -281,7 +283,7 @@ pub fn strip_diacritics(s: &str) -> String {
         .collect()
 }
 
-/// Умова на текст: шаблони/слова або регулярний вираз.
+/// A condition on text: patterns/words or a regular expression.
 enum TextRule {
     Any,
     Words { pats: Vec<String>, exact: bool },
@@ -326,7 +328,7 @@ impl TextRule {
         matches!(self, TextRule::Any)
     }
 
-    /// `s` — уже після `Fold::apply` (для регулярного виразу — як є, без згортання регістру).
+    /// `s` — already after `Fold::apply` (for a regular expression — as it is, without case folding).
     fn matches(&self, s: &str, raw: &str) -> bool {
         match self {
             TextRule::Any => true,
@@ -385,7 +387,8 @@ impl Matcher {
         true
     }
 
-    /// Виключено: шаблон збігається з назвою або з відносним шляхом (`теки\*` — сама тека й усе в ній).
+    /// Excluded: the pattern matches the name or the relative path (`folder\*` — the folder itself and everything in
+    /// it).
     fn excluded(&self, rel: &str, name: &str) -> bool {
         if self.exclude.is_empty() {
             return false;
@@ -398,7 +401,7 @@ impl Matcher {
 }
 
 impl Matcher {
-    /// Виключення для шляху, знайденого не обходом (індекс): перевіряється й кожна тека на шляху від `root`.
+    /// Exclusions for a path found not by walking (an index): every folder on the way from `root` is checked too.
     fn excluded_deep(&self, root: &Path, path: &Path, name: &str) -> bool {
         if self.exclude.is_empty() {
             return false;
@@ -418,7 +421,8 @@ impl Matcher {
     }
 }
 
-/// Пошук через власний індекс: назви — з індексу, решта умов — з диска. false — тека не в індексі.
+/// Search through our own index: names come from the index, the other conditions — from disk. false — the folder is
+/// not in the index.
 fn run_index(spec: &SearchSpec, m: &Matcher, root: &Path, total: &mut usize, sh: &Shared, ctx: &egui::Context) -> bool {
     let found = crate::findex::candidates(root, spec.recursive, spec.hidden, &sh.cancel, &mut |name, is_dir| {
         let ext = if is_dir { String::new() } else { Path::new(name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() };
@@ -575,7 +579,7 @@ fn run(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context, roots: 
     }
 }
 
-/// Уточнення: перевірити лише вже знайдені шляхи.
+/// Refining: check only the paths already found.
 fn run_within(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context) {
     let mut buf = Vec::new();
     let mut total = 0;
@@ -590,7 +594,7 @@ fn run_within(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context) 
                     break;
                 }
             }
-            // елемент архіву: перевіряються назва, тип і розмір з його батьківського списку
+            // an archive item: its name, type and size are checked by the list of its parent
             Err(_) => {
                 if let Some((arc, inner)) = crate::archive::virtual_parts(p) {
                     let parent = inner.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
@@ -609,7 +613,7 @@ fn run_within(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context) 
     ctx.request_repaint();
 }
 
-/// Елементи архіву, що підходять за назвою, типом, розміром і датою (текст усередині не шукається).
+/// Archive items that match by name, type, size and date (the text inside is not searched).
 fn search_archive(spec: &SearchSpec, m: &Matcher, arc: &Path, buf: &mut Vec<Entry>, total: &mut usize, sh: &Shared) {
     let Ok(items) = crate::archive::items(arc) else { return };
     for (inner, is_dir, size, mtime) in items {
@@ -679,7 +683,7 @@ fn size_ok(spec: &SearchSpec, is_dir: bool, len: u64) -> bool {
     !is_dir && !spec.min_size.is_some_and(|s| len < s) && !spec.max_size.is_some_and(|s| len > s)
 }
 
-/// Усі умови, крім прихованості, виключень і обходу тек.
+/// All conditions except hidden files, exclusions and walking folders.
 fn accept(spec: &SearchSpec, m: &Matcher, path: &Path, name: &str, md: &std::fs::Metadata) -> bool {
     let is_dir = md.file_attributes() & ATTR_DIRECTORY != 0;
     let ext = if is_dir { String::new() } else { Path::new(name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() };
@@ -730,7 +734,8 @@ fn run_everything(spec: &SearchSpec, m: &Matcher, root: &Path, total: &mut usize
     r
 }
 
-/// Текст файлу (UTF-8 / UTF-16 з BOM / кодування Windows або «вважати UTF-8»); двійкові й завеликі — None.
+/// Text of a file (UTF-8 / UTF-16 with a BOM / the Windows encoding or “treat as UTF-8”); binary and too big ones —
+/// None.
 pub fn read_text(p: &Path, utf8: bool) -> Option<String> {
     let mut f = std::fs::File::open(p).ok()?;
     if f.metadata().ok()?.len() > MAX_CONTENT {
@@ -757,7 +762,7 @@ pub fn read_text(p: &Path, utf8: bool) -> Option<String> {
     })
 }
 
-/// Чи містить файл текст (UTF-8 / UTF-16 з BOM / кодування Windows); двійкові файли пропускаються.
+/// Whether a file contains the text (UTF-8 / UTF-16 with a BOM / the Windows encoding); binary files are skipped.
 fn file_contains(p: &Path, m: &Matcher) -> bool {
     let Some(text) = read_text(p, m.utf8) else { return false };
     file_contains_text(&text, m)
@@ -842,17 +847,17 @@ mod tests {
         spec.exclude.clear();
         spec.no_diacritics = false;
         assert_eq!(wait(SearchJob::start(spec.clone(), ctx.clone())), vec!["cafe menu.txt"]);
-        // будь-яке слово + друга тека + діакритика (Ї = І)
+        // any word + a second folder + diacritics (Ї = І)
         spec.name = "menu іжа".into();
         spec.any_word = true;
         spec.no_diacritics = true;
         assert_eq!(wait(SearchJob::start(spec.clone(), ctx.clone())), vec!["cafe menu.txt", "Їжа.txt"]);
-        // повний збіг
+        // a full match
         spec.name = "cafe".into();
         spec.any_word = false;
         spec.exact = true;
         assert!(wait(SearchJob::start(spec.clone(), ctx.clone())).is_empty());
-        // текст регулярним виразом і уточнення серед результатів
+        // text by a regular expression and refining among the results
         spec.name.clear();
         spec.exact = false;
         spec.content = "ц[іи]ни".into();
@@ -873,7 +878,7 @@ mod tests {
         std::fs::write(base.join("c.log"), "привіт").unwrap();
         let ctx = egui::Context::default();
         let c = |field, op, a: &str| Node::Cond(Cond { field, op, a: a.into(), b: String::new() });
-        // (*.txt І текст «світ») АБО розмір > 2 КБ
+        // (*.txt AND the text “світ”) OR size > 2 KB
         let f = Node::Group {
             any: true,
             not: false,

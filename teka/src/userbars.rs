@@ -1,7 +1,6 @@
-//! Власні панелі інструментів і меню (0.29): кнопки з команд «Теки»
-//! (`keys::COMMANDS`) і власних кнопок, розташування — зверху, знизу, ліворуч, плаваюча або окреме меню
-//! в рядку меню. Зберігаються в `NavPrefs::user_bars`, редагуються в «Налаштування → Панелі
-//! інструментів → Власні панелі й меню»; показ — «Панелі ▾ → Власні панелі».
+//! Custom toolbars and menus (0.29): buttons from Teka commands (`keys::COMMANDS`) and custom buttons; the place is
+//! at the top, bottom, left, floating or a separate menu in the menu bar. Stored in `NavPrefs::user_bars`, edited in
+//! “Settings → Toolbars → Custom toolbars and menus”; shown through “Panes ▾ → Custom toolbars”.
 
 use serde::{Deserialize, Serialize};
 
@@ -9,11 +8,11 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct UserBar {
     pub name: String,
-    /// Номер у `PLACES`.
+    /// Number in `PLACES`.
     pub place: u8,
     pub visible: bool,
-    /// «cmd:id» — команда з `keys::COMMANDS`, «c:підпис» — власна кнопка, «m:підпис» — пункт вбудованого
-    /// меню (0.42, `menubar::request_item`), «sep» — роздільник.
+    /// “cmd:id” — a command from `keys::COMMANDS`, “c:label” — a custom button, “m:label” — an item of a built-in
+    /// menu (0.42, `menubar::request_item`), “sep” — a separator.
     pub items: Vec<String>,
 }
 
@@ -30,7 +29,7 @@ pub const FLOAT: u8 = 3;
 pub const MENU: u8 = 4;
 pub const PLACES: [&str; 5] = ["Зверху", "Знизу", "Ліворуч", "Плаваюча", "Меню в рядку меню"];
 
-/// Підпис елемента для кнопки й редактора.
+/// Label of an item for the button and the editor.
 pub fn label(id: &str) -> String {
     if id == "sep" {
         return "│".into();
@@ -38,7 +37,7 @@ pub fn label(id: &str) -> String {
     if let Some(c) = id.strip_prefix("cmd:") {
         return crate::keys::COMMANDS.iter().find(|x| x.0 == c).map_or_else(|| format!("? {c}"), |x| crate::i18n::t(x.1).to_string());
     }
-    // пункт вбудованого меню (0.42): ключ — український підпис пункту
+    // an item of a built-in menu (0.42): the key is the Ukrainian label of the item
     if let Some(k) = id.strip_prefix("m:") {
         return crate::i18n::t(k).to_string();
     }
@@ -48,7 +47,7 @@ pub fn label(id: &str) -> String {
     id.to_string()
 }
 
-/// Підказка: поєднання клавіш команди (якщо є).
+/// Tooltip: the key combination of the command (if there is one).
 pub fn tip(id: &str, keymap: &std::collections::BTreeMap<String, String>) -> String {
     match id.strip_prefix("cmd:") {
         Some(c) => {
@@ -65,7 +64,7 @@ pub fn tip(id: &str, keymap: &std::collections::BTreeMap<String, String>) -> Str
     }
 }
 
-/// Готові набори для «+ Нова панель ▾».
+/// Ready sets for “+ New toolbar ▾”.
 pub fn presets() -> Vec<UserBar> {
     let mk = |name: &str, place: u8, ids: &[&str]| UserBar { name: name.into(), place, visible: true, items: ids.iter().map(|s| s.to_string()).collect() };
     vec![
@@ -85,7 +84,7 @@ mod tests {
         assert_eq!(label("cmd:new_window"), "Нове вікно");
         assert_eq!(label("c:Архів"), "▶ Архів");
         assert_eq!(label("sep"), "│");
-        // у готових наборах лише справжні команди
+        // the ready sets contain only real commands
         for b in presets() {
             for id in &b.items {
                 assert!(!label(id).starts_with('?'), "{id}");

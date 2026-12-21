@@ -1,18 +1,18 @@
-//! Шрифти Windows для японських, китайських і корейських назв (0.46.7). У шрифтах egui цих знаків
-//! немає — замість них квадратики. Шрифт читається з `%WINDIR%\Fonts` лише тоді, коли такий знак
-//! трапився в назві файлу чи теки (`note`), і додається як запасний (`apply`, у потоці вікна):
-//! запуск не сповільнюється, а пам'ять (≈ 5–20 МБ на шрифт) іде лише на ті, що потрібні.
+//! Windows fonts for Japanese, Chinese and Korean names (0.46.7). egui's fonts do not have these characters — boxes
+//! are shown instead. A font is read from `%WINDIR%\Fonts` only when such a character turned up in the name of a
+//! file or folder (`note`), and is added as a fallback (`apply`, in the window thread): start-up is not slowed down,
+//! and memory (≈ 5–20 MB per font) goes only to those needed.
 
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
-/// Японська кана.
+/// Japanese kana.
 const KANA: u8 = 1;
-/// Ієрогліфи (китайські, японські кандзі).
+/// Ideographs (Chinese, Japanese kanji).
 const HAN: u8 = 2;
-/// Корейська хангиль.
+/// Korean hangul.
 const HANGUL: u8 = 4;
 
-/// Які знаки вже траплялися й для яких шрифти вже додано.
+/// Which characters have already turned up and which ones already have fonts.
 static SEEN: AtomicU8 = AtomicU8::new(0);
 static LOADED: AtomicU8 = AtomicU8::new(0);
 
@@ -25,9 +25,9 @@ fn kind(c: char) -> u8 {
     }
 }
 
-/// Назва з'явилася в списку чи дереві: запам'ятати, чи є в ній такі знаки.
+/// A name appeared in a list or the tree: remember whether it has such characters.
 pub fn note(s: &str) {
-    // латиниця й кирилиця — без перебору знаків
+    // Latin and Cyrillic — without going through the characters
     if s.is_ascii() || s.chars().all(|c| (c as u32) < 0x1100) {
         return;
     }
@@ -41,7 +41,7 @@ pub fn note(s: &str) {
     }
 }
 
-/// Файли шрифтів для знаків (перший знайдений): (назва, файл).
+/// Font files for the characters (the first one found): (name, file).
 fn files(k: u8) -> &'static [(&'static str, &'static str)] {
     match k {
         KANA => &[("cjk-jp", "YuGothR.ttc"), ("cjk-jp", "meiryo.ttc"), ("cjk-jp", "msgothic.ttc")],
@@ -50,7 +50,7 @@ fn files(k: u8) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-/// Щокадру: додати шрифти для знаків, що з'явилися (у потоці вікна, один раз на шрифт).
+/// Every frame: add fonts for the characters that have appeared (in the window thread, once per font).
 pub fn apply(ctx: &egui::Context) {
     let want = SEEN.load(Relaxed) & !LOADED.load(Relaxed);
     if want == 0 {
@@ -68,7 +68,8 @@ pub fn apply(ctx: &egui::Context) {
                 .into_iter()
                 .map(|family| egui::epaint::text::InsertFontFamily { family, priority: egui::epaint::text::FontPriority::Lowest })
                 .collect();
-            // у цих шрифтів вищий верхній виступ: без зсуву знаки стоять вище за латиницю поруч
+            // these fonts have a taller ascent: without a shift the characters stand higher than the Latin ones next
+            // to them
             let data = egui::FontData::from_owned(b).tweak(egui::FontTweak { y_offset_factor: 0.22, ..Default::default() });
             ctx.add_font(egui::epaint::text::FontInsert::new(name, data, families));
             break;

@@ -1,15 +1,15 @@
-//! Контекстне меню текстових полів (0.44.1): правий клік у полі, що має фокус (перейменування,
-//! рядок шляху, пошук, діалоги…) — «Скасувати дію / Вирізати / Копіювати / Вставити / Видалити /
-//! Виділити все / Регістр ▸».
+//! The context menu of text fields (0.44.1): a right click in the focused field (renaming, path bar, search,
+//! dialogs…) — “Undo / Cut / Copy / Paste / Delete / Select all / Case ▸”.
 //!
-//! Меню одне на всю програму й не знає, якому рядку належить поле: дії виконуються **подіями
-//! egui** (`Event::Copy`, `Event::Paste`, Ctrl+Z…), які `inject` підкладає в наступний кадр
-//! (`App::raw_input_hook`), тож їх обробляє саме поле, як справжні натискання. Регістр: поле
-//! вирізає виділене (`Event::Cut`), команду копіювання з виводу кадру забираємо (буфер обміну не
-//! змінюється), перетворений текст вставляється назад і знову виділяється.
+//! There is one menu for the whole program, and it does not know which string the field belongs to: the actions are
+//! carried out with **egui events** (`Event::Copy`, `Event::Paste`, Ctrl+Z…) that `inject` puts into the next frame
+//! (`App::raw_input_hook`), so the field itself handles them like real key presses. Case: the field cuts the
+//! selected text (`Event::Cut`), we take the copy command from the frame's output (the clipboard does not change),
+//! and the converted text is pasted back and selected again.
 //!
-//! Поки меню відкрите, egui не знімає фокус з поля при кліку деінде (`SurrenderFocusOn::Never`),
-//! інакше клік по пункту завершив би перейменування раніше, ніж дія дійде до поля.
+//! While the menu is open, egui does not take the focus from the field on a click elsewhere
+//! (`SurrenderFocusOn::Never`), otherwise a click on an item would finish the renaming before the action reached the
+//! field.
 
 use egui::{Context, Event, Id, Key, Modifiers, Pos2, Rect};
 use std::cell::RefCell;
@@ -26,16 +26,16 @@ pub enum Case {
 
 #[derive(Default)]
 struct St {
-    /// Відкрите меню: поле, точка, де клацнули, і чи розгорнуто «Регістр ▸».
+    /// The open menu: the field, the point of the click and whether “Case ▸” is expanded.
     open: Option<(Id, Pos2, bool)>,
-    /// Події для наступного кадру.
+    /// Events for the next frame.
     pending: Vec<Event>,
-    /// Зміна регістру: (поле, як, початок виділення в символах), чекаємо на вирізаний текст.
+    /// Changing the case: (field, how, start of the selection in characters), waiting for the cut text.
     case: Option<(Id, Case, usize)>,
-    /// Після вставки — знову виділити (поле, початок, довжина).
+    /// After pasting — select again (field, start, length).
     reselect: Option<(Id, usize, usize)>,
-    /// Виділення поля з фокусом у минулому кадрі: правий клік у egui ставить курсор у місце
-    /// кліку й скидає виділення, а меню має працювати з тим, що було виділено.
+    /// Selection of the focused field in the previous frame: a right click in egui puts the cursor at the click and
+    /// clears the selection, and the menu has to work with what was selected.
     last_sel: Option<(Id, egui::text::CCursorRange)>,
 }
 
@@ -43,7 +43,7 @@ thread_local! {
     static ST: RefCell<St> = RefCell::default();
 }
 
-/// `raw_input_hook`: підкласти події, Esc при відкритому меню — лише закрити меню.
+/// `raw_input_hook`: put in the events; Esc with the menu open only closes the menu.
 pub fn inject(raw: &mut egui::RawInput) {
     ST.with(|s| {
         let mut s = s.borrow_mut();
@@ -63,7 +63,7 @@ fn key(k: Key, ctrl: bool) -> Event {
     Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers }
 }
 
-/// Виділення поля в символах (початок, кінець).
+/// Selection of a field in characters (start, end).
 fn selection(ctx: &Context, id: Id) -> Option<(usize, usize)> {
     let st = egui::TextEdit::load_state(ctx, id)?;
     let r = st.cursor.char_range()?;
@@ -71,7 +71,7 @@ fn selection(ctx: &Context, id: Id) -> Option<(usize, usize)> {
     Some((a.0.min(b.0), a.0.max(b.0)))
 }
 
-/// Перетворення регістру. Для «розширення» — лише частина після останньої крапки.
+/// Converting the case. For an “extension” — only the part after the last dot.
 pub fn change_case(s: &str, how: Case) -> String {
     fn cap(w: &str) -> String {
         let mut c = w.chars();
@@ -110,10 +110,10 @@ pub fn change_case(s: &str, how: Case) -> String {
     }
 }
 
-/// Щокадру (головне вікно, після малювання): відкрити меню правим кліком, намалювати його,
-/// завершити зміну регістру.
+/// Every frame (the main window, after drawing): open the menu with a right click, draw it, finish changing the
+/// case.
 pub fn frame(ctx: &Context) {
-    // 1. зміна регістру: забрати вирізаний текст з виводу кадру й вставити перетворений
+    // 1. changing the case: take the cut text from the frame's output and paste the converted one
     let case = ST.with(|s| s.borrow_mut().case.take());
     if let Some((id, how, start)) = case {
         let mut cut = None;
@@ -146,7 +146,7 @@ pub fn frame(ctx: &Context) {
         }
     }
 
-    // 2. правий клік у полі з фокусом
+    // 2. a right click in the focused field
     let (sec, pos) = ctx.input(|i| (i.pointer.secondary_clicked(), i.pointer.interact_pos()));
     if sec {
         if let (Some(id), Some(pos)) = (ctx.memory(|m| m.focused()), pos) {
@@ -161,8 +161,9 @@ pub fn frame(ctx: &Context) {
             }
         }
     } else if !ctx.input(|i| i.pointer.secondary_down()) {
-        // поки права кнопка натиснута (кадр натискання — до «кліку»), egui уже скинув виділення в полі:
-        // його не запам'ятовувати, інакше меню відновило б уже скинуте (0.46.7)
+        // while the right button is down (the frame of the press — before the “click”), egui has already cleared the
+        // selection of the field: do not remember it, otherwise the menu would restore an already cleared one
+        // (0.46.7)
         let cur = ctx
             .memory(|m| m.focused())
             .and_then(|id| egui::TextEdit::load_state(ctx, id).and_then(|st| st.cursor.char_range()).map(|r| (id, r)));
@@ -173,7 +174,7 @@ pub fn frame(ctx: &Context) {
         ctx.options_mut(|o| o.input_options.surrender_focus_on = egui::SurrenderFocusOn::Clicks);
         return;
     };
-    // поле зникло (перейменування завершилось тощо) — меню теж
+    // the field disappeared (the renaming finished and so on) — so does the menu
     if ctx.memory(|m| m.focused()) != Some(id) {
         ST.with(|s| s.borrow_mut().open = None);
         ctx.options_mut(|o| o.input_options.surrender_focus_on = egui::SurrenderFocusOn::Clicks);
@@ -213,7 +214,7 @@ pub fn frame(ctx: &Context) {
                 row(ui, t("Скасувати дію"), "Ctrl+Z", true, vec![key(Key::Z, true)]);
                 ui.separator();
                 row(ui, t("Вирізати"), "Ctrl+X", has_sel, vec![Event::Cut]);
-                // без виділення «Копіювати» бере весь текст поля
+                // without a selection “Copy” takes the whole text of the field
                 row(ui, t("Копіювати"), "Ctrl+C", true, if has_sel { vec![Event::Copy] } else { vec![key(Key::A, true), Event::Copy] });
                 let clip = arboard::Clipboard::new().ok().and_then(|mut c| c.get_text().ok()).filter(|s| !s.is_empty());
                 let can_paste = clip.is_some();
@@ -263,7 +264,7 @@ pub fn frame(ctx: &Context) {
         }
     }
 
-    // клік поза меню — закрити (без дії)
+    // a click outside the menu — close it (without an action)
     let (clicked, at) = ctx.input(|i| (i.pointer.any_click(), i.pointer.interact_pos()));
     if clicked && !sec {
         if let Some(p) = at {
@@ -274,7 +275,7 @@ pub fn frame(ctx: &Context) {
     }
 
     if let Some(how) = case {
-        // регістр: увесь текст, якщо нічого не виділено (і завжди — для розширення)
+        // the case: the whole text if nothing is selected (and always for the extension)
         let whole = !has_sel || matches!(how, Case::ExtUpper | Case::ExtLower);
         let start = if whole { 0 } else { sel.map(|(a, _)| a).unwrap_or(0) };
         if whole {

@@ -13,7 +13,7 @@ Machine-specific notes (local tools, test scripts, this PC's drives) live in `CL
 5. The installer is the same exe named `TekaSetup.exe` (CI makes the copy).
 6. A new version goes in two places: `ui.heading("Тека X")` in `teka/src/app/dialogs.rs` and `teka/Cargo.toml` (`build.ps1` reads the version from there). **Build after bumping** so `Cargo.lock` is updated and committed with it: CI builds with `--locked`.
 7. Release: push to `main` → GitHub Actions (`.github/workflows/ci.yml`) runs the tests, builds and, if release `vX.Y.Z` does not exist yet, creates the tag and the release with `Teka.exe` and `TekaSetup.exe`; the description is the “What's new in X.Y” section of CHANGELOG.md plus “Нове в X.Y” of DOCS.md (write them before pushing). Never tag by hand. Afterwards check the Actions run and the release (Latest, both files).
-8. Code comments in new or changed code are in English (since 0.49.1; existing Ukrainian comments stay until the code around them changes). UI strings stay Ukrainian (they are translation keys).
+8. Code comments in new or changed code are in English (all of them since 2026-12-22). UI strings stay Ukrainian (they are translation keys).
 9. Commit messages are in English (since 0.46.29; older history stays Ukrainian), e.g. `Teka 0.46.30: …`. Commit only when asked. Another person also pushes to `main`: `git fetch` and merge `origin/main` before changes and before pushing.
 10. Code, docs and release notes describe what a feature does; they never name other file managers as a model.
 

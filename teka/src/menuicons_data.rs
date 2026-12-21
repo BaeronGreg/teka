@@ -1,4 +1,4 @@
-// Згенеровано з assets/menuicons/*.svg (Lucide 0.460.0, ISC — assets/menuicons/LICENSE): назва → вміст <svg>.
+// Generated from assets/menuicons/*.svg (Lucide 0.460.0, ISC — assets/menuicons/LICENSE): name → content of <svg>.
 pub const ICONS: &[(&str, &str)] = &[
     ("app-window", r#"<rect x="2" y="4" width="20" height="16" rx="2" /> <path d="M10 4v4" /> <path d="M2 8h20" /> <path d="M6 4v4" />"#),
     ("archive", r#"<rect width="20" height="5" x="2" y="3" rx="1" /> <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /> <path d="M10 12h4" />"#),

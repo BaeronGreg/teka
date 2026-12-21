@@ -1,4 +1,4 @@
-//! Панель перегляду (Viewer pane): відомості про вибраний файл, зображення/мініатюра, текст.
+//! The preview pane: information about the selected file, an image/thumbnail, text.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -25,28 +25,28 @@ enum Text {
 #[derive(Default)]
 pub struct Viewer {
     cache: Option<(PathBuf, Option<SystemTime>, Text)>,
-    /// Метадані (властивості Windows) вибраного файлу.
+    /// Metadata (Windows properties) of the selected file.
     props: Option<(PathBuf, Option<SystemTime>, Vec<(String, String)>)>,
-    /// Редагування метаданих: файл, початкові значення, змінені значення.
+    /// Editing metadata: the file, the initial values, the changed values.
     edit: Option<(PathBuf, Vec<String>, Vec<String>)>,
-    /// Обробник перегляду Windows (PDF, Office…) і помилка для файлу.
+    /// A Windows preview handler (PDF, Office…) and an error for the file.
     host: Option<crate::preview::PreviewHost>,
     host_err: Option<(PathBuf, String)>,
-    /// Читання, на які вікно не дочекалося: диск прокидається або файл великий (0.44.19).
+    /// Reads the window did not wait for: the drive is waking up or the file is big (0.44.19).
     text_rx: Option<Reading<Text>>,
     props_rx: Option<Reading<Vec<(String, String)>>>,
-    /// Чи файл справді є на диску (а не в архіві чи на сервері).
+    /// Whether a file really is on disk (not in an archive or on a server).
     real: Option<(PathBuf, bool)>,
-    /// Чи потрібен обробник для файлу (кеш пошуку в реєстрі).
+    /// Whether a file needs a handler (a cache of the registry lookup).
     wanted: Option<(PathBuf, bool)>,
-    /// Обробник показано в цьому кадрі.
+    /// The handler was shown in this frame.
     used: bool,
 }
 
 type Reading<T> = (PathBuf, Option<SystemTime>, std::sync::mpsc::Receiver<T>);
 
-/// Прочитати у фоні, почекавши щонайбільше `win::DISK_WAIT`. `None` — ще читається; наступні кадри
-/// питають те саме читання, а не починають нове.
+/// Read in the background, waiting at most `win::DISK_WAIT`. `None` — still being read; the next frames ask the same
+/// read instead of starting a new one.
 fn read_bg<T: Send + 'static>(slot: &mut Option<Reading<T>>, e: &Entry, work: impl FnOnce(&Path) -> T + Send + 'static) -> Option<T> {
     use std::sync::mpsc::TryRecvError;
     if let Some((p, m, rx)) = slot {
@@ -83,7 +83,7 @@ fn read_bg<T: Send + 'static>(slot: &mut Option<Reading<T>>, e: &Entry, work: im
     }
 }
 
-/// Запит на збереження метаданих: файл, нові значення (індекс поля, значення), старі значення (для відміни).
+/// A request to save metadata: the file, the new values (index of the field, value), the old values (for undo).
 pub struct MetaSave {
     pub path: PathBuf,
     pub vals: Vec<(usize, String)>,
@@ -106,13 +106,13 @@ impl Viewer {
             let is_text = !e.is_dir && (TEXT_EXT.contains(&e.ext.as_str()) || (e.ext.is_empty() && e.size < MAX_TEXT));
 
             if self.real.as_ref().is_none_or(|r| r.0 != e.path) {
-                // на диску, що спить, перевірити в наступних кадрах
+                // on a sleeping drive check in the next frames
                 let p = e.path.clone();
                 let r = if crate::win::is_net_path(&p) { Some(true) } else if crate::win::is_slow_path(&p) { crate::win::quick(&e.path, move || p.exists()) } else { Some(p.exists()) };
                 self.real = r.map(|r| (e.path.clone(), r));
             }
             let real = self.real.as_ref().is_some_and(|r| r.1);
-            // документ з обробником Windows (PDF, Office…) — справжній перегляд
+            // a document with a Windows handler (PDF, Office…) — the real preview
             let doc = (!is_text || matches!(e.ext.as_str(), "md" | "markdown" | "html" | "htm")) && !e.is_dir && real && {
                 if self.wanted.as_ref().is_none_or(|(p, _)| p != &e.path) {
                     self.wanted = Some((e.path.clone(), crate::preview::wanted(&e.path)));
@@ -165,7 +165,7 @@ impl Viewer {
             }
 
             {
-                // рядки «назва: значення»; довгі значення обрізаються, щоб панель не розширювалась
+                // rows “name: value”; long values are cut so that the pane does not widen
                 let row = |ui: &mut Ui, k: &str, v: String| {
                     ui.horizontal(|ui| {
                         ui.add_sized([72.0, 18.0], egui::Label::new(RichText::new(k).color(crate::theme::pal().dim)));
@@ -190,7 +190,7 @@ impl Viewer {
                 }
             }
 
-            // метадані Windows: розміри зображення, камера, тривалість, виконавець, автор…
+            // Windows metadata: image dimensions, camera, duration, artist, author…
             if real {
                 let fresh = matches!(&self.props, Some((p, m, _)) if p == &e.path && *m == e.modified);
                 if !fresh {
@@ -200,7 +200,7 @@ impl Viewer {
                         ui.weak(crate::i18n::t(crate::pane::READING));
                     }
                 }
-                // те, що вже показано вище, і службовий «шум» не дублюємо (Windows пише апостроф як ’)
+                // do not repeat what is already shown above and service “noise” (Windows writes the apostrophe as ’)
                 const SKIP: &[&str] = &[
                     "Ім'я", "Назва елемента", "Ім'я файлу", "Ім'я папки", "Розмір", "Тип елемента", "Тип", "Тип файлів",
                     "Розширення файлу", "Дата змінення", "Дата створення", "Дата доступу", "Дата звернення", "Дата",
@@ -257,14 +257,14 @@ impl Viewer {
         save
     }
 
-    /// Наприкінці кадру: прибрати вікно обробника, якщо його не показували (панель сховано, інший файл).
+    /// At the end of a frame: remove the handler's window if it was not shown (the pane is hidden, another file).
     pub fn end_frame(&mut self) {
         if !std::mem::take(&mut self.used) {
             self.host = None;
         }
     }
 
-    /// Поля «Назва / Теги / Оцінка…» з кнопкою «Зберегти».
+    /// The fields “Title / Tags / Rating…” with a “Save” button.
     fn meta_editor(&mut self, ui: &mut Ui, path: &Path, text_focus: &mut bool) -> Option<MetaSave> {
         let mut out = None;
         egui::CollapsingHeader::new(RichText::new(crate::i18n::t("Змінити властивості")).strong())
@@ -319,7 +319,7 @@ impl Viewer {
                 });
             });
         if out.is_some() {
-            // після збереження перечитати значення з файлу
+            // after saving read the values from the file again
             self.edit = None;
             self.props = None;
         }
@@ -350,7 +350,7 @@ fn load_text(p: &Path) -> Text {
     }
     let cut = buf.len() as u64 > MAX_TEXT;
     buf.truncate(MAX_TEXT as usize);
-    // UTF-16 з BOM
+    // UTF-16 with a BOM
     if buf.starts_with(&[0xFF, 0xFE]) {
         let u: Vec<u16> = buf[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
         return Text::Shown(String::from_utf16_lossy(&u), cut);
@@ -365,7 +365,7 @@ fn load_text(p: &Path) -> Text {
     }
     match std::str::from_utf8(body) {
         Ok(s) => Text::Shown(s.to_string(), cut),
-        // обрізаний посеред символу UTF-8 — це теж UTF-8
+        // UTF-8 cut in the middle of a character is still UTF-8
         Err(e) if cut && e.valid_up_to() + 4 >= body.len() => Text::Shown(String::from_utf8_lossy(body).into_owned(), cut),
         Err(_) => Text::Shown(crate::win::decode_ansi(body), cut),
     }

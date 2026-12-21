@@ -1,6 +1,6 @@
-//! Фоновий режим (0.26): значок у треї, автозапуск з Windows, подвійний клік по робочому столу.
-//! Кожна частина — окремий потік із власним циклом повідомлень Win32; вікно «Теки» показується
-//! через `system::bring_to_front` (Win32), а egui дізнається про це з `system::take_shown`.
+//! Background mode (0.26): the tray icon, autostart with Windows, a double click on the desktop. Each part is a
+//! separate thread with its own Win32 message loop; Teka's window is shown with `system::bring_to_front` (Win32),
+//! and egui learns about it from `system::take_shown`.
 
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
@@ -10,10 +10,10 @@ use eframe::egui;
 
 use crate::win::wide;
 
-/// Користувач обрав «Вийти» в меню трею: закриття вікна має справді завершити програму.
+/// The user chose “Exit” in the tray menu: closing the window must really end the program.
 static QUIT: AtomicBool = AtomicBool::new(false);
 
-/// «Вихід» з меню: закрити програму, а не сховати у трей.
+/// “Exit” from the menu: close the program instead of hiding it in the tray.
 pub fn request_quit() {
     QUIT.store(true, Ordering::Relaxed);
 }
@@ -22,37 +22,37 @@ pub fn quitting() -> bool {
     QUIT.load(Ordering::Relaxed)
 }
 
-/// Розбудити потік вікна (кадр egui), напр. після того, як вікно сховали поза egui.
+/// Wake the window thread (an egui frame), e.g. after the window was hidden outside egui.
 pub fn wake_ui() {
     if let Some(c) = TRAY_CTX.get() {
         c.request_repaint();
     }
 }
 
-/// Фоновий режим діє: значок у треї є і «Вихід» не вибрано — закриття вікна лише ховає його.
+/// Background mode is in effect: the tray icon is there and “Exit” was not chosen — closing the window only hides
+/// it.
 pub fn hides_on_close() -> bool {
     TRAY_HWND.load(Ordering::Relaxed) != 0 && !quitting()
 }
 
-// ---------------------------------------------------------------- автозапуск
+// ---------------------------------------------------------------- autostart
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_NAME: &str = "Teka";
 
-/// Рядок запуску для ключа Run: цей exe у фоновому режимі.
+/// Command line for the Run key: this exe in background mode.
 fn run_command() -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     Some(format!("\"{}\" --background", exe.display()))
 }
 
-/// Завдання планувальника для автозапуску (0.44.10).
+/// Task Scheduler task for autostart (0.44.10).
 const TASK_NAME: &str = "Teka";
 
-/// Запускати «Теку» з Windows. З 0.44.10 — завданням планувальника «під час входу»: Windows запускає
-/// його одразу після входу, тоді як програми з ключа Run — із затримкою й по черзі, після Провідника
-/// (у власника «Тека» з'являлася через хвилину й більше, і подвійний клік по робочому столу довго не
-/// працював). Якщо завдання створити не вдалося — як раніше, значення «Teka» в HKCU\…\Run.
-/// Вимкнення прибирає обидва.
+/// Start Teka with Windows. Since 0.44.10 — with an “at log on” task: Windows runs it right after signing in, while
+/// programs from the Run key start with a delay and one by one, after Explorer (for one user Teka appeared a minute
+/// or more later, and the double click on the desktop did not work for a long time). If the task could not be
+/// created — as before, the value “Teka” in HKCU\…\Run. Turning it off removes both.
 pub fn set_autostart(enable: bool) -> Result<(), String> {
     if !enable {
         task_delete(TASK_NAME);
@@ -60,7 +60,7 @@ pub fn set_autostart(enable: bool) -> Result<(), String> {
     }
     let exe = std::env::current_exe().map_err(|_| crate::i18n::t("Не вдалося визначити шлях програми").to_string())?;
     if task_exe(TASK_NAME).is_some_and(|e| same_path(&e, &exe)) || task_create(TASK_NAME, &exe).is_ok() {
-        // завдання є — значення Run запустило б «Теку» вдруге (пізніше)
+        // there is a task — a Run value would start Teka a second time (later)
         if run_value_is_ours(RUN_NAME) {
             crate::system::reg_delete_value(RUN_KEY, Some(RUN_NAME));
         }
@@ -87,8 +87,8 @@ fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// Опис завдання: вхід цього користувача, без прав адміністратора, звичайний пріоритет (типовий
-/// пріоритет завдань — 7, нижчий за звичайний), без обмеження часу й живлення від батареї.
+/// Description of the task: this user's log on, no administrator rights, normal priority (the default priority of
+/// tasks is 7, below normal), no limits on time and battery power.
 fn task_xml(exe: &std::path::Path) -> String {
     let user = match (std::env::var("USERDOMAIN"), std::env::var("USERNAME")) {
         (Ok(d), Ok(u)) => format!("{d}\\{u}"),
@@ -122,7 +122,7 @@ fn task_xml(exe: &std::path::Path) -> String {
 }
 
 fn task_create(name: &str, exe: &std::path::Path) -> Result<(), String> {
-    // schtasks читає XML як UTF-16 (з BOM)
+    // schtasks reads the XML as UTF-16 (with a BOM)
     let f = std::env::temp_dir().join(format!("teka-task-{}.xml", std::process::id()));
     let mut bytes = vec![0xFF, 0xFE];
     for u in task_xml(exe).encode_utf16() {
@@ -138,13 +138,13 @@ fn task_create(name: &str, exe: &std::path::Path) -> Result<(), String> {
     }
 }
 
-/// exe, який запускає завдання (`None` — завдання немає).
+/// The exe the task runs (`None` — no task).
 fn task_exe(name: &str) -> Option<String> {
     let o = schtasks(&["/Query", "/TN", name, "/XML"])?;
     if !o.status.success() {
         return None;
     }
-    // вивід — XML; шукаємо <Command>…</Command>
+    // the output is XML; look for <Command>…</Command>
     let b = &o.stdout;
     let text = if b.len() >= 2 && b[0] == 0xFF && b[1] == 0xFE {
         String::from_utf16_lossy(&b[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>())
@@ -163,7 +163,7 @@ fn task_delete(name: &str) {
 fn set_run_value(name: &str, enable: bool) -> Result<(), String> {
     if enable {
         let cmd = run_command().ok_or(crate::i18n::t("Не вдалося визначити шлях програми"))?;
-        // не переписувати без потреби (той самий шлях)
+        // do not rewrite without need (the same path)
         if crate::system::reg_get(RUN_KEY, Some(name)).as_deref() == Some(cmd.as_str()) {
             return Ok(());
         }
@@ -174,25 +174,25 @@ fn set_run_value(name: &str, enable: bool) -> Result<(), String> {
     }
 }
 
-/// Оновити шлях автозапуску під час запуску (exe могли перенести) — лише коли значення немає,
-/// воно вже про цей exe або його exe більше не існує (0.44.3). Інакше інша копія «Теки» з тим самим
-/// teka.json (портативна, тестова, debug-збірка) перехоплювала автозапуск встановленої.
+/// Update the autostart path at start-up (the exe may have been moved) — only when there is no value, it is already
+/// about this exe or its exe no longer exists (0.44.3). Otherwise another copy of Teka with the same teka.json (a
+/// portable, test or debug one) took over the autostart of the installed one.
 pub fn refresh_autostart() {
     let exe = std::env::current_exe().ok();
     match task_exe(TASK_NAME) {
-        // завдання про цей exe — лише прибрати старе значення Run, якщо воно лишилося
+        // the task is about this exe — only remove the old Run value if it is still there
         Some(e) if exe.as_deref().is_some_and(|x| same_path(&e, x)) => {
             if run_value_is_ours(RUN_NAME) {
                 crate::system::reg_delete_value(RUN_KEY, Some(RUN_NAME));
             }
         }
-        // завдання іншої копії, що ще існує, — не чіпати
+        // the task of another copy that still exists — leave it alone
         Some(e) if std::path::Path::new(e.trim().trim_matches('"')).exists() => {}
         Some(_) => {
             let _ = set_autostart(true);
         }
         None => match crate::system::reg_get(RUN_KEY, Some(RUN_NAME)) {
-            // значення Run чужої копії — не чіпати; своє (з попередніх версій) — перенести в завдання
+            // a Run value of another copy — leave it alone; our own (from earlier versions) — move it into the task
             Some(v) if !run_value_dead(&v) && !run_value_is_ours(RUN_NAME) => {}
             _ => {
                 let _ = set_autostart(true);
@@ -201,7 +201,7 @@ pub fn refresh_autostart() {
     }
 }
 
-/// Значення Run веде до exe, якого вже немає.
+/// The Run value leads to an exe that no longer exists.
 fn run_value_dead(v: &str) -> bool {
     let v = v.trim();
     let exe = match v.strip_prefix('"') {
@@ -211,7 +211,7 @@ fn run_value_dead(v: &str) -> bool {
     !exe.is_empty() && !std::path::Path::new(exe).exists()
 }
 
-/// Чи записано автозапуск саме цього exe (завдання або значення Run).
+/// Whether autostart is registered for this very exe (the task or the Run value).
 pub fn autostart_enabled() -> bool {
     let ours = std::env::current_exe().ok().is_some_and(|x| task_exe(TASK_NAME).is_some_and(|e| same_path(&e, &x)));
     ours || run_value_is_ours(RUN_NAME)
@@ -224,18 +224,18 @@ fn run_value_is_ours(name: &str) -> bool {
     }
 }
 
-// ---------------------------------------------------------------- значок у треї
+// ---------------------------------------------------------------- tray icon
 
 const WM_TRAY: u32 = 0x8000 + 1; // WM_APP + 1
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 static TRAY_CTX: std::sync::OnceLock<egui::Context> = std::sync::OnceLock::new();
 
-/// Значок «Теки» в області сповіщень: клік — показати вікно, правий клік — меню.
+/// Teka's icon in the notification area: click — show the window, right click — the menu.
 pub struct Tray {
     hwnd: usize,
 }
 
-/// HICON з RGBA (app_icon): кольоровий 32-бітний DIB і порожня маска.
+/// HICON from RGBA (app_icon): a 32-bit colour DIB and an empty mask.
 unsafe fn make_icon(size: usize) -> *mut c_void {
     use windows_sys::Win32::Graphics::Gdi::{CreateBitmap, CreateDIBSection, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS};
     use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, ICONINFO};
@@ -243,7 +243,7 @@ unsafe fn make_icon(size: usize) -> *mut c_void {
     let mut bi: BITMAPINFO = std::mem::zeroed();
     bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
     bi.bmiHeader.biWidth = size as i32;
-    bi.bmiHeader.biHeight = -(size as i32); // зверху вниз
+    bi.bmiHeader.biHeight = -(size as i32); // top to bottom
     bi.bmiHeader.biPlanes = 1;
     bi.bmiHeader.biBitCount = 32;
     let mut bits: *mut c_void = null_mut();
@@ -301,7 +301,7 @@ unsafe fn tray_menu(hwnd: *mut c_void) {
     SetMenuDefaultItem(m, 1, 0);
     let mut pt = POINT { x: 0, y: 0 };
     GetCursorPos(&mut pt);
-    SetForegroundWindow(hwnd as _); // інакше меню не зникає при кліку поза ним
+    SetForegroundWindow(hwnd as _); // otherwise the menu does not go away on a click outside it
     let cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd as _, null());
     PostMessageW(hwnd as _, WM_NULL, 0, 0);
     DestroyMenu(m);
@@ -312,20 +312,20 @@ unsafe fn tray_menu(hwnd: *mut c_void) {
     }
 }
 
-/// Показати «Теку» з фону.
+/// Show Teka from the background.
 pub fn show_main() {
     if let Some(c) = TRAY_CTX.get() {
         crate::system::show_async(c);
     }
 }
 
-/// Завершити програму (з меню трею): закриття головного вікна без ховання.
+/// End the program (from the tray menu): close the main window without hiding it.
 fn quit() {
     use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
     QUIT.store(true, Ordering::Relaxed);
     let h = crate::system::main_window();
     if !h.is_null() {
-        // сховане вікно теж обробить запит: закриття — в `App::logic`, а не в `App::ui`
+        // a hidden window will handle the request too: closing is in `App::logic`, not in `App::ui`
         unsafe {
             PostMessageW(h as _, 0x0010, 0, 0); // WM_CLOSE
         }
@@ -359,7 +359,7 @@ unsafe extern "system" fn tray_proc(hwnd: windows_sys::Win32::Foundation::HWND, 
             0
         }
         m if m != 0 && m == TASKBAR_CREATED.load(Ordering::Relaxed) => {
-            // Провідник перезапустився — значок треба додати знову
+            // Explorer was restarted — the icon has to be added again
             tray_add(hwnd as _);
             0
         }
@@ -382,7 +382,7 @@ impl Tray {
                 wc.lpfnWndProc = Some(tray_proc);
                 wc.hInstance = inst;
                 wc.lpszClassName = class.as_ptr();
-                RegisterClassW(&wc); // повторна реєстрація (після вимкнення й увімкнення) — не помилка
+                RegisterClassW(&wc); // registering again (after turning off and on) is not an error
                 TASKBAR_CREATED.store(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()), Ordering::Relaxed);
                 let hwnd = CreateWindowExW(0, class.as_ptr(), wide(crate::i18n::t("Тека — трей")).as_ptr(), 0, 0, 0, 0, 0, null_mut(), null_mut(), inst, null());
                 if hwnd.is_null() {
@@ -406,8 +406,8 @@ impl Tray {
 
 static TRAY_HWND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Прибрати значок із трею перед `process::exit` (перезапуск, оновлення): Drop тоді не викликається,
-/// і в треї лишався «привид», що зникав лише під курсором (0.44.4).
+/// Remove the tray icon before `process::exit` (restart, update): Drop is not called then, and a “ghost” stayed in
+/// the tray that disappeared only under the pointer (0.44.4).
 pub fn remove_tray() {
     use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageTimeoutW;
     let h = TRAY_HWND.swap(0, Ordering::Relaxed);
@@ -422,20 +422,20 @@ impl Drop for Tray {
         use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageTimeoutW;
         let mut r = 0usize;
         unsafe {
-            // синхронно: значок має зникнути до виходу процесу
+            // synchronously: the icon must disappear before the process exits
             SendMessageTimeoutW(self.hwnd as _, 0x0010, 0, 0, 0x2, 1000, &mut r); // WM_CLOSE, SMTO_ABORTIFHUNG
         }
-        // фоновий режим вимкнено — закриття вікна знову завершує програму (`hides_on_close`)
+        // background mode is off — closing the window ends the program again (`hides_on_close`)
         let _ = TRAY_HWND.compare_exchange(self.hwnd, 0, Ordering::Relaxed, Ordering::Relaxed);
     }
 }
 
-// ---------------------------------------------------------------- подвійний клік по робочому столу
+// ---------------------------------------------------------------- double click on the desktop
 
-/// Попереднє натискання лівої кнопки: x, y, час (мс).
+/// The previous press of the left button: x, y, time (ms).
 static LAST_DOWN: std::sync::Mutex<Option<(i32, i32, u32)>> = std::sync::Mutex::new(None);
 
-/// Чи є друге натискання подвійним кліком щодо попереднього (той самий принцип, що й у Windows).
+/// Whether the second press is a double click with regard to the previous one (the same principle as in Windows).
 pub fn is_double(prev: Option<(i32, i32, u32)>, cur: (i32, i32, u32), max_ms: u32, cx: i32, cy: i32) -> bool {
     match prev {
         Some((x, y, t)) => cur.2.wrapping_sub(t) <= max_ms && (cur.0 - x).abs() <= cx / 2 && (cur.1 - y).abs() <= cy / 2,
@@ -443,17 +443,17 @@ pub fn is_double(prev: Option<(i32, i32, u32)>, cur: (i32, i32, u32), max_ms: u3
     }
 }
 
-/// Що під курсором на робочому столі.
+/// What is under the pointer on the desktop.
 #[derive(Debug, PartialEq)]
 pub enum DesktopHit {
     No,
-    /// Список ікон (SysListView32 у SHELLDLL_DefView у Progman/WorkerW): порожнє місце — якщо нічого не виділено.
+    /// The icon list (SysListView32 in SHELLDLL_DefView in Progman/WorkerW): an empty spot — if nothing is selected.
     Icons,
-    /// Сам Progman/WorkerW без батька — ікони робочого столу сховано (або їх показує інша програма).
+    /// Progman/WorkerW itself without a parent — the desktop icons are hidden (or another program shows them).
     Bare,
 }
 
-/// Класи вікон від точки кліку вгору (вікно, батько, дід; відсутній — порожній рядок).
+/// Window classes from the click point upwards (window, parent, grandparent; a missing one is an empty string).
 pub fn desktop_hit(classes: &[String]) -> DesktopHit {
     let c = |i: usize| classes.get(i).map(String::as_str).unwrap_or("");
     let top = |s: &str| s == "Progman" || s == "WorkerW";
@@ -473,7 +473,7 @@ fn class_of(h: *mut c_void) -> String {
     String::from_utf16_lossy(&buf[..n.max(0) as usize])
 }
 
-/// Подвійний клік у точці: якщо це порожнє місце робочого столу — показати «Теку».
+/// A double click at a point: if it is an empty spot of the desktop — show Teka.
 fn check_desktop(x: i32, y: i32) {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetParent, SendMessageTimeoutW, WindowFromPoint};
@@ -493,7 +493,7 @@ fn check_desktop(x: i32, y: i32) {
             }
             DesktopHit::Icons => {}
         }
-        // клік по порожньому місцю знімає виділення ікон; по значку — виділяє його
+        // a click on an empty spot clears the selection of icons; on an icon — selects it
         std::thread::sleep(std::time::Duration::from_millis(120));
         let mut count = 0usize;
         let ok = SendMessageTimeoutW(h, 0x1032, 0, 0, 0x2, 300, &mut count); // LVM_GETSELECTEDCOUNT
@@ -512,9 +512,9 @@ unsafe extern "system" fn mouse_proc(code: i32, wp: usize, lp: isize) -> isize {
         let cur = (m.pt.x, m.pt.y, m.time);
         let mut last = LAST_DOWN.lock().unwrap();
         if is_double(*last, cur, GetDoubleClickTime(), GetSystemMetrics(SM_CXDOUBLECLK), GetSystemMetrics(SM_CYDOUBLECLK)) {
-            *last = None; // третій клік — уже не подвійний
+            *last = None; // a third click is no longer a double one
             let (x, y) = (cur.0, cur.1);
-            // перевірка вікна й виділення — поза хуком (хук має повертатися миттєво)
+            // checking the window and the selection happens outside the hook (the hook must return at once)
             std::thread::spawn(move || check_desktop(x, y));
         } else {
             *last = Some(cur);
@@ -523,7 +523,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wp: usize, lp: isize) -> isize {
     CallNextHookEx(null_mut(), code, wp, lp)
 }
 
-/// Низькорівневий хук миші, що стежить за подвійним кліком по робочому столу.
+/// A low-level mouse hook that watches for a double click on the desktop.
 pub struct DesktopHook {
     tid: u32,
 }
@@ -563,13 +563,13 @@ impl Drop for DesktopHook {
     }
 }
 
-/// Чи проковтнули натискання E (тоді й відпускання E не пропускати далі).
+/// Whether the press of E was swallowed (then do not let the release of E through either).
 static WIN_E_EATEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Чи натиснуто клавішу Win (за подіями хука).
+/// Whether the Win key is down (by the hook's events).
 static WIN_DOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Win+E (без Ctrl/Alt/Shift) — показати «Теку» замість Провідника. Решта клавіш іде далі без змін.
+/// Win+E (without Ctrl/Alt/Shift) — show Teka instead of Explorer. Other keys go on unchanged.
 unsafe extern "system" fn key_proc(code: i32, wp: usize, lp: isize) -> isize {
     use std::sync::atomic::Ordering;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
@@ -578,18 +578,18 @@ unsafe extern "system" fn key_proc(code: i32, wp: usize, lp: isize) -> isize {
     if code >= 0 {
         let k = &*(lp as *const KBDLLHOOKSTRUCT);
         let down = wp == 0x100 || wp == 0x104; // WM_KEYDOWN / WM_SYSKEYDOWN
-        // стан Win відстежуємо самі: GetAsyncKeyState у хуку не завжди вже оновлений
+        // track the state of Win ourselves: inside the hook GetAsyncKeyState is not always up to date
         if k.vkCode == VK_LWIN as u32 || k.vkCode == VK_RWIN as u32 {
             WIN_DOWN.store(down, Ordering::SeqCst);
         }
         if k.vkCode == VK_E {
             let held = |vk: u16| GetAsyncKeyState(vk as i32) < 0;
             if down && WIN_DOWN.load(Ordering::SeqCst) && !held(VK_CONTROL) && !held(VK_MENU) && !held(VK_SHIFT) {
-                // «порожня» клавіша, щоб відпускання Win не відкрило меню «Пуск»
+                // a “blank” key, so that releasing Win does not open the Start menu
                 keybd_event(0xE8, 0, 0, 0);
                 keybd_event(0xE8, 0, 2, 0);
                 if !WIN_E_EATEN.swap(true, Ordering::SeqCst) {
-                    // помічник (окремий процес) — просимо головну «Теку» показатися каналом
+                    // the helper (a separate process) — ask the main Teka through the pipe to show itself
                     std::thread::spawn(|| crate::system::send_to_running("
 "));
                 }
@@ -603,10 +603,10 @@ unsafe extern "system" fn key_proc(code: i32, wp: usize, lp: isize) -> isize {
     CallNextHookEx(null_mut(), code, wp, lp)
 }
 
-/// Win+E (0.42): у Windows 11 ключ реєстру для Win+E (`system::set_win_e`) інколи ігнорується,
-/// тому, поки «Тека» працює, Win+E ловить низькорівневий хук клавіатури. Хук живе в **окремому
-/// процесі-помічнику** (`Teka.exe --win-e-hook <pid>`): хук самої «Теки» Windows не викликає,
-/// поки «Тека» на передньому плані, і Win+E тоді відкривав Провідник.
+/// Win+E (0.42): Windows 11 sometimes ignores the registry key for Win+E (`system::set_win_e`), so while Teka is
+/// running a low-level keyboard hook catches Win+E. The hook lives in a **separate helper process** (`Teka.exe
+/// --win-e-hook <pid>`): Windows does not call a hook of Teka itself while Teka is in front, and then Win+E opened
+/// Explorer.
 pub struct WinEHook {
     child: std::process::Child,
 }
@@ -630,7 +630,7 @@ impl Drop for WinEHook {
     }
 }
 
-/// Процес-помічник Win+E: ставить хук і крутить цикл повідомлень, доки живий процес `parent`.
+/// The Win+E helper process: sets the hook and runs the message loop while the process `parent` is alive.
 pub fn run_win_e_hook(parent: u32) {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::Threading::{GetCurrentThreadId, OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE};
@@ -656,9 +656,9 @@ pub fn run_win_e_hook(parent: u32) {
     }
 }
 
-// ---------------------------------------------------------------- вікно першого запуску
+// ---------------------------------------------------------------- first-run window
 
-/// Вибір у вікні першого запуску.
+/// The choices in the first-run window.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Welcome {
     pub explorer: bool,
@@ -669,13 +669,13 @@ pub struct Welcome {
 
 impl Default for Welcome {
     fn default() -> Self {
-        // заміну Провідника користувач вмикає сам — вона змінює поведінку всієї системи
+        // the user turns the Explorer replacement on themselves — it changes the behaviour of the whole system
         Welcome { explorer: false, autostart: true, desktop_dbl: true, image_viewer: true }
     }
 }
 
 impl Welcome {
-    /// true — натиснуто «Готово» (застосувати вибір).
+    /// true — “Done” was pressed (apply the choices).
     pub fn ui(&mut self, ctx: &egui::Context) -> bool {
         use egui::RichText;
         let mut done = false;
@@ -724,21 +724,21 @@ mod tests {
     fn double_click_detection() {
         assert!(!is_double(None, (10, 10, 1000), 500, 4, 4));
         assert!(is_double(Some((10, 10, 1000)), (11, 9, 1300), 500, 4, 4));
-        assert!(!is_double(Some((10, 10, 1000)), (10, 10, 1600), 500, 4, 4)); // повільно
-        assert!(!is_double(Some((10, 10, 1000)), (20, 10, 1100), 500, 4, 4)); // далеко
-        assert!(is_double(Some((0, 0, u32::MAX - 100)), (0, 0, 100), 500, 4, 4)); // переповнення лічильника часу
+        assert!(!is_double(Some((10, 10, 1000)), (10, 10, 1600), 500, 4, 4)); // slow
+        assert!(!is_double(Some((10, 10, 1000)), (20, 10, 1100), 500, 4, 4)); // far
+        assert!(is_double(Some((0, 0, u32::MAX - 100)), (0, 0, 100), 500, 4, 4)); // overflow of the time counter
         let c = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(desktop_hit(&c(&["SysListView32", "SHELLDLL_DefView", "Progman"])), DesktopHit::Icons);
         assert_eq!(desktop_hit(&c(&["SysListView32", "SHELLDLL_DefView", "WorkerW"])), DesktopHit::Icons);
-        assert_eq!(desktop_hit(&c(&["SysListView32", "SHELLDLL_DefView", "CabinetWClass"])), DesktopHit::No); // вікно Провідника
+        assert_eq!(desktop_hit(&c(&["SysListView32", "SHELLDLL_DefView", "CabinetWClass"])), DesktopHit::No); // an Explorer window
         assert_eq!(desktop_hit(&c(&["DirectUIHWND", "SHELLDLL_DefView", "Progman"])), DesktopHit::No);
-        assert_eq!(desktop_hit(&c(&["WorkerW", "", ""])), DesktopHit::Bare); // ікони сховано
+        assert_eq!(desktop_hit(&c(&["WorkerW", "", ""])), DesktopHit::Bare); // the icons are hidden
         assert_eq!(desktop_hit(&c(&["WorkerW", "Progman", ""])), DesktopHit::No);
     }
 
     #[test]
     fn autostart_value() {
-        // окрема назва значення, щоб не зачепити справжній автозапуск
+        // a separate value name, so as not to touch the real autostart
         let name = "TekaTest";
         set_run_value(name, true).unwrap();
         assert!(run_value_is_ours(name));
@@ -750,7 +750,7 @@ mod tests {
 
     #[test]
     fn autostart_task() {
-        // окреме завдання, щоб не зачепити справжній автозапуск
+        // a separate task, so as not to touch the real autostart
         let name = "TekaTestAutostart";
         let exe = std::path::Path::new(r"C:\Test & Co\Teka.exe");
         task_delete(name);

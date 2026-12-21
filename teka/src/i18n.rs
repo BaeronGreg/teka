@@ -1,22 +1,22 @@
-//! Мови інтерфейсу.
+//! Interface languages.
 //!
-//! Текст у коді лишається українським: він же — ключ перекладу. `t("Копіювати")` повертає переклад
-//! для вибраної мови або сам ключ, якщо мова українська чи перекладу ще немає. Тому налаштування,
-//! що запам'ятовують пункти за підписом (сховані пункти меню, значки меню, порядок), не залежать
-//! від мови: вони й далі бачать український підпис, а перекладається лише показ.
+//! The text in the code stays Ukrainian: it is also the translation key. `t("Копіювати")` returns the translation
+//! for the chosen language, or the key itself if the language is Ukrainian or there is no translation yet. So
+//! settings that remember items by their label (hidden menu items, menu icons, the order) do not depend on the
+//! language: they still see the Ukrainian label, and only what is shown is translated.
 //!
-//! Переклади — `assets/lang/<код>.txt`, вшиті в exe. Формат — пари рядків:
+//! Translations are in `assets/lang/<code>.txt`, built into the exe. The format is pairs of lines:
 //! ```text
 //! uk: Копіювати
 //! en: Copy
 //! ```
-//! `\n`, `\t`, `\"` і `\\` у рядках — як у рядках Rust. Порожні рядки й рядки з `#` пропускаються.
+//! `\n`, `\t`, `\"` and `\\` in the lines are as in Rust strings. Empty lines and lines with `#` are skipped.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::OnceLock;
 
-/// Мови: код, назва цією мовою, вшиті переклади (для української — немає).
+/// Languages: the code, the name in that language, the built-in translations (none for Ukrainian).
 pub const LANGS: &[(&str, &str, &str)] = &[
     ("uk", "Українська", ""),
     ("en", "English", include_str!("../assets/lang/en.txt")),
@@ -26,7 +26,7 @@ pub const LANGS: &[(&str, &str, &str)] = &[
     ("fr", "Français", include_str!("../assets/lang/fr.txt")),
 ];
 
-/// Номер у `LANGS` (0 — українська).
+/// Number in `LANGS` (0 — Ukrainian).
 static CUR: AtomicU8 = AtomicU8::new(0);
 static TABLES: OnceLock<Vec<HashMap<String, &'static str>>> = OnceLock::new();
 
@@ -34,7 +34,8 @@ fn tables() -> &'static Vec<HashMap<String, &'static str>> {
     TABLES.get_or_init(|| LANGS.iter().map(|l| parse(l.0, l.2)).collect())
 }
 
-/// Розібрати файл перекладів. Переклад «витікає» в `&'static str` навмисно: таблиця живе до кінця роботи.
+/// Parse a translation file. The translation is “leaked” into `&'static str` on purpose: the table lives until the
+/// end of the run.
 fn parse(code: &str, src: &str) -> HashMap<String, &'static str> {
     let mut m = HashMap::new();
     let mut key: Option<String> = None;
@@ -68,34 +69,34 @@ fn unescape(s: &str) -> String {
     out
 }
 
-/// Код мови з налаштувань: порожній — за мовою Windows.
+/// The language code from the settings: empty — by the Windows language.
 pub fn set(code: &str) {
     let code = if code.is_empty() { system_lang() } else { code };
     let i = LANGS.iter().position(|l| l.0 == code).unwrap_or(0);
     CUR.store(i as u8, Relaxed);
 }
 
-/// Назва програми. Не `t("Тека")`: звичайне слово «тека» перекладається («Folder», «Ordner»…).
+/// Name of the program. Not `t("Тека")`: the ordinary word «тека» is translated (“Folder”, “Ordner”…).
 pub fn app_name() -> &'static str {
     if is_uk() { "Тека" } else { "Teka" }
 }
 
-/// Чи українська зараз.
+/// Whether the language is Ukrainian now.
 pub fn is_uk() -> bool {
     CUR.load(Relaxed) == 0
 }
 
-/// Код поточної мови.
+/// Code of the current language.
 pub fn code() -> &'static str {
     LANGS[CUR.load(Relaxed) as usize].0
 }
 
-/// Чи десятковий знак — кома (усі мови, крім англійської).
+/// Whether the decimal separator is a comma (all languages except English).
 pub fn decimal_comma() -> bool {
     code() != "en"
 }
 
-/// Мова Windows (основна мова LANGID), якщо для неї є переклад; інакше — англійська.
+/// The Windows language (the primary language of the LANGID) if there is a translation for it; otherwise — English.
 pub fn system_lang() -> &'static str {
     let id = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
     match id & 0x3ff {
@@ -108,19 +109,19 @@ pub fn system_lang() -> &'static str {
     }
 }
 
-/// Чи мова інтерфейсу «Теки» — та сама, що й мова Windows (тоді назви з Windows, як-от назви
-/// властивостей файлів, можна показувати як є).
+/// Whether Teka's interface language is the same as the Windows language (then names from Windows, such as the names
+/// of file properties, can be shown as they are).
 pub fn matches_windows() -> bool {
     let id = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
     let win = match id & 0x3ff {
         0x09 => "en",
         _ => system_lang(),
     };
-    // system_lang дає «en» і для мов без перекладу — тоді Windows не англійською
+    // system_lang gives “en” for languages without a translation too — then Windows is not in English
     (win != "en" || id & 0x3ff == 0x09) && win == code()
 }
 
-/// Переклад тексту (або сам текст).
+/// Translation of a text (or the text itself).
 pub fn t(s: &str) -> &str {
     let i = CUR.load(Relaxed) as usize;
     if i == 0 {
@@ -129,12 +130,12 @@ pub fn t(s: &str) -> &str {
     tables()[i].get(s).copied().unwrap_or(s)
 }
 
-/// Заповнити шаблон з підстановками (як у `format!`) після перекладу. Аргументи — у порядку
-/// появи підстановок в українському шаблоні: кожне `{}` бере наступний, `{назва}` — один на назву
-/// (повтор тієї ж назви бере те саме значення). Переклад має містити ті самі підстановки, порядок
-/// може бути іншим. Підтримується точність `{:.1}`; `{{` і `}}` — дужки. Викликати через `tr!`.
+/// Fill a template with placeholders (as in `format!`) after the translation. The arguments go in the order in which
+/// the placeholders appear in the Ukrainian template: every `{}` takes the next one, `{name}` — one per name (a
+/// repeated name takes the same value). The translation must contain the same placeholders, the order may differ.
+/// The precision `{:.1}` is supported; `{{` and `}}` are braces. Call it through `tr!`.
 pub fn fmt(src: &str, args: &[&dyn std::fmt::Display]) -> String {
-    // українська розмітка: назва → номер аргументу, позиційні — по черзі
+    // the Ukrainian markup: name → number of the argument, positional ones — in turn
     let mut names: Vec<(&str, usize)> = Vec::new();
     let mut pos: Vec<usize> = Vec::new();
     let mut next = 0;
@@ -180,7 +181,7 @@ pub fn fmt(src: &str, args: &[&dyn std::fmt::Display]) -> String {
     out
 }
 
-/// Підстановки шаблону: (назва, формат); `{{`/`}}` пропускаються.
+/// Placeholders of a template: (name, format); `{{`/`}}` are skipped.
 fn holes(s: &str) -> Vec<(&str, &str)> {
     let mut out = Vec::new();
     let mut rest = s;
@@ -198,8 +199,8 @@ fn holes(s: &str) -> Vec<(&str, &str)> {
     out
 }
 
-/// Однина / кілька / багато: українські форми — ключі перекладу (кожна форма перекладається
-/// відповідною формою мови: польською — теж три, іншими — «кілька» = «багато» = множина).
+/// One / a few / many: the Ukrainian forms are translation keys (each form is translated by the matching form of the
+/// language: Polish has three as well, in the others “a few” = “many” = the plural).
 pub fn plural_word<'a>(n: usize, one: &'a str, few: &'a str, many: &'a str) -> &'a str {
     t(match plural_form(code(), n) {
         0 => one,
@@ -208,7 +209,7 @@ pub fn plural_word<'a>(n: usize, one: &'a str, few: &'a str, many: &'a str) -> &
     })
 }
 
-/// Форма числа для мови: 0 — однина, 1 — «кілька», 2 — «багато».
+/// Number form for a language: 0 — one, 1 — “a few”, 2 — “many”.
 fn plural_form(code: &str, n: usize) -> u8 {
     let (d, h) = (n % 10, n % 100);
     let few = (2..=4).contains(&d) && !(12..=14).contains(&h);
@@ -223,9 +224,9 @@ fn plural_form(code: &str, n: usize) -> u8 {
     }
 }
 
-/// `t` як макрос для коротшого запису в довгих виразах.
-/// `tr!("Текст")` — переклад (`&str`); `tr!("Шаблон {} {name}", a, name)` — переклад із підстановками
-/// (`String`), аргументи — у порядку появи підстановок (див. `fmt`).
+/// `t` as a macro for shorter writing in long expressions.
+/// `tr!("Текст")` — a translation (`&str`); `tr!("Шаблон {} {name}", a, name)` — a translation with placeholders
+/// (`String`), the arguments go in the order of the placeholders (see `fmt`).
 #[macro_export]
 macro_rules! tr {
     ($s:literal) => {
@@ -249,7 +250,7 @@ mod tests {
 
     #[test]
     fn fill_template() {
-        // українська (без перекладу): позиційні, названі, повтор назви, точність, дужки
+        // Ukrainian (without translation): positional, named, a repeated name, precision, braces
         assert_eq!(fmt("{} з {n} ({n}) {:.1} {{x}}", &[&3, &"a", &2.25]), "3 з a (a) 2.2 {x}");
         assert_eq!(holes("{a} {} {b:.2}"), vec![("a", ""), ("", ""), ("b", ".2")]);
     }
@@ -263,14 +264,14 @@ mod tests {
         assert_eq!(f("de", &[0, 1, 2]), [2, 0, 2]);
     }
 
-    /// Кожна мова перекладає ті самі рядки, що й англійська, з тими самими підстановками.
+    /// Every language translates the same lines as English, with the same placeholders.
     #[test]
     fn languages_match_english() {
         let en = parse("en", LANGS[1].2);
         for l in &LANGS[2..] {
             let m = parse(l.0, l.2);
             let mut bad: Vec<String> = en.keys().filter(|k| !m.contains_key(*k)).map(|k| format!("немає: {k}")).collect();
-            // лише справжні підстановки: у прикладах коду (Rhai) фігурні дужки — це блоки
+            // only real placeholders: in code examples (Rhai) curly braces are blocks
             let real = |s: &str| -> Vec<(String, String)> {
                 let mut v: Vec<_> = holes(s)
                     .into_iter()
@@ -296,7 +297,7 @@ mod tests {
         }
     }
 
-    /// Кожен рядок, обгорнутий у `t("…")`/`tr!("…")` у коді, має англійський переклад.
+    /// Every string wrapped in `t("…")`/`tr!("…")` in the code has an English translation.
     #[test]
     fn english_is_complete() {
         let en = parse("en", LANGS[1].2);
@@ -327,13 +328,13 @@ mod tests {
         assert!(missing.is_empty(), "немає перекладу ({}):\n{}", missing.len(), missing.join("\n"));
     }
 
-    /// Рядки в `t("…")` і `tr!("…"` (з розкритими `\n`).
+    /// Strings in `t("…")` and `tr!("…"` (with `\n` expanded).
     fn wrapped(text: &str) -> Vec<String> {
         let mut out = Vec::new();
         for pat in ["t(\"", "tr!(\""] {
             let mut rest = text;
             while let Some(i) = rest.find(pat) {
-                // лише окремий виклик: перед `t(` не має бути літери (`format(`, `get(`…)
+                // only a separate call: there must be no letter before `t(` (`format(`, `get(`…)
                 let before = rest[..i].chars().last();
                 rest = &rest[i + pat.len()..];
                 if pat == "t(\"" && before.is_some_and(|c| c.is_alphanumeric() || c == '_') {

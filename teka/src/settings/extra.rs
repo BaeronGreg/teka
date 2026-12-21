@@ -1,5 +1,5 @@
-//! Сторінки налаштувань 18–24: псевдоніми, типи файлів, власні стовпці, власні панелі, події,
-//! контекстне меню, зовнішні декодери (винесено з settings.rs, 0.33).
+//! Settings pages 18–24: aliases, file types, custom columns, custom toolbars, events, context menu, external
+//! decoders (moved out of settings.rs, 0.33).
 
 use super::*;
 
@@ -116,7 +116,7 @@ impl SettingsWin {
                             .collect();
                         list.sort_by_key(|x| (x.0, x.1));
                         let list: Vec<String> = list.into_iter().map(|x| x.2).collect();
-                        // довгий список — у боксі зі своєю смугою прокрутки; кнопки порядку — під ним
+                        // a long list is in a box with its own scrollbar; the order buttons are under it
                         let long = list.len() > 12;
                         let mv = egui::Frame::group(ui.style()).show(ui, |ui| {
                         egui::ScrollArea::vertical().id_salt(("ctx-box", *kind)).max_height(if long { 300.0 } else { f32::INFINITY }).auto_shrink([false, true]).show(ui, |ui| {
@@ -215,8 +215,8 @@ impl SettingsWin {
                         let bar = format!("bar{bi}");
                         ui.horizontal_wrapped(|ui| {
                             for (k, id) in b.items.iter().enumerate() {
-                                // без вкладеної рамки: інакше рядок не переноситься й розпирає вікно.
-                                // однакових пунктів (роздільників) може бути кілька — ключ за місцем
+                                // without a nested frame: otherwise the row does not wrap and stretches the window.
+                                // There may be several equal items (separators) — the key is by the place
                                 reorder::row(ui, PREFS, &bar, &k.to_string(), RichText::new(crate::userbars::label(id)), false);
                                 if ui.small_button("✕").on_hover_text(crate::i18n::t("Прибрати")).clicked() {
                                     remove_item = Some(k);
@@ -248,7 +248,7 @@ impl SettingsWin {
                                 });
                             });
                             ui.menu_button(crate::i18n::t("+ Пункт меню ▾"), |ui| {
-                                // пункти вбудованих меню «Файл»…«Налаштування», за меню
+                                // items of the built-in menus “File”…“Settings”, by menu
                                 let cat = crate::app::menu_catalog();
                                 if cat.is_empty() {
                                     ui.label(crate::i18n::t("(порожньо)"));

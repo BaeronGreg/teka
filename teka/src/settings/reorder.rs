@@ -1,21 +1,21 @@
-//! Порядок у списках (0.46.35): клік вибирає пункт, а пересувають його дві кнопки під
-//! списком — замість стрілок біля кожного рядка; або перетягнути за значок «⠿».
+//! Order in lists (0.46.35): a click selects an item, and two buttons under the list move it — instead of arrows
+//! next to every row; or drag it by the “⠿” icon.
 
 use eframe::egui::{self, RichText, Response, Sense, Ui};
 
-/// Вибраний пункт вікна `scope` (налаштування, «Формат теки»).
+/// The selected item of the window `scope` (settings, “Folder format”).
 #[derive(Clone, Default)]
 struct Picked {
     list: String,
     key: String,
-    /// Натиснута кнопка: −1 — вище, 1 — нижче.
+    /// The pressed button: −1 — up, 1 — down.
     want: i32,
     can: (bool, bool),
-    /// Кадр, у якому пункт востаннє показано: для згорнутого списку чи іншої сторінки кнопки вимкнені.
+    /// The frame in which the item was last shown: for a collapsed list or another page the buttons are disabled.
     pass: u64,
-    /// Перетягнуто мишею: (звідки, куди).
+    /// Dragged with the mouse: (from, to).
     drag: Option<(usize, usize)>,
-    /// Щойно пересунуто — прокрутити до нього.
+    /// Just moved — scroll to it.
     moved: bool,
 }
 
@@ -31,19 +31,19 @@ fn store(ctx: &egui::Context, scope: &'static str, p: Picked) {
     ctx.data_mut(|d| d.insert_temp(id(scope), p));
 }
 
-/// Вибрати пункт `key` списку `list`.
+/// Select the item `key` of the list `list`.
 pub fn select(ctx: &egui::Context, scope: &'static str, list: &str, key: &str) {
     store(ctx, scope, Picked { list: list.into(), key: key.into(), moved: load(ctx, scope).moved, ..Default::default() });
     ctx.request_repaint();
 }
 
-/// Назва пункту, яку можна вибрати кліком; `full` — на всю решту ширини.
+/// Name of an item that can be selected with a click; `full` — over the whole remaining width.
 pub fn row(ui: &mut Ui, scope: &'static str, list: &str, key: &str, text: RichText, full: bool) -> Response {
     let pl = crate::theme::pal();
     let mut p = load(ui.ctx(), scope);
     let sel = p.list == list && p.key == key;
     let name = text.text().to_string();
-    // у таблиці (`Grid`) ширина стовпця береться з минулого кадру — обрізати за нею не можна
+    // in a table (`Grid`) the column width comes from the previous frame — do not cut by it
     let wrap = if full { egui::TextWrapMode::Truncate } else { egui::TextWrapMode::Extend };
     let galley = egui::WidgetText::from(text).into_galley(ui, Some(wrap), (ui.available_width() - 12.0).max(40.0), egui::TextStyle::Body);
     let w = if full { ui.available_width() } else { galley.size().x + 12.0 };
@@ -66,10 +66,10 @@ pub fn row(ui: &mut Ui, scope: &'static str, list: &str, key: &str, text: RichTe
     r
 }
 
-/// Пункт, який тягнуть: (список, місце, ключ).
+/// The item being dragged: (list, place, key).
 struct Drag(String, usize, String);
 
-/// Значок «⠿» на початку рядка — за нього пункт перетягують.
+/// The “⠿” icon at the start of a row — the item is dragged by it.
 pub fn grip(ui: &mut Ui, list: &str, i: usize, key: &str) {
     let id = egui::Id::unique(("reorder-grip", list, key));
     let h = ui.dnd_drag_source(id, Drag(list.into(), i, key.into()), |ui| {
@@ -80,7 +80,7 @@ pub fn grip(ui: &mut Ui, list: &str, i: usize, key: &str) {
     h.response.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(crate::i18n::t("Перетягніть, щоб змінити порядок"));
 }
 
-/// Рядок `i` (смуга `y` на всю ширину) як місце, куди кидають пункт того ж списку.
+/// The row `i` (the strip `y` over the whole width) as a place where an item of the same list is dropped.
 pub fn target(ui: &Ui, scope: &'static str, list: &str, i: usize, y: egui::Rangef) {
     let ctx = ui.ctx();
     let Some(d) = egui::DragAndDrop::payload::<Drag>(ctx).filter(|d| d.0 == list) else { return };
@@ -101,7 +101,7 @@ pub fn target(ui: &Ui, scope: &'static str, list: &str, i: usize, y: egui::Range
     }
 }
 
-/// Переставити пункт: забрати з місця `a`, поставити на місце `b`.
+/// Move an item: take it from the place `a`, put it at the place `b`.
 pub fn shift<T>(v: &mut Vec<T>, (a, b): (usize, usize)) {
     if a < v.len() && b < v.len() {
         let x = v.remove(a);
@@ -109,11 +109,11 @@ pub fn shift<T>(v: &mut Vec<T>, (a, b): (usize, usize)) {
     }
 }
 
-/// Після списку (в його ж області прокрутки): звідки й куди переставити пункт (`shift`). `keys` — пункти в порядку показу,
-/// перші `fixed` не рухаються.
+/// After the list (in its own scroll area): from where and to where to move an item (`shift`). `keys` — the items in
+/// display order, the first `fixed` do not move.
 pub fn moved(ui: &Ui, scope: &'static str, list: &str, keys: &[String], fixed: usize) -> Option<(usize, usize)> {
     let ctx = ui.ctx();
-    // тягнуть до краю видимої частини — прокручувати список
+    // dragging to the edge of the visible part — scroll the list
     if egui::DragAndDrop::payload::<Drag>(ctx).is_some_and(|d| d.0 == list) {
         if let Some(pos) = ctx.pointer_interact_pos() {
             let c = ui.clip_rect();
@@ -151,7 +151,7 @@ pub fn moved(ui: &Ui, scope: &'static str, list: &str, keys: &[String], fixed: u
     to.map(|t| (i, t))
 }
 
-/// Дві кнопки під списком `list` для вибраного в ньому пункту; `side` — список іде зліва направо.
+/// Two buttons under the list `list` for the item selected in it; `side` — the list goes from left to right.
 pub fn buttons(ui: &mut Ui, scope: &'static str, list: &str, side: bool) {
     let p = load(ui.ctx(), scope);
     let live = p.list == list && p.pass + 2 >= ui.ctx().cumulative_pass_nr();

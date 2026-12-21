@@ -2,7 +2,7 @@
 name = "teka"
 version = "0.49.4"
 edition = "2021"
-description = "Тека — двопанельний файловий менеджер українською"
+description = "Teka — a two-pane file manager for Windows"
 
 [[bin]]
 name = "Teka"
@@ -10,7 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "accesskit", "clipboard"] }
-# значки (🖥 📁 🗑 ⓘ…) — з 0.37 окрема фіча
+# icon glyphs (🖥 📁 🗑 ⓘ…) are a separate feature since 0.37
 egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }
 egui_extras = "0.37"
 # only for `LAST_DRAG_KEY_STATE` of the patched copy (which mouse button drags files into the window)
@@ -21,14 +21,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = { version = "1", default-features = false, features = ["std", "unicode"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
-# власний читач змісту ZIP (0.46.3): розпакування й контрольна сума — ті самі, що в zip
+# our own reader of ZIP contents (0.46.3): the same decompression and checksum as in zip
 flate2 = "1"
 crc32fast = "1"
 ssh2 = "0.9.7"
 windows-core = "0.101.0"
 windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Graphics_Gdi", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_WindowsAndMessaging", "Win32_Storage_EnhancedStorage", "Win32_Graphics_Imaging", "Win32_System_Ole", "Win32_System_Registry", "Win32_UI_Controls", "Win32_Web_InternetExplorer", "Win32_System_SystemServices"] }
 resvg = "0.50.0"
-# сценарії власних кнопок (0.30)
+# scripts of custom buttons (0.30)
 rhai = "1"
 
 [dependencies.windows-sys]
@@ -76,8 +76,8 @@ lto = "fat"
 codegen-units = 1
 strip = true
 
-# winit 0.30.13 з латкою: обробник TaskbarCreated тримав замок стану вікна під час виклику
-# ITaskbarList і зависав під час автозапуску (0.46.29) — див. vendor/winit/TEKA-PATCH.md
+# winit 0.30.13 with a patch: the TaskbarCreated handler held the window state lock while calling
+# ITaskbarList and hung at autostart (0.46.29) — see vendor/winit/TEKA-PATCH.md
 [patch.crates-io]
 winit = { path = "vendor/winit" }
 # a hook in place of SwapBuffers (`src/present.rs`) — see vendor/eframe/TEKA-PATCH.md

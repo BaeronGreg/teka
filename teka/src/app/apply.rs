@@ -1,11 +1,11 @@
-//! Виконання дій (`Action`): диспетчер (обробники за темами — app/act_*.rs, 0.32).
-//! Частина `impl App`, винесена з app.rs (0.31).
+//! Running actions (`Action`): the dispatcher (handlers by topic — app/act_*.rs, 0.32). A part of `impl App` moved
+//! out of app.rs (0.31).
 
 use super::*;
 
 impl App {
     pub(super) fn apply(&mut self, a: Action, ctx: &egui::Context) {
-        // закріплена вкладка не змінює теку — перехід відкривається новою вкладкою
+        // a locked tab does not change its folder — the move opens in a new tab
         let a = match a {
             Action::Navigate(i, loc) if self.panes[i].tab().locked && loc != self.panes[i].tab().loc => Action::NewTab(i, loc),
             Action::Open(i, path, true) if self.panes[i].tab().locked && matches!(self.panes[i].tab().loc, Loc::Dir(_)) => Action::NewTab(i, Loc::Dir(path)),
@@ -15,7 +15,7 @@ impl App {
             },
             other => other,
         };
-        // гілки — за темами в app/act_*.rs; кожен обробник повертає дію, якщо вона не його
+        // the branches are by topic in app/act_*.rs; each handler returns the action if it is not its own
         let Some(a) = self.act_nav(a, ctx) else { return };
         let Some(a) = self.act_view(a, ctx) else { return };
         let Some(a) = self.act_files(a, ctx) else { return };

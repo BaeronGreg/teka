@@ -1,12 +1,11 @@
-//! «Каркас» головного вікна: рядок меню (Файл, Правка, FTP, Інструменти,
-//! Налаштування) з перемикачами вигляду й полем пошуку праворуч, панель інструментів зі значками
-//! Windows і випадними меню, панель обраного.
+//! The “frame” of the main window: the menu bar (File, Edit, FTP, Tools, Settings) with view toggles and the search
+//! field on the right, the toolbar with Windows icons and drop-down menus, the favorites bar.
 
 use super::*;
 use eframe::egui::Image;
 use super::menubar::*;
 
-/// Номери стокових значків Windows (SHSTOCKICONID).
+/// Numbers of the Windows stock icons (SHSTOCKICONID).
 pub mod si {
     pub const FOLDER: i32 = 3;
     pub const WORLD: i32 = 13;
@@ -32,7 +31,7 @@ pub(super) fn img(id: Option<TextureId>) -> Image<'static> {
     }
 }
 
-/// Розмір значків панелі інструментів (задається на кадр у `toolbar`).
+/// Size of the toolbar icons (set per frame in `toolbar`).
 static TB_ICON: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(22);
 
 pub(super) fn timg(id: Option<TextureId>) -> Image<'static> {
@@ -43,16 +42,16 @@ pub(super) fn timg(id: Option<TextureId>) -> Image<'static> {
     }
 }
 
-/// Кнопка панелі інструментів: значок + підпис, без рамки. Підпис лишається завжди:
-/// кнопки, що не вмістилися у вузьке вікно, переходять у меню «»» (`toolbar`).
-/// `TB_OVER` — кнопка малюється в цьому меню (значок 16 px, натискання закриває меню).
+/// A toolbar button: icon + label, no frame. The label always stays: buttons that do not fit a narrow window move to
+/// the “»” menu (`toolbar`).
+/// `TB_OVER` — the button is drawn in that menu (16 px icon, a click closes the menu).
 static TB_OVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn over() -> bool {
     TB_OVER.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Підпис кнопки з меню: у меню «»» — без «▾» (там підменю має власну стрілку).
+/// Label of a button with a menu: without “▾” in the “»” menu (a submenu there has its own arrow).
 pub(super) fn lbl(text: &str) -> &str {
     if over() {
         text.trim_end_matches('▾').trim_end()
@@ -61,9 +60,9 @@ pub(super) fn lbl(text: &str) -> &str {
     }
 }
 
-/// Кнопка-меню панелі інструментів для дій над вибраним: без виділення — тьмяна й не відкривається.
-/// Кнопка-меню панелі інструментів: у спокої без рамки (рамка — лише під курсором і поки меню
-/// відкрите), але з тими самими полями, що й звичайні кнопки. У меню «»» — звичайне підменю.
+/// A toolbar menu button for actions on the selection: without a selection it is dim and does not open. A toolbar
+/// menu button: no frame at rest (a frame only under the pointer and while the menu is open), but with the same
+/// padding as ordinary buttons. In the “»” menu — an ordinary submenu.
 pub(super) fn tmenu(ui: &mut Ui, ic: Image<'static>, text: &str, body: impl FnOnce(&mut Ui)) -> egui::Response {
     let text = crate::i18n::t(text.trim_end_matches('▾').trim_end()).to_string() + if text.ends_with('▾') { " ▾" } else { "" };
     let text = text.as_str();
@@ -81,12 +80,12 @@ pub(super) fn sel_menu(ui: &mut Ui, enabled: bool, ic: Image<'static>, text: &st
 }
 
 pub(super) fn tbtn(ui: &mut Ui, ic: Option<TextureId>, text: &str, tip: &str, enabled: bool) -> egui::Response {
-    // підпис зі старим символом на початку («⌨ Термінал») — значок з набору меню
+    // a label with an old symbol at the start (“⌨ Terminal”) — the icon from the menu set
     let (g, text) = crate::menuicons::split(text);
     let (text, tip) = (crate::i18n::t(text), crate::i18n::t(tip));
     let ic = ic.or_else(|| g.and_then(|n| crate::menuicons::icon(ui.ctx(), n, crate::menuicons::Tone::Text)));
-    // на панелі — з тими ж полями, що й кнопки з меню («Копіювати ▾»): усі кнопки одного розміру;
-    // рамка з'являється лише під курсором
+    // on the toolbar — with the same padding as the buttons with a menu (“Copy ▾”): all buttons have one size; the
+    // frame appears only under the pointer
     let r = ui.add_enabled(enabled, Button::image_and_text(timg(ic), text).frame(!over()).frame_when_inactive(false)).on_hover_text(tip).on_disabled_hover_text(tip);
     if over() && r.clicked() {
         ui.close();
@@ -94,8 +93,8 @@ pub(super) fn tbtn(ui: &mut Ui, ic: Option<TextureId>, text: &str, tip: &str, en
     r
 }
 
-/// Що вміщується на панелі: ширини кнопок (з минулого кадру; `None` — ще не міряли) →
-/// скільки перших кнопок показати. Решта йде в меню «»», для якого лишається `more` точок.
+/// What fits on the toolbar: widths of the buttons (from the previous frame; `None` — not measured yet) → how many
+/// of the first buttons to show. The rest goes to the “»” menu, for which `more` points are left.
 pub(super) fn fit_count(widths: &[Option<f32>], avail: f32, more: f32) -> usize {
     let total: f32 = widths.iter().map(|w| w.unwrap_or(0.0)).sum();
     if total <= avail {
@@ -103,7 +102,7 @@ pub(super) fn fit_count(widths: &[Option<f32>], avail: f32, more: f32) -> usize 
     }
     let (mut used, mut n) = (0.0, 0);
     for w in widths {
-        // кнопку, якої ще не міряли (щойно додана), рахуємо приблизно
+        // a button that has not been measured yet (just added) is counted approximately
         let w = w.unwrap_or(120.0);
         if used + w > avail - more {
             break;
@@ -114,8 +113,7 @@ pub(super) fn fit_count(widths: &[Option<f32>], avail: f32, more: f32) -> usize 
     n
 }
 
-/// Перемикач-значок.
-/// Перемикач у рядку меню: значок з набору меню (`menuicons`), увімкнений — з рамкою.
+/// An icon toggle. A toggle in the menu bar: an icon from the menu set (`menuicons`), when on — with a frame.
 pub(super) fn toggle(ui: &mut Ui, on: bool, icon: &'static str, tip: &str) -> bool {
     let b = match crate::menuicons::icon(ui.ctx(), icon, crate::menuicons::Tone::Text) {
         Some(t) => Button::image(Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0)))),
@@ -127,14 +125,14 @@ pub(super) fn toggle(ui: &mut Ui, on: bool, icon: &'static str, tip: &str) -> bo
 impl App {
     pub(super) fn toolbar(&mut self, root: &mut egui::Ui) {
         let ctx = root.ctx().clone();
-        // розмір: (значок, відступи кнопки, шрифт)
+        // size: (icon, button padding, font)
         let (isz, pad, font) = match self.toolbar_size {
             0 => (16.0, vec2(4.0, 2.0), 14.0),
             2 => (30.0, vec2(12.0, 8.0), 16.0),
             _ => (22.0, vec2(9.0, 5.0), 15.0),
         };
         TB_ICON.store(isz as u32, std::sync::atomic::Ordering::Relaxed);
-        // значки з того ж набору, що й у меню (Lucide), у кольорі за змістом дії
+        // icons from the same set as in the menu (Lucide), coloured by the meaning of the action
         use crate::menuicons::Tone;
         let ic = |n: &'static str, t: Tone| crate::menuicons::icon(&ctx, n, t);
         let (i_copy, i_move) = (ic("copy", Tone::Blue), ic("move", Tone::Blue));
@@ -154,7 +152,7 @@ impl App {
         let i_run = ic("play", Tone::Green);
         let p = self.active;
         let has_sel = !self.sel().is_empty();
-        // що можна зробити саме тут: кнопка яскрава лише коли її дія має над чим працювати
+        // what can be done right here: a button is bright only when its action has something to work on
         let (can_newdir, can_props, can_zip, can_slides) = {
             let t = self.tab(p);
             let newdir = matches!(t.loc, Loc::Dir(_) | Loc::Ftp(..));
@@ -165,7 +163,7 @@ impl App {
                 _ => has_sel,
             };
             let zip = matches!(t.loc, Loc::Archive(..)) || (has_sel && matches!(t.loc, Loc::Dir(_)));
-            // перші 5000 елементів — щоб не перебирати щокадру величезну теку
+            // the first 5000 items — not to go through a huge folder every frame
             let slides = !matches!(t.loc, Loc::ThisPc) && t.view_paths().take(5000).enumerate().any(|(i, e)| i == 4999 || (!e.is_dir && crate::imaging::is_image(&e.path)));
             (newdir, props, zip, slides)
         };
@@ -189,9 +187,10 @@ impl App {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     let a = &mut self.actions;
                     let custom = &self.custom;
-                    // рамки кнопок (видно під курсором) майже впритул; відстань між підписами дають поля кнопок
+                    // the button frames (visible under the pointer) are almost edge to edge; the padding of the
+                    // buttons gives the distance between the labels
                     let gap = 2.0;
-                    // одна кнопка панелі; та сама функція малює її і в меню «»» (TB_OVER)
+                    // one toolbar button; the same function draws it in the “»” menu too (TB_OVER)
                     let draw = |ui: &mut Ui, a: &mut Vec<Action>, id: &str| {
                         match id {
                             "copy" => {
@@ -275,18 +274,18 @@ impl App {
                         }
                     };
                     let items: Vec<String> = crate::settings::toolbar_items(&self.toolbar_order, custom).into_iter().filter(|id| show(id)).collect();
-                    // ширини кнопок з минулого кадру → що вміщується; решта — у меню «»»
+                    // widths of the buttons from the previous frame → what fits; the rest goes to the “»” menu
                     let wid = egui::Id::unique(("tb-widths", self.toolbar_size));
                     let mut cache: std::collections::HashMap<String, f32> = ui.ctx().data(|d| d.get_temp(wid)).unwrap_or_default();
                     let help_w = cache.get("#help").copied().unwrap_or(isz + 100.0);
-                    // місце під прогрес копіювання, назву завдання чи повідомлення (жовтий текст):
-                    // кнопки на цей час відступають у меню «»», а не опиняються під написом
+                    // room for the copy progress, the name of a job or a message (yellow text): the buttons retreat
+                    // into the “»” menu meanwhile instead of ending up under the text
                     let msg = self.status.as_ref().is_some_and(|(_, t)| t.elapsed() < Duration::from_secs(6));
-                    // хід копіювання на панелі — якщо так вибрано або вікно сховали
+                    // copy progress on the toolbar — if chosen so, or the window was hidden
                     let copy_now = crate::copier::current();
                     let copy_here = copy_now.as_ref().is_some_and(|p| !self.copy_win.shown(p, self.nav.copy_progress == 0));
                     let busy_w = if copy_here {
-                        36.0 // кільце ходу копіювання
+                        36.0 // the copy progress ring
                     } else if self.jobs.busy() > 0 || msg {
                         220.0
                     } else {
@@ -297,13 +296,13 @@ impl App {
                     let n_fit = fit_count(&widths, ui.available_width() - help_w - busy_w - 8.0, more_w);
                     let used: f32 = widths[..n_fit].iter().map(|w| w.unwrap_or(0.0)).sum::<f32>() + if n_fit < items.len() { more_w } else { 0.0 };
                     let mut help_now = help_w;
-                    // праворуч: довідка й стан завдань
+                    // on the right: help and the state of the jobs
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let x_right = ui.cursor().max.x;
                         let hr = tmenu(ui, timg(i_help), crate::i18n::t("Довідка"), |ui| {
                             let ic = crate::menuicons::icon(ui.ctx(), "book-open", crate::menuicons::Tone::Blue);
                             if crate::menuicons::item(ui, true, ic, crate::i18n::t("Де що шукати (довідник)"), "").clicked() {
-                                // довідник — на GitHub: українською або, для інших мов, англійською
+                                // the user guide is on GitHub: in Ukrainian or, for other languages, in English
                                 let file = if crate::i18n::is_uk() { "GUIDE.md" } else { "GUIDE.en.md" };
                                 crate::win::open_url(&format!("https://github.com/{}/blob/main/{file}", crate::update::REPO));
                                 ui.close();
@@ -317,8 +316,8 @@ impl App {
                         help_now = x_right - ui.cursor().max.x;
                         let busy = self.jobs.busy();
                         if let Some(pr) = copy_now.filter(|_| copy_here) {
-                            // власне копіювання на панелі — кільце з відсотком (≈ 30 px): клік — вікно ходу,
-                            // наведення — підказка, права кнопка — пауза, скасування, вікно
+                            // our own copying on the toolbar — a ring with the percentage (≈ 30 px): click — the
+                            // progress window, hover — a tooltip, right button — pause, cancel, window
                             use std::sync::atomic::Ordering::Relaxed;
                             let paused = pr.paused.load(Relaxed);
                             let f = pr.fraction();
@@ -327,13 +326,14 @@ impl App {
                             let txt = crate::tr!("{} {}/{} · {}/с{eta}", title, pr.files_done.load(Relaxed), pr.files_total.load(Relaxed), crate::model::fmt_size(pr.speed() as u64), eta);
                             let cur = pr.current.lock().unwrap().clone();
                             let pl = crate::theme::pal();
-                            // стан: іде / пауза / чекає відповіді «файл уже існує»
+                            // state: running / paused / waiting for the answer to “file already exists”
                             let failing = pr.failure.lock().unwrap().is_some();
                             let asking = pr.conflict.lock().unwrap().is_some() || failing;
                             let stopped = paused || asking;
                             let mut tint = if stopped { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
                             if stopped {
-                                // кільце, що зупинилося, повільно «дихає» — видно, що копіювання стоїть
+                                // a ring that has stopped slowly “breathes” — it is visible that the copying stands
+                                // still
                                 let t = ui.input(|i| i.time);
                                 tint = tint.gamma_multiply(0.55 + 0.45 * (0.5 + 0.5 * (t * 3.0).sin() as f32));
                                 ui.ctx().request_repaint_after(Duration::from_millis(50));
@@ -346,7 +346,7 @@ impl App {
                             let (c, rad) = (r.center(), 11.5);
                             p.circle_stroke(c, rad, egui::Stroke::new(3.0, pl.bar_bg));
                             if f > 0.0 {
-                                // дуга від верху за годинниковою стрілкою
+                                // an arc from the top clockwise
                                 let n = ((f * 48.0).ceil() as usize).max(2);
                                 let pts: Vec<egui::Pos2> = (0..=n)
                                     .map(|i| {
@@ -356,8 +356,9 @@ impl App {
                                     .collect();
                                 p.add(egui::Shape::line(pts, egui::Stroke::new(3.0, tint)));
                             }
-                            // усередині — значок дії (копіювання / переміщення), при питанні — файл зі знаком питання;
-                            // на паузі значок той самий, але жовтий (значок паузи читався б як кнопка «поставити на паузу»)
+                            // inside — the icon of the action (copying / moving), for a question — a file with a
+                            // question mark; when paused the icon is the same but yellow (a pause icon would read as
+                            // a “pause” button)
                             let icon = if failing { "triangle-alert" } else if asking { "file-question" } else if pr.mv { "move" } else { "copy" };
                             if let Some(t) = crate::menuicons::icon_color(ui.ctx(), icon, if stopped { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.text }) {
                                 p.image(t, egui::Rect::from_center_size(c, vec2(12.0, 12.0)), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
@@ -397,7 +398,7 @@ impl App {
                             ui.ctx().request_repaint_after(Duration::from_millis(300));
                         } else if let Some((s, t)) = &self.status {
                             if t.elapsed() < Duration::from_secs(6) && ui.available_width() - used > 40.0 {
-                                // не ширше 360 точок — інакше напис наїжджає на кнопки
+                                // no wider than 360 points — otherwise the text runs over the buttons
                                 let w = (ui.available_width() - used).clamp(0.0, 360.0);
                                 ui.allocate_ui(vec2(w, 20.0), |ui| {
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -443,7 +444,7 @@ impl App {
             });
     }
 
-    /// Панель обраного: теки-кнопки; праворуч «Інше обране» і «Швидкий доступ».
+    /// The favorites bar: folder buttons; on the right “Other favorites” and “Quick access”.
     pub(super) fn fav_bar(&mut self, root: &mut egui::Ui) {
         let ctx = root.ctx().clone();
         let p = self.active;
@@ -496,7 +497,8 @@ impl App {
                                 }
                             });
                             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                                // вузьке вікно: зайве обрізається, а не наїжджає на кнопки праворуч
+                                // narrow window: the excess is cut off instead of running over the buttons on the
+                                // right
                                 ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
                                 if favs.is_empty() {
                                     ui.add(
@@ -509,7 +511,7 @@ impl App {
                                         .truncate(),
                                     );
                                 }
-                                // відступ між теками; ті, що не вміщуються, — у меню «»» в кінці
+                                // space between the folders; those that do not fit go to the “»” menu at the end
                                 ui.spacing_mut().item_spacing.x = 10.0;
                                 let font = egui::TextStyle::Button.resolve(ui.style());
                                 let pad = ui.spacing().button_padding.x * 2.0 + ui.spacing().icon_spacing + 16.0;
@@ -556,7 +558,7 @@ impl App {
                         });
                     })
                     .response;
-                // перетягування тек на панель — додати в обране
+                // dragging folders onto the bar — add to favorites
                 if let Some(dirs) = dragging {
                     if !dirs.is_empty() && r.contains_pointer() {
                         ui.painter().rect_stroke(r.rect, 2.0, egui::Stroke::new(1.5_f32, accent()), egui::StrokeKind::Inside);
@@ -570,7 +572,7 @@ impl App {
             });
     }
 
-    /// Власні панелі інструментів (0.29): зверху, знизу, ліворуч або плаваючі (меню — у `menu_bar`).
+    /// Custom toolbars (0.29): at the top, bottom, left or floating (menus — in `menu_bar`).
     pub(super) fn user_bars(&mut self, root: &mut egui::Ui) {
         use crate::userbars::{BOTTOM, FLOAT, LEFT, TOP};
         let bars: Vec<(usize, String, u8, Vec<String>)> =
@@ -648,15 +650,15 @@ mod tests {
     #[test]
     fn toolbar_overflow() {
         let w = [Some(100.0), Some(100.0), Some(100.0), Some(100.0)];
-        // усе вміщується — меню «»» не потрібне
+        // everything fits — no “»” menu needed
         assert_eq!(fit_count(&w, 400.0, 30.0), 4);
-        // не вміщується: місце ще й під «»»
+        // does not fit: room for “»” is needed as well
         assert_eq!(fit_count(&w, 399.0, 30.0), 3);
         assert_eq!(fit_count(&w, 320.0, 30.0), 2);
         assert_eq!(fit_count(&w, 50.0, 30.0), 0);
-        // ширини ще не міряли (перший кадр) — малюємо все
+        // the widths have not been measured yet (first frame) — draw everything
         assert_eq!(fit_count(&[None, None], 10.0, 30.0), 2);
-        // невідома кнопка серед відомих рахується приблизно (120)
+        // an unknown button among known ones is counted approximately (120)
         assert_eq!(fit_count(&[Some(100.0), None, Some(500.0)], 300.0, 30.0), 2);
     }
 }

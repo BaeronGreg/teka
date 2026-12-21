@@ -1,18 +1,18 @@
-//! COM, мініатюри, текст у кодових сторінках.
+//! COM, thumbnails, text in code pages.
 
 use super::*;
 
-// ---------------------------------------------------------------- мініатюри, текст
+// ---------------------------------------------------------------- thumbnails, text
 
-/// COM у режимі STA для поточного потоку.
+/// COM in STA mode for the current thread.
 pub fn com_init() {
     unsafe {
         CoInitializeEx(null(), 2);
     }
 }
 
-/// Мініатюра або велика іконка файлу через IShellItemImageFactory (потік має бути з COM).
-/// Повертає (ширина, висота, RGBA, премультипліковано?).
+/// A thumbnail or a big icon of a file through IShellItemImageFactory (the thread must have COM). Returns (width,
+/// height, RGBA, whether premultiplied).
 pub fn thumbnail(path: &Path, size: i32) -> Option<(usize, usize, Vec<u8>, bool)> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::SIZE;
@@ -59,12 +59,12 @@ pub(super) unsafe fn hbitmap_rgba(hbm: *mut c_void) -> Option<(usize, usize, Vec
     Some((w as usize, h as usize, px, has_alpha))
 }
 
-/// Байти в рядок у кодовій сторінці ANSI системи (для старих текстових файлів, напр. cp1251).
+/// Bytes to a string in the system's ANSI code page (for old text files, e.g. cp1251).
 pub fn decode_ansi(bytes: &[u8]) -> String {
     decode_cp(bytes, 0)
 }
 
-/// Байти в кодовій сторінці `cp` (0 — ANSI, 1 — OEM, або номер, напр. 866) → текст.
+/// Bytes in the code page `cp` (0 — ANSI, 1 — OEM, or a number, e.g. 866) → text.
 pub fn decode_cp(bytes: &[u8], cp: u32) -> String {
     use windows_sys::Win32::Globalization::MultiByteToWideChar;
     if bytes.is_empty() {

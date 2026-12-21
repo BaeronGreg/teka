@@ -1,17 +1,17 @@
-//! Кілька вікон «Теки» (0.28): Ctrl+N — нове вікно з власними панелями,
-//! деревом і розкладкою в тому ж процесі. Налаштування, мітки, колекції, журнал і черга операцій — спільні.
+//! Several Teka windows (0.28): Ctrl+N — a new window with its own panes, tree and layout in the same process. The
+//! settings, labels, collections, log and operation queue are shared.
 //!
-//! Як це працює: стан вікна (`WinState`) головне вікно тримає прямо в полях `App`. Щоб намалювати
-//! друге вікно, його стан обмінюється з полями `App` (`swap_win`), а стан головного тим часом
-//! лежить у `App::parked`. Тож увесь код, що працює з `self.panes`/`self.active`, без змін діє
-//! у вікні, яке зараз малюється. Фонові опитування (пошук, стовпці, розміри, зміни на диску)
-//! проходять по панелях усіх вікон — макрос `all_panes!`.
+//! How it works: the main window keeps its state (`WinState`) right in the fields of `App`. To draw a second window,
+//! its state is swapped with the fields of `App` (`swap_win`), and the state of the main one meanwhile lies in
+//! `App::parked`. So all code that works with `self.panes`/`self.active` acts without changes in the window being
+//! drawn. Background polls (search, columns, sizes, changes on disk) go through the panes of all windows — the macro
+//! `all_panes!`.
 
 use super::*;
 
-/// Стан одного вікна (див. опис модуля).
+/// State of one window (see the module description).
 pub(crate) struct WinState {
-    /// 0 — головне вікно, далі — порядкові номери нових вікон.
+    /// 0 — the main window, then the ordinal numbers of the new windows.
     pub id: u32,
     pub open: bool,
     title_themed: bool,
@@ -36,7 +36,7 @@ pub(crate) struct WinState {
 }
 
 impl WinState {
-    /// Видимі панелі цього (не поточного) вікна.
+    /// Visible panes of this (not the current) window.
     pub(super) fn visible(&self) -> Vec<usize> {
         if self.dual {
             vec![0, 1]
@@ -46,7 +46,7 @@ impl WinState {
     }
 }
 
-/// Усі панелі всіх вікон (поточного, інших і «запаркованого» головного).
+/// All panes of all windows (the current one, the others and the “parked” main one).
 macro_rules! all_panes {
     ($s:expr) => {
         $s.panes.iter_mut().chain($s.wins.iter_mut().chain($s.parked.iter_mut()).flat_map(|w| w.panes.iter_mut()))
@@ -55,7 +55,7 @@ macro_rules! all_panes {
 pub(crate) use all_panes;
 
 impl App {
-    /// Обміняти стан вікна з полями `App`.
+    /// Swap the state of a window with the fields of `App`.
     fn swap_win(&mut self, w: &mut WinState) {
         use std::mem::swap;
         swap(&mut self.panes, &mut w.panes);
@@ -78,17 +78,17 @@ impl App {
         swap(&mut self.menu_from_key, &mut w.menu_from_key);
     }
 
-    /// Номер вікна, що зараз малюється (0 — головне).
+    /// Number of the window being drawn (0 — the main one).
     pub(super) fn cur_win(&self) -> u32 {
         self.cur_win
     }
 
-    /// Чи малюється зараз друге (не головне) вікно.
+    /// Whether a second (not the main) window is being drawn now.
     pub(super) fn in_secondary(&self) -> bool {
         self.parked.is_some()
     }
 
-    /// Стан головного вікна для збереження: (панелі, активна, дві панелі, дерево, перегляд, пошук).
+    /// State of the main window for saving: (panes, the active one, two panes, tree, preview, search).
     pub(super) fn main_state(&self) -> (&[Pane; 2], usize, bool, bool, bool, bool) {
         match &self.parked {
             Some(w) => (&w.panes, w.active, w.dual, w.show_tree, w.show_viewer, w.find_open),
@@ -96,7 +96,7 @@ impl App {
         }
     }
 
-    /// Ctrl+N: нове вікно з тими самими теками, що в поточному.
+    /// Ctrl+N: a new window with the same folders as the current one.
     pub(super) fn new_window(&mut self) {
         let mk = |t: &Tab| Pane { tabs: vec![Tab::new(t.loc.clone(), t.fmt.clone())], active: 0 };
         self.next_win += 1;
@@ -104,7 +104,7 @@ impl App {
         self.sizes_dirty = true;
     }
 
-    /// Другі вікна для збереження (0.29): усі, крім головного, — і те, що зараз малюється.
+    /// Second windows for saving (0.29): all except the main one, including the one being drawn now.
     pub(super) fn extra_windows(&self) -> Vec<crate::config::LayoutSave> {
         let save = |panes: &[Pane; 2], active: usize, dual: bool, tree: bool| crate::config::LayoutSave {
             name: String::new(),
@@ -126,7 +126,7 @@ impl App {
     }
 }
 
-/// Відновити другі вікна з налаштувань (номери 1, 2, …).
+/// Restore second windows from the settings (numbers 1, 2, …).
 pub(super) fn restore(list: &[crate::config::LayoutSave], deff: &FolderFormat) -> Vec<WinState> {
     list.iter()
         .enumerate()
@@ -183,7 +183,7 @@ impl WinState {
 
 impl App {
 
-    /// Закрити поточне вікно (головне — як звичайно, друге — лише його).
+    /// Close the current window (the main one — as usual, a second one — only itself).
     pub(super) fn close_window(&mut self, ctx: &egui::Context) {
         if self.in_secondary() {
             self.close_cur = true;
@@ -192,7 +192,7 @@ impl App {
         }
     }
 
-    /// Заголовок другого вікна: «Тека — тека (вікно 2)».
+    /// Title of a second window: “Teka — folder (window 2)”.
     fn win_title(&self, n: usize) -> String {
         let t = self.tab(self.active);
         let name = match t.loc.dir().and_then(|d| d.file_name()) {
@@ -202,7 +202,7 @@ impl App {
         crate::tr!("{name} — Тека (вікно {n})", name, n)
     }
 
-    /// Намалювати всі другі вікна (після головного, в тому ж кадрі).
+    /// Draw all second windows (after the main one, in the same frame).
     pub(super) fn secondary_windows(&mut self, ctx: &egui::Context) {
         let mut i = 0;
         while i < self.wins.len() {

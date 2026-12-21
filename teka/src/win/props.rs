@@ -1,10 +1,10 @@
-//! Властивості Windows (IPropertyStore): читання, запис, назви властивостей.
+//! Windows properties (IPropertyStore): reading, writing, names of the properties.
 
 use super::*;
 
-// ---------------------------------------------------------------- метадані (IPropertyStore)
+// ---------------------------------------------------------------- metadata (IPropertyStore)
 
-/// Рядок, виділений COM (CoTaskMemAlloc), → String зі звільненням пам'яті.
+/// A string allocated by COM (CoTaskMemAlloc) → a String, freeing the memory.
 pub(super) unsafe fn take_pwstr(p: windows::core::PWSTR) -> String {
     if p.is_null() {
         return String::new();
@@ -14,7 +14,7 @@ pub(super) unsafe fn take_pwstr(p: windows::core::PWSTR) -> String {
     s
 }
 
-/// Сховище властивостей файлу (GPS_READWRITE для запису, інакше GPS_BESTEFFORT).
+/// Property store of a file (GPS_READWRITE for writing, otherwise GPS_BESTEFFORT).
 pub(super) unsafe fn prop_store(path: &Path, write: bool) -> windows::core::Result<windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore> {
     use windows::core::PCWSTR;
     use windows::Win32::UI::Shell::PropertiesSystem::{SHGetPropertyStoreFromParsingName, GPS_BESTEFFORT, GPS_READWRITE};
@@ -22,8 +22,8 @@ pub(super) unsafe fn prop_store(path: &Path, write: bool) -> windows::core::Resu
     SHGetPropertyStoreFromParsingName(PCWSTR(w.as_ptr()), None, if write { GPS_READWRITE } else { GPS_BESTEFFORT })
 }
 
-/// Властивості файлу, як у вкладці «Подробиці» Провідника: (назва, значення).
-/// Читаються через IPropertyStore; назви — локалізовані (IPropertyDescription::GetDisplayName).
+/// Properties of a file as on Explorer's “Details” tab: (name, value). Read through IPropertyStore; the names are
+/// localized (IPropertyDescription::GetDisplayName).
 pub fn file_properties(path: &Path) -> Vec<(String, String)> {
     use windows::core::Interface;
     use windows::Win32::Foundation::PROPERTYKEY;
@@ -60,8 +60,8 @@ pub fn file_properties(path: &Path) -> Vec<(String, String)> {
     out
 }
 
-/// Поля метаданих, які можна змінювати (як «Властивості → Докладно» у Провіднику).
-/// (назва, GUID формату, pid, тип: 0 — рядок, 1 — список через «;», 2 — оцінка 0–5 зірок)
+/// Metadata fields that can be changed (like “Properties → Details” in Explorer). (name, format GUID, pid, type: 0 —
+/// a string, 1 — a list separated by “;”, 2 — a rating of 0–5 stars)
 pub const META_FIELDS: &[(&str, u128, u32, u8)] = &[
     ("Назва", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 2, 0),
     ("Тема", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 3, 0),
@@ -75,7 +75,7 @@ pub(super) fn meta_key(g: u128, pid: u32) -> windows::Win32::Foundation::PROPERT
     windows::Win32::Foundation::PROPERTYKEY { fmtid: windows::core::GUID::from_u128(g), pid }
 }
 
-/// Значення полів `META_FIELDS` (порожній рядок — не задано; оцінка — «0»…«5»).
+/// Values of the fields `META_FIELDS` (an empty string — not set; the rating — “0”…“5”).
 pub fn read_meta(path: &Path) -> Vec<String> {
     use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc, PropVariantToUInt32};
     let mut out = vec![String::new(); META_FIELDS.len()];
@@ -97,7 +97,7 @@ pub fn read_meta(path: &Path) -> Vec<String> {
     out
 }
 
-/// Оцінка Windows (1…99) → зірки 0…5.
+/// The Windows rating (1…99) → stars 0…5.
 pub fn stars_of(n: u32) -> u32 {
     match n {
         0 => 0,
@@ -109,7 +109,7 @@ pub fn stars_of(n: u32) -> u32 {
     }
 }
 
-/// Записати поля (індекс у `META_FIELDS`, значення). Порожнє значення — прибрати властивість.
+/// Write fields (index in `META_FIELDS`, value). An empty value removes the property.
 pub fn write_meta(path: &Path, vals: &[(usize, String)]) -> Result<(), String> {
     use std::mem::ManuallyDrop;
     use windows::core::{PCWSTR, PWSTR};
@@ -120,13 +120,13 @@ pub fn write_meta(path: &Path, vals: &[(usize, String)]) -> Result<(), String> {
         for (i, v) in vals {
             let Some((name, g, pid, kind)) = META_FIELDS.get(*i) else { continue };
             let v = v.trim();
-            let mut pv = PROPVARIANT::default(); // VT_EMPTY — прибрати властивість
+            let mut pv = PROPVARIANT::default(); // VT_EMPTY — remove the property
             let mut w: Vec<u16> = Vec::new();
             let mut owned = false;
             if !v.is_empty() && !(*kind == 2 && v == "0") {
                 match kind {
                     0 => {
-                        // VT_LPWSTR: рядок належить нам — PropVariantClear не викликаємо
+                        // VT_LPWSTR: the string is ours — do not call PropVariantClear
                         w = wide(v);
                         let a = &mut *pv.Anonymous.Anonymous;
                         a.vt = VT_LPWSTR;
@@ -160,8 +160,8 @@ pub fn write_meta(path: &Path, vals: &[(usize, String)]) -> Result<(), String> {
     }
 }
 
-/// Назва властивості мовою Windows за канонічною назвою (`System.Photo.CameraModel` → «Модель камери»),
-/// як у заголовках стовпців Провідника. None — невідома властивість або порожня назва.
+/// Name of a property in the Windows language by its canonical name (`System.Photo.CameraModel` → “Camera model”),
+/// as in Explorer's column headers. None — an unknown property or an empty name.
 pub fn prop_display_name(canonical: &str) -> Option<String> {
     use windows::core::{Interface, PCWSTR};
     use windows::Win32::Foundation::PROPERTYKEY;
@@ -182,8 +182,8 @@ pub fn prop_display_name(canonical: &str) -> Option<String> {
     }
 }
 
-/// Властивості Windows за канонічними назвами (`System.Image.Dimensions`…): для кожної —
-/// (текст як у Провіднику, число для сортування) або None (немає / невідома назва). Потік — з COM.
+/// Windows properties by canonical names (`System.Image.Dimensions`…): for each — (the text as in Explorer, a number
+/// for sorting) or None (there is none / an unknown name). The thread has COM.
 pub fn props_by_name(path: &Path, names: &[&str]) -> Vec<Option<(String, Option<f64>)>> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{FILETIME, PROPERTYKEY};

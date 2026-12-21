@@ -1,11 +1,12 @@
-//! Відомості оболонки (назва, тип, значки, стокові значки), значки хмарних тек, «кракозябри» в назвах.
+//! Shell information (name, type, icons, stock icons), icons of cloud folders, gibberish in names.
 
 use super::*;
 
 // ---------------------------------------------------------------- shell info
 
 pub(super) fn file_info(path: &str, attrs: u32, use_attrs: bool, flags: u32) -> Option<SHFILEINFOW> {
-    // назва оболонки (`::{…}\…` — пристрої «Мережі»): рядком SHGetFileInfo її не знаходить, лише через PIDL
+    // a shell name (`::{…}\…` — devices of “Network”): SHGetFileInfo does not find it by the string, only through a
+    // PIDL
     if path.starts_with("::{") {
         return unsafe {
             let w = wide(path);
@@ -32,19 +33,19 @@ pub(super) fn file_info(path: &str, attrs: u32, use_attrs: bool, flags: u32) -> 
     }
 }
 
-/// Локалізована назва (напр. «Локальний диск (C:)», «Робочий стіл»).
+/// A localized name (e.g. “Local Disk (C:)”, “Desktop”).
 pub fn display_name(path: &Path) -> Option<String> {
     let fi = file_info(&path.to_string_lossy(), 0, false, SHGFI_DISPLAYNAME)?;
     let s = from_wide(&fi.szDisplayName);
     (!s.is_empty()).then_some(s)
 }
 
-/// Тип елемента оболонки за повним шляхом чи назвою `::{…}` (пристрій «Мережі»).
+/// Type of a shell item by its full path or a name `::{…}` (a “Network” device).
 pub fn type_name_of(path: &str) -> Option<String> {
     file_info(path, 0, false, SHGFI_TYPENAME).map(|fi| from_wide(&fi.szTypeName)).filter(|s| !s.is_empty())
 }
 
-/// Назва типу файлу за розширенням («Текстовий документ»), як в Провіднику.
+/// Name of a file type by the extension (“Text Document”), as in Explorer.
 pub fn type_name(ext: &str, is_dir: bool) -> String {
     let (q, attrs) = if is_dir {
         ("folder".to_string(), FILE_ATTRIBUTE_DIRECTORY)
@@ -65,7 +66,7 @@ pub fn type_name(ext: &str, is_dir: bool) -> String {
     }
 }
 
-/// Системна іконка як RGBA (ширина, висота, пікселі): мала (16) або велика (32).
+/// A system icon as RGBA (width, height, pixels): small (16) or large (32).
 pub fn icon_rgba(query: &str, attrs: u32, use_attrs: bool, large: bool) -> Option<(usize, usize, Vec<u8>)> {
     let fi = file_info(query, attrs, use_attrs, SHGFI_ICON | if large { 0 } else { SHGFI_SMALLICON })?;
     if fi.hIcon.is_null() {
@@ -76,8 +77,7 @@ pub fn icon_rgba(query: &str, attrs: u32, use_attrs: bool, large: bool) -> Optio
     out
 }
 
-/// Стоковий значок Windows (SHGetStockIconInfo, SIID_*), маленький.
-/// Стоковий значок: маленький (16) або великий (32).
+/// A Windows stock icon (SHGetStockIconInfo, SIID_*), small. A stock icon: small (16) or large (32).
 pub fn stock_icon_sized(siid: i32, small: bool) -> Option<(usize, usize, Vec<u8>)> {
     use windows_sys::Win32::UI::Shell::{SHGetStockIconInfo, SHSTOCKICONINFO};
     unsafe {
@@ -145,9 +145,9 @@ pub(super) unsafe fn hicon_to_rgba(h: *mut c_void) -> Option<(usize, usize, Vec<
     Some((w as usize, hh as usize, px))
 }
 
-// ---------------------------------------------------------------- значки хмарних тек і «кракозябри» (0.44.2)
+// ---------------------------------------------------------------- icons of cloud folders and gibberish (0.44.2)
 
-/// GUID з рядка «{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}».
+/// A GUID from a string “{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}”.
 pub fn guid_from_str(s: &str) -> Option<GUID> {
     let h: String = s.chars().filter(|c| c.is_ascii_hexdigit()).collect();
     if h.len() != 32 {
@@ -161,7 +161,7 @@ pub fn guid_from_str(s: &str) -> Option<GUID> {
     Some(GUID { data1: p(0, 8)? as u32, data2: p(8, 12)? as u16, data3: p(12, 16)? as u16, data4: d4 })
 }
 
-/// Підрозділи ключа HKCU.
+/// Subkeys of an HKCU key.
 pub(super) fn reg_subkeys(key: &str) -> Vec<String> {
     use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_READ};
     let mut out = Vec::new();
@@ -185,10 +185,10 @@ pub(super) fn reg_subkeys(key: &str) -> Vec<String> {
     out
 }
 
-/// Значок хмарної теки (OneDrive тощо) так, як його бере Провідник для панелі навігації:
-/// `Explorer\Desktop\NameSpace` → CLSID, тека якого — ця (`TargetFolderPath` або
-/// `TargetKnownFolder`) → `DefaultIcon` («файл,номер»). Потрібно, бо desktop.ini у теці OneDrive
-/// може вказувати на старий, уже видалений OneDrive.exe — тоді Windows дає звичайну теку.
+/// Icon of a cloud folder (OneDrive and others) the way Explorer takes it for the navigation pane:
+/// `Explorer\Desktop\NameSpace` → the CLSID whose folder is this one (`TargetFolderPath` or
+/// `TargetKnownFolder`) → `DefaultIcon` (“file,number”). Needed because the desktop.ini of the OneDrive folder may
+/// point to an old, already deleted OneDrive.exe — then Windows gives an ordinary folder.
 pub fn cloud_icon_resource(path: &Path) -> Option<String> {
     let want = path.to_string_lossy().trim_end_matches('\\').to_lowercase();
     for c in reg_subkeys(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace") {
@@ -205,7 +205,7 @@ pub fn cloud_icon_resource(path: &Path) -> Option<String> {
     None
 }
 
-/// Значок з ресурсу «файл,номер» (як у `DefaultIcon`): RGBA, малий (16) або великий (32).
+/// Icon from a resource “file,number” (as in `DefaultIcon`): RGBA, small (16) or large (32).
 pub fn icon_from_resource(spec: &str, large: bool) -> Option<(usize, usize, Vec<u8>)> {
     use windows_sys::Win32::UI::Shell::ExtractIconExW;
     let spec = spec.trim().trim_matches('"');
@@ -228,19 +228,19 @@ pub fn icon_from_resource(spec: &str, large: bool) -> Option<(usize, usize, Vec<
     }
 }
 
-/// «Кракозябри»: назва в UTF-8, яку якась програма записала як ANSI (1251) — «Р”РѕРєСѓРјРµРЅС‚Рё»
-/// замість «Документи». Повертає виправлену назву, лише якщо байти 1251 складаються в правильний
-/// UTF-8 з кирилицею (справжній кириличний текст у 1251 майже ніколи не є правильним UTF-8).
+/// Gibberish: a UTF-8 name that some program wrote as ANSI (1251) — «Р”РѕРєСѓРјРµРЅС‚Рё» instead of «Документи».
+/// Returns the corrected name only if the 1251 bytes make valid UTF-8 with Cyrillic (real Cyrillic text in 1251 is
+/// almost never valid UTF-8).
 pub fn fix_mojibake(name: &str) -> Option<String> {
     use windows_sys::Win32::Globalization::WideCharToMultiByte;
-    // швидка перевірка: кирилиця в UTF-8 починається байтами D0/D1, а вони в 1251 — «Р»/«С»
+    // a quick check: Cyrillic in UTF-8 starts with the bytes D0/D1, and in 1251 those are «Р»/«С»
     if name.chars().filter(|&c| c == 'Р' || c == 'С').count() < 2 {
         return None;
     }
     let w: Vec<u16> = name.encode_utf16().collect();
     let mut buf = vec![0u8; w.len() * 2 + 4];
     let mut used_default = 0i32;
-    // WC_NO_BEST_FIT_CHARS — без «схожих» замін: символ поза 1251 = не кракозябри
+    // WC_NO_BEST_FIT_CHARS — without “similar” replacements: a character outside 1251 = not gibberish
     let n = unsafe { WideCharToMultiByte(1251, 0x400, w.as_ptr(), w.len() as i32, buf.as_mut_ptr(), buf.len() as i32, null(), &mut used_default) };
     if n <= 0 || used_default != 0 {
         return None;
@@ -262,7 +262,7 @@ mod mojibake_tests {
         assert_eq!((g.data1, g.data2, g.data3, g.data4[0], g.data4[7]), (0xa52bba46, 0xe9e1, 0x435f, 0xb3, 0xf6));
     }
 
-    /// Лише на ПК з OneDrive: значок хмарної теки з реєстру й «кракозябри» в її вмісті.
+    /// Only on a PC with OneDrive: the icon of a cloud folder from the registry and gibberish in its content.
     #[test]
     #[ignore]
     fn cloud_icon_here() {

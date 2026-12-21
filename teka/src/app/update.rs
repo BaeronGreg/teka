@@ -1,11 +1,12 @@
-//! Вікно оновлення: перевірка, опис нової версії, завантаження, заміна exe й перезапуск.
+//! The update window: checking, the description of the new version, downloading, replacing the exe and restarting.
 
 use super::*;
 use crate::update::State;
 
 impl App {
-    /// Вікно журналу збоїв (0.44.4): після збою — запис минулого запуску, з меню — увесь журнал.
-    /// Нічого не надсилається само: «Повідомити на GitHub» відкриває сторінку нового issue з уже вписаним звітом.
+    /// The crash log window (0.44.4): after a crash — the entry of the previous run, from the menu — the whole log.
+    /// Nothing is sent by itself: “Report on GitHub” opens the page of a new issue with the report already filled
+    /// in.
     pub(super) fn crash_ui(&mut self, ctx: &egui::Context) {
         let Some((text, fresh)) = &self.crash_report else { return };
         let (text, fresh) = (text.clone(), *fresh);
@@ -14,8 +15,8 @@ impl App {
         let mut close = false;
         let title = if fresh { t("«Тека» минулого разу закрилася через помилку") } else { t("Журнал збоїв") };
         let entries = crate::crashlog::entries(&text);
-        // (0.46.8) сталої ширини, кожен збій — окрема картка з кнопкою «Повідомити на GitHub»;
-        // раніше — суцільний текст на 760 пікс., вікно розтягувалося
+        // (0.46.8) of a fixed width, every crash is a separate card with a “Report on GitHub” button; before, it was
+        // solid text 760 px wide, and the window stretched
         egui::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
             ui.set_width(560.0);
             if fresh {
@@ -81,11 +82,11 @@ impl App {
         }
     }
 
-    /// Кроки оновлення, що не залежать від вікна: викликається з `App::logic`, бо для згорнутого чи схованого
-    /// вікна `App::ui` не працює — exe вже замінено, а стара «Тека» лишалася поруч із новою.
+    /// Update steps that do not depend on the window: called from `App::logic`, because `App::ui` does not run for a
+    /// minimised or hidden window — the exe was already replaced, but the old Teka stayed next to the new one.
     pub(super) fn update_steps(&mut self) {
         match crate::update::state() {
-            // файл готовий: зберегти налаштування, замінити exe, запустити нову версію
+            // the file is ready: save the settings, replace the exe, start the new version
             State::Ready(r) => {
                 self.save_config();
                 crate::config::flush();
@@ -105,7 +106,7 @@ impl App {
 
     pub(super) fn update_ui(&mut self, ctx: &egui::Context) {
         if crate::update::take_fresh() {
-            // перевірка під час запуску показує вікно лише коли є нова версія, яку не просили пропустити
+            // the check at start-up shows the window only when there is a new version the user has not asked to skip
             if let State::Available(r) = crate::update::state() {
                 if r.version != self.nav.update_skip {
                     self.update_win = true;
@@ -196,7 +197,7 @@ impl App {
         });
         if !open || close {
             self.update_win = false;
-            // закрите вікно не має лишати завантаження у фоні
+            // a closed window must not leave a download in the background
             if matches!(crate::update::state(), State::Downloading(_)) {
                 crate::update::cancel();
             }

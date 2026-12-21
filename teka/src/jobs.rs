@@ -1,5 +1,5 @@
-//! Черга файлових операцій (по одній за раз, у фоновому потоці) і журнал операцій з відміною.
-//! Кожне завдання — замикання, що повертає крок відміни (`Undo`) або помилку.
+//! The queue of file operations (one at a time, in a background thread) and the operation log with undo. Every job
+//! is a closure that returns an undo step (`Undo`) or an error.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -11,18 +11,18 @@ use eframe::egui::{self, RichText};
 
 use crate::win::{self, FileOp};
 
-/// Як скасувати виконану операцію.
+/// How to undo a finished operation.
 #[derive(Clone, Debug)]
 pub enum Undo {
-    /// Прибрати створене (копії, нові теки, частини файлів) — у Кошик.
+    /// Remove what was created (copies, new folders, file parts) — to the Recycle Bin.
     Recycle(Vec<PathBuf>),
-    /// Повернути переміщене: (де лежить зараз, звідки взяли — тека).
+    /// Bring back what was moved: (where it lies now, where it was taken from — a folder).
     MoveBack(Vec<(PathBuf, PathBuf)>),
-    /// Перейменування: (нова назва, стара).
+    /// Renaming: (new name, old one).
     Rename(Vec<(PathBuf, PathBuf)>),
-    /// Попередні атрибути й час: (шлях, атрибути, змінено, створено).
+    /// Previous attributes and times: (path, attributes, modified, created).
     Attrs(Vec<(PathBuf, u32, Option<SystemTime>, Option<SystemTime>)>),
-    /// Попередні метадані: (файл, [(індекс поля `win::META_FIELDS`, значення)]).
+    /// Previous metadata: (file, [(index of the field in `win::META_FIELDS`, value)]).
     Meta(Vec<(PathBuf, Vec<(usize, String)>)>),
 }
 
@@ -38,7 +38,7 @@ impl Undo {
                 }
             }
             Undo::MoveBack(v) => {
-                // згрупувати за текою призначення
+                // group by the destination folder
                 let mut groups: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
                 for (now, dir) in v {
                     match groups.iter_mut().find(|g| g.0 == dir) {
@@ -82,23 +82,24 @@ pub enum JobState {
 #[derive(Default)]
 struct State {
     queue: VecDeque<(u64, String, String, Work)>,
-    /// Операції з серверами (FTP, SFTP, WebDAV, хмари) — своя черга й свій потік (0.44.11): сервер, що
-    /// замовк (комп'ютер заснув), тримає завдання до тайм-ауту, і локальні операції не мають на нього чекати.
+    /// Operations with servers (FTP, SFTP, WebDAV, clouds) have their own queue and thread (0.44.11): a server that
+    /// has gone silent (the computer fell asleep) holds a job until the timeout, and local operations must not wait
+    /// for it.
     net_queue: VecDeque<(u64, String, String, Work)>,
     list: Vec<(u64, String, JobState)>,
-    /// (назва, подробиці, тривалість у с, результат).
+    /// (name, details, duration in s, result).
     finished: Vec<(String, String, f32, Result<Option<Undo>, String>)>,
 }
 
 pub struct JournalEntry {
-    /// Дата «рррр-мм-дд».
+    /// Date “yyyy-mm-dd”.
     pub date: String,
-    /// Час завершення «гг:хх:сс».
+    /// Finish time “hh:mm:ss”.
     pub time: String,
     pub title: String,
-    /// Подробиці: звідки, куди, що саме (для підказки й CSV).
+    /// Details: from where, to where, what exactly (for the tooltip and CSV).
     pub detail: String,
-    /// Тривалість, с.
+    /// Duration, s.
     pub secs: f32,
     pub ok: Result<(), String>,
     pub undo: Option<Undo>,
@@ -111,7 +112,7 @@ impl JournalEntry {
         JournalEntry { date, time, title, detail, secs, ok, undo, undone: false }
     }
 
-    /// Рядок CSV (роздільник «;», як очікує Excel з українськими налаштуваннями).
+    /// A CSV line (the separator is “;”, as Excel with Ukrainian settings expects).
     pub fn csv(&self) -> String {
         let res = match &self.ok {
             Ok(()) if self.undone => crate::i18n::t("скасовано").to_string(),
@@ -122,7 +123,7 @@ impl JournalEntry {
     }
 }
 
-/// Поле CSV: у лапках, якщо містить роздільник, лапки чи переведення рядка.
+/// A CSV field: in quotes if it contains the separator, quotes or a line break.
 pub fn csv_field(s: &str) -> String {
     if s.contains([';', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
@@ -133,7 +134,7 @@ pub fn csv_field(s: &str) -> String {
 
 pub const CSV_HEADER: &str = "Дата;Час;Тривалість, с;Операція;Подробиці;Результат";
 
-/// Файл постійного журналу (`teka-journal.csv` поруч з exe); None — не писати (тести).
+/// File of the permanent log (`teka-journal.csv` next to the exe); None — do not write (tests).
 static LOG: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub fn set_log(p: Option<PathBuf>) {
@@ -144,7 +145,7 @@ pub fn log_path() -> Option<PathBuf> {
     LOG.lock().unwrap().clone()
 }
 
-/// Дописати рядки в CSV (з BOM і заголовком, якщо файл новий).
+/// Append lines to the CSV (with a BOM and a header if the file is new).
 pub fn append_csv(path: &std::path::Path, lines: &[String]) -> std::io::Result<()> {
     use std::io::Write;
     let new = !path.exists();
@@ -163,9 +164,9 @@ pub struct Jobs {
     st: Arc<(Mutex<State>, Condvar)>,
     next: AtomicU64,
     pub journal: Vec<JournalEntry>,
-    /// Фільтр журналу (текст у назві чи подробицях).
+    /// Filter of the log (text in the name or details).
     pub filter: String,
-    /// Показувати лише помилки.
+    /// Show only errors.
     pub errors_only: bool,
 }
 
@@ -215,18 +216,18 @@ fn worker(s2: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context, net: bool) {
 
 impl Jobs {
 
-    /// Поставити завдання в чергу.
+    /// Put a job into the queue.
     pub fn submit(&self, title: impl Into<String>, work: impl FnOnce() -> Result<Option<Undo>, String> + Send + 'static) {
         self.submit_d(title, String::new(), work);
     }
 
-    /// Поставити завдання в чергу з подробицями для журналу (звідки, куди).
+    /// Put a job into the queue with details for the log (from where, to where).
     pub fn submit_d(&self, title: impl Into<String>, detail: String, work: impl FnOnce() -> Result<Option<Undo>, String> + Send + 'static) {
         self.enqueue(false, title.into(), detail, Box::new(work));
     }
 
-    /// Завдання з сервером (FTP, SFTP, WebDAV, хмари) — в окрему чергу, щоб сервер, який не відповідає,
-    /// не тримав локальних операцій.
+    /// A job with a server (FTP, SFTP, WebDAV, clouds) — into a separate queue, so that a server that does not
+    /// respond does not hold up local operations.
     pub fn submit_net(&self, title: impl Into<String>, work: impl FnOnce() -> Result<Option<Undo>, String> + Send + 'static) {
         self.enqueue(true, title.into(), String::new(), Box::new(work));
     }
@@ -243,16 +244,16 @@ impl Jobs {
             }
         }
         if net { &mut s.net_queue } else { &mut s.queue }.push_back((id, title, detail, work));
-        // два потоки чекають на ту саму змінну — будити обидва, інакше може прокинутися не той
+        // two threads wait for the same variable — wake both, otherwise the wrong one may wake up
         cv.notify_all();
     }
 
-    /// Записати в журнал операцію, виконану без черги (напр. перейменування).
+    /// Log an operation done without the queue (e.g. a rename).
     pub fn record(&mut self, title: impl Into<String>, undo: Option<Undo>) {
         self.push(JournalEntry::new(title.into(), String::new(), 0.0, Ok(()), undo));
     }
 
-    /// Додати запис у журнал сеансу й у постійний CSV.
+    /// Add an entry to the session log and to the permanent CSV.
     fn push(&mut self, e: JournalEntry) {
         if let Some(p) = log_path() {
             let _ = append_csv(&p, &[e.csv()]);
@@ -263,8 +264,8 @@ impl Jobs {
         }
     }
 
-    /// Готові завдання → у журнал. Повертає помилки (для рядка стану) і чи було щось завершено.
-    /// Завершені завдання: помилки для рядка стану й (назва, помилка або порожньо, секунди) для подій.
+    /// Finished jobs → into the log. Returns errors (for the status bar) and whether anything has finished. Finished
+    /// jobs: errors for the status bar and (name, error or empty, seconds) for events.
     pub fn poll(&mut self) -> (Vec<String>, Vec<(String, String, f32)>) {
         let done = std::mem::take(&mut self.st.0.lock().unwrap().finished);
         let mut fin = Vec::new();
@@ -283,12 +284,12 @@ impl Jobs {
         (errs, fin)
     }
 
-    /// Скільки завдань у черзі або виконується.
+    /// How many jobs are in the queue or running.
     pub fn busy(&self) -> usize {
         self.st.0.lock().unwrap().list.iter().filter(|j| matches!(j.2, JobState::Queued | JobState::Running)).count()
     }
 
-    /// Назви завдань, що чекають у черзі (для вікна ходу копіювання).
+    /// Names of the jobs waiting in the queue (for the copy progress window).
     pub fn queued_titles(&self) -> Vec<String> {
         self.st.0.lock().unwrap().list.iter().filter(|j| j.2 == JobState::Queued).map(|j| j.1.clone()).collect()
     }
@@ -304,12 +305,12 @@ impl Jobs {
         s.list.retain(|j| j.0 != id);
     }
 
-    /// Остання операція, яку можна скасувати.
+    /// The last operation that can be undone.
     pub fn last_undoable(&self) -> Option<usize> {
         self.journal.iter().rposition(|j| j.undo.is_some() && !j.undone)
     }
 
-    /// Поставити відміну запису журналу в чергу.
+    /// Put undoing a log entry into the queue.
     pub fn undo(&mut self, i: usize) {
         let Some(e) = self.journal.get_mut(i) else { return };
         let Some(u) = e.undo.take() else { return };
@@ -318,7 +319,7 @@ impl Jobs {
         self.submit(title, move || u.run().map(|_| None));
     }
 
-    /// Вміст вкладки «Журнал» нижньої панелі: черга, журнал з фільтром, CSV.
+    /// Content of the “Log” tab of the bottom panel: the queue, the log with a filter, CSV.
     pub fn body(&mut self, ui: &mut egui::Ui, text_focus: &mut bool) -> Option<JobsOut> {
         let mut out = None;
         let pal = crate::theme::pal();
@@ -402,7 +403,7 @@ impl Jobs {
         out
     }
 
-    /// Записи сеансу, що проходять фільтр: (індекс, запис).
+    /// Session entries that pass the filter: (index, entry).
     fn visible(&self) -> impl Iterator<Item = (usize, &JournalEntry)> {
         let f = self.filter.trim().to_lowercase();
         let errs = self.errors_only;
@@ -418,14 +419,14 @@ fn set_state(st: &Arc<(Mutex<State>, Condvar)>, id: u64, s: JobState) {
     }
 }
 
-/// Поточні (дата «рррр-мм-дд», час «гг:хх:сс»).
+/// The current (date “yyyy-mm-dd”, time “hh:mm:ss”).
 fn now() -> (String, String) {
     let t = SystemTime::now();
     let sec = t.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() % 60);
     crate::win::local_parts(t).map(|[y, mo, d, h, m]| (format!("{y}-{mo:02}-{d:02}"), format!("{h:02}:{m:02}:{sec:02}"))).unwrap_or_default()
 }
 
-/// Подробиці операції для журналу: звідки й куди, перелік об'єктів (до 20).
+/// Details of an operation for the log: from where and to where, the list of objects (up to 20).
 pub fn detail(paths: &[PathBuf], dest: Option<&std::path::Path>) -> String {
     let mut s = String::new();
     if let Some(src) = paths.first().and_then(|p| p.parent()) {
@@ -442,19 +443,20 @@ pub fn detail(paths: &[PathBuf], dest: Option<&std::path::Path>) -> String {
     s
 }
 
-/// Копіювання власним рушієм (`copier.rs`): прогрес, пауза, питання про заміну; відміна прибирає нові копії.
+/// Copying with our own engine (`copier.rs`): progress, pause, questions about replacing; undo removes the new
+/// copies.
 pub fn copy_job(paths: Vec<PathBuf>, dest: PathBuf) -> impl FnOnce() -> Result<Option<Undo>, String> + Send {
     move || crate::copier::run(paths, dest, false)
 }
 
-/// Переміщення: у межах тома — перейменуванням, інакше копіюванням з видаленням оригіналу.
+/// Moving: within a volume — by renaming, otherwise by copying and deleting the original.
 pub fn move_job(paths: Vec<PathBuf>, dest: PathBuf) -> impl FnOnce() -> Result<Option<Undo>, String> + Send {
     move || crate::copier::run(paths, dest, true)
 }
 
 #[cfg(test)]
 mod tests {
-    /// Сервер, що не відповідає, не тримає локальних операцій: у серверної черги свій потік.
+    /// A server that does not respond does not hold up local operations: the server queue has its own thread.
     #[test]
     fn net_queue_does_not_block_local() {
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -516,12 +518,12 @@ mod tests {
         std::fs::create_dir_all(&b).unwrap();
         std::fs::write(a.join("1.txt"), "1").unwrap();
         std::fs::write(b.join("old.txt"), "o").unwrap();
-        // переміщення й повернення
+        // moving and bringing back
         let undo = move_job(vec![a.join("1.txt")], b.clone())().unwrap().unwrap();
         assert!(b.join("1.txt").exists() && !a.join("1.txt").exists());
         undo.run().unwrap();
         assert!(a.join("1.txt").exists() && !b.join("1.txt").exists());
-        // копіювання: відміна прибирає лише нову копію (через Кошик — тут перевіряємо сам план)
+        // copying: undo removes only the new copy (through the Recycle Bin — only the plan itself is checked here)
         match copy_job(vec![a.join("1.txt")], b.clone())().unwrap() {
             Some(Undo::Recycle(v)) => assert_eq!(v, vec![b.join("1.txt")]),
             other => panic!("{other:?}"),

@@ -1,13 +1,13 @@
-# Збирання, тести й публікація «Теки».
-# - push у main, pull request і ручний запуск: тести + збирання Teka.exe (артефакт).
-#   Зміни лише в документації (*.md, docs/) CI не запускають.
-# - push у main, коли реліз цієї версії вже є: лише тести (exe не збирається — він уже в релізі).
-# - push у main: якщо релізу для версії з teka/Cargo.toml ще немає — створюється тег vX.Y.Z і реліз
-#   «Тека X.Y» з Teka.exe (портативна) і TekaSetup.exe (той самий файл: з цією назвою він
-#   встановлює себе в систему); опис — «### What's new in X.Y» з CHANGELOG.md і «### Нове в X.Y» з DOCS.md.
-#   Наявний реліз не змінюється.
-# - push з перезаписом історії (коміт без спільного предка) CI не запускає — фільтр шляхів не бачить
-#   змінених файлів; ручний запуск (workflow_dispatch) релізу не створює.
+# Building, testing and publishing Teka.
+# - a push to main, a pull request or a manual run: tests + building Teka.exe (an artifact).
+#   Changes only in the documentation (*.md, docs/) do not start CI.
+# - a push to main when the release of this version already exists: only tests (the exe is already in the release).
+# - a push to main when there is no release for the version in teka/Cargo.toml yet: the tag vX.Y.Z and the
+#   release are created with Teka.exe (portable) and TekaSetup.exe (the same file: under this name it installs
+#   itself); the description is "### What's new in X.Y" of CHANGELOG.md and "### Нове в X.Y" of DOCS.md.
+#   An existing release is not changed.
+# - a push that rewrites history (a commit without a common ancestor) does not start CI — the path filter sees no
+#   changed files; a manual run (workflow_dispatch) does not create a release.
 name: CI
 
 on:
@@ -28,7 +28,7 @@ env:
 
 jobs:
   build:
-    name: Тести й збирання
+    name: Test and build
     runs-on: windows-latest
     defaults:
       run:
@@ -39,8 +39,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # набір (stable MSVC) — з teka/rust-toolchain.toml; Build Tools уже є на windows-latest
-      - name: Набір Rust
+      # the toolchain (stable MSVC) comes from teka/rust-toolchain.toml; windows-latest already has the Build Tools
+      - name: Rust toolchain
         working-directory: teka
         run: rustup show active-toolchain || rustup toolchain install
 
@@ -48,16 +48,16 @@ jobs:
         with:
           workspaces: teka -> target
 
-      - name: Версія
+      - name: Version
         id: ver
         run: |
           $m = Select-String -Path teka/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
           $v = $m.Matches[0].Groups[1].Value
           "version=$v" >> $env:GITHUB_OUTPUT
-          Write-Host "Версія $v"
+          Write-Host "Version $v"
 
-      # exe потрібен для PR і ручного запуску (артефакт) або для нового релізу
-      - name: Чи збирати exe
+      # the exe is needed for a PR and a manual run (an artifact) or for a new release
+      - name: Is the exe needed
         id: need
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,24 +66,24 @@ jobs:
           $need = 'true'
           if ('${{ github.event_name }}' -eq 'push') {
             gh release view "v$env:VERSION" --repo "$env:GITHUB_REPOSITORY" *> $null
-            if ($LASTEXITCODE -eq 0) { $need = 'false'; Write-Host "Реліз v$env:VERSION уже є — exe не збирається." }
+            if ($LASTEXITCODE -eq 0) { $need = 'false'; Write-Host "Release v$env:VERSION already exists - the exe is not built." }
           }
           $global:LASTEXITCODE = 0
           "build=$need" >> $env:GITHUB_OUTPUT
 
-      # release-профіль — ті самі залежності, що й для збирання нижче (не компілюються двічі);
-      # мережеві тести FTP/SFTP позначені #[ignore] і тут не запускаються
-      - name: Тести
+      # the release profile: the same dependencies as for the build below (not compiled twice);
+      # the network tests of FTP/SFTP are marked #[ignore] and do not run here
+      - name: Tests
         working-directory: teka
         run: cargo test --release --locked
 
-      - name: Збирання Teka.exe (іконка й версія)
+      - name: Build Teka.exe (icon and version)
         if: steps.need.outputs.build == 'true'
         run: ./build.ps1
 
-      # Підпис (SignPath Foundation). Вмикається, коли в налаштуваннях репозиторію задано змінні
-      # SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG і секрет SIGNPATH_API_TOKEN;
-      # без них реліз іде без підпису, як раніше. Кожен запит підтверджується вручну на signpath.io.
+      # Signing (SignPath Foundation). Active when the repository settings have the variables
+      # SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG and the secret SIGNPATH_API_TOKEN;
+      # without them the release is not signed, as before. Every request is approved by hand on signpath.io.
       - uses: actions/upload-artifact@v6
         id: unsigned
         if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
@@ -92,7 +92,7 @@ jobs:
           path: Teka.exe
           if-no-files-found: error
 
-      - name: Підпис (SignPath)
+      - name: Sign (SignPath)
         if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: SignPath/github-action-submit-signing-request@v3
         with:
@@ -105,17 +105,17 @@ jobs:
           wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signed
 
-      - name: Підписаний Teka.exe
+      - name: Signed Teka.exe
         if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
         run: |
           $f = Get-ChildItem signed -Recurse -Filter Teka.exe | Select-Object -First 1
-          if (-not $f) { throw 'SignPath не повернув Teka.exe' }
+          if (-not $f) { throw 'SignPath did not return Teka.exe' }
           Copy-Item $f.FullName Teka.exe -Force
           $sig = Get-AuthenticodeSignature Teka.exe
-          Write-Host "Підпис: $($sig.Status) — $($sig.SignerCertificate.Subject)"
-          if ($sig.Status -ne 'Valid') { throw 'Підпис недійсний' }
+          Write-Host "Signature: $($sig.Status) - $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw 'The signature is not valid' }
 
-      # установник — той самий exe під іншою назвою (install.rs); копіюється вже підписаний
+      # the installer is the same exe under another name (install.rs); the signed one is copied
       - name: TekaSetup.exe
         if: steps.need.outputs.build == 'true'
         run: Copy-Item Teka.exe TekaSetup.exe
@@ -130,7 +130,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Реліз
+    name: Release
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.built == 'true'
     runs-on: ubuntu-latest
@@ -142,12 +142,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Чи є вже реліз
+      - name: Does the release exist
         id: check
         run: |
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "Реліз v$VERSION уже є — публікація пропускається."
+            echo "Release v$VERSION already exists - publishing is skipped."
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
@@ -157,7 +157,7 @@ jobs:
         with:
           name: Teka-${{ env.VERSION }}
 
-      - name: Опис з DOCS.md
+      - name: Release notes
         if: steps.check.outputs.exists == 'false'
         shell: python
         run: |
@@ -180,7 +180,7 @@ jobs:
               f.write(f"TITLE=Тека {short}\n")
           print(notes)
 
-      - name: Публікація
+      - name: Publish
         if: steps.check.outputs.exists == 'false'
         run: |
           gh release create "v$VERSION" Teka.exe TekaSetup.exe \

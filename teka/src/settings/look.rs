@@ -1,26 +1,26 @@
-//! Вигляд сторінок налаштувань (0.45): картки розділів, прапорці з кольором акценту, підписи
-//! й перелік параметрів для пошуку.
+//! Look of the settings pages (0.45): cards of sections, checkboxes in the accent colour, labels and the list of
+//! options for the search.
 //!
-//! Сторінка пише параметри поспіль, а `head` починає нову картку: тло попередньої малюється, коли
-//! відома її висота. Кожен `head`, `check` і `radio` записує свій підпис — так пошук знає, на якій
-//! сторінці який параметр, і окремого списку, що міг би застаріти, немає (`record`).
+//! A page writes its options one after another, and `head` starts a new card: the background of the previous one is
+//! drawn when its height is known. Every `head`, `check` and `radio` records its label — this is how the search
+//! knows which option is on which page, and there is no separate list that could go stale (`record`).
 
 use std::cell::RefCell;
 
 use eframe::egui::{self, layers::ShapeIdx, Color32, CornerRadius, Response, RichText, Stroke, StrokeKind, Ui};
 
-/// Поле картки й відстань між картками.
+/// Padding of a card and the distance between cards.
 pub const PAD: f32 = 14.0;
 const GAP: f32 = 10.0;
-/// Ширше рядки важко читати.
+/// Wider lines are hard to read.
 pub const MAX_WIDTH: f32 = 820.0;
 
 #[derive(Default)]
 struct State {
-    /// Відкрита картка: місце для тла, верхній край і де починається вміст.
+    /// An open card: the place for the background, the top edge and where the content starts.
     card: Option<(ShapeIdx, f32, f32)>,
     title: String,
-    /// Текст пошуку малими літерами — знайдене підсвічується.
+    /// The search text in lowercase — what is found is highlighted.
     query: String,
     rec: Option<Vec<String>>,
 }
@@ -29,7 +29,7 @@ thread_local! {
     static ST: RefCell<State> = RefCell::default();
 }
 
-/// Почати сторінку: перша картка без заголовка.
+/// Start a page: the first card has no title.
 pub fn begin(ui: &mut Ui, title: &str, query: &str) {
     ST.with_borrow_mut(|s| {
         s.card = None;
@@ -39,19 +39,19 @@ pub fn begin(ui: &mut Ui, title: &str, query: &str) {
     open(ui);
 }
 
-/// Завершити сторінку: намалювати тло останньої картки.
+/// Finish a page: draw the background of the last card.
 pub fn end(ui: &mut Ui) {
     close(ui);
 }
 
-/// Прочитати підписи параметрів, які малює `page`.
+/// Read the labels of the options that `page` draws.
 pub fn record(page: impl FnOnce()) -> Vec<String> {
     ST.with_borrow_mut(|s| s.rec = Some(Vec::new()));
     page();
     ST.with_borrow_mut(|s| s.rec.take()).unwrap_or_default()
 }
 
-/// Записати підпис; true — він підходить до пошуку.
+/// Record a label; true — it matches the search.
 fn seen(text: &str) -> bool {
     ST.with_borrow_mut(|s| {
         if let Some(r) = &mut s.rec {
@@ -75,7 +75,7 @@ fn close(ui: &mut Ui) {
     let Some((idx, top, body)) = ST.with_borrow_mut(|s| s.card.take()) else { return };
     let bottom = ui.min_rect().bottom();
     if bottom <= body {
-        return; // порожня картка
+        return; // an empty card
     }
     let pl = crate::theme::pal();
     let rect = egui::Rect::from_x_y_ranges(ui.max_rect().x_range().expand(PAD), top..=bottom + PAD);
@@ -83,7 +83,7 @@ fn close(ui: &mut Ui) {
     ui.add_space(PAD + GAP);
 }
 
-/// Заголовок розділу — нова картка. Назва, що повторює назву сторінки, не показується.
+/// Title of a section — a new card. A title that repeats the name of the page is not shown.
 pub fn head(ui: &mut Ui, text: &str) {
     let (fresh, same) = ST.with_borrow(|s| (s.card.is_some_and(|c| ui.cursor().top() <= c.2 + 0.5), s.title == text));
     if !fresh {
@@ -98,7 +98,7 @@ pub fn head(ui: &mut Ui, text: &str) {
     }
 }
 
-/// Підзаголовок усередині картки.
+/// A subtitle inside a card.
 pub fn sub(ui: &mut Ui, text: &str) {
     let hit = seen(text);
     let pl = crate::theme::pal();
@@ -106,12 +106,12 @@ pub fn sub(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).strong().color(if hit { pl.accent } else { pl.text }));
 }
 
-/// Пояснення сірим.
+/// An explanation in grey.
 pub fn note(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).size(12.5).color(crate::theme::pal().dim));
 }
 
-/// Увімкнений прапорець чи перемикач — кольором акценту, вимкнений — з помітною рамкою.
+/// A checkbox or radio button that is on — in the accent colour, one that is off — with a visible frame.
 fn marked(ui: &mut Ui, on: bool, text: &str, add: impl FnOnce(&mut Ui, RichText) -> Response) -> Response {
     let pl = crate::theme::pal();
     let hit = seen(text);
@@ -123,7 +123,7 @@ fn marked(ui: &mut Ui, on: bool, text: &str, add: impl FnOnce(&mut Ui, RichText)
             v.bg_stroke = Stroke::new(1.0_f32, pl.accent);
             v.fg_stroke = Stroke::new(2.0_f32, crate::theme::on_accent());
         } else {
-            // у чорній темі тло списків — чорне, і порожній кружечок зливався б з вікном
+            // in the black theme the background of lists is black, and an empty circle would merge with the window
             v.bg_fill = if crate::theme::is_own() { pl.control } else { pl.list_bg };
             v.bg_stroke = Stroke::new(1.0_f32, pl.hidden);
         }
@@ -136,8 +136,8 @@ fn marked(ui: &mut Ui, on: bool, text: &str, add: impl FnOnce(&mut Ui, RichText)
     r
 }
 
-/// Вибір теми: кружечок зафарбований кольором самої теми (темна — темно-сірий, світла — білий,
-/// як у Windows — навпіл, чорна — чорний); вибрана тема — товстий обідок кольору акценту.
+/// Choosing a theme: the circle is filled with the colour of the theme itself (dark — dark grey, light — white, as
+/// in Windows — half and half, black — black); the selected theme has a thick rim in the accent colour.
 pub fn theme_radio(ui: &mut Ui, cur: &mut crate::theme::ThemeKind, val: crate::theme::ThemeKind, text: &str, fill: Color32) -> Response {
     use crate::theme::ThemeKind;
     let pl = crate::theme::pal();
@@ -160,7 +160,7 @@ pub fn theme_radio(ui: &mut Ui, cur: &mut crate::theme::ThemeKind, val: crate::t
     let p = ui.painter();
     match val {
         ThemeKind::System => {
-            // ліва половина темна, права світла
+            // the left half is dark, the right one is light
             p.circle_filled(c, rad, dark);
             let pts: Vec<egui::Pos2> = (0..=24)
                 .map(|i| {
@@ -194,7 +194,7 @@ pub fn radio<T: PartialEq>(ui: &mut Ui, cur: &mut T, val: T, text: impl AsRef<st
     marked(ui, *cur == val, text.as_ref(), |ui, t| ui.radio_value(cur, val, t))
 }
 
-/// Рядок списку ліворуч на всю ширину: вибраний — кольором акценту.
+/// A row of the list on the left over the whole width: the selected one — in the accent colour.
 pub fn nav_row(ui: &mut Ui, icon: Option<&'static str>, text: &str, sel: bool, strong: bool, indent: f32, open: Option<bool>) -> Response {
     let pl = crate::theme::pal();
     let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), if strong { 30.0 } else { 26.0 }), egui::Sense::click());
@@ -223,7 +223,7 @@ pub fn nav_row(ui: &mut Ui, icon: Option<&'static str>, text: &str, sel: bool, s
     r
 }
 
-/// Кружечок кольору; вибраний — з кільцем.
+/// A colour circle; the selected one has a ring.
 pub fn swatch(ui: &mut Ui, color: Color32, name: &str, sel: bool) -> Response {
     let pl = crate::theme::pal();
     let (rect, r) = ui.allocate_exact_size(egui::Vec2::splat(30.0), egui::Sense::click());

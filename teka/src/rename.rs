@@ -1,8 +1,7 @@
-//! Пакетне перейменування (перероблене в 0.46.7): режими «шаблон з * і ?», «знайти й
-//! замінити», «регулярний вираз»; стара й нова назва; регістр і нумерація; параметри (застосовувати й без
-//! збігу, нумерувати однакові назви, ховати незмінні, файли в підтеках, однакові назви з різним
-//! розширенням — як одна); перегляд із прапорцями; набори (готові й свої); «Застосувати» без закриття
-//! й «Відмінити». Виконання — безпечне, у два етапи (`execute`).
+//! Batch renaming (reworked in 0.46.7): the modes “pattern with * and ?”, “find and replace”, “regular expression”;
+//! the old and new name; case and numbering; options (apply without a match too, number equal names, hide unchanged
+//! ones, files in subfolders, equal names with different extensions as one); a preview with checkboxes; sets (ready
+//! ones and own ones); “Apply” without closing and “Undo”. The renaming is safe, in two stages (`execute`).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -28,32 +27,32 @@ const CAPS: [(CaseMode, &str); 4] = [
 
 const MODES: [&str; 3] = ["Шаблон з * і ?", "Знайти й замінити", "Регулярний вираз"];
 
-/// Налаштування перейменування; набір — те саме з назвою. Останні використані зберігаються.
+/// Renaming settings; a set is the same with a name. The last used ones are saved.
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Preset {
     pub name: String,
-    /// 0 — шаблон з * і ?, 1 — знайти й замінити, 2 — регулярний вираз.
+    /// 0 — pattern with * and ?, 1 — find and replace, 2 — regular expression.
     pub mode: u8,
     pub old: String,
     pub new: String,
     pub case_sensitive: bool,
-    /// Розширення не чіпати (і не шукати в ньому).
+    /// Leave the extension alone (and do not search in it).
     pub ignore_ext: bool,
     pub cap_on: bool,
     pub cap: u8,
     pub num_on: bool,
-    /// «0001» — з чого почати й скільки цифр.
+    /// “0001” — what to start with and how many digits.
     pub num_from: String,
     pub num_by: i64,
-    /// Застосовувати регістр і нумерацію й до назв, що не збігаються з «Стара назва».
+    /// Apply the case and numbering to names that do not match the “Old name” too.
     pub always: bool,
-    /// Однакові нові назви — дописати « (2)», « (3)»…
+    /// Equal new names — append “ (2)”, “ (3)”…
     pub auto_number: bool,
     pub hide_same: bool,
     pub subfolders: bool,
     pub folders_too: bool,
-    /// «фото.jpg» і «фото.xmp» — один номер.
+    /// “photo.jpg” and “photo.xmp” — one number.
     pub as_one: bool,
 }
 
@@ -81,7 +80,7 @@ impl Default for Preset {
     }
 }
 
-/// Готові набори (не видаляються; назви перекладаються).
+/// Ready sets (cannot be deleted; the names are translated).
 fn builtins() -> Vec<Preset> {
     let d = Preset::default();
     vec![
@@ -97,25 +96,25 @@ fn builtins() -> Vec<Preset> {
 struct Row {
     path: PathBuf,
     old: String,
-    /// `Ok(None)` — без змін.
+    /// `Ok(None)` — unchanged.
     new: Result<Option<String>, String>,
     on: bool,
 }
 
 pub struct BatchRename {
-    /// Вибране (теки — з вмістом, якщо «файли в підтеках»).
+    /// The selection (folders with their content, if “files in subfolders”).
     pub files: Vec<PathBuf>,
     pub p: Preset,
-    /// Свої набори (зберігаються в налаштуваннях).
+    /// Own sets (saved in the settings).
     pub presets: Vec<Preset>,
-    /// Набори змінилися — зберегти налаштування.
+    /// The sets changed — save the settings.
     pub presets_changed: bool,
     rows: Vec<Row>,
-    /// Вимкнені прапорці рядків (за шляхом).
+    /// Cleared checkboxes of rows (by path).
     off: HashSet<PathBuf>,
-    /// Нові назви з буфера обміну (по рядку на файл) замість правил.
+    /// New names from the clipboard (a line per file) instead of the rules.
     manual: Option<Vec<String>>,
-    /// Застосовані в цьому вікні перейменування — для «Відмінити» (останнє — в кінці).
+    /// Renames applied in this window — for “Undo” (the last one is at the end).
     undo: Vec<Vec<(PathBuf, PathBuf)>>,
     filter: String,
     save_as: Option<String>,
@@ -125,9 +124,9 @@ pub struct BatchRename {
 }
 
 pub enum Outcome {
-    /// Перейменувати; `close` — і закрити вікно (OK), інакше лишити відкритим («Застосувати»).
+    /// Rename; `close` — and close the window (OK), otherwise leave it open (“Apply”).
     Apply { plan: Vec<(PathBuf, PathBuf)>, close: bool },
-    /// Відмінити останнє застосоване в цьому вікні (список «нова → стара»).
+    /// Undo the last one applied in this window (the list “new → old”).
     Undo(Vec<(PathBuf, PathBuf)>),
     Cancel,
 }
@@ -153,7 +152,7 @@ impl BatchRename {
         }
     }
 
-    /// Застосовано без закриття: далі працювати з новими назвами.
+    /// Applied without closing: go on with the new names.
     pub fn applied(&mut self, undo: Vec<(PathBuf, PathBuf)>) {
         let map: HashMap<&PathBuf, &PathBuf> = undo.iter().map(|(new, old)| (old, new)).collect();
         self.files = self.files.iter().map(|f| map.get(f).map_or_else(|| f.clone(), |n| (*n).clone())).collect();
@@ -163,7 +162,7 @@ impl BatchRename {
         self.dirty = true;
     }
 
-    /// «Відмінити» виконано: старі назви знову.
+    /// “Undo” is done: the old names again.
     pub fn undone(&mut self) {
         if let Some(u) = self.undo.pop() {
             let map: HashMap<&PathBuf, &PathBuf> = u.iter().map(|(new, old)| (new, old)).collect();
@@ -173,7 +172,7 @@ impl BatchRename {
         self.dirty = true;
     }
 
-    /// Файли для перейменування: вибране або, з «файли в підтеках», вміст вибраних тек.
+    /// Files for renaming: the selection or, with “files in subfolders”, the content of the selected folders.
     fn expand(&self) -> Vec<PathBuf> {
         if !self.p.subfolders {
             return self.files.clone();
@@ -226,7 +225,7 @@ impl BatchRename {
                 rows.push(Row { path: f.clone(), old: full, new: Ok(None), on });
                 continue;
             }
-            // нові назви з буфера обміну — по порядку ввімкнених рядків
+            // new names from the clipboard — in the order of the checked rows
             if let Some(m) = &self.manual {
                 let n = m.get(m_i).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
                 m_i += 1;
@@ -241,7 +240,7 @@ impl BatchRename {
             let matched: Option<String> = match (&re, p.mode) {
                 (Ok(r), 0) => r.captures(&target).map(|c| fill_wild(&p.new, &c)),
                 (Ok(r), _) if r.is_match(&target) => Some(r.replace_all(&target, repl.as_str()).into_owned()),
-                // порожнє «Знайти» — назва як є (далі регістр і номер)
+                // an empty “Find” — the name as it is (then the case and number)
                 (Err(_), 1 | 2) => Some(target.clone()),
                 _ => None,
             };
@@ -249,7 +248,7 @@ impl BatchRename {
                 rows.push(Row { path: f.clone(), old: full, new: Ok(None), on });
                 continue;
             };
-            // номер: однакові назви з різним розширенням — один, якщо «як одна»
+            // the number: equal names with different extensions have one, if “as one”
             let key = format!("{}|{}", f.parent().map(|d| d.to_string_lossy().to_lowercase()).unwrap_or_default(), stem.to_lowercase());
             let num = if p.as_one {
                 *numbers.entry(key).or_insert_with(|| {
@@ -273,7 +272,7 @@ impl BatchRename {
                     n = n.replace("[D]", &format!("{y}-{mo:02}-{d:02}")).replace("[T]", &format!("{h:02}-{mi:02}"));
                 }
             }
-            // «Не чіпати розширення» — і регістр розширення лишається
+            // “Leave the extension alone” — the case of the extension stays too
             if p.cap_on {
                 n = apply_case(&n, CAPS[(p.cap as usize).min(CAPS.len() - 1)].0);
             }
@@ -294,7 +293,7 @@ impl BatchRename {
                 _ => None,
             })
             .collect();
-        // спершу глибші: тека перейменовується після свого вмісту
+        // deeper ones first: a folder is renamed after its content
         v.sort_by_key(|(f, _)| std::cmp::Reverse(f.components().count()));
         v
     }
@@ -338,8 +337,8 @@ impl BatchRename {
                     }
                 });
                 ui.separator();
-                // нижній рядок: ліворуч — буфер обміну й «Відмінити», праворуч — OK · Скасувати · Застосувати
-                // (сталої висоти: right_to_left у звичайному рядку забирає всю висоту)
+                // the bottom row: on the left — the clipboard and “Undo”, on the right — OK · Cancel · Apply (of a
+                // constant height: right_to_left in an ordinary row takes the whole height)
                 let stroke = egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color);
                 let btn = |s: &str| egui::Button::new(s).min_size(egui::vec2(92.0, 26.0)).stroke(stroke);
                 let w = ui.available_width();
@@ -370,7 +369,7 @@ impl BatchRename {
         out
     }
 
-    /// Ліворуч: готові й свої набори, збереження, пошук.
+    /// On the left: ready and own sets, saving, searching.
     fn presets_ui(&mut self, ui: &mut Ui) {
         let t = crate::i18n::t;
         if ui.button(t("Зберегти набір…")).on_hover_text(t("Зберегти поточні налаштування як набір")).clicked() {
@@ -400,7 +399,8 @@ impl BatchRename {
                 self.save_as = None;
             }
         }
-        // пошук — угорі, під «Зберегти набір…»: унизу під списком він «висів» посеред панелі
+        // the search is at the top, under “Save set…”: at the bottom under the list it “hung” in the middle of the
+        // panel
         ui.add_space(4.0);
         ui.add(TextEdit::singleline(&mut self.filter).hint_text(t("Шукати набір")).desired_width(190.0));
         ui.add_space(4.0);
@@ -415,8 +415,8 @@ impl BatchRename {
                     continue;
                 }
                 ui.horizontal(|ui| {
-                    // позначено набір, налаштування якого зараз діють (назва не рахується);
-                    // зняти позначку — повернути типові налаштування
+                    // the set whose settings are in effect now is marked (the name does not count); clearing the
+                    // mark restores the default settings
                     let same = Preset { name: self.p.name.clone(), ..pr.clone() } == self.p;
                     let mut on = same;
                     if ui.checkbox(&mut on, &shown).changed() {
@@ -440,7 +440,7 @@ impl BatchRename {
         }
     }
 
-    /// Режим, стара й нова назва, дії й параметри.
+    /// Mode, old and new name, actions and options.
     fn rules_ui(&mut self, ui: &mut Ui) {
         let t = crate::i18n::t;
         let pal = crate::theme::pal();
@@ -526,7 +526,7 @@ impl BatchRename {
         ui.add_space(4.0);
     }
 
-    /// Перегляд: прапорець, поточна й нова назва.
+    /// Preview: checkbox, current and new name.
     fn rows_ui(&mut self, ui: &mut Ui) {
         let t = crate::i18n::t;
         let pal = crate::theme::pal();
@@ -587,7 +587,7 @@ impl BatchRename {
         }
     }
 
-    /// «Буфер обміну ▾»: скопіювати старі чи нові назви, вставити нові списком.
+    /// “Clipboard ▾”: copy the old or new names, paste new ones as a list.
     fn clipboard_ui(&mut self, ui: &mut Ui) {
         let t = crate::i18n::t;
         ui.menu_button(t("Буфер обміну ▾"), |ui| {
@@ -618,7 +618,7 @@ impl BatchRename {
     }
 }
 
-/// Комірка перегляду заданої ширини, текст — від лівого краю.
+/// A preview cell of a given width, the text goes from the left edge.
 fn cell(ui: &mut Ui, w: f32, l: egui::Label) -> egui::Response {
     ui.allocate_ui_with_layout(egui::vec2(w, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.set_width(w);
@@ -647,7 +647,7 @@ fn walk(dir: &Path, dirs: bool, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// «*.jpg» → «(.*)\.jpg»: кожна * і ? — група, яку нова назва бере по порядку.
+/// “*.jpg” → “(.*)\.jpg”: every * and ? is a group that the new name takes in order.
 fn wild_to_regex(w: &str) -> String {
     let mut s = String::new();
     for ch in w.chars() {
@@ -660,7 +660,7 @@ fn wild_to_regex(w: &str) -> String {
     s
 }
 
-/// Нова назва з шаблону: * і ? по черзі — частини, знайдені * і ? старої назви.
+/// The new name from a pattern: * and ? in turn are the parts found by * and ? of the old name.
 fn fill_wild(new: &str, c: &regex::Captures) -> String {
     let mut out = String::new();
     let mut g = 1;
@@ -675,7 +675,7 @@ fn fill_wild(new: &str, c: &regex::Captures) -> String {
     out
 }
 
-/// «\1» у заміні — як «${1}» (так пишуть у багатьох редакторах).
+/// “\1” in the replacement is the same as “${1}” (many editors write it like this).
 fn regex_repl(s: &str) -> String {
     let mut out = String::new();
     let mut it = s.chars().peekable();
@@ -694,7 +694,7 @@ fn regex_repl(s: &str) -> String {
     out
 }
 
-/// «0001» → (1, 4 цифри); «7» → (7, 1).
+/// “0001” → (1, 4 digits); “7” → (7, 1).
 fn parse_from(s: &str) -> (i64, usize) {
     let s = s.trim();
     let n = s.parse::<i64>().unwrap_or(1);
@@ -702,11 +702,11 @@ fn parse_from(s: &str) -> (i64, usize) {
     (n, w)
 }
 
-/// Перевірки нових назв; `auto` — однаковим дописати « (2)», « (3)»… замість помилки.
+/// Checks of the new names; `auto` — append “ (2)”, “ (3)”… to equal ones instead of an error.
 fn check(rows: &mut [Row], auto: bool) {
     let sources: HashSet<String> = rows.iter().map(|r| r.path.to_string_lossy().to_lowercase()).collect();
     let mut taken: HashSet<String> = HashSet::new();
-    // назви, що лишаються (без змін або вимкнені), уже зайняті
+    // names that stay (unchanged or unchecked) are already taken
     for r in rows.iter() {
         if !(r.on && matches!(r.new, Ok(Some(_)))) {
             taken.insert(dir_key(&r.path, &r.old));
@@ -796,8 +796,8 @@ fn apply_case(s: &str, c: CaseMode) -> String {
     }
 }
 
-/// Виконати перейменування; якщо нові назви перетинаються зі старими — через тимчасові назви.
-/// Повертає список (нова, стара) для відміни.
+/// Do the renaming; if new names overlap with old ones — through temporary names. Returns the list (new, old) for
+/// undo.
 pub fn execute(plan: &[(PathBuf, PathBuf)]) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let sources: HashSet<String> = plan.iter().map(|(f, _)| f.to_string_lossy().to_lowercase()).collect();
     let need_tmp = plan.iter().any(|(_, t)| sources.contains(&t.to_string_lossy().to_lowercase()));
@@ -836,48 +836,48 @@ mod tests {
         let (a, b) = (base.join("a.txt"), base.join("b.txt"));
         std::fs::write(&a, "A").unwrap();
         std::fs::write(&b, "B").unwrap();
-        // обмін назвами — потрібні тимчасові назви
+        // swapping names — temporary names are needed
         let undo = execute(&[(a.clone(), b.clone()), (b.clone(), a.clone())]).unwrap();
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "B");
         execute(&undo).unwrap();
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "A");
 
         let names = |br: &BatchRename| br.plan().iter().map(|(_, t)| fname(t)).collect::<Vec<_>>();
-        // «*» → «Argentina_[#]», нумерація з 0001
+        // “*” → “Argentina_[#]”, numbering from 0001
         let mut br = BatchRename::new(vec![a.clone(), b.clone()], None, Vec::new());
         br.p.new = "Argentina_[#]".into();
         br.p.num_on = true;
         br.p.num_from = "0001".into();
         br.compute();
         assert_eq!(names(&br), ["Argentina_0001.txt", "Argentina_0002.txt"]);
-        // знятий прапорець — файл не перейменовується й не забирає номер
+        // a cleared checkbox — the file is not renamed and takes no number
         br.off.insert(a.clone());
         br.compute();
         assert_eq!(names(&br), ["Argentina_0001.txt"]);
         br.off.clear();
-        // шаблон з ? і *: частини старої назви
+        // a pattern with ? and *: parts of the old name
         br.p = Preset { old: "?.txt".into(), new: "файл-*".into(), ignore_ext: false, ..Preset::default() };
         br.compute();
         assert_eq!(names(&br), ["файл-a", "файл-b"]);
-        // знайти й замінити; з урахуванням регістру — не знайдено
+        // find and replace; case-sensitive — not found
         br.p = Preset { mode: 1, old: "A".into(), new: "x".into(), ..Preset::default() };
         br.compute();
         assert_eq!(names(&br), ["x.txt"]);
         br.p.case_sensitive = true;
         br.compute();
         assert!(names(&br).is_empty());
-        // регулярний вираз із \1 і регістр
+        // a regular expression with \1 and the case
         br.p = Preset { mode: 2, old: "^(.)$".into(), new: "\\1\\1".into(), cap_on: true, cap: 0, ..Preset::default() };
         br.compute();
         assert_eq!(names(&br), ["AA.txt", "BB.txt"]);
-        // однакові нові назви: помилка або « (2)»
+        // equal new names: an error or “ (2)”
         br.p = Preset { new: "same".into(), ..Preset::default() };
         br.compute();
         assert!(br.rows.iter().any(|r| r.new.is_err()));
         br.p.auto_number = true;
         br.compute();
         assert_eq!(names(&br), ["same.txt", "same (2).txt"]);
-        // «Застосувати» без закриття, потім «Відмінити»
+        // “Apply” without closing, then “Undo”
         let undo = execute(&br.plan()).unwrap();
         br.applied(undo.clone());
         assert!(base.join("same (2).txt").exists());

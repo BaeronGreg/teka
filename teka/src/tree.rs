@@ -1,5 +1,5 @@
-//! Ліва панель «Дерево тек»: Головна, Обране, Робочий стіл, Цей ПК з дисками,
-//! Мережа, Кошик, хмарні сховища, колекції, бібліотеки, FTP. Підтеки розгортаються ліниво.
+//! The left panel “Folder tree”: Home, Favorites, Desktop, This PC with drives, Network, Recycle Bin, cloud storage,
+//! collections, libraries, FTP. Subfolders expand lazily.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,13 +12,13 @@ use crate::model::list_subdirs;
 use crate::pane::Loc;
 use crate::win::DriveInfo;
 
-/// Розділ верхнього рівня дерева в налаштуваннях (0.46.34); `id` — сталий, не залежить від мови.
+/// A top-level section of the tree in the settings (0.46.34); `id` is constant and does not depend on the language.
 #[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct TreeSection {
     pub id: String,
     pub visible: bool,
-    /// Розгорнутий на старті.
+    /// Expanded at start-up.
     pub open: bool,
 }
 
@@ -28,7 +28,7 @@ impl Default for TreeSection {
     }
 }
 
-/// Розділи в типовому порядку: (id, назва, розгорнутий на старті; `None` — не розгортається).
+/// Sections in the default order: (id, name, expanded at start-up; `None` — does not expand).
 pub const SECTIONS: &[(&str, &str, Option<bool>)] = &[
     ("home", "Головна", Some(false)),
     ("fav", "Обране", Some(true)),
@@ -42,8 +42,8 @@ pub const SECTIONS: &[(&str, &str, Option<bool>)] = &[
     ("servers", "Сервери", Some(true)),
 ];
 
-/// Повний список розділів: невідомі й повторені id пропускаються, а відсутні (старі налаштування)
-/// стають після свого сусіда з типового порядку.
+/// The full list of sections: unknown and repeated ids are skipped, and missing ones (old settings) go after their
+/// neighbour from the default order.
 pub fn layout(saved: &[TreeSection]) -> Vec<TreeSection> {
     let mut out: Vec<TreeSection> = Vec::new();
     for s in saved {
@@ -60,7 +60,7 @@ pub fn layout(saved: &[TreeSection]) -> Vec<TreeSection> {
     out
 }
 
-/// Готовий вигляд «Бібліотеки першими»: розгорнуті лише бібліотеки, «Цей ПК» і сервери.
+/// The ready look “Libraries first”: only libraries, “This PC” and servers are expanded.
 pub fn layout_libs_first() -> Vec<TreeSection> {
     ["libs", "desktop", "thispc", "network", "recycle", "clouds", "servers", "home", "fav", "colls"]
         .iter()
@@ -70,56 +70,56 @@ pub fn layout_libs_first() -> Vec<TreeSection> {
 
 #[derive(Default)]
 pub struct Tree {
-    /// Підтеки (спільний список: тека на тисячі підтек не копіюється щокадру).
+    /// Subfolders (a shared list: a folder with thousands of subfolders is not copied every frame).
     cache: HashMap<PathBuf, std::sync::Arc<Vec<(String, PathBuf)>>>,
-    /// Висота рядка теки (з останнього намальованого згорнутого вузла); 0 — ще невідома.
+    /// Height of a folder row (from the last drawn collapsed node); 0 — not known yet.
     row_h: f32,
-    /// Теки, що змінилися: показуються старі підтеки, поки фоновий потік читає нові.
+    /// Folders that have changed: the old subfolders are shown while a background thread reads the new ones.
     stale: std::collections::HashSet<PathBuf>,
-    /// Теки дисків, що засинають: ще читаються вперше.
+    /// Folders of drives that fall asleep: still being read for the first time.
     reading: std::collections::HashSet<PathBuf>,
     fresh: std::sync::Arc<std::sync::Mutex<Vec<(PathBuf, Vec<(String, PathBuf)>)>>>,
-    /// Дерево має фокус клавіатури (клік по вузлу); клік у списку файлів його знімає.
+    /// The tree has the keyboard focus (a click on a node); a click in the file list takes it away.
     pub focus: bool,
-    /// Вузол під клавіатурним курсором.
+    /// The node under the keyboard cursor.
     sel: Option<PathBuf>,
-    /// Видимі вузли-теки в порядку показу (минулий кадр): (шлях, id стану розгортання).
+    /// Visible folder nodes in display order (previous frame): (path, id of the expansion state).
     visible: Vec<(PathBuf, egui::Id)>,
-    /// Розгорнути на наступному кадрі (для «*»: усі видимі нащадки).
+    /// Expand in the next frame (for “*”: all visible descendants).
     expand_all: Option<PathBuf>,
-    /// «Пружинний» вузол: розгорнути на наступному кадрі.
+    /// A spring node: expand in the next frame.
     expand_next: Option<PathBuf>,
-    /// Тека активної панелі, до якої дерево вже розгорнулося (дерево йде за панеллю).
+    /// The active pane's folder the tree has already expanded to (the tree follows the pane).
     synced: Option<PathBuf>,
-    /// Розгорнути гілку «Цей ПК → диск → … → тека» й прокрутити до неї (кілька кадрів: розгортання
-    /// анімоване, і поки висота дерева змінюється, прокрутка одного кадру не влучала в теку).
+    /// Expand the branch “This PC → drive → … → folder” and scroll to it (several frames: expanding is animated, and
+    /// while the height of the tree changes, scrolling in one frame missed the folder).
     reveal: Option<PathBuf>,
-    /// До коли тримати `reveal`: підтеки повільних дисків читаються у фоні (до 4 с); коли теку вже
-    /// намальовано — ще 0,3 с, поки анімація розгортання змінює висоту дерева.
+    /// Until when to keep `reveal`: subfolders of slow drives are read in the background (up to 4 s); when the
+    /// folder has been drawn — another 0.3 s, while the expanding animation changes the height of the tree.
     reveal_until: Option<std::time::Instant>,
     reveal_drawn: bool,
-    /// `reveal` і тека активної панелі малими літерами (порівняння без регістру, як у Windows).
+    /// `reveal` and the active pane's folder in lowercase (comparing without case, as in Windows).
     reveal_lc: Option<PathBuf>,
     cur_lc: Option<PathBuf>,
-    /// Зараз малюється гілка дисків (лише в ній дерево розгортається саме).
+    /// The branch of drives is being drawn now (only in it the tree expands by itself).
     in_drives: bool,
-    /// Активна панель показує «Цей ПК» (минулий кадр).
+    /// The active pane shows “This PC” (previous frame).
     was_pc: bool,
-    /// Скільки ще кадрів прокручувати до «Цей ПК» (поки анімація згортання змінює висоту дерева).
+    /// How many more frames to scroll to “This PC” (while the collapsing animation changes the height of the tree).
     scroll_pc: u8,
-    /// Згорнути все дерево, включно з групами й «Цей ПК» (подвійний клік по «⊟», 0.44.4).
+    /// Collapse the whole tree, including the groups and “This PC” (a double click on “⊟”, 0.44.4).
     collapse_all: bool,
-    /// Згортання всього — у цьому кадрі (для `node`).
+    /// Collapsing everything — in this frame (for `node`).
     closing: bool,
-    /// «Розгорнуто на старті» розділів у минулому кадрі (зміну в налаштуваннях видно одразу).
+    /// “Expanded at start-up” of the sections in the previous frame (a change in the settings is visible at once).
     layout_open: Vec<(String, bool)>,
-    /// Куди прокрутити дерево (рядок і вирівнювання). Прокручує зовнішня вертикальна область у
-    /// `frame.rs`: дерево вкладене ще й у горизонтальну, а вона в egui 0.37 забирає ціль прокрутки
-    /// для обох осей — `scroll_to_me` із вузла дерево не прокручував (0.46.10).
+    /// Where to scroll the tree (row and alignment). The outer vertical area in
+    /// `frame.rs` scrolls: the tree is also nested in a horizontal one, and in egui 0.37 that one takes the scroll
+    /// target for both axes — `scroll_to_me` from a node did not scroll the tree (0.46.10).
     pub scroll_req: Option<(egui::Rect, Option<egui::Align>)>,
 }
 
-/// Що зробити після клавіші в дереві.
+/// What to do after a key in the tree.
 pub enum TreeKey {
     Navigate(PathBuf),
     Rename(PathBuf),
@@ -129,10 +129,10 @@ pub struct TreeCx<'a> {
     pub icons: &'a mut Icons,
     pub drives: &'a [DriveInfo],
     pub favorites: &'a [PathBuf],
-    /// Відомі теки: Робочий стіл, Документи, Завантаження, Зображення, Музика, Відео.
+    /// Known folders: Desktop, Documents, Downloads, Pictures, Music, Videos.
     pub known: &'a [(String, PathBuf)],
     pub home: Option<&'a Path>,
-    /// Хмарні сховища: (назва, тека).
+    /// Cloud storage: (name, folder).
     pub clouds: &'a [(String, PathBuf)],
     pub sites: &'a [crate::config::FtpSite],
     pub current: Option<&'a Loc>,
@@ -140,19 +140,19 @@ pub struct TreeCx<'a> {
     pub pane: usize,
     pub actions: &'a mut Vec<Action>,
     pub collections: &'a [String],
-    /// Розгортати шлях до теки активної панелі.
+    /// Expand the path to the active pane's folder.
     pub follow: bool,
-    /// Згортати дерево при переході в «Цей ПК».
+    /// Collapse the tree when going to “This PC”.
     pub collapse_pc: bool,
-    /// Клік по значку вузла розгортає/згортає гілку замість переходу.
+    /// A click on a node's icon expands/collapses the branch instead of going there.
     pub icon_expand: bool,
-    /// Мережеві диски — у «Серверах», а не під «Цим ПК».
+    /// Network drives are under “Servers”, not under “This PC”.
     pub net_in_servers: bool,
-    /// Розділи з налаштувань (`NavPrefs::tree_layout`); порожньо — як типово.
+    /// Sections from the settings (`NavPrefs::tree_layout`); empty — the default.
     pub layout: &'a [TreeSection],
 }
 
-// стокові значки Windows (SHSTOCKICONID)
+// Windows stock icons (SHSTOCKICONID)
 const SI_FOLDER: i32 = 3;
 const SI_WORLD: i32 = 13;
 const SI_NETWORK: i32 = 17;
@@ -160,7 +160,7 @@ const SI_RECYCLER: i32 = 31;
 const SI_STACK: i32 = 55;
 const SI_PC: i32 = 94;
 
-/// Назва диска; біля недоступного мережевого — чому він недоступний.
+/// Name of a drive; next to an unavailable network one — why it is unavailable.
 fn drive_label(d: &crate::win::DriveInfo) -> String {
     match (d.kind == crate::win::DriveKind::Network).then(|| crate::win::net_drive_state(&d.root)).flatten() {
         Some(st) => format!("{}  · {st}", d.name),
@@ -179,7 +179,7 @@ impl Tree {
         self.stale.extend(dirs.iter().filter(|d| self.cache.contains_key(*d)).cloned());
     }
 
-    /// Забрати перечитані у фоні підтеки (раз на кадр).
+    /// Take the subfolders read again in the background (once per frame).
     fn poll_fresh(&mut self) {
         for (p, v) in std::mem::take(&mut *self.fresh.lock().unwrap()) {
             if self.reading.remove(&p) || self.cache.contains_key(&p) {
@@ -188,7 +188,7 @@ impl Tree {
         }
     }
 
-    /// `None` — тека ще читається.
+    /// `None` — the folder is still being read.
     fn subdirs(&mut self, p: &Path, hidden: bool) -> Option<std::sync::Arc<Vec<(String, PathBuf)>>> {
         if crate::win::is_net_path(p) {
             return crate::model::list_subdirs_bg(p, hidden).map(std::sync::Arc::new);
@@ -212,9 +212,10 @@ impl Tree {
         Some(self.cache.entry(p.to_path_buf()).or_insert_with(|| std::sync::Arc::new(list_subdirs(p, hidden))).clone())
     }
 
-    /// Клавіші, коли дерево у фокусі: ↑/↓ — курсор, →/+ — розгорнути, ←/− — згорнути (← на згорнутому — до батька),
-    /// * — розгорнути все під вузлом, Enter — відкрити, F2 — перейменувати, Esc — повернути фокус списку.
-    /// Повертає Some, якщо клавішу оброблено.
+    /// Keys when the tree has the focus: ↑/↓ — the cursor, →/+ — expand, ←/− — collapse (← on a collapsed one — to
+    /// the parent),
+    /// * — expand everything under the node, Enter — open, F2 — rename, Esc — give the focus back to the list.
+    ///   Returns Some if the key was handled.
     pub fn key(&mut self, ctx: &egui::Context, key: egui::Key, current: Option<&Path>) -> Option<Option<TreeKey>> {
         use egui::Key as K;
         if self.visible.is_empty() {
@@ -245,7 +246,7 @@ impl Tree {
             K::ArrowRight | K::Plus | K::Equals => {
                 let (p, id) = cur?;
                 if key == K::ArrowRight && is_open(id) {
-                    // уже розгорнуто — до першої підтеки
+                    // already expanded — to the first subfolder
                     if let Some(i) = idx.filter(|&i| i + 1 < self.visible.len() && self.visible[i + 1].0.starts_with(&p)) {
                         self.sel = Some(self.visible[i + 1].0.clone());
                     }
@@ -274,7 +275,7 @@ impl Tree {
         Some(None)
     }
 
-    /// «*» — розгорнути все під вузлом курсора.
+    /// “*” — expand everything under the cursor's node.
     pub fn star(&mut self, ctx: &egui::Context, current: Option<&Path>) {
         let s = self.sel.clone().or(current.map(Path::to_path_buf));
         if let Some((p, id)) = s.and_then(|s| self.visible.iter().find(|(p, _)| *p == s).cloned()) {
@@ -286,14 +287,14 @@ impl Tree {
         }
     }
 
-    /// Згорнути все дерево на наступному кадрі: теки, групи («Обране», «Сервери»…), «Цей ПК».
+    /// Collapse the whole tree in the next frame: folders, groups (“Favorites”, “Servers”…), “This PC”.
     pub fn collapse_all(&mut self, ctx: &egui::Context) {
         self.collapse_except(ctx, None);
         self.collapse_all = true;
         ctx.request_repaint();
     }
 
-    /// Згорнути всі вузли, крім шляху до `keep`.
+    /// Collapse all nodes except the path to `keep`.
     pub fn collapse_except(&mut self, ctx: &egui::Context, keep: Option<&Path>) {
         for (p, id) in &self.visible {
             if keep.is_some_and(|k| k.starts_with(p)) {
@@ -307,7 +308,7 @@ impl Tree {
 
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut TreeCx) {
         ui.spacing_mut().item_spacing.y = 1.0;
-        // панель перейшла в іншу теку — показати її в дереві
+        // the pane went to another folder — show it in the tree
         let cur_dir = cx.current.and_then(|l| l.dir()).map(Path::to_path_buf);
         if cur_dir != self.synced {
             self.reveal = if cx.follow { cur_dir.clone() } else { None };
@@ -317,28 +318,28 @@ impl Tree {
         }
         self.reveal_lc = self.reveal.as_deref().map(lc);
         self.cur_lc = cur_dir.as_deref().map(lc);
-        // перехід у «Цей ПК» (кнопка «Додому» тощо): згорнути всі теки й прокрутити до «Цей ПК»
+        // going to “This PC” (the “Home” button and so on): collapse all folders and scroll to “This PC”
         let is_pc = cx.current == Some(&Loc::ThisPc);
-        // (свій вигляд дерева на старті лишається таким, як у налаштуваннях)
+        // (an own look of the tree at start-up stays as in the settings)
         let start = self.layout_open.is_empty() && !cx.layout.is_empty();
         if is_pc && !self.was_pc && cx.collapse_pc && !start {
             self.collapse_except(ui.ctx(), None);
             self.scroll_pc = 20;
         }
         self.was_pc = is_pc;
-        // список вузлів минулого кадру потрібен для згортання вище — очищаємо лише тепер
+        // the previous frame's list of nodes is needed for the collapsing above — clear it only now
         self.visible.clear();
         self.poll_fresh();
         self.closing = std::mem::take(&mut self.collapse_all);
         let closing = self.closing;
-        // порядок, видимість і початковий стан розділів — з налаштувань (0.46.34)
+        // order, visibility and initial state of the sections come from the settings (0.46.34)
         let layout = layout(cx.layout);
         if !layout.iter().any(|s| s.visible && s.id == "thispc") {
             self.scroll_pc = 0;
         }
         let mut last = None;
         for s in &layout {
-            // «розгорнуто на старті» змінили в налаштуваннях — показати одразу
+            // “expanded at start-up” was changed in the settings — show it at once
             let changed = self.layout_open.iter().any(|(id, o)| *id == s.id && *o != s.open);
             let force = if closing { Some(false) } else { changed.then_some(s.open) };
             let empty = match s.id.as_str() {
@@ -350,7 +351,7 @@ impl Tree {
             if !s.visible || empty {
                 continue;
             }
-            // проміжок — між блоками; «Головна» з «Обраним» і «Робочий стіл» … «Кошик» стоять разом
+            // a gap between the blocks; “Home” with “Favorites” and “Desktop” … “Recycle Bin” stand together
             let block = match s.id.as_str() {
                 "home" | "fav" => "home",
                 "desktop" | "thispc" | "network" | "recycle" => "pc",
@@ -363,7 +364,7 @@ impl Tree {
             self.section(ui, cx, &s.id, s.open, force);
         }
         self.layout_open = layout.iter().map(|s| (s.id.clone(), s.open)).collect();
-        // гілку показано — більше не розгортати силоміць (користувач може згорнути)
+        // the branch has been shown — do not force it open any more (the user can collapse it)
         if self.reveal.is_some() {
             if self.reveal_until.is_some_and(|t| std::time::Instant::now() < t) {
                 ui.ctx().request_repaint();
@@ -373,7 +374,7 @@ impl Tree {
         }
     }
 
-    /// Один розділ дерева; `open` — чи розгорнутий спершу, `force` — змінити стан зараз.
+    /// One section of the tree; `open` — whether it is expanded at first, `force` — change the state now.
     fn section(&mut self, ui: &mut Ui, cx: &mut TreeCx, key: &str, open: bool, force: Option<bool>) {
         let ctx = ui.ctx().clone();
         match key {
@@ -385,7 +386,7 @@ impl Tree {
                 }
             }
             "fav" => {
-                // Обране
+                // Favorites
                 let ic = cx.icons.stock(&ctx, SI_FOLDER);
                 group(ui, force, ic, crate::i18n::t("Обране"), "fav", open, |ui| {
                     if cx.favorites.is_empty() {
@@ -429,7 +430,7 @@ impl Tree {
                     })
                     .body(|ui| {
                         self.in_drives = true;
-                        // мережеві диски — тут (0.47.1) або, якщо так вибрано, у «Серверах» нижче
+                        // network drives — here (0.47.1) or, if chosen so, under “Servers” below
                         for d in cx.drives.iter().filter(|d| !cx.net_in_servers || d.kind != crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
                             let ic = cx.icons.real(&ctx, &d.root);
                             self.node(ui, cx, &d.root, &drive_label(&d), ic, false, false);
@@ -501,9 +502,10 @@ impl Tree {
             }
             "servers" => {
                 let ic = cx.icons.stock(&ctx, SI_WORLD);
-                // сервери з адресної книги: FTP, SFTP, WebDAV — тип у підказці й сірим після назви (0.36)
+                // servers from the address book: FTP, SFTP, WebDAV — the type is in the tooltip and in grey after
+                // the name (0.36)
                 group(ui, force, ic, crate::i18n::t("Сервери"), "ftp", open, |ui| {
-                    // тека іншого комп'ютера, підключена як диск
+                    // a folder of another computer mapped as a drive
                     self.in_drives = true;
                     for d in cx.drives.iter().filter(|d| cx.net_in_servers && d.kind == crate::win::DriveKind::Network).cloned().collect::<Vec<_>>() {
                         let ic = cx.icons.real(&ctx, &d.root);
@@ -532,7 +534,7 @@ impl Tree {
         let path_lc = lc(path);
         let cur = self.cur_lc.as_ref() == Some(&path_lc);
         let kbd = self.focus && self.sel.as_deref() == Some(path);
-        // автоматичне розгортання шляху до теки активної панелі
+        // automatic expanding of the path to the active pane's folder
         let reveal_here = self.in_drives && self.reveal_lc.as_ref().is_some_and(|r| r.starts_with(&path_lc));
         let reveal_end = reveal_here && self.reveal_lc.as_ref() == Some(&path_lc);
         if reveal_here && !reveal_end {
@@ -549,7 +551,7 @@ impl Tree {
             st.set_open(false);
             st.store(ui.ctx());
         }
-        // «пружинне» розгортання з минулого кадру (у самому заголовку стан перезаписався б)
+        // the spring expansion from the previous frame (in the header itself the state would be overwritten)
         if self.expand_next.as_deref() == Some(path) {
             self.expand_next = None;
             let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
@@ -569,7 +571,8 @@ impl Tree {
         CollapsingState::load_with_default_open(ui.ctx(), id, open)
             .show_header(ui, |ui| {
                 let r = item(ui, ic, label, cur);
-                // клік по значку — розгорнути/згорнути гілку (стан міняється після заголовка, інакше перезапишеться)
+                // a click on the icon — expand/collapse the branch (the state changes after the header, otherwise it
+                // is overwritten)
                 let on_icon = cx.icon_expand
                     && ic.is_some()
                     && r.hover_pos().or(r.interact_pointer_pos()).is_some_and(|p| icon_rect(&r).expand(2.0).contains(p));
@@ -596,11 +599,11 @@ impl Tree {
                     self.focus = true;
                     self.sel = Some(path.to_path_buf());
                 }
-                // файли, перетягнуті на теку дерева: копіювати (Shift — перемістити)
+                // files dragged onto a folder of the tree: copy (Shift — move)
                 let ctx = ui.ctx().clone();
                 if egui::DragAndDrop::has_payload_of_type::<crate::app::DragFiles>(&ctx) && r.contains_pointer() {
                     ui.painter().rect_stroke(r.rect.expand(1.0), 2.0, egui::Stroke::new(1.5_f32, crate::app::accent()), egui::StrokeKind::Inside);
-                    // «пружинний» вузол: затримка — розгорнути
+                    // a spring node: a delay — expand
                     if crate::app::spring_hover(&ctx, crate::app::spring_key(("tree", path))) {
                         spring = true;
                     }
@@ -630,8 +633,9 @@ impl Tree {
                 }
                 let subs = subs.unwrap_or_default();
                 let mut extra = None;
-                // шлях до теки панелі йде через приховану теку (AppData…) — показувати її, поки панель там
-                // (лише на час розгортання не годиться: тека зникала, гілка коротшала, прокрутка злітала)
+                // the path to the pane's folder goes through a hidden folder (AppData…) — show it while the pane is
+                // there (doing it only during the expansion does not work: the folder disappeared, the branch got
+                // shorter, the scrolling jumped away)
                 let on_path = self.in_drives && self.cur_lc.as_ref().is_some_and(|c| c.starts_with(&path_lc) && *c != path_lc);
                 if on_path {
                     if let Some(next) = self.synced.as_deref().and_then(|r| r.components().nth(path.components().count())) {
@@ -643,7 +647,7 @@ impl Tree {
                     }
                 }
                 let ctx = ui.ctx().clone();
-                // на шляху до теки панелі чи до теки, яку треба показати, — ці підтеки малювати завжди
+                // on the way to the pane's folder or to the folder to be shown — always draw these subfolders
                 let depth = path.components().count();
                 let next_lc = |p: &Option<PathBuf>| {
                     p.as_ref().filter(|r| r.starts_with(&path_lc)).and_then(|r| r.components().nth(depth)).map(|c| c.as_os_str().to_owned())
@@ -651,8 +655,8 @@ impl Tree {
                 let keep: Vec<String> = [next_lc(&self.reveal_lc), next_lc(&self.cur_lc)].into_iter().flatten().map(|k| k.to_string_lossy().into_owned()).collect();
                 let spacing = ui.spacing().item_spacing.y;
                 for (n, p) in subs.iter().chain(extra.iter()) {
-                    // за межами видимої частини — лише місце потрібної висоти (тека на тисячі підтек
-                    // інакше коштувала ≈ 80 мс на кадр). Розгорнуті й потрібні вузли малюються повністю.
+                    // outside the visible part — only a place of the right height (otherwise a folder with thousands
+                    // of subfolders cost ≈ 80 ms per frame). Expanded and needed nodes are drawn completely.
                     let id = ui.make_persistent_id(("tree", p.as_path(), false));
                     if self.row_h > 0.0 && !ui.is_rect_visible(egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width().max(1.0), self.row_h))) {
                         let special = self.expand_all.as_deref().is_some_and(|a| p.starts_with(a))
@@ -689,17 +693,17 @@ impl Tree {
     }
 }
 
-/// Значок 16×16 на початку рядка `item` (по вертикалі — посередині).
+/// A 16×16 icon at the start of the row `item` (vertically in the middle).
 fn icon_rect(r: &egui::Response) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(r.rect.left(), r.rect.center().y - 8.0), egui::vec2(16.0, 16.0))
 }
 
-/// Шлях малими літерами: Windows не розрізняє регістр («E:\downloads» і «E:\Downloads» — та сама тека).
+/// A path in lowercase: Windows does not distinguish case (“E:\downloads” and “E:\Downloads” are the same folder).
 fn lc(p: &Path) -> PathBuf {
     PathBuf::from(p.to_string_lossy().to_lowercase())
 }
 
-/// Розгорнути чи згорнути вузол-теку верхнього рівня (до його малювання).
+/// Expand or collapse a top-level folder node (before it is drawn).
 fn force_node(ui: &mut Ui, path: &Path, force: Option<bool>) {
     if let Some(on) = force {
         let id = ui.make_persistent_id(("tree", path, false));
@@ -709,7 +713,7 @@ fn force_node(ui: &mut Ui, path: &Path, force: Option<bool>) {
     }
 }
 
-/// Група дерева (Обране, Колекції, Бібліотеки…): клік по назві згортає/розгортає.
+/// A group of the tree (Favorites, Collections, Libraries…): a click on the name collapses/expands it.
 fn group(ui: &mut Ui, force: Option<bool>, ic: Option<TextureId>, title: &str, key: &str, open: bool, add: impl FnOnce(&mut Ui)) {
     let id = ui.make_persistent_id(("section", key));
     if let Some(on) = force {
@@ -727,7 +731,7 @@ fn group(ui: &mut Ui, force: Option<bool>, ic: Option<TextureId>, title: &str, k
     }
 }
 
-/// Клік по «Цьому ПК», «Мережі» чи Кошику — відкрити, правий клік — меню (0.45.1).
+/// A click on “This PC”, “Network” or the Recycle Bin — open, a right click — the menu (0.45.1).
 fn place(r: &egui::Response, cx: &mut TreeCx, loc: Loc) {
     if r.clicked() {
         cx.actions.push(Action::Navigate(cx.pane, loc));
@@ -736,7 +740,7 @@ fn place(r: &egui::Response, cx: &mut TreeCx, loc: Loc) {
     }
 }
 
-/// Рядок без розгортання (Мережа, Кошик) — з відступом, як у вузлів із трикутником.
+/// A row without expansion (Network, Recycle Bin) — with an indent as in nodes with a triangle.
 fn leaf(ui: &mut Ui, ic: Option<TextureId>, label: &str, current: bool) -> egui::Response {
     ui.horizontal(|ui| {
         ui.add_space(ui.spacing().indent);
@@ -745,7 +749,7 @@ fn leaf(ui: &mut Ui, ic: Option<TextureId>, label: &str, current: bool) -> egui:
     .inner
 }
 
-/// Рядок дерева: іконка + назва, підсвічування поточної теки.
+/// A row of the tree: icon + name, highlighting of the current folder.
 fn item(ui: &mut Ui, ic: Option<TextureId>, label: &str, current: bool) -> egui::Response {
     let bg = ui.painter().add(egui::Shape::Noop);
     let r = ui
@@ -784,7 +788,7 @@ mod tests {
         let def = layout(&[]);
         assert_eq!(ids(&def), SECTIONS.iter().map(|s| s.0).collect::<Vec<_>>());
         let sec = |id: &str| TreeSection { id: id.into(), visible: false, open: false };
-        // невідомий і повторений — пропущено, решта — біля своїх сусідів
+        // an unknown and a repeated one are skipped, the rest go next to their neighbours
         let l = layout(&[sec("libs"), sec("new-one"), sec("thispc"), sec("libs")]);
         assert_eq!(ids(&l), ["home", "fav", "desktop", "libs", "servers", "thispc", "network", "recycle", "clouds", "colls"]);
         assert!(!l[3].visible && l[4].visible);

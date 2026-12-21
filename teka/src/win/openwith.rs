@@ -1,20 +1,20 @@
-//! «Відкрити за допомогою ▸»: програми для файла, їхні значки, вибір іншої програми.
+//! “Open with ▸”: programs for a file, their icons, choosing another program.
 
 use super::*;
 
-// ---------------------------------------------------------------- відкрити за допомогою (0.46.8)
+// ---------------------------------------------------------------- open with (0.46.8)
 
-/// Програма, яку Windows радить для типу файла (SHAssocEnumHandlers).
+/// A program Windows suggests for a file type (SHAssocEnumHandlers).
 pub struct AppHandler {
-    /// Ідентифікатор (зазвичай повний шлях до exe) — за ним програму знаходить `open_with_app`.
+    /// The identifier (usually the full path to the exe) — `open_with_app` finds the program by it.
     pub id: String,
-    /// Назва для меню («Фотографії», «Paint»).
+    /// The name for the menu (“Photos”, “Paint”).
     pub name: String,
-    /// Значок 16×16 RGBA.
+    /// A 16×16 RGBA icon.
     pub icon: Option<(usize, usize, Vec<u8>)>,
 }
 
-/// Розширення файла з крапкою (`.jpg`) або None.
+/// Extension of a file with the dot (`.jpg`) or None.
 pub(super) fn dot_ext(path: &Path) -> Option<String> {
     path.extension().map(|e| format!(".{}", e.to_string_lossy())).filter(|e| e.len() > 1)
 }
@@ -43,7 +43,7 @@ pub(super) fn enum_handlers(path: &Path) -> Vec<windows::Win32::UI::Shell::IAsso
     out
 }
 
-/// Рекомендовані програми для файла — для підменю «Відкрити за допомогою ▸».
+/// Recommended programs for a file — for the “Open with ▸” submenu.
 pub fn open_with_apps(path: &Path) -> Vec<AppHandler> {
     com_init();
     let mut v: Vec<AppHandler> = Vec::new();
@@ -56,7 +56,8 @@ pub fn open_with_apps(path: &Path) -> Vec<AppHandler> {
             }
             let mut loc = windows::core::PWSTR::null();
             let mut idx = 0i32;
-            // значок самого exe — повнорозмірний; логотип пакета (Магазин) має прозорі поля, тож лише запасний
+            // the icon of the exe itself is full-size; the logo of a package (the Store) has transparent margins, so
+            // it is only a fallback
             let exe_icon = if id.to_lowercase().ends_with(".exe") { icon_rgba(&id, 0, false, false) } else { None };
             let icon = if exe_icon.is_some() {
                 exe_icon
@@ -72,7 +73,7 @@ pub fn open_with_apps(path: &Path) -> Vec<AppHandler> {
     v
 }
 
-/// Логотип програми з Магазину 16×16 (прозоре поле, якщо малюнок не квадратний).
+/// Logo of a Store program, 16×16 (a transparent margin if the picture is not square).
 pub(super) fn package_logo(res: &str) -> Option<(usize, usize, Vec<u8>)> {
     use windows_sys::Win32::UI::Shell::SHLoadIndirectString;
     let mut buf = [0u16; 1024];
@@ -84,7 +85,7 @@ pub(super) fn package_logo(res: &str) -> Option<(usize, usize, Vec<u8>)> {
     let path = PathBuf::from(String::from_utf16_lossy(&buf[..len]));
     let img = crate::imaging::decode_file(&path, Some(96)).ok()?;
     let (w, h) = (img.width as usize, img.height as usize);
-    // логотипи «AppList» мають прозорі поля — обрізати їх, інакше значок дрібніший за інші
+    // “AppList” logos have transparent margins — cut them off, otherwise the icon is smaller than the others
     let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
     for y in 0..h {
         for x in 0..w {
@@ -96,7 +97,7 @@ pub(super) fn package_logo(res: &str) -> Option<(usize, usize, Vec<u8>)> {
     if x1 <= x0 || y1 <= y0 {
         return None;
     }
-    // квадрат навколо малюнка, зменшений до 16×16 усередненням (з урахуванням прозорості)
+    // a square around the picture, reduced to 16×16 by averaging (with regard to transparency)
     let side = (x1 - x0).max(y1 - y0);
     let (cx, cy) = (x0 as f32 - (side - (x1 - x0)) as f32 / 2.0, y0 as f32 - (side - (y1 - y0)) as f32 / 2.0);
     let step = side as f32 / 16.0;
@@ -133,12 +134,13 @@ pub(super) fn package_logo(res: &str) -> Option<(usize, usize, Vec<u8>)> {
     Some((16, 16, px))
 }
 
-/// Малий значок з файла й номера (`шлях,індекс`, як у реєстрі; від'ємний — ідентифікатор ресурсу).
+/// A small icon from a file and a number (`path,index`, as in the registry; a negative one is a resource
+/// identifier).
 pub(super) fn icon_from_location(file: &str, idx: i32) -> Option<(usize, usize, Vec<u8>)> {
     use windows_sys::Win32::UI::Shell::ExtractIconExW;
     let file = std::env::var("SystemRoot").map(|r| file.replace("%SystemRoot%", &r)).unwrap_or_else(|_| file.to_string());
-    // «@{пакет?ms-resource://…}» — значок програми з Магазину: ExtractIconEx його не знає, а
-    // SHLoadIndirectString дає шлях до PNG-логотипа пакета потрібного масштабу
+    // “@{package?ms-resource://…}” is the icon of a Store program: ExtractIconEx does not know it, and
+    // SHLoadIndirectString gives the path to the package's PNG logo of the right scale
     if file.starts_with('@') {
         return package_logo(&file);
     }
@@ -154,7 +156,8 @@ pub(super) fn icon_from_location(file: &str, idx: i32) -> Option<(usize, usize, 
     }
 }
 
-/// Відкрити файл вибраною в підменю програмою (у фоні: запуск програми не тримає вікно).
+/// Open a file with the program chosen in the submenu (in the background: starting the program does not hold the
+/// window).
 pub fn open_with_app(path: PathBuf, id: String) {
     std::thread::spawn(move || {
         com_init();
@@ -171,21 +174,21 @@ pub fn open_with_app(path: PathBuf, id: String) {
             OPEN_ERRORS.lock().unwrap().push(crate::tr!("Не вдалося відкрити «{}»", path.display()));
             wake();
         }
-        // програма може читати файл уже після запуску
+        // the program may read the file after it has started
         std::thread::sleep(std::time::Duration::from_secs(5));
     });
 }
 
-/// «Вибрати іншу програму» (0.46.8): вікно Windows «Виберіть програму» з кнопками «Завжди» і «Лише
-/// один раз» — «Завжди» робить програму типовою для цього типу файла (записує сама Windows). Вікно
-/// з'являється за 4–8 с і є окремим процесом (OpenWith); виклик — у фоновому потоці, власник — головне
-/// вікно «Теки». Якщо меню оболонки недоступне — SHOpenWithDialog (там лише «Лише один раз»).
+/// “Choose another app” (0.46.8): the Windows window for choosing an app with the buttons “Always” and “Just once” —
+/// “Always” makes the program the default for this file type (Windows itself records it). The window appears in 4–8
+/// s and is a separate process (OpenWith); the call is in a background thread, the owner is Teka's main window. If
+/// the shell menu is not available — SHOpenWithDialog (it has only “Just once”).
 pub fn choose_default_app(path: PathBuf) {
     let owner = crate::system::main_window() as isize;
     std::thread::spawn(move || {
         com_init();
         if crate::shellmenu::run_openas(&path, owner) {
-            // меню оболонки ще може звертатися до файла, поки запускається вікно вибору
+            // the shell menu may still access the file while the choosing window is starting
             std::thread::sleep(std::time::Duration::from_secs(5));
             return;
         }
@@ -197,14 +200,14 @@ pub fn choose_default_app(path: PathBuf) {
             oaifInFlags: OAIF_ALLOW_REGISTRATION | OAIF_REGISTER_EXT | OAIF_EXEC,
         };
         let hwnd = (owner != 0).then_some(windows::Win32::Foundation::HWND(owner as _));
-        // скасування вікна — теж «помилка» (ERROR_CANCELLED), її не показувати
+        // cancelling the window is an “error” too (ERROR_CANCELLED), do not show it
         let _ = unsafe { SHOpenWithDialog(hwnd, &info) };
     });
 }
 
 #[cfg(test)]
 mod open_with_tests {
-    /// Лише цей ПК: для .txt Windows радить хоча б Блокнот, у кожної програми є назва й ідентифікатор.
+    /// Only this PC: for .txt Windows suggests at least Notepad, every program has a name and an identifier.
     #[test]
     #[ignore]
     fn apps_for_txt() {

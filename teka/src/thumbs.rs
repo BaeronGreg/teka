@@ -1,5 +1,5 @@
-//! Мініатюри й великі зображення файлів через Windows (IShellItemImageFactory) у фоновому потоці.
-//! Ключ кешу — (шлях, розмір, час зміни), тож змінений файл отримує нову мініатюру сам.
+//! Thumbnails and big images of files through Windows (IShellItemImageFactory) in a background thread. The cache key
+//! is (path, size, modification time), so a changed file gets a new thumbnail by itself.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -19,9 +19,9 @@ struct State {
 
 pub struct Thumbs {
     st: Arc<(Mutex<State>, Condvar)>,
-    /// Текстура й номер кадру, коли її востаннє показували.
+    /// The texture and the number of the frame when it was last shown.
     tex: HashMap<Key, (Option<TextureHandle>, u64)>,
-    /// Готові, але ще не перетворені на текстури (не більше `PER_FRAME` за кадр).
+    /// Ready but not yet turned into textures (no more than `PER_FRAME` per frame).
     ready: std::collections::VecDeque<(Key, Img)>,
     frame: u64,
     pending: HashSet<Key>,
@@ -29,7 +29,7 @@ pub struct Thumbs {
 
 const MAX_QUEUE: usize = 300;
 const MAX_CACHE: usize = 1500;
-/// Після переповнення лишаються стільки останніх показаних.
+/// After an overflow this many of the last shown ones stay.
 const KEEP_CACHE: usize = 1000;
 const PER_FRAME: usize = 6;
 
@@ -48,7 +48,7 @@ impl Thumbs {
         Thumbs { st, tex: HashMap::new(), ready: Default::default(), frame: 0, pending: HashSet::new() }
     }
 
-    /// Забрати готові результати й завантажити текстури (раз на кадр).
+    /// Take the ready results and load the textures (once per frame).
     pub fn poll(&mut self, ctx: &egui::Context) {
         self.frame += 1;
         self.ready.extend(std::mem::take(&mut self.st.0.lock().unwrap().done));
@@ -68,7 +68,7 @@ impl Thumbs {
         if !self.ready.is_empty() {
             ctx.request_repaint();
         }
-        // прибрати давно не показані, а не все одразу: видимі мініатюри зникали й читалися знову
+        // remove those not shown for long instead of all at once: visible thumbnails disappeared and were read again
         if self.tex.len() > MAX_CACHE {
             let mut used: Vec<u64> = self.tex.values().map(|v| v.1).collect();
             let i = used.len() - KEEP_CACHE;
@@ -78,7 +78,7 @@ impl Thumbs {
         }
     }
 
-    /// Текстура й її розмір у пікселях; None — ще не готова (запит поставлено в чергу) або недоступна.
+    /// The texture and its size in pixels; None — not ready yet (the request is in the queue) or not available.
     pub fn get(&mut self, path: &Path, size: u32, mtime: u64) -> Option<(TextureId, egui::Vec2)> {
         let k = (path.to_path_buf(), size, mtime);
         if let Some((t, used)) = self.tex.get_mut(&k) {
@@ -108,7 +108,7 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context) {
         let k = {
             let mut s = m.lock().unwrap();
             loop {
-                // LIFO: найсвіжіші запити (видимі зараз) — першими
+                // LIFO: the freshest requests (those visible now) go first
                 if let Some(k) = s.queue.pop() {
                     break k;
                 }
@@ -116,7 +116,7 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context) {
             }
         };
         let img = match crate::archive::virtual_parts(&k.0) {
-            // фото всередині архіву: читаємо в пам'ять і декодуємо зменшеним
+            // a photo inside an archive: read into memory and decode downscaled
             Some((arc, inner)) if crate::imaging::is_image(&k.0) && !crate::archive::slow_files(&arc) => crate::archive::read_bytes(&arc, &inner)
                 .ok()
                 .and_then(|b| crate::imaging::decode_for(&k.0, &b, Some(k.1)).ok())

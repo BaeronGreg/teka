@@ -1,6 +1,6 @@
-//! «Мережа» в панелі «Теки» (0.44.13): комп'ютери, які бачить Windows («Мережа» Провідника),
-//! і спільні теки комп'ютера (`\\сервер`). Далі — звичайні теки `\\сервер\тека`.
-//! Усе читається у фоновому потоці: мережа може відповідати секундами.
+//! “Network” in Teka's pane (0.44.13): computers that Windows sees (Explorer's “Network”), and the shared folders of
+//! a computer (`\\server`). Further on they are ordinary folders `\\server\folder`. Everything is read in a
+//! background thread: the network may take seconds to answer.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,14 +9,14 @@ use std::time::{Duration, Instant};
 
 use crate::model::Entry;
 
-/// `\\сервер` без теки (корінь сервера).
+/// `\\server` without a folder (the root of the server).
 pub fn is_server_root(p: &Path) -> bool {
     let s = p.to_string_lossy();
     let s = s.trim_end_matches('\\');
     s.starts_with(r"\\") && !s.starts_with(r"\\?\") && !s.starts_with(r"\\.\") && s.len() > 2 && !s[2..].contains('\\')
 }
 
-/// `\\сервер\тека` (корінь спільної теки) → `\\сервер`.
+/// `\\server\folder` (the root of a shared folder) → `\\server`.
 pub fn share_server(p: &Path) -> Option<String> {
     let s = p.to_string_lossy();
     let s = s.trim_end_matches('\\');
@@ -25,7 +25,7 @@ pub fn share_server(p: &Path) -> Option<String> {
     (!srv.is_empty() && !share.is_empty() && !share.contains('\\')).then(|| format!(r"\\{srv}"))
 }
 
-/// Останній відомий перелік «Мережі»: показується одразу, свіжий дочитується у фоні (0.45.1).
+/// The last known listing of “Network”: shown at once, a fresh one is read in the background (0.45.1).
 #[derive(Default)]
 struct Seen {
     list: Option<Result<Vec<Entry>, String>>,
@@ -37,18 +37,18 @@ static SEEN: Mutex<Seen> = Mutex::new(Seen { list: None, busy: false, at: None }
 static READY: Condvar = Condvar::new();
 static CHANGED: AtomicBool = AtomicBool::new(false);
 
-/// Чи змінився перелік після показу (тоді перечитати вкладки «Мережі»).
+/// Whether the listing changed after it was shown (then read the “Network” tabs again).
 pub fn take_changed() -> bool {
     CHANGED.swap(false, Ordering::Relaxed)
 }
 
-/// Курсор на «Мережі» в дереві: почати читання ще до кліку.
+/// The pointer is on “Network” in the tree: start reading before the click.
 pub fn prefetch() {
     refresh(Duration::from_secs(60));
 }
 
-/// Перечитати перелік, якщо він старший за `age`. Пристрої відповідають Windows не одразу, тож
-/// перелік береться тричі — як у Провіднику, де вони з'являються поступово.
+/// Read the listing again if it is older than `age`. Windows does not get answers from devices at once, so the
+/// listing is taken three times — as in Explorer, where they appear gradually.
 fn refresh(age: Duration) {
     let mut s = SEEN.lock().unwrap();
     if s.busy || s.at.is_some_and(|t| t.elapsed() < age) {
@@ -67,7 +67,7 @@ fn refresh(age: Duration) {
                 let new = computers();
                 let last = i == 2;
                 let mut s = SEEN.lock().unwrap();
-                // коротка невдача не прибирає вже показаних пристроїв
+                // a brief failure does not remove devices already shown
                 let keep = new.is_err() && !last && matches!(&s.list, Some(Ok(_)));
                 let changed = !keep && !s.list.as_ref().is_some_and(|old| same(old, &new));
                 if changed {
@@ -98,7 +98,7 @@ fn entry(name: &str, path: PathBuf) -> Entry {
     e
 }
 
-/// Вміст: `None` — комп'ютери мережі, `Some("\\сервер")` — його спільні теки.
+/// Content: `None` — computers of the network, `Some("\\server")` — its shared folders.
 pub fn list(server: Option<&str>) -> Result<Vec<Entry>, String> {
     match server {
         None => {
@@ -111,12 +111,13 @@ pub fn list(server: Option<&str>) -> Result<Vec<Entry>, String> {
     }
 }
 
-/// Пристрій «Мережі», що не є комп'ютером (роутер, медіапристрій, принтер): шлях — назва оболонки `::{…}\…`.
+/// A “Network” device that is not a computer (a router, a media device, a printer): the path is the shell name
+/// `::{…}\…`.
 pub fn is_device(p: &Path) -> bool {
     p.to_string_lossy().starts_with("::{")
 }
 
-/// Відкрити пристрій так, як це робить Провідник (типова дія оболонки — зазвичай вебсторінка пристрою).
+/// Open a device the way Explorer does (the default shell action — usually the device's web page).
 pub fn open_device(p: &Path) {
     let p = p.to_path_buf();
     std::thread::spawn(move || unsafe {
@@ -137,12 +138,12 @@ pub fn open_device(p: &Path) {
     });
 }
 
-/// Тип пристрою, як його пише Провідник («Маршрутизатор», «Медіапристрій»…).
+/// Device type as Explorer writes it (“Router”, “Media device”…).
 fn type_of(parse: &str) -> String {
     crate::win::type_name_of(parse).unwrap_or_default()
 }
 
-/// Комп'ютери й інші пристрої з «Мережі» Windows (через оболонку: так само, як їх бачить Провідник).
+/// Computers and other devices from the Windows “Network” (through the shell: the same way Explorer sees them).
 fn computers() -> Result<Vec<Entry>, String> {
     use windows::core::PCWSTR;
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
@@ -150,7 +151,7 @@ fn computers() -> Result<Vec<Entry>, String> {
     crate::win::com_init();
     let mut v = Vec::new();
     unsafe {
-        // «Мережа» (FOLDERID_NetworkFolder)
+        // “Network” (FOLDERID_NetworkFolder)
         let w = crate::win::wide("::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}");
         let mut pidl: *mut ITEMIDLIST = std::ptr::null_mut();
         SHParseDisplayName(PCWSTR(w.as_ptr()), None, &mut pidl, 0, None).map_err(|_| crate::i18n::t("«Мережа» недоступна").to_string())?;
@@ -181,13 +182,13 @@ fn computers() -> Result<Vec<Entry>, String> {
             windows::Win32::System::Com::CoTaskMemFree(Some(child as *const _));
             let Some(p) = parse.filter(|p| !p.is_empty()) else { continue };
             if is_server_root(Path::new(&p)) {
-                // комп'ютер (\\ІМ'Я) — далі його спільні теки
+                // a computer (\\NAME) — then its shared folders
                 let shown = shown.unwrap_or_else(|| p.trim_start_matches('\\').to_string());
                 let mut e = entry(&shown, PathBuf::from(&p));
                 e.type_name = crate::i18n::t("Комп'ютер").into();
                 v.push(e);
             } else {
-                // роутер, медіапристрій, принтер… — відкривається оболонкою
+                // a router, a media device, a printer… — opened by the shell
                 let shown = shown.unwrap_or_else(|| p.clone());
                 let mut e = entry(&shown, PathBuf::from(&p));
                 e.is_dir = false;
@@ -206,7 +207,7 @@ fn computers() -> Result<Vec<Entry>, String> {
     Ok(v)
 }
 
-/// Спільні теки комп'ютера (без прихованих «$» і службових).
+/// Shared folders of a computer (without the hidden “$” and service ones).
 fn shares(server: &str) -> Result<Vec<Entry>, String> {
     use windows_sys::Win32::NetworkManagement::NetManagement::NetApiBufferFree;
     use windows_sys::Win32::Storage::FileSystem::{NetShareEnum, SHARE_INFO_1, STYPE_DISKTREE, STYPE_SPECIAL};
@@ -266,12 +267,12 @@ mod tests {
         assert_eq!(share_server(Path::new(r"\\MAC")), None);
     }
 
-    /// Спільні теки цього ПК (адміністративні C$ і IPC$ — сховані).
+    /// Shared folders of this PC (the administrative C$ and IPC$ are hidden).
     #[test]
     fn local_shares() {
         let me = format!(r"\\{}", std::env::var("COMPUTERNAME").unwrap_or("localhost".into()));
         if let Ok(v) = shares(&me) {
-            // порожній перелік — помилка з поясненням, тож сюди доходять лише відкриті теки
+            // an empty listing is an error with an explanation, so only open folders get here
             assert!(v.iter().all(|e| !e.name.ends_with('$')), "{:?}", v.iter().map(|e| &e.name).collect::<Vec<_>>());
         }
     }

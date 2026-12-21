@@ -1,5 +1,5 @@
-//! Дії навігації й вкладок: переходи, відкриття, історія, вкладки й групи вкладок, обране, пов'язані панелі.
-//! Обробник для `App::apply` (0.32): повертає дію назад, якщо вона не з цієї теми.
+//! Navigation and tab actions: moving, opening, history, tabs and tab groups, favorites, linked panes. A handler for
+//! `App::apply` (0.32): returns the action back if it is not about this topic.
 
 use super::*;
 
@@ -46,7 +46,7 @@ impl App {
                     if win::is_dir_quick(&path).unwrap_or_else(|| path.extension().is_none() || path.is_dir()) {
                         self.tab_mut(i).navigate(Loc::Dir(path));
                     } else if path.is_file() && self.image_viewer && crate::imaging::is_image(&path) {
-                        // фото за шляхом — у вбудованому переглядачі (з фото тієї ж теки)
+                        // a photo given by its path — in the built-in viewer (with the photos of the same folder)
                         if let Some(dir) = path.parent() {
                             self.tab_mut(i).navigate(Loc::Dir(dir.to_path_buf()));
                             self.ensure_loaded();
@@ -59,7 +59,7 @@ impl App {
                     } else if path.is_file() && crate::archive::is_archive(&path) {
                         self.tab_mut(i).navigate(Loc::Archive(path, String::new()));
                     } else if let Some((arc, inner)) = crate::archive::virtual_parts(&path) {
-                        // шлях усередині архіву: «…\архів.zip\тека»
+                        // a path inside an archive: “…\archive.zip\folder”
                         self.tab_mut(i).navigate(Loc::Archive(arc, inner));
                     } else if path.is_file() {
                         win::open_bg(move || Ok(path));
@@ -126,8 +126,8 @@ impl App {
                     std::thread::spawn(move || {
                         win::com_init();
                         match win::net_login(&d, owner) {
-                            Ok(()) => win::net_changed(), // теки, які не вдалося прочитати, прочитаються знову
-                            Err(e) if e.raw_os_error() == Some(1223) => {} // користувач передумав
+                            Ok(()) => win::net_changed(), // folders that could not be read will be read again
+                            Err(e) if e.raw_os_error() == Some(1223) => {} // the user changed their mind
                             Err(e) => win::push_open_error(crate::model::io_err(&e)),
                         }
                     });
@@ -135,7 +135,7 @@ impl App {
             }
             Action::Refresh(i) => {
                 if let Loc::Search(_, id) = &self.tab(i).loc {
-                    // пошук запуститься заново в poll_searches
+                    // the search will start again in poll_searches
                     let id = *id;
                     self.searches.remove(&id);
                     return None;
@@ -157,10 +157,11 @@ impl App {
                 if is_dir {
                     self.tab_mut(i).navigate(Loc::Archive(z, inner));
                 } else if crate::docview::open_in_teka(&self.nav, &path) {
-                    // текст, PDF, Office — переглянути, нічого не розпаковуючи (0.46)
+                    // text, PDF, Office — view without extracting anything (0.46)
                     self.apply(Action::ViewImage(i, path), ctx);
                 } else {
-                    // у черзі, а не мовчки: діставати великий файл довго, і видно, що робота триває
+                    // in the queue, not silently: extracting a big file takes long, and it is visible that work goes
+                    // on
                     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     self.jobs.submit_net(crate::tr!("Відкриття «{name}»", name), move || {
                         win::com_init();
@@ -174,7 +175,7 @@ impl App {
                         self.tab_mut(i).navigate(Loc::Ftp(site.base, dir));
                     }
                 } else {
-                    // завантажити в тимчасову теку й відкрити
+                    // download into a temporary folder and open
                     let tmp = std::env::temp_dir().join("teka-ftp").join(format!("{}", Instant::now().elapsed().as_nanos() ^ std::process::id() as u128));
                     let name = path.to_string_lossy().rsplit('/').next().unwrap_or(crate::i18n::t("файл")).to_string();
                     self.jobs.submit_net(crate::tr!("Відкриття «{name}» з FTP", name), move || {
@@ -191,7 +192,7 @@ impl App {
                     self.status(e);
                 }
             }
-            // документ у вбудованому переглядачі — за групами й списками розширень у налаштуваннях (0.44.8)
+            // a document in the built-in viewer — by the groups and extension lists in the settings (0.44.8)
             Action::Open(i, path, false) if crate::docview::open_in_teka(&self.nav, &path) => {
                 self.apply(Action::ViewImage(i, path), ctx);
             }
@@ -374,7 +375,7 @@ impl App {
                     let s = t.stack;
                     let to = to.min(pane.tabs.len());
                     pane.tabs.insert(to, t);
-                    // у стосі лишається, лише якщо стала поруч з іншою вкладкою того ж стосу
+                    // stays in the stack only if it was put next to another tab of the same stack
                     if s != 0 && ![to.wrapping_sub(1), to + 1].iter().any(|&k| pane.tabs.get(k).is_some_and(|x| x.stack == s)) {
                         pane.tabs[to].stack = 0;
                     }
@@ -387,7 +388,7 @@ impl App {
                     }
                     let src = &mut self.panes[fp];
                     let mut t = src.tabs.remove(fi);
-                    // номери стосів — свої в кожній панелі
+                    // stack numbers are separate in each pane
                     t.stack = 0;
                     if src.active > fi || src.active >= src.tabs.len() {
                         src.active = src.active.saturating_sub(1);
@@ -497,7 +498,7 @@ impl App {
                 None => self.status(crate::i18n::t("Немає закритих вкладок")),
             },
             Action::QuickSearch(text) => {
-                // шукати там, що відкрито в активній панелі; результат — у ній же
+                // search what is open in the active pane; the result goes to the same pane
                 let mut roots = self.search_roots(p);
                 if roots.is_empty() {
                     self.status(crate::i18n::t("У цьому місці пошук за назвою недоступний — відкрийте теку або «Цей ПК»"));

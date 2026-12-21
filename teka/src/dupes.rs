@@ -1,5 +1,5 @@
-//! Пошук дублікатів: збір файлів у фоні, групування за розміром,
-//! потім за 128-бітним хешем початку й усього файлу (або за назвою); позначення й видалення в Кошик.
+//! Searching for duplicates: collecting files in the background, grouping by size, then by a 128-bit hash of the
+//! beginning and of the whole file (or by name); marking and deleting to the Recycle Bin.
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher};
@@ -17,11 +17,11 @@ use crate::model::{fmt_size, fmt_time, plural, ATTR_DIRECTORY, ATTR_HIDDEN, ATTR
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Method {
-    /// Однаковий вміст (розмір + хеш).
+    /// The same content (size + hash).
     Content,
-    /// Однакова назва.
+    /// The same name.
     Name,
-    /// Однакові назва й розмір.
+    /// The same name and size.
     NameSize,
 }
 
@@ -32,14 +32,15 @@ pub struct Opts {
     pub hidden: bool,
     pub min_size: u64,
     pub method: Method,
-    /// Точність порівняння вмісту: скільки МБ від початку файлу хешувати (0 — увесь файл).
+    /// Precision of comparing the content: how many MB from the start of a file to hash (0 — the whole file).
     pub precision_mb: u32,
-    /// Заглядати в архіви (ZIP, 7z…): їхні файли порівнюються з рештою.
+    /// Look into archives (ZIP, 7z…): their files are compared with the rest.
     pub archives: bool,
 }
 
 type CacheKey = (PathBuf, u64, Option<u64>, Option<u64>);
-/// Кеш MD5: (шлях, розмір, час зміни в с, межа) → хеш; зберігається між запусками (`teka-md5.cache` поруч з exe).
+/// MD5 cache: (path, size, modification time in s, limit) → hash; kept between runs (`teka-md5.cache` next to the
+/// exe).
 static CACHE: std::sync::Mutex<Option<(HashMap<CacheKey, Vec<u8>>, bool)>> = std::sync::Mutex::new(None);
 
 fn cache_path() -> PathBuf {
@@ -58,7 +59,7 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
     (0..s.len()).step_by(2).map(|i| s.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok())).collect()
 }
 
-/// Рядок кешу: розмір \t час \t межа \t md5 \t шлях.
+/// A cache line: size \t time \t limit \t md5 \t path.
 fn parse_cache(text: &str) -> HashMap<CacheKey, Vec<u8>> {
     let mut m = HashMap::new();
     for l in text.lines() {
@@ -80,7 +81,7 @@ fn with_cache<R>(f: impl FnOnce(&mut HashMap<CacheKey, Vec<u8>>, &mut bool) -> R
     f(&mut c.0, &mut c.1)
 }
 
-/// Записати кеш на диск, якщо він змінився (наприкінці пошуку). Файлів, яких уже немає, не пишемо.
+/// Write the cache to disk if it changed (at the end of a search). Files that no longer exist are not written.
 fn save_cache() {
     let text = with_cache(|m, dirty| {
         if !*dirty {
@@ -101,7 +102,7 @@ fn save_cache() {
     }
 }
 
-/// MD5 байтів (перші `limit`).
+/// MD5 of bytes (the first `limit`).
 fn md5_bytes(b: &[u8], limit: Option<u64>) -> Option<Vec<u8>> {
     let n = limit.map_or(b.len(), |l| b.len().min(l as usize));
     let mut h = crate::win::Hasher::new(1)?;
@@ -109,12 +110,12 @@ fn md5_bytes(b: &[u8], limit: Option<u64>) -> Option<Vec<u8>> {
     h.finish()
 }
 
-/// Файл усередині архіву (шлях «архів\\всередині»).
+/// A file inside an archive (the path is “archive\\inside”).
 fn is_virtual(p: &Path) -> bool {
     !p.exists()
 }
 
-/// MD5 файлу на диску чи в архіві.
+/// MD5 of a file on disk or in an archive.
 fn md5_any(f: &DupFile, limit: Option<u64>) -> Option<Vec<u8>> {
     if is_virtual(&f.path) {
         let (arc, inner) = crate::archive::virtual_parts(&f.path)?;
@@ -125,8 +126,8 @@ fn md5_any(f: &DupFile, limit: Option<u64>) -> Option<Vec<u8>> {
     }
 }
 
-/// MD5 (Windows CNG) перших `limit` байтів файлу (None — увесь), з кешем (і між запусками):
-/// повторний пошук тих самих файлів не читає їх знову.
+/// MD5 (Windows CNG) of the first `limit` bytes of a file (None — the whole file), with the cache (between runs
+/// too): searching the same files again does not read them again.
 fn md5_cached(p: &Path, size: u64, limit: Option<u64>) -> Option<Vec<u8>> {
     let mtime = secs(std::fs::metadata(p).ok().and_then(|m| m.modified().ok()));
     let key = (p.to_path_buf(), size, mtime, limit);
@@ -173,7 +174,7 @@ pub struct Group {
 }
 
 impl Group {
-    /// Скільки місця звільниться, якщо лишити один файл.
+    /// How much space will be freed if one file is kept.
     pub fn wasted(&self) -> u64 {
         let total: u64 = self.files.iter().map(|f| f.size).sum();
         total - self.files.iter().map(|f| f.size).max().unwrap_or(0)
@@ -185,14 +186,14 @@ struct Shared {
     cancel: AtomicBool,
     done: AtomicBool,
     files: AtomicU64,
-    /// 0 — збір файлів, 1 — порівняння вмісту.
+    /// 0 — collecting files, 1 — comparing the content.
     phase: AtomicU64,
     checked: AtomicU64,
     to_check: AtomicU64,
     result: Mutex<Option<Vec<Group>>>,
 }
 
-/// 128-бітний хеш: два незалежні SipHash з різними ключами.
+/// A 128-bit hash: two independent SipHashes with different keys.
 fn hash_file(p: &Path, limit: Option<u64>, keys: &(std::hash::RandomState, std::hash::RandomState)) -> Option<(u64, u64)> {
     let f = std::fs::File::open(p).ok()?;
     let mut r: Box<dyn Read> = match limit {
@@ -222,7 +223,7 @@ fn regroup<K: std::hash::Hash + Eq>(files: Vec<DupFile>, key: impl Fn(&DupFile) 
     m.into_values().filter(|v| v.len() > 1).collect()
 }
 
-/// Знайти групи дублікатів.
+/// Find groups of duplicates.
 fn scan(o: &Opts, sh: &Shared) -> Vec<Group> {
     const REPARSE: u32 = 0x400;
     let mut all = Vec::new();
@@ -280,10 +281,10 @@ fn scan(o: &Opts, sh: &Shared) -> Vec<Group> {
                 let n = g.len() as u64;
                 let limit = (o.precision_mb > 0).then(|| o.precision_mb as u64 * (1 << 20));
                 if g.iter().any(|f| is_virtual(&f.path)) {
-                    // є файли з архівів: їх читаємо один раз цілком — одразу MD5
+                    // there are files from archives: they are read once as a whole — MD5 at once
                     out.extend(regroup(g, |f| md5_any(f, limit)));
                 } else {
-                    // спершу перші 64 КБ, потім — увесь файл лише для тих, що збіглися
+                    // first the first 64 KB, then the whole file, only for those that matched
                     for g2 in regroup(g, |f| hash_file(&f.path, Some(1 << 16), &keys)) {
                         if g2[0].size <= 1 << 16 {
                             out.push(g2);
@@ -308,12 +309,12 @@ fn scan(o: &Opts, sh: &Shared) -> Vec<Group> {
     groups
 }
 
-// ---------------------------------------------------------------- вікно
+// ---------------------------------------------------------------- window
 
 pub enum DupOut {
     Close,
     Reveal(PathBuf),
-    /// Видалено в Кошик: текст для рядка стану.
+    /// Deleted to the Recycle Bin: the text for the status bar.
     Deleted(Result<String, String>),
 }
 
@@ -388,7 +389,7 @@ impl DupWin {
         let finished = self.exec.as_ref().and_then(|e| e.lock().unwrap().take());
         if let Some(r) = finished {
             self.exec = None;
-            // прибрати зі списку те, чого вже немає на диску
+            // remove from the list what is no longer on disk
             for g in &mut self.groups {
                 g.files.retain(|f| f.path.exists());
             }
@@ -556,7 +557,7 @@ impl DupWin {
         out
     }
 
-    /// Таблиця груп; повертає шлях, якщо попросили «Відкрити теку з файлом».
+    /// The table of groups; returns a path if “Open the folder with the file” was asked for.
     fn table(&mut self, ui: &mut egui::Ui) -> Option<PathBuf> {
         let mut rows: Vec<(usize, Option<usize>)> = Vec::new();
         for (gi, g) in self.groups.iter().enumerate() {
@@ -651,7 +652,7 @@ mod tests {
         std::fs::create_dir_all(base.join("a")).unwrap();
         let big: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
         let mut big2 = big.clone();
-        *big2.last_mut().unwrap() ^= 1; // той самий розмір і початок, інший кінець
+        *big2.last_mut().unwrap() ^= 1; // the same size and beginning, a different end
         std::fs::write(base.join("x.bin"), &big).unwrap();
         std::fs::write(base.join("a").join("копія.bin"), &big).unwrap();
         std::fs::write(base.join("a").join("майже.bin"), &big2).unwrap();

@@ -1,10 +1,10 @@
-//! Сортування назв, змінні середовища, відомі теки, запуск і відкриття файлів, властивості, термінал.
+//! Sorting names, environment variables, known folders, launching and opening files, properties, terminal.
 
 use super::*;
 
-// ---------------------------------------------------------------- різне
+// ---------------------------------------------------------------- miscellaneous
 
-/// Письмо, з якого починається назва: 0 — цифри й знаки, 1 — латиниця, 2 — кирилиця, 3 — решта.
+/// The script a name starts with: 0 — digits and signs, 1 — Latin, 2 — Cyrillic, 3 — the rest.
 pub(super) fn script_of(c: u16) -> u8 {
     match c {
         0x41..=0x5A | 0x61..=0x7A | 0xC0..=0xD6 | 0xD8..=0xF6 | 0xF8..=0x24F | 0x1E00..=0x1EFF => 1,
@@ -14,9 +14,9 @@ pub(super) fn script_of(c: u16) -> u8 {
     }
 }
 
-/// Ключ сортування назви: побайтове порівняння ключів дає той самий порядок, що й `cmp_logical`
-/// (письмо першої літери, далі — як у Провіднику: без регістру, числа як числа), але ключ рахується один
-/// раз на файл — сортування 40 тисяч назв замість 140 мс займає кілька (0.46.2).
+/// Sort key of a name: comparing keys byte by byte gives the same order as `cmp_logical` (the script of the first
+/// letter, then — as in Explorer: without case, numbers as numbers), but the key is worked out once per file —
+/// sorting 40 thousand names takes a few ms instead of 140 ms (0.46.2).
 pub fn sort_key(name: &str) -> Vec<u8> {
     use windows_sys::Win32::Globalization::LCMapStringEx;
     const SORTKEY: u32 = 0x400;
@@ -28,7 +28,7 @@ pub fn sort_key(name: &str) -> Vec<u8> {
     unsafe {
         let n = LCMapStringEx(null(), flags, w.as_ptr(), w.len() as i32, null_mut(), 0, null(), null(), 0);
         if n <= 0 {
-            return Vec::new(); // тоді — звичайне порівняння (`model::name_cmp`)
+            return Vec::new(); // then — an ordinary comparison (`model::name_cmp`)
         }
         let at = out.len();
         out.resize(at + n as usize, 0);
@@ -37,8 +37,8 @@ pub fn sort_key(name: &str) -> Vec<u8> {
     out
 }
 
-/// Порядок назв: цифри й знаки, потім латиниця, потім кирилиця — за будь-якої мови Windows (0.45);
-/// усередині — як у Провіднику («file2» раніше за «file10», без огляду на регістр).
+/// Order of names: digits and signs, then Latin, then Cyrillic — with any Windows language (0.45); inside — as in
+/// Explorer (“file2” before “file10”, ignoring case).
 pub fn cmp_logical(a: &[u16], b: &[u16]) -> Ordering {
     let s = |w: &[u16]| script_of(w.first().copied().unwrap_or(0));
     let o = s(a).cmp(&s(b));
@@ -89,19 +89,19 @@ pub fn known_folder(id: &GUID) -> Option<PathBuf> {
     }
 }
 
-/// Запустити файл/програму з дієсловом оболонки («open», «runas»…). true — успішно.
+/// Launch a file/program with a shell verb (“open”, “runas”…). true — succeeded.
 pub fn run_verb(verb: &str, file: &str, params: &str, dir: Option<&Path>) -> bool {
     shell_execute(verb, file, (!params.is_empty()).then_some(params), dir) > 32
 }
 
-/// Те саме, що `run_verb`, але з вікном-власником (вікно UAC з'являється поверх нього).
+/// The same as `run_verb`, but with an owner window (the UAC window appears above it).
 pub fn run_verb_owned(verb: &str, file: &str, params: &str, owner: *mut c_void) -> bool {
     let (v, f, p) = (wide(verb), wide(file), wide(params));
     unsafe { ShellExecuteW(owner as _, v.as_ptr(), f.as_ptr(), p.as_ptr(), null(), SW_SHOWNORMAL) as isize > 32 }
 }
 
-/// Відкрити адресу в браузері за замовчуванням. `egui`'s `open_url` у «Теці» нічого не робить: eframe
-/// зібрано без відкривання посилань (0.46.7). У фоні — щоб вікно не чекало на запуск браузера.
+/// Open an address in the default browser. `egui`'s `open_url` does nothing in Teka: eframe is built without opening
+/// links (0.46.7). In the background — so that the window does not wait for the browser to start.
 pub fn open_url(url: &str) {
     let url = url.to_string();
     std::thread::spawn(move || {
@@ -127,23 +127,23 @@ pub(super) fn shell_execute(verb: &str, file: &str, params: Option<&str>, dir: O
     }
 }
 
-/// Відкрити файл програмою за замовчуванням (або діалог «Відкрити за допомогою»).
+/// Open a file with the default program (or the “Open with” dialog).
 pub fn open(path: &Path) -> Result<(), String> {
     let s = path.to_string_lossy();
     let r = shell_execute("open", &s, None, path.parent());
     if r > 32 {
         return Ok(());
     }
-    // немає програми для такого типу — вибір програми Windows
+    // there is no program for this type — the Windows choice of a program
     if r == 31 {
-        // вікно з кнопкою «Завжди»: вибрана програма стане типовою для цього типу (0.46.8)
+        // a window with the “Always” button: the chosen program becomes the default for this type (0.46.8)
         choose_default_app(path.to_path_buf());
         return Ok(());
     }
     Err(crate::tr!("Не вдалося відкрити «{}» (код {r})", s, r))
 }
 
-/// Не вдалося відкрити у фоні — для рядка стану (`take_open_errors`).
+/// Could not open in the background — for the status bar (`take_open_errors`).
 pub(super) static OPEN_ERRORS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 pub fn push_open_error(e: String) {
@@ -155,7 +155,7 @@ pub fn take_open_errors() -> Vec<String> {
     std::mem::take(&mut *OPEN_ERRORS.lock().unwrap())
 }
 
-/// Відкрити файл вибраною програмою у фоні; якщо її вже немає — програмою за замовчуванням.
+/// Open a file with the chosen program in the background; if it no longer exists — with the default program.
 pub fn open_with_bg(program: PathBuf, file: PathBuf) {
     std::thread::spawn(move || {
         com_init();
@@ -170,8 +170,9 @@ pub fn open_with_bg(program: PathBuf, file: PathBuf) {
     });
 }
 
-/// `open` у фоні (0.44.19): поки Windows запускає програму, антивірус її перевіряє, а диск прокидається,
-/// вікно не чекає. `path` обчислюється теж у фоні (напр. файл спершу дістається з архіву).
+/// `open` in the background (0.44.19): while Windows starts the program, the antivirus checks it and the drive wakes
+/// up, the window does not wait. `path` is worked out in the background too (e.g. the file is first extracted from
+/// an archive).
 pub fn open_bg(path: impl FnOnce() -> Result<PathBuf, String> + Send + 'static) {
     std::thread::spawn(move || {
         com_init();
@@ -180,7 +181,8 @@ pub fn open_bg(path: impl FnOnce() -> Result<PathBuf, String> + Send + 'static) 
             wake();
             return;
         }
-        // деякі програми отримують файл уже після запуску — потік, що їх відкривав, має ще пожити
+        // some programs get the file after they have started — the thread that opened them has to live a little
+        // longer
         std::thread::sleep(std::time::Duration::from_secs(5));
     });
 }

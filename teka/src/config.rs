@@ -1,4 +1,4 @@
-//! Налаштування у `teka.json` поруч із exe (портативно, без AppData).
+//! Settings in `teka.json` next to the exe (portable, without AppData).
 
 use std::path::PathBuf;
 
@@ -7,12 +7,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct Config {
-    /// Шляхи вкладок лівої/правої панелі ("" = «Цей ПК»).
+    /// Paths of the tabs of the left/right pane ("" = “This PC”).
     pub tabs: [Vec<String>; 2],
-    /// Власний формат кожної вкладки (стовпці, ширини, сортування, групування) — у порядку `tabs`;
-    /// порожньо (старі налаштування) — типовий формат.
+    /// Own format of every tab (columns, widths, sorting, grouping) — in the order of `tabs`; empty (old settings) —
+    /// the default format.
     pub tab_fmts: [Vec<crate::format::FolderFormat>; 2],
-    /// Підписи, кольори й закріплення вкладок — у порядку `tabs`.
+    /// Labels, colours and locks of the tabs — in the order of `tabs`.
     pub tab_meta: [Vec<TabMeta>; 2],
     pub active_tab: [usize; 2],
     pub active: usize,
@@ -20,76 +20,77 @@ pub struct Config {
     pub tree: bool,
     pub hidden: bool,
     pub favorites: Vec<String>,
-    /// Ширина, висота (логічні пікселі Windows, без масштабу інтерфейсу), розгорнуто.
+    /// Width, height (logical Windows pixels, without the interface scale), maximised.
     pub window: Option<(f32, f32, bool)>,
-    /// Звичайне (не розгорнуте) місце й розмір головного вікна в пікселях екрана: ліво, верх, право, низ
-    /// (`GetWindowPlacement`; 0.46.17 — раніше місце не зберігалося зовсім).
+    /// The normal (not maximised) place and size of the main window in screen pixels: left, top, right, bottom
+    /// (`GetWindowPlacement`; 0.46.17 — before, the place was not saved at all).
     pub window_rect: Option<[i32; 4]>,
-    /// Формати тек (типовий + збережені).
+    /// Folder formats (the default one + saved ones).
     pub formats: crate::format::Formats,
-    /// Автоматично обчислювати розміри тек.
+    /// Count folder sizes automatically.
     pub folder_sizes: bool,
-    /// Панель перегляду.
+    /// Preview pane.
     pub viewer: bool,
-    /// Кольорові мітки: шлях (нижній регістр) → номер мітки.
+    /// Colour labels: path (lowercase) → label number.
     pub labels: std::collections::HashMap<String, u8>,
-    /// Значки стану: шлях (нижній регістр) → номер значка (`tools::STATUSES`).
+    /// Status icons: path (lowercase) → icon number (`tools::STATUSES`).
     pub status_marks: std::collections::HashMap<String, u8>,
-    /// Колекції файлів.
+    /// File collections.
     pub collections: Vec<Collection>,
     pub theme: crate::theme::Theme,
-    /// Приховані вбудовані кнопки панелі інструментів (id з settings::TOOLBAR).
+    /// Hidden built-in toolbar buttons (ids from settings::TOOLBAR).
     pub toolbar_hidden: Vec<String>,
-    /// Порядок кнопок панелі інструментів: id вбудованих і «c:підпис» власних (див. settings::toolbar_items).
+    /// Order of the toolbar buttons: ids of the built-in ones and “c:label” of the custom ones (see
+    /// settings::toolbar_items).
     pub toolbar_order: Vec<String>,
-    /// Власні кнопки-команди.
+    /// Custom command buttons.
     pub custom: Vec<crate::system::CustomCmd>,
-    /// Глобальна гаряча клавіша Ctrl+Alt+E.
+    /// The global shortcut Ctrl+Alt+E.
     pub hotkey: bool,
-    /// Збережені розкладки.
+    /// Saved layouts.
     pub layouts: Vec<LayoutSave>,
-    /// Перепризначені гарячі клавіші: id команди (keys::COMMANDS) → поєднання.
+    /// Reassigned shortcuts: command id (keys::COMMANDS) → key combination.
     pub keys: std::collections::BTreeMap<String, String>,
-    /// Відкривати зображення у вбудованому переглядачі.
+    /// Open images in the built-in viewer.
     pub image_viewer: bool,
-    /// Адресна книга FTP/SFTP (без паролів).
+    /// FTP/SFTP address book (without passwords).
     pub ftp_sites: Vec<FtpSite>,
-    /// Панель обраного під панеллю інструментів.
+    /// The favorites bar under the toolbar.
     pub fav_bar: bool,
-    /// Розмір кнопок панелі інструментів: 0 — компактні, 1 — звичайні, 2 — великі.
+    /// Size of the toolbar buttons: 0 — compact, 1 — normal, 2 — large.
     pub toolbar_size: u8,
-    /// Поведінка й запуск («Налаштування → Запуск і навігація»).
+    /// Behaviour and start-up (“Settings → Startup and navigation”).
     pub nav: NavPrefs,
-    /// Панель пошуку: останні умови, пресети, відкрита.
+    /// The search panel: the last conditions, presets, whether it is open.
     pub find: crate::findpanel::FindState,
     pub find_presets: Vec<(String, crate::findpanel::FindState)>,
     pub find_open: bool,
-    /// Висота панелі пошуку й чи згорнута вона.
+    /// Height of the search panel and whether it is collapsed.
     pub find_height: f32,
     pub find_collapsed: bool,
-    /// Поділ двох панелей — частка першої (поруч / одна над одною).
+    /// The split of the two panes — the share of the first one (side by side / one above the other).
     pub split_h: f32,
     pub split_v: f32,
-    /// Ручне сортування: тека (малими) → порядок назв.
+    /// Manual sorting: folder (lowercase) → order of names.
     pub manual_orders: std::collections::HashMap<String, Vec<String>>,
-    /// Формат «Цей ПК» (стовпці дисків, ширини, сортування).
+    /// Format of “This PC” (drive columns, widths, sorting).
     pub drives_fmt: crate::format::FolderFormat,
-    /// Бібліотека збережених фільтрів.
+    /// Library of saved filters.
     pub filters: Vec<crate::filters::Filter>,
-    /// Збережені завдання синхронізації.
+    /// Saved synchronization jobs.
     pub sync_tasks: Vec<crate::sync::SyncTask>,
-    /// Пакетне перейменування (0.46.7): свої набори й останні налаштування.
+    /// Batch renaming (0.46.7): own sets and the last settings.
     pub rename_presets: Vec<crate::rename::Preset>,
     pub rename_last: Option<crate::rename::Preset>,
-    /// Вікно першого запуску вже показано.
+    /// The first-run window has already been shown.
     pub welcomed: bool,
-    /// Групи вкладок: збережені набори вкладок однієї панелі.
+    /// Tab groups: saved sets of one pane's tabs.
     pub tab_groups: Vec<TabGroup>,
-    /// Другі вікна (0.29): їхні вкладки й розкладка — для відновлення під час запуску.
+    /// Second windows (0.29): their tabs and layout — to restore at start-up.
     pub extra_windows: Vec<LayoutSave>,
 }
 
-/// Група вкладок: вкладки однієї панелі з форматами й підписами.
+/// A tab group: the tabs of one pane with formats and labels.
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct TabGroup {
@@ -100,181 +101,187 @@ pub struct TabGroup {
     pub tab_meta: Vec<TabMeta>,
 }
 
-/// Куди веде місце: 0 — «Цей ПК», 1 — домашня тека, 2 — робочий стіл, 3 — власна тека.
+/// Where the place leads: 0 — “This PC”, 1 — the home folder, 2 — the desktop, 3 — an own folder.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct NavPrefs {
-    /// Кнопка «Додому» (🏠).
+    /// The “Home” button (🏠).
     pub home: u8,
     pub home_path: String,
-    /// Під час запуску: 0 — як було востаннє, 1 — «Цей ПК», 2 — домашня кнопка.
+    /// At start-up: 0 — as it was last time, 1 — “This PC”, 2 — the Home button.
     pub startup: u8,
-    /// Нова вкладка (Ctrl+T, «+»): 0 — копія поточної, 1 — «Цей ПК», 2 — як «Додому».
+    /// A new tab (Ctrl+T, “+”): 0 — a copy of the current one, 1 — “This PC”, 2 — like “Home”.
     pub new_tab: u8,
-    /// Відкривати архіви як теки (інакше — програмою Windows).
+    /// Open archives as folders (otherwise — with a Windows program).
     pub archives_as_folders: bool,
-    /// Програма для архівів, коли вони не відкриваються як теки; порожньо — програма Windows (0.46).
+    /// The program for archives when they are not opened as folders; empty — the Windows program (0.46).
     pub archive_app: String,
-    /// Питати перед видаленням у Кошик.
+    /// Ask before deleting to the Recycle Bin.
     pub confirm_recycle: bool,
-    /// Питати перед копіюванням/переміщенням (0.46.31): 0 — ні, 1 — лише переміщення, 2 — копіювання й переміщення.
+    /// Ask before copying/moving (0.46.31): 0 — no, 1 — only moving, 2 — copying and moving.
     pub confirm_ops: u8,
-    /// Анімації відкриття тек, дисків і панелей.
+    /// Animations of opening folders, drives and panes.
     pub animations: bool,
-    /// Тривалість анімації, мс.
+    /// Duration of an animation, ms.
     pub anim_ms: u32,
-    /// Подвійний клік по документу чи тексту відкриває вбудований переглядач (інакше — програму Windows).
-    /// З 0.44.3 типово ввімкнено; ключ у teka.json новий (`view_docs2`), тож старе «вимкнено» не діє.
+    /// A double click on a document or text opens the built-in viewer (otherwise — the Windows program). On by
+    /// default since 0.44.3; the key in teka.json is new (`view_docs2`), so the old “off” has no effect.
     #[serde(rename = "view_docs2")]
     pub view_docs: bool,
-    /// Групи документів (`docview::DOC_GROUPS`, ключі), що відкриваються програмою Windows, а не в «Теці» (0.44.8).
+    /// Groups of documents (`docview::DOC_GROUPS`, keys) that are opened with the Windows program, not in Teka
+    /// (0.44.8).
     pub doc_windows: Vec<String>,
-    /// Розширення, що завжди відкриваються в «Теці» / завжди програмою Windows («md; txt»), — важливіші за групи.
+    /// Extensions always opened in Teka / always with the Windows program (“md; txt”) — they take precedence over
+    /// the groups.
     pub ext_teka: String,
     pub ext_windows: String,
-    /// Панелі одна над одною (інакше — поруч).
+    /// Panes one above the other (otherwise — side by side).
     pub vertical: bool,
-    /// Підказки при наведенні на файл.
+    /// Tooltips when hovering over a file.
     pub info_tips: bool,
-    /// Обчислювати розмір теки, на якій затримали курсор (0.45).
+    /// Count the size of the folder the pointer rests on (0.45).
     pub hover_size: bool,
-    /// Режим прапорців: галочка біля кожного файлу, клік по ній додає/знімає виділення.
+    /// Checkbox mode: a tick next to every file, a click on it adds to/removes from the selection.
     pub checkboxes: bool,
-    /// Як показувати мітку: 0 — колір назви, 1 — кружечок, 2 — колір назви й кружечок.
+    /// How to show a label: 0 — colour of the name, 1 — a dot, 2 — colour of the name and a dot.
     pub label_style: u8,
-    /// Масштаб інтерфейсу (1 — 100 %).
+    /// Interface scale (1 — 100 %).
     pub ui_scale: f32,
-    /// Мова інтерфейсу (код з `i18n::LANGS`); порожньо — за мовою Windows.
+    /// Interface language (a code from `i18n::LANGS`); empty — by the Windows language.
     pub lang: String,
-    /// Повільний подвійний клік перейменовує.
+    /// A slow double click renames.
     pub slow_rename: bool,
-    /// Дерево розгортає шлях до теки активної панелі.
+    /// The tree expands the path to the active pane's folder.
     pub tree_follow: bool,
-    /// Перехід у «Цей ПК» згортає дерево.
+    /// Going to “This PC” collapses the tree.
     pub tree_collapse_pc: bool,
-    /// Клік по значку теки в дереві розгортає/згортає гілку (замість переходу).
+    /// A click on a folder's icon in the tree expands/collapses the branch (instead of moving there).
     #[serde(default)]
     pub tree_icon_expand: bool,
-    /// Мережеві диски в дереві — у «Серверах», а не під «Цим ПК» (0.47.1).
+    /// Network drives in the tree are under “Servers”, not under “This PC” (0.47.1).
     #[serde(default)]
     pub tree_net_servers: bool,
-    /// Розділи дерева: порядок, видимість, розгорнуто на старті (0.46.34); порожньо — як типово.
+    /// Sections of the tree: order, visibility, expanded at start-up (0.46.34); empty — the default.
     #[serde(default)]
     pub tree_layout: Vec<crate::tree::TreeSection>,
-    /// Клік по значку в списку (таблиця): теку розгорнути на місці, файл відкрити.
+    /// A click on an icon in the list (table): expand a folder in place, open a file.
     #[serde(default)]
     pub list_icon_click: bool,
-    /// «Цей ПК»: диски розгортаються на місці (теки й файли рядками під диском).
+    /// “This PC”: drives expand in place (folders and files as rows under the drive).
     #[serde(default)]
     pub pc_expand: bool,
-    /// «Цей ПК»: відсотки на смужках заповнення.
+    /// “This PC”: percentages on the usage bars.
     #[serde(default)]
     pub bar_percent: bool,
-    /// Повне контекстне меню «Теки» (інакше компактне: решта — у «Ще «Теки»»).
+    /// Teka's full context menu (otherwise compact: the rest is in “More Teka”).
     pub menu_full: bool,
-    /// Зберігати мітки й у потоці NTFS самого файлу (не губляться при перейменуванні поза «Текою»).
+    /// Keep labels in an NTFS stream of the file itself too (they are not lost when renaming outside Teka).
     pub label_ads: bool,
-    /// Копіювання: що робити, коли файл уже є (0 — питати, 1 — замінити, 2 — пропустити,
-    /// 3 — перейменувати новий, 4 — замінити, якщо новіший).
+    /// Copying: what to do when the file already exists (0 — ask, 1 — replace, 2 — skip, 3 — rename the new one, 4 —
+    /// replace if newer).
     pub copy_conflict: u8,
-    /// Знімати атрибут «лише читання» з копій (напр. з дисків CD/DVD).
+    /// Remove the read-only attribute from copies (e.g. from CDs/DVDs).
     pub copy_clear_ro: bool,
-    /// Великі файли (від 256 МБ) копіювати без кешу Windows.
+    /// Copy big files (from 256 MB) without the Windows cache.
     pub copy_unbuffered: bool,
-    /// Скільки файлів копіювати водночас: 0 — залежно від дисків, 1 — по одному, 2…8.
+    /// How many files to copy at once: 0 — depending on the drives, 1 — one by one, 2…8.
     pub copy_threads: u8,
-    /// Де показувати хід копіювання: 0 — окреме вікно, 1 — панель інструментів.
+    /// Where to show the copy progress: 0 — a separate window, 1 — the toolbar.
     pub copy_progress: u8,
-    /// Власний індекс файлів для пошуку (`findex.rs`): увімкнено, теки (порожньо — усі локальні диски), оновлювати під час запуску.
     /// Show frames through GDI (`present.rs`); takes effect after a restart.
     pub gdi_output: bool,
     /// Take names from Everything when it is running (quick search).
     pub use_everything: bool,
+    /// Our own file index for searching (`findex.rs`): on, the folders (empty — all local drives), refresh at
+    /// start-up.
     pub index_on: bool,
     pub index_roots: Vec<String>,
     pub index_refresh: bool,
-    /// Перевіряти під час запуску, чи є на GitHub новіша версія; версія, про яку не нагадувати.
+    /// Check at start-up whether GitHub has a newer version; the version not to remind about.
     pub update_check: bool,
     pub update_skip: String,
-    /// Тека без збереженого формату бере формат попередньої теки вкладки (як досі), інакше — типовий (0.46.7).
+    /// A folder without a saved format takes the format of the tab's previous folder (as before), otherwise — the
+    /// default one (0.46.7).
     pub fmt_carry: bool,
-    /// Автоматична резервна копія налаштувань (раз на день під час запуску й перед оновленням);
-    /// скільки таких копій тримати (старіші — у Кошик).
+    /// Automatic settings backup (once a day at start-up and before an update); how many such backups to keep (older
+    /// ones go to the Recycle Bin).
     pub backup_auto: bool,
     pub backup_keep: u32,
-    /// Як часто робити автоматичну копію, днів (0.48.1); 0 — лише перед оновленням.
+    /// How often to make the automatic backup, days (0.48.1); 0 — only before an update.
     pub backup_days: u32,
-    /// Тека резервних копій (0.44); порожньо — «Backups» поруч з налаштуваннями.
+    /// The backup folder (0.44); empty — “Backups” next to the settings.
     pub backup_dir: String,
-    /// Розміри тек рахувати лише на локальних дисках (не мережа, не флешки).
+    /// Count folder sizes only on local drives (not the network, not USB sticks).
     pub sizes_local: bool,
-    /// Розмір шрифту списку файлів, % від звичайного.
+    /// Font size of the file list, % of the normal one.
     pub list_font: u32,
-    /// Моноширинний шрифт у списку файлів.
+    /// A monospaced font in the file list.
     pub list_mono: bool,
-    /// Власні назви й кольори міток (порожньо — типові).
+    /// Own names and colours of labels (empty — the defaults).
     pub label_defs: Vec<(String, [u8; 3])>,
-    /// Переглядач: фон (0 — темний, 1 — чорний, 2 — білий, 3 — шахівка), поверх усіх вікон, накладка з даними (F10).
+    /// Viewer: background (0 — dark, 1 — black, 2 — white, 3 — checkerboard), on top of all windows, an overlay with
+    /// information (F10).
     pub viewer_bg: u8,
     pub viewer_top: bool,
     pub viewer_info: bool,
-    /// Режим Power: клік і стрілки не скидають виділення (виділяють Ctrl+клік, пробіл, Insert).
+    /// Power mode: clicks and arrows do not clear the selection (Ctrl+click, Space, Insert select).
     pub power_select: bool,
-    /// Кнопки дисків над списком файлів.
+    /// Drive buttons above the file list.
     pub drive_buttons: bool,
-    /// Власні псевдоніми тек: «робота» → «D:\Робота» (у рядку шляху — «/робота»).
+    /// Own folder aliases: “work” → “D:\Work” (in the path bar — “/work”).
     pub aliases: Vec<(String, String)>,
-    /// Глобальні фільтри: шаблони через «;», які ніколи не показуються (напр. «Thumbs.db; desktop.ini»).
+    /// Global filters: patterns separated by “;” that are never shown (e.g. “Thumbs.db; desktop.ini”).
     pub hide_patterns: String,
-    /// Фоновий режим: значок у треї, закриття вікна лише ховає його.
+    /// Background mode: a tray icon, closing the window only hides it.
     pub background: bool,
-    /// Запускати з Windows (у фоні).
+    /// Start with Windows (in the background).
     pub autostart: bool,
-    /// Подвійний клік по порожньому місцю робочого столу показує «Теку».
+    /// A double click on an empty spot of the desktop shows Teka.
     pub desktop_dbl: bool,
-    /// Заміна Провідника «крім вибраних тек» (0.42): ці теки (з підтеками) відкриваються в Провіднику.
+    /// Explorer replacement “except selected folders” (0.42): these folders (with subfolders) open in Explorer.
     pub explorer_except_on: bool,
     pub explorer_except: Vec<String>,
-    /// Типи файлів: своя програма на подвійний клік і свої рядки підказки (0.27).
+    /// File types: an own program for the double click and own tooltip lines (0.27).
     pub file_types: Vec<crate::filetypes::FileType>,
-    /// Смуга вкладок над списком (інакше — під ним, як типово).
+    /// The tab strip above the list (otherwise — below it, as by default).
     pub tabs_top: bool,
-    /// Стоси вкладок у два рівні (0.46.30): стос — одна вкладка в смузі, його вкладки — другим рядком.
+    /// Two-level tab stacks (0.46.30): a stack is one tab in the strip, its tabs are a second row.
     pub tab_stacks: bool,
-    /// «✕» на кожній вкладці (0.46.34).
+    /// “✕” on every tab (0.46.34).
     pub tab_close_btn: bool,
-    /// «+» одразу після останньої вкладки (інакше — біля правого краю панелі; 0.46.34).
+    /// “+” right after the last tab (otherwise — at the right edge of the pane; 0.46.34).
     pub tab_plus_near: bool,
-    /// Власні стовпці з виразами (0.28).
+    /// Custom columns with expressions (0.28).
     pub custom_cols: Vec<crate::evalcol::CustomCol>,
-    /// Власні панелі інструментів і меню (0.29).
+    /// Custom toolbars and menus (0.29).
     pub user_bars: Vec<crate::userbars::UserBar>,
-    /// Відкривати другі вікна, що були відкриті під час виходу (0.29).
+    /// Open the second windows that were open on exit (0.29).
     pub restore_windows: bool,
-    /// Сховані пункти вбудованих меню (за підписом, 0.30).
+    /// Hidden items of the built-in menus (by label, 0.30).
     pub menu_hidden: Vec<String>,
-    /// Порядок пунктів у групах вбудованих меню: ключ групи (перший пункт типово) → підписи (0.31).
+    /// Order of the items in the groups of the built-in menus: group key (the first item by default) → labels
+    /// (0.31).
     pub menu_order: std::collections::BTreeMap<String, Vec<String>>,
-    /// Пункти, перенесені в іншу групу того ж меню (0.33): пункт → ключ групи.
+    /// Items moved to another group of the same menu (0.33): item → group key.
     pub menu_place: std::collections::BTreeMap<String, String>,
-    /// Сценарії подій Rhai (0.31): увімкнено, під час запуску, під час входу в теку.
+    /// Rhai event scripts (0.31): on, at start-up, when entering a folder.
     pub events_on: bool,
     pub ev_start: String,
     pub ev_enter: String,
-    /// Події 0.32: зміна виділення (після паузи), завершення файлової операції.
+    /// 0.32 events: a change of the selection (after a pause), the end of a file operation.
     pub ev_select: String,
     pub ev_op: String,
-    /// Події 0.33: активною стала інша вкладка; у показаній теці з'явилися нові файли.
+    /// 0.33 events: another tab became active; new files appeared in the shown folder.
     pub ev_tab: String,
     pub ev_new: String,
-    /// Пункти «Теки» в контекстному меню (0.32): сховані («вид/назва») і порядок за видом (`ctxmenu::KINDS`).
+    /// Teka's items in the context menu (0.32): hidden ones (“kind/name”) and the order by kind (`ctxmenu::KINDS`).
     pub ctx_hidden: Vec<String>,
     pub ctx_order: std::collections::BTreeMap<String, Vec<String>>,
-    /// Зовнішні декодери зображень (0.31).
+    /// External image decoders (0.31).
     pub ext_decoders: Vec<crate::decoders::ExtDecoder>,
-    /// Перехід через «Додати в обране» або «Часто відвідувані»: скільки разів відкривали теку.
+    /// Going through “Add to favorites” or “Frequently visited”: how many times a folder was opened.
     pub visits: std::collections::HashMap<String, u32>,
-    /// Хмарні сховища (0.37): ідентифікатори клієнта OAuth (секрет — лише Google).
+    /// Cloud storage (0.37): OAuth client IDs (the secret is only for Google).
     pub cloud_gdrive: String,
     pub cloud_gdrive_secret: String,
     pub cloud_onedrive: String,
@@ -287,7 +294,7 @@ impl Default for NavPrefs {
     }
 }
 
-/// Запис адресної книги FTP/SFTP.
+/// An entry of the FTP/SFTP address book.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
 #[serde(default)]
 pub struct FtpSite {
@@ -295,19 +302,19 @@ pub struct FtpSite {
     pub url: String,
 }
 
-/// Власний підпис, колір і закріплення вкладки.
+/// Own label, colour and lock of a tab.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 #[serde(default)]
 pub struct TabMeta {
     pub label: String,
-    /// 0 — без кольору, інакше номер у `tools::LABELS` + 1.
+    /// 0 — no colour, otherwise the number in `tools::LABELS` + 1.
     pub color: u8,
     pub locked: bool,
-    /// Номер стосу вкладок (0.46.30): 0 — поза стосом; вкладки з однаковим номером стоять поруч.
+    /// Number of the tab stack (0.46.30): 0 — not in a stack; tabs with the same number stand together.
     pub stack: u32,
 }
 
-/// Розкладка: набір вкладок обох панелей і видимих частин вікна.
+/// A layout: the set of tabs of both panes and the visible parts of the window.
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 pub struct LayoutSave {
@@ -318,12 +325,12 @@ pub struct LayoutSave {
     pub dual: bool,
     pub tree: bool,
     pub viewer: bool,
-    /// Власний формат кожної вкладки (стовпці, ширини, сортування) — у тому ж порядку, що й `tabs`.
+    /// Own format of every tab (columns, widths, sorting) — in the same order as `tabs`.
     pub tab_fmts: [Vec<crate::format::FolderFormat>; 2],
     pub tab_meta: [Vec<TabMeta>; 2],
 }
 
-/// Віртуальна «тека» з посиланнями на файли з різних місць.
+/// A virtual “folder” with references to files from different places.
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Collection {
     pub name: String,
@@ -382,8 +389,8 @@ impl Default for Config {
     }
 }
 
-/// Тека налаштувань і даних «Теки»: поруч з exe (портативна версія й встановлення у звичайну
-/// теку). Якщо exe лежить у захищеній теці (Program Files), куди програма писати не може, —
+/// The folder of Teka's settings and data: next to the exe (the portable version and installation into an ordinary
+/// folder). If the exe is in a protected folder (Program Files) where the program cannot write —
 /// `%APPDATA%\Teka`.
 pub fn data_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -398,7 +405,7 @@ pub fn data_dir() -> PathBuf {
     .clone()
 }
 
-/// Де лежатимуть налаштування «Теки», встановленої в теку `exe_dir`.
+/// Where the settings of Teka installed in the folder `exe_dir` will be.
 pub fn data_dir_for(exe_dir: &std::path::Path) -> PathBuf {
     match std::env::var_os("APPDATA") {
         Some(a) if crate::system::protected_dir(exe_dir) => PathBuf::from(a).join("Teka"),
@@ -416,7 +423,7 @@ impl Config {
         match serde_json::from_str(&s) {
             Ok(c) => c,
             Err(_) => {
-                // пошкоджений файл не губити: під час виходу на його місце запишуться типові налаштування
+                // do not lose a damaged file: on exit the default settings would be written in its place
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 let _ = std::fs::copy(path(), path().with_file_name(format!("teka-broken-{secs}.json")));
                 Self::default()
@@ -428,8 +435,8 @@ impl Config {
             write_now(s);
         }
     }
-    /// Підготувати до запису (0.42): пише `flush_due` не частіше ніж раз на секунду, а `flush` —
-    /// одразу (завершення сеансу Windows). Так вкладки переживають перезавантаження без запису на кожен клік.
+    /// Prepare for writing (0.42): `flush_due` writes no more than once a second, and `flush` — at once (the end of
+    /// the Windows session). This way tabs survive a reboot without a write on every click.
     pub fn save_later(&self) {
         if let Ok(s) = serde_json::to_string_pretty(self) {
             *PENDING.lock().unwrap() = Some(s);
@@ -441,13 +448,13 @@ static PENDING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static LAST_WRITE: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
 fn write_now(s: String) {
-    // свіжіший стан замінює відкладений
+    // a fresher state replaces the postponed one
     PENDING.lock().unwrap().take();
     let _ = std::fs::write(path(), s);
     *LAST_WRITE.lock().unwrap() = Some(std::time::Instant::now());
 }
 
-/// Записати відкладене, якщо від попереднього запису минула секунда.
+/// Write what was postponed if a second has passed since the previous write.
 pub fn flush_due() {
     let due = LAST_WRITE.lock().unwrap().is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(1));
     if due {
@@ -455,7 +462,7 @@ pub fn flush_due() {
     }
 }
 
-/// Записати відкладене негайно.
+/// Write what was postponed immediately.
 pub fn flush() {
     let s = PENDING.lock().unwrap().take();
     if let Some(s) = s {
