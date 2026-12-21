@@ -1,18 +1,98 @@
-//! Діалоги egui (перейменування, нова тека, FTP, «файл існує» тощо).
-//! Частина `impl App`, винесена з app.rs (0.31).
+//! egui dialogs (renaming, new folder, FTP, “file exists” and others). A part of `impl App` moved out of app.rs
+//! (0.31).
 
 use super::*;
 
 impl App {
-    /// Діалог «Файл уже існує» для поточного копіювання.
+    /// The “File already exists” dialog for the current copying. The question “could not copy” (or “not enough
+    /// space” before the start) — 0.46.16.
+    pub(super) fn error_dialog(&mut self, ctx: &egui::Context) {
+        let Some(p) = crate::copier::current() else { return };
+        let Some(f) = p.failure.lock().unwrap().clone() else { return };
+        use crate::copier::OnError;
+        let pl = crate::theme::pal();
+        let mut pick: Option<OnError> = None;
+        let fname = f.src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| f.src.display().to_string());
+        let title = if f.space { crate::i18n::t("Не вистачає місця") } else if p.mv { crate::i18n::t("Не вдалося перемістити") } else { crate::i18n::t("Не вдалося скопіювати") };
+        egui::Window::new(title)
+            .id(egui::Id::unique("copy-error-dialog"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_width(520.0);
+                ui.horizontal(|ui| {
+                    let (icon, tone) = if f.space { ("hard-drive", crate::menuicons::Tone::Yellow) } else { ("triangle-alert", crate::menuicons::Tone::Red) };
+                    if let Some(t) = crate::menuicons::icon(ui.ctx(), icon, tone) {
+                        ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(26.0, 26.0))));
+                    }
+                    ui.vertical(|ui| {
+                        let head = if f.space { crate::tr!("Файли можуть не вміститися в «{}»", f.dst.display()) } else { format!("«{fname}»") };
+                        ui.add(egui::Label::new(RichText::new(head).strong().size(15.5)).wrap());
+                        if !f.space {
+                            ui.add(egui::Label::new(RichText::new(f.src.display().to_string()).small().color(pl.dim)).truncate()).on_hover_text(f.src.display().to_string());
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+                egui::Frame::new()
+                    .fill(pl.list_bg)
+                    .stroke(egui::Stroke::new(1.0, pl.line))
+                    .corner_radius(6)
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add(egui::Label::new(RichText::new(&f.msg).color(if f.space { pl.text } else { pl.error })).wrap());
+                    });
+                ui.add_space(6.0);
+                let hint = if f.space {
+                    crate::i18n::t("Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.")
+                } else {
+                    crate::i18n::t("Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».")
+                };
+                ui.add(egui::Label::new(RichText::new(hint).color(pl.dim)).wrap());
+                ui.add_space(8.0);
+                ui.separator();
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let sz = vec2(0.0, 28.0);
+                    if f.space {
+                        if ui.add(crate::menuicons::gbutton(ui, "↺ Перевірити ще раз").min_size(sz)).clicked() {
+                            pick = Some(OnError::Retry);
+                        }
+                        if ui.add(egui::Button::new(crate::i18n::t("Копіювати все одно")).min_size(sz)).clicked() {
+                            pick = Some(OnError::Skip);
+                        }
+                    } else {
+                        if ui.add(crate::menuicons::gbutton(ui, "↺ Повторити").min_size(sz)).clicked() {
+                            pick = Some(OnError::Retry);
+                        }
+                        if ui.add(egui::Button::new(crate::i18n::t("Пропустити")).min_size(sz)).clicked() {
+                            pick = Some(OnError::Skip);
+                        }
+                        if ui.add(egui::Button::new(crate::i18n::t("Пропускати всі такі")).min_size(sz)).on_hover_text(crate::i18n::t("Не питати більше про файли з тією самою причиною")).clicked() {
+                            pick = Some(OnError::SkipAll);
+                        }
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
+                        if ui.add(egui::Button::new(crate::i18n::t("Скасувати все")).min_size(sz)).clicked() {
+                            pick = Some(OnError::Cancel);
+                        }
+                    });
+                });
+            });
+        if let Some(a) = pick {
+            p.answer_error(a);
+        }
+    }
+
     pub(super) fn replace_dialog(&mut self, ctx: &egui::Context) {
         let Some(p) = crate::copier::current() else { return };
         let Some(c) = p.conflict.lock().unwrap().clone() else { return };
         use crate::copier::Answer;
         let mut pick: Option<(Answer, bool)> = None;
         let t = |x: Option<std::time::SystemTime>| crate::model::fmt_time(x);
-        let newer = c.src_time > c.dst_time;
-        // поле власної назви — для кожного нового конфлікту своє
+        // the own-name field is separate for every new conflict
         if self.replace_name.as_ref().is_none_or(|(d, _)| *d != c.dst) {
             let n = crate::copier::unique_name(&c.dst).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             self.replace_name = Some((c.dst.clone(), n));
@@ -20,70 +100,115 @@ impl App {
         let mtime = |x: Option<std::time::SystemTime>| crate::thumbs::mtime_key(x);
         let thumbs = [self.thumbs.get(&c.src, 96, mtime(c.src_time)), self.thumbs.get(&c.dst, 96, mtime(c.dst_time))];
         let mut rename_to: Option<String> = None;
+        let pl = crate::theme::pal();
+        let fname = c.dst.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let bigger = |a: u64, b: u64| a > b;
+        // 0.44.8: two cards “new / existing” and big buttons with an explanation — instead of a table and a row of
+        //   small buttons
         egui::Window::new(crate::i18n::t("Файл уже існує"))
+            .id(egui::Id::unique("replace-dialog"))
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                ui.label(RichText::new(c.dst.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).strong().size(16.0));
-                ui.label(RichText::new(c.dst.parent().map(|d| d.display().to_string()).unwrap_or_default()).small().color(dim()));
-                ui.add_space(6.0);
-                egui::Grid::new("repl").num_columns(3).spacing([16.0, 4.0]).show(ui, |ui| {
-                    ui.label("");
-                    ui.label(RichText::new(crate::i18n::t("Новий (звідки)")).strong());
-                    ui.label(RichText::new(crate::i18n::t("Наявний (куди)")).strong());
-                    ui.end_row();
-                    // мініатюри обох файлів
-                    if thumbs.iter().any(Option::is_some) {
-                        ui.label("");
-                        for th in thumbs {
-                            let (r, _) = ui.allocate_exact_size(egui::vec2(96.0, 96.0), Sense::hover());
-                            if let Some((id, size)) = th {
-                                let k = (96.0 / size.x.max(1.0)).min(96.0 / size.y.max(1.0));
-                                ui.painter().image(id, Rect::from_center_size(r.center(), size * k), uv(), Color32::WHITE);
-                            }
-                        }
-                        ui.end_row();
+                ui.set_width(560.0);
+                ui.horizontal(|ui| {
+                    if let Some(t) = crate::menuicons::icon(ui.ctx(), "file-question", crate::menuicons::Tone::Yellow) {
+                        ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(26.0, 26.0))));
                     }
-                    let b = |ui: &mut Ui, s: String, bold: bool| {
-                        ui.label(if bold { RichText::new(s).strong().color(accent()) } else { RichText::new(s) });
-                    };
-                    ui.label(crate::i18n::t("Розмір:"));
-                    let diff = c.src_size != c.dst_size;
-                    b(ui, crate::tr!("{} ({} Б)", crate::model::fmt_size(c.src_size), c.src_size), diff && c.src_size > c.dst_size);
-                    b(ui, crate::tr!("{} ({} Б)", crate::model::fmt_size(c.dst_size), c.dst_size), diff && c.dst_size > c.src_size);
-                    ui.end_row();
-                    ui.label(crate::i18n::t("Змінено:"));
-                    b(ui, t(c.src_time), newer);
-                    b(ui, t(c.dst_time), !newer && c.src_time != c.dst_time);
-                    ui.end_row();
-                    ui.label(crate::i18n::t("Тека:"));
-                    ui.label(RichText::new(c.src.parent().map(|d| d.display().to_string()).unwrap_or_default()).small());
-                    ui.label(RichText::new(c.dst.parent().map(|d| d.display().to_string()).unwrap_or_default()).small());
-                    ui.end_row();
+                    ui.vertical(|ui| {
+                        ui.add(egui::Label::new(RichText::new(crate::tr!("«{}» уже є в цій теці", fname)).strong().size(15.5)).wrap());
+                        ui.label(RichText::new(crate::i18n::t("Виберіть, що зробити з файлом, який копіюється.")).color(pl.dim));
+                    });
                 });
-                ui.add_space(8.0);
+                ui.add_space(10.0);
+                // the cards of both files
+                let card_w = (ui.available_width() - 12.0) / 2.0;
+                ui.horizontal_top(|ui| {
+                    for k in 0..2 {
+                        let (title, path, size, time, other_size, other_time) = if k == 0 {
+                            (crate::i18n::t("Новий — звідки копіюється"), &c.src, c.src_size, c.src_time, c.dst_size, c.dst_time)
+                        } else {
+                            (crate::i18n::t("Наявний — у теці призначення"), &c.dst, c.dst_size, c.dst_time, c.src_size, c.src_time)
+                        };
+                        egui::Frame::new()
+                            .fill(pl.list_bg)
+                            .stroke(egui::Stroke::new(1.0, pl.line))
+                            .corner_radius(6)
+                            .inner_margin(egui::Margin::same(10))
+                            .show(ui, |ui| {
+                                ui.set_width(card_w - 22.0);
+                                // the frame inherits the row's horizontal layout — the content of the card goes in a
+                                // column
+                                ui.vertical(|ui| {
+                                ui.label(RichText::new(title).strong());
+                                ui.add_space(4.0);
+                                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 84.0), Sense::hover());
+                                if let Some((id, size)) = thumbs[k] {
+                                    let s = (84.0 / size.x.max(1.0)).min(84.0 / size.y.max(1.0));
+                                    ui.painter().image(id, Rect::from_center_size(r.center(), size * s), uv(), Color32::WHITE);
+                                }
+                                ui.add_space(4.0);
+                                let tag = |ui: &mut Ui, text: String, mark: Option<String>| {
+                                    ui.horizontal(|ui| {
+                                        ui.label(RichText::new(text).size(14.0));
+                                        if let Some(m) = mark {
+                                            ui.label(RichText::new(m).small().strong().color(crate::theme::on_accent()).background_color(pl.accent));
+                                        }
+                                    });
+                                };
+                                tag(ui, crate::tr!("{} ({} Б)", crate::model::fmt_size(size), size), (size != other_size && bigger(size, other_size)).then(|| format!(" {} ", crate::i18n::t("більший"))));
+                                tag(ui, t(time), (time > other_time).then(|| format!(" {} ", crate::i18n::t("новіший"))));
+                                ui.add(egui::Label::new(RichText::new(path.parent().map(|d| d.display().to_string()).unwrap_or_default()).color(pl.dim)).wrap());
+                                });
+                            });
+                        if k == 0 {
+                            ui.add_space(4.0);
+                        }
+                    }
+                });
+                ui.add_space(12.0);
+                // big buttons: icon, name, explanation
+                let bw = (ui.available_width() - 8.0) / 2.0;
+                let big = |ui: &mut Ui, icon: &'static str, tone: crate::menuicons::Tone, title: &str, sub: String| -> bool {
+                    let w = bw;
+                    let (r, resp) = ui.allocate_exact_size(vec2(w, 50.0), Sense::click());
+                    let hov = resp.hovered();
+                    ui.painter().rect(r, 6.0, if hov { pl.hover } else { pl.list_bg }, egui::Stroke::new(1.0, if hov { pl.accent } else { pl.line }), egui::StrokeKind::Inside);
+                    if let Some(tx) = crate::menuicons::icon(ui.ctx(), icon, tone) {
+                        ui.painter().image(tx, Rect::from_center_size(pos2(r.left() + 22.0, r.center().y), vec2(20.0, 20.0)), uv(), Color32::WHITE);
+                    }
+                    let clip = ui.painter().with_clip_rect(r.shrink(2.0));
+                    clip.text(pos2(r.left() + 42.0, r.top() + 9.0), Align2::LEFT_TOP, title, egui::FontId::proportional(14.5), pl.text);
+                    clip.text(pos2(r.left() + 42.0, r.top() + 28.0), Align2::LEFT_TOP, sub, egui::FontId::proportional(12.0), pl.dim);
+                    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                };
                 let mut all = ui.ctx().input(|i| i.modifiers.shift);
-                ui.checkbox(&mut all, crate::i18n::t("Застосувати до всіх наступних конфліктів (або Shift)"));
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button(crate::i18n::t("Замінити")).clicked() {
+                use crate::menuicons::Tone;
+                ui.horizontal(|ui| {
+                    if big(ui, "arrow-down-to-line", Tone::Blue, crate::i18n::t("Замінити"), crate::i18n::t("Записати новий замість наявного").to_string()) {
                         pick = Some((Answer::Replace, all));
                     }
-                    if ui.button(crate::i18n::t("Залишити новіший")).on_hover_text(crate::i18n::t("Замінити, лише якщо новий файл новіший")).clicked() {
-                        pick = Some((Answer::KeepNewer, all));
-                    }
-                    if ui.button(crate::i18n::t("Перейменувати новий")).on_hover_text(crate::i18n::t("Нова копія отримає назву «… (2)»")).clicked() {
-                        pick = Some((Answer::RenameNew, all));
-                    }
-                    if ui.button(crate::i18n::t("Пропустити")).clicked() {
+                    if big(ui, "arrow-right", Tone::Text, crate::i18n::t("Пропустити"), crate::i18n::t("Залишити наявний, новий не копіювати").to_string()) {
                         pick = Some((Answer::Skip, all));
                     }
                 });
+                ui.add_space(6.0);
+                let both = crate::copier::unique_name(&c.dst).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                ui.horizontal(|ui| {
+                    if big(ui, "history", Tone::Green, crate::i18n::t("Залишити новіший"), crate::i18n::t("Замінити, лише якщо новий файл новіший").to_string()) {
+                        pick = Some((Answer::KeepNewer, all));
+                    }
+                    if big(ui, "copy-plus", Tone::Purple, crate::i18n::t("Зберегти обидва"), crate::tr!("Новий отримає назву «{}»", both)) {
+                        pick = Some((Answer::RenameNew, all));
+                    }
+                });
+                ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     ui.label(crate::i18n::t("Або нова назва:"));
                     if let Some((_, n)) = &mut self.replace_name {
-                        let r = ui.add(TextEdit::singleline(n).desired_width(240.0));
-                        // інакше фокус знімається в кінці кадру, а клавіші йдуть до списку файлів
+                        let r = ui.add(TextEdit::singleline(n).desired_width(300.0));
+                        // otherwise the focus is dropped at the end of the frame and the keys go to the file list
                         if r.has_focus() || r.gained_focus() || r.clicked() {
                             self.text_focus = true;
                         }
@@ -93,10 +218,16 @@ impl App {
                         }
                     }
                 });
-                ui.horizontal(|ui| {
-                    if ui.button(crate::i18n::t("Скасувати все")).clicked() {
-                        pick = Some((Answer::Cancel, false));
-                    }
+                ui.add_space(8.0);
+                ui.separator();
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.checkbox(&mut all, crate::i18n::t("Для всіх наступних конфліктів (або Shift)"));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
+                        if ui.button(crate::i18n::t("Скасувати все")).clicked() {
+                            pick = Some((Answer::Cancel, false));
+                        }
+                    });
                 });
             });
         if let Some(n) = rename_to {
@@ -106,7 +237,7 @@ impl App {
         }
     }
 
-    /// Запит «Так / Ні»: Enter — «Так», Esc — «Ні».
+    /// A “Yes / No” question: Enter — “Yes”, Esc — “No”.
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(Dialog::Confirm { title, text, danger, .. }) = &self.dialog else { return };
         let pl = crate::theme::pal();
@@ -126,12 +257,12 @@ impl App {
                 ui.add(egui::Label::new(text.as_str()).wrap());
             });
             ui.add_space(10.0);
-            // стала висота: розташування «справа наліво» інакше забирає всю доступну висоту вікна
+            // fixed height: otherwise a right-to-left layout takes the whole available height of the window
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(crate::i18n::t("Ні")).clicked() {
                     answer = Some(false);
                 }
-                let yes = egui::Button::new(RichText::new(crate::i18n::t("Так")).color(Color32::WHITE).strong()).fill(if *danger { pl.error } else { pl.accent });
+                let yes = egui::Button::new(RichText::new(crate::i18n::t("Так")).color(if *danger { Color32::WHITE } else { crate::theme::on_accent() }).strong()).fill(if *danger { pl.error } else { pl.accent });
                 if ui.add(yes).clicked() {
                     answer = Some(true);
                 }
@@ -144,8 +275,16 @@ impl App {
         let Some(Dialog::Confirm { then, .. }) = self.dialog.take() else { return };
         match (then, yes) {
             (ConfirmThen::Recycle(paths), true) => self.run_op(FileOp::Recycle, paths, None),
+            (ConfirmThen::RecyclePurge(paths), true) => {
+                let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+                self.jobs.submit(crate::tr!("Видалення з Кошика: {what}", what), move || crate::recycle::purge(&paths).map(|_| None));
+            }
+            (ConfirmThen::Op(op, paths, d), true) => self.submit_op(op, paths, Some(d)),
+            (ConfirmThen::EmptyBin, true) => {
+                self.jobs.submit(crate::i18n::t("Очищення Кошика"), || crate::recycle::empty().map(|_| None));
+            }
             (ConfirmThen::ServerDelete(items, what), true) => {
-                self.jobs.submit(crate::tr!("Видалення з FTP: {what}", what), move || crate::ftp::delete(&items).map(|_| None));
+                self.jobs.submit_net(crate::tr!("Видалення з FTP: {what}", what), move || crate::ftp::delete(&items).map(|_| None));
             }
             (ConfirmThen::Script, false) => {
                 self.script.clear();
@@ -181,8 +320,11 @@ impl App {
             Dialog::FtpPassword { .. } => crate::i18n::t("Вхід на сервер"),
             Dialog::CloudLogin { .. } => crate::i18n::t("Вхід у хмарне сховище"),
             Dialog::HostKey { .. } => crate::i18n::t("Невідомий сервер SFTP"),
+            Dialog::FtpConnect { edit: Some(_), .. } => crate::i18n::t("Змінити підключення"),
             Dialog::FtpConnect { .. } => crate::i18n::t("Підключитися до сервера"),
             Dialog::AddressBook => crate::i18n::t("Адресна книга серверів"),
+            Dialog::NetMap(_) => crate::i18n::t("Підключити мережевий диск"),
+            Dialog::NetUnmap(_) => crate::i18n::t("Відключити мережеві диски"),
             Dialog::SelectAdvanced(_) => crate::i18n::t("Виділити за умовами"),
             Dialog::Convert(..) => crate::i18n::t("Перетворити зображення"),
             Dialog::Format(..) => crate::i18n::t("Формат теки"),
@@ -194,6 +336,7 @@ impl App {
         };
         let mut attr_out = None;
         let mut split_out = None;
+        let mut net_out = None;
         let mut pick_type: Option<String> = None;
         let mut batch: Option<Outcome> = None;
         let mut cfg_dirty = false;
@@ -237,6 +380,8 @@ impl App {
                 }
                 Dialog::Attrs(d) => attr_out = d.ui(ui),
                 Dialog::Split(d) => split_out = d.ui(ui),
+                Dialog::NetMap(d) => net_out = d.ui(ui),
+                Dialog::NetUnmap(d) => net_out = d.ui(ui),
                 Dialog::TypeSummary(rows) => {
                     pick_type = crate::tools::summary_ui(ui, rows);
                     ui.add_space(6.0);
@@ -308,14 +453,15 @@ impl App {
                         }
                     });
                 }
-                Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, first } => {
+                Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, first, edit } => {
+                    let go = if edit.is_some() { crate::i18n::t("   Зберегти   ") } else { crate::i18n::t("   Підключитися   ") };
                     ui.horizontal(|ui| {
                         ui.radio_value(proto, 0, "FTP");
                         ui.radio_value(proto, 1, "SFTP (SSH)");
                         ui.radio_value(proto, 3, "WebDAV (HTTPS)");
                         ui.radio_value(proto, 2, "WebDAV (HTTP)");
                     });
-                    // хмарні сховища (0.37): «сервер» — назва облікового запису, вхід — у браузері
+                    // cloud storage (0.37): the “server” is the name of the account, signing in is in the browser
                     ui.horizontal(|ui| {
                         ui.radio_value(proto, 4, "Google Drive");
                         ui.radio_value(proto, 5, "OneDrive");
@@ -346,12 +492,14 @@ impl App {
                                 }
                             });
                         }
+                        if edit.is_none() {
                         ui.checkbox(book, crate::i18n::t("Додати до адресної книги"));
+                    }
                         if ui.input(|i| i.key_pressed(Key::Enter)) {
                             submit = true;
                         }
                         ui.horizontal(|ui| {
-                            if ui.button(crate::i18n::t("   Підключитися   ")).clicked() {
+                            if ui.button(go).clicked() {
                                 submit = true;
                             }
                             if ui.button(crate::i18n::t("Скасувати")).clicked() {
@@ -363,7 +511,7 @@ impl App {
                     if *proto >= 2 {
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new(crate::i18n::t("Пароль передається відкрито лише в режимі HTTP.")).weak().small());
-                            // Nextcloud/ownCloud: особиста тека користувача — /remote.php/dav/files/ім'я (0.36)
+                            // Nextcloud/ownCloud: the user's personal folder is /remote.php/dav/files/name (0.36)
                             if ui.small_button("Nextcloud").on_hover_text(crate::i18n::t("Тека «/remote.php/dav/files/ім'я» і HTTPS (для облікового запису з двофакторним входом — пароль застосунку)")).clicked() {
                                 *proto = 3;
                                 *path = format!("/remote.php/dav/files/{}", user.trim());
@@ -392,12 +540,17 @@ impl App {
                         ui.end_row();
                     });
                     ui.checkbox(save, crate::i18n::t("Зберегти пароль у Диспетчері облікових даних Windows"));
-                    ui.checkbox(book, crate::i18n::t("Додати до адресної книги"));
+                    if edit.is_some() {
+                        ui.label(RichText::new(crate::i18n::t("Порожній пароль — лишити збережений.")).small().color(dim()));
+                    }
+                    if edit.is_none() {
+                        ui.checkbox(book, crate::i18n::t("Додати до адресної книги"));
+                    }
                     if ui.input(|i| i.key_pressed(Key::Enter)) {
                         submit = true;
                     }
                     ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::t("   Підключитися   ")).clicked() {
+                        if ui.button(go).clicked() {
                             submit = true;
                         }
                         if ui.button(crate::i18n::t("Скасувати")).clicked() {
@@ -529,7 +682,7 @@ impl App {
                     let mut del = None;
                     egui::Grid::new("ftp-book").num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
                         for (i, site) in self.ftp_sites.iter_mut().enumerate() {
-                            // add_sized: у Grid desired_width стискається до ширини стовпця
+                            // add_sized: in a Grid desired_width shrinks to the width of the column
                             ui.add_sized([160.0, 20.0], TextEdit::singleline(&mut site.name));
                             ui.label(crate::ftp::kind_label(&site.url));
                             ui.label(RichText::new(&site.url).small().color(dim()));
@@ -678,8 +831,12 @@ impl App {
                     });
                 }
                 Dialog::BatchRename(br) => {
-                    ui.set_min_width(640.0);
+                    ui.set_min_width(900.0);
                     batch = br.ui(ui);
+                    if std::mem::take(&mut br.presets_changed) {
+                        self.rename_presets = br.presets.clone();
+                        cfg_dirty = true;
+                    }
                 }
                 Dialog::SelectPattern { text, first, .. } => {
                     ui.label(crate::i18n::t("Шаблон (кілька — через «;»), напр. *.jpg;*.png або звіт*"));
@@ -727,7 +884,7 @@ impl App {
                     }
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.44.4" } else { "Teka 0.44.4" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.49.4" } else { "Teka 0.49.4" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));
@@ -750,6 +907,21 @@ impl App {
             Some(DlgOut::Cancel) => close = true,
             None => {}
         }
+        match net_out {
+            Some(crate::netmap::Out::Close) => close = true,
+            Some(crate::netmap::Out::Unmap(roots, force)) => {
+                // tabs on these drives go to “This PC”: an open folder and watching it would keep the drive busy
+                for tab in crate::app::wins::all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
+                    if matches!(&tab.loc, Loc::Dir(d) if roots.iter().any(|r| d.starts_with(r))) {
+                        tab.navigate(Loc::ThisPc);
+                    }
+                }
+                if let Some(Dialog::NetUnmap(d)) = &mut self.dialog {
+                    d.start(roots, force);
+                }
+            }
+            None => {}
+        }
         match split_out {
             Some(DlgOut::Apply((file, part, dest))) => {
                 self.dialog = None;
@@ -768,13 +940,43 @@ impl App {
             return;
         }
         match batch {
-            Some(Outcome::Apply(plan)) => {
-                self.dialog = None;
+            Some(Outcome::Apply { plan, close }) => {
+                // the last settings — the same ones next time
+                if let Some(Dialog::BatchRename(br)) = &self.dialog {
+                    let mut last = br.p.clone();
+                    last.name = String::new();
+                    self.rename_last = Some(last);
+                    self.save_config();
+                }
                 match crate::rename::execute(&plan) {
                     Ok(undo) => {
                         let what = plural(undo.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
                         self.status(crate::tr!("Перейменовано: {what} (Ctrl+Z — скасувати)", what));
-                        self.jobs.record(crate::tr!("Пакетне перейменування: {what}", what), Some(Undo::Rename(undo)));
+                        self.jobs.record(crate::tr!("Пакетне перейменування: {what}", what), Some(Undo::Rename(undo.clone())));
+                        match &mut self.dialog {
+                            Some(Dialog::BatchRename(br)) if !close => br.applied(undo),
+                            _ => self.dialog = None,
+                        }
+                    }
+                    Err(e) => {
+                        self.status(e);
+                        if close {
+                            self.dialog = None;
+                        }
+                    }
+                }
+                self.reload_all();
+                return;
+            }
+            Some(Outcome::Undo(list)) => {
+                match crate::rename::execute(&list) {
+                    Ok(redo) => {
+                        let what = plural(redo.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+                        // in the log — as a separate action: Ctrl+Z brings the new names back
+                        self.jobs.record(crate::tr!("Відміна пакетного перейменування: {what}", what), Some(Undo::Rename(redo)));
+                        if let Some(Dialog::BatchRename(br)) = &mut self.dialog {
+                            br.undone();
+                        }
                     }
                     Err(e) => self.status(e),
                 }

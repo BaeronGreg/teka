@@ -1,0 +1,56 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. English and Ukrainian are both fine.
+        For a security problem, please use the private form described in SECURITY.md instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw and what you expected instead. Screenshots help; please hide personal file names.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Teka version
+      placeholder: "0.46.35"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R and run winver.
+      placeholder: "Windows 11 24H2"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How Teka is installed
+      options:
+        - Installer (TekaSetup.exe)
+        - Portable (Teka.exe)
+        - Built from source
+        - Other
+  - type: textarea
+    id: log
+    attributes:
+      label: Crash log
+      description: If Teka crashed or froze, paste the last part of teka-crash.log. It is next to Teka.exe, or in %APPDATA%\Teka if Teka is in Program Files. Check it for personal paths first.
+      render: text

@@ -1,12 +1,12 @@
-//! Неграфічні файли у вбудованому переглядачі: документи — через
-//! обробники перегляду Windows (PDF, Office, Markdown з PowerToys…), текст і код — власним
-//! переглядом з номерами рядків, Markdown без обробника — простим власним рендером.
+//! Files that are not images in the built-in viewer: documents — through Windows preview handlers (PDF, Office,
+//! Markdown from PowerToys…), text and code — our own view with line numbers, Markdown without a handler — our own
+//! simple renderer.
 
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, text::LayoutJob, Color32, FontId, RichText, TextFormat, Ui};
 
-/// Розширення, що «Тека» показує як текст сама (Markdown — лише якщо немає обробника Windows).
+/// Extensions Teka shows as text itself (Markdown — only if there is no Windows handler).
 pub const TEXT_EXT: &[&str] = &[
     "txt", "md", "markdown", "log", "ini", "cfg", "conf", "json", "xml", "yaml", "yml", "toml", "csv", "tsv", "css", "js", "ts", "jsx", "tsx",
     "rs", "py", "c", "h", "cpp", "hpp", "cs", "java", "kt", "go", "lua", "rb", "php", "sh", "bat", "cmd", "ps1", "psm1", "sql", "srt", "ass",
@@ -16,15 +16,49 @@ pub const TEXT_EXT: &[&str] = &[
 const MAX_TEXT: usize = 4 << 20;
 
 pub enum DocView {
-    /// Обробник Windows: файл (для архівів — тимчасова копія) і вікно-хост.
+    /// A Windows handler: the file (a temporary copy for archives) and the host window.
     Host { file: PathBuf, host: Option<crate::preview::PreviewHost>, error: Option<String> },
     Text { text: String, markdown: bool, lines: usize },
-    /// Шістнадцятковий перегляд: читаються лише видимі рядки (шматками по 64 КБ).
+    /// Hex view: only the visible rows are read (in chunks of 64 KB).
     Hex { src: HexSrc, size: u64, cache_off: u64, cache: Vec<u8> },
     Error(String),
+    /// The file is being extracted from an archive in the background: in a big solid archive this takes seconds
+    /// (0.46.1).
+    Loading { path: PathBuf, hex: bool, rx: std::sync::mpsc::Receiver<Result<Fetched, String>> },
 }
 
-/// Джерело для hex: файл на диску або байти з архіву.
+/// The file to show: where it is (a temporary copy for an archive) and the content, if already read.
+type Fetched = (PathBuf, Option<Vec<u8>>);
+
+/// Get a file out of an archive in the background.
+fn fetch(path: &Path, hex: bool, arc: PathBuf, inner: String) -> DocView {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let p = path.to_path_buf();
+    std::thread::spawn(move || {
+        let _ = tx.send(fetch_now(&p, hex, &arc, &inner));
+        crate::win::wake();
+    });
+    DocView::Loading { path: path.to_path_buf(), hex, rx }
+}
+
+fn fetch_now(path: &Path, hex: bool, arc: &Path, inner: &str) -> Result<Fetched, String> {
+    // do not extract a big file for which there is no view at all
+    let shown = hex || TEXT_EXT.contains(&ext_of(path).as_str()) || crate::preview::handler_clsid(path).is_some();
+    if !shown && crate::archive::size_of(arc, inner).is_some_and(|n| n as usize > MAX_TEXT * 4) {
+        return Err(crate::i18n::t("Немає перегляду для цього типу файлів").into());
+    }
+    let b = crate::archive::read_bytes(arc, inner)?;
+    if hex {
+        return Ok((path.to_path_buf(), Some(b)));
+    }
+    let dir = crate::archive::temp_dir("teka-view");
+    let _ = std::fs::create_dir_all(&dir);
+    let f = dir.join(path.file_name().unwrap_or_default());
+    let _ = std::fs::write(&f, &b);
+    Ok((f, Some(b)))
+}
+
+/// The source for hex: a file on disk or bytes from an archive.
 pub enum HexSrc {
     File(PathBuf),
     Mem(Vec<u8>),
@@ -32,13 +66,10 @@ pub enum HexSrc {
 
 const HEX_CHUNK: u64 = 64 << 10;
 
-/// Шістнадцятковий перегляд будь-якого файлу (і файлу в архіві).
+/// Hex view of any file (and of a file in an archive).
 pub fn hex(path: &Path) -> DocView {
     match crate::archive::virtual_parts(path) {
-        Some((arc, inner)) => match crate::archive::read_bytes(&arc, &inner) {
-            Ok(b) => DocView::Hex { size: b.len() as u64, src: HexSrc::Mem(b), cache_off: 0, cache: Vec::new() },
-            Err(e) => DocView::Error(e),
-        },
+        Some((arc, inner)) => fetch(path, true, arc, inner),
         None => match std::fs::metadata(path) {
             Ok(m) => DocView::Hex { src: HexSrc::File(path.to_path_buf()), size: m.len(), cache_off: u64::MAX, cache: Vec::new() },
             Err(e) => DocView::Error(crate::model::io_err(&e)),
@@ -46,7 +77,7 @@ pub fn hex(path: &Path) -> DocView {
     }
 }
 
-/// Рядок hex: зміщення, 16 байтів шістнадцятково (пробіл посередині) і текст (ASCII, інше — «.»).
+/// A hex row: the offset, 16 bytes in hexadecimal (a space in the middle) and the text (ASCII, others — “.”).
 pub fn hex_line(off: u64, b: &[u8]) -> (String, String, String) {
     let mut h = String::with_capacity(50);
     for i in 0..16 {
@@ -62,7 +93,7 @@ pub fn hex_line(off: u64, b: &[u8]) -> (String, String, String) {
     (format!("{off:08X}"), h, t)
 }
 
-/// Байти [off, off+len) з кешем шматків.
+/// Bytes [off, off+len) with a cache of chunks.
 fn hex_read<'a>(src: &'a HexSrc, cache_off: &mut u64, cache: &'a mut Vec<u8>, off: u64, len: u64) -> &'a [u8] {
     match src {
         HexSrc::Mem(b) => {
@@ -96,26 +127,90 @@ fn is_md(p: &Path) -> bool {
     matches!(ext_of(p).as_str(), "md" | "markdown")
 }
 
-/// Чи може вбудований переглядач показати файл.
+/// Whether the built-in viewer can show a file.
 pub fn viewable(p: &Path) -> bool {
     crate::imaging::is_image(p) || TEXT_EXT.contains(&ext_of(p).as_str()) || crate::preview::handler_clsid(p).is_some()
 }
 
-/// Файли, які Windows за подвійним кліком виконує (сценарії, .reg): подвійний клік їх запускає,
-/// а не відкриває у вбудованому переглядачі (0.44.3); переглянути — Shift+Enter.
+/// Width of the Word document column in the viewer, points: an A4 page (794) plus margins.
+const PAGE_W: f32 = 880.0;
+
+/// Groups of documents for the choice “in Teka or with the Windows program” (0.44.8): (key, name, extensions).
+/// Extensions of `TEXT_EXT` that are not here are “Text and code”; everything else the viewer can do is “Other”.
+pub const DOC_GROUPS: &[(&str, &str, &[&str])] = &[
+    ("md", "Markdown", &["md", "markdown"]),
+    ("text", "Текст і код", &[]),
+    ("html", "Веб-сторінки", &["html", "htm", "mht", "mhtml"]),
+    ("pdf", "PDF", &["pdf"]),
+    ("word", "Документи Word", &["doc", "docx", "docm", "dot", "dotx", "rtf", "odt"]),
+    ("excel", "Таблиці Excel", &["xls", "xlsx", "xlsm", "xlsb", "csv", "ods"]),
+    ("ppt", "Презентації PowerPoint", &["ppt", "pptx", "pptm", "pps", "ppsx", "odp"]),
+    ("other", "Інші (через обробники перегляду Windows)", &[]),
+];
+
+/// Key of the document group by the extension.
+pub fn doc_group(ext: &str) -> &'static str {
+    if let Some(g) = DOC_GROUPS.iter().find(|g| g.2.contains(&ext)) {
+        return g.0;
+    }
+    if TEXT_EXT.contains(&ext) {
+        "text"
+    } else {
+        "other"
+    }
+}
+
+/// The list of extensions from a settings field (“md; .txt, *.log”) — lowercase, without “*.” and “.”.
+pub fn ext_set(s: &str) -> Vec<String> {
+    s.split(|c: char| c == ';' || c == ',' || c.is_whitespace())
+        .map(|x| x.trim().trim_start_matches('*').trim_start_matches('.').to_lowercase())
+        .filter(|x| !x.is_empty())
+        .collect()
+}
+
+/// An explicit choice for an extension: Some(true) — always in Teka, Some(false) — always with the Windows program.
+pub fn forced(nav: &crate::config::NavPrefs, p: &Path) -> Option<bool> {
+    let e = ext_of(p);
+    if e.is_empty() {
+        return None;
+    }
+    if ext_set(&nav.ext_windows).contains(&e) {
+        Some(false)
+    } else if ext_set(&nav.ext_teka).contains(&e) {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// A double click on a file (not a photo or an archive) opens the built-in viewer, not the Windows program.
+pub fn open_in_teka(nav: &crate::config::NavPrefs, p: &Path) -> bool {
+    if let Some(b) = forced(nav, p) {
+        return b;
+    }
+    nav.view_docs
+        && !crate::imaging::is_image(p)
+        && !crate::archive::is_archive(p)
+        && !runs_on_open(p)
+        && !nav.doc_windows.iter().any(|g| g == doc_group(&ext_of(p)))
+        && viewable(p)
+}
+
+/// Files that Windows runs on a double click (scripts, .reg): a double click runs them instead of opening them in
+/// the built-in viewer (0.44.3); to view — Shift+Enter.
 pub const RUN_EXT: &[&str] = &["bat", "cmd", "reg", "vbs", "vbe", "wsf"];
 
 pub fn runs_on_open(p: &Path) -> bool {
     RUN_EXT.contains(&ext_of(p).as_str())
 }
 
-/// Байти → текст (UTF-8, UTF-16 з BOM, інакше кодування Windows); None — двійковий файл.
+/// Bytes → text (UTF-8, UTF-16 with a BOM, otherwise the Windows encoding); None — a binary file.
 #[cfg(test)]
 pub fn decode_text(b: &[u8]) -> Option<String> {
     decode_text_cp(b, 0)
 }
 
-/// Те саме з кодовою сторінкою для не-UTF-8 тексту: 0 — ANSI (1251), 1 — OEM (866, як пише консоль:
+/// The same with a code page for text that is not UTF-8: 0 — ANSI (1251), 1 — OEM (866, as the console writes:
 /// .bat/.cmd).
 pub fn decode_text_cp(b: &[u8], cp: u32) -> Option<String> {
     if b.starts_with(&[0xFF, 0xFE]) {
@@ -136,26 +231,20 @@ pub fn decode_text_cp(b: &[u8], cp: u32) -> Option<String> {
     })
 }
 
-/// Підготувати перегляд неграфічного файлу.
+/// Prepare the view of a file that is not an image.
 pub fn open(path: &Path) -> DocView {
+    // a file from an archive: text — from memory, the rest — into a temporary folder for the handler
+    match crate::archive::virtual_parts(path) {
+        Some((arc, inner)) => fetch(path, false, arc, inner),
+        None => build(path, path.to_path_buf(), None),
+    }
+}
+
+fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
     let ext = ext_of(path);
-    // файл з архіву: текст — з пам'яті, решта — у тимчасову теку для обробника
-    let (real, bytes) = match crate::archive::virtual_parts(path) {
-        Some((arc, inner)) => match crate::archive::read_bytes(&arc, &inner) {
-            Ok(b) => {
-                let dir = std::env::temp_dir().join("teka-view");
-                let _ = std::fs::create_dir_all(&dir);
-                let f = dir.join(path.file_name().unwrap_or_default());
-                let _ = std::fs::write(&f, &b);
-                (f, Some(b))
-            }
-            Err(e) => return DocView::Error(e),
-        },
-        None => (path.to_path_buf(), None),
-    };
     let text_ext = TEXT_EXT.contains(&ext.as_str());
     let has_handler = crate::preview::handler_clsid(&real).is_some();
-    // Markdown і HTML — обробником, якщо він є (PowerToys, браузер); інший текст — сами
+    // Markdown and HTML — with a handler if there is one (PowerToys, the browser); other text — ourselves
     let prefer_handler = has_handler && (!text_ext || matches!(ext.as_str(), "md" | "markdown" | "html" | "htm"));
     if prefer_handler {
         return DocView::Host { file: real, host: None, error: None };
@@ -172,11 +261,12 @@ pub fn open(path: &Path) -> DocView {
             },
         };
         let cut = &data[..data.len().min(MAX_TEXT)];
-        // .bat/.cmd у консольному кодуванні (OEM), а не ANSI — інакше кирилиця «кракозябрами»
+        // .bat/.cmd in the console encoding (OEM), not ANSI — otherwise Cyrillic turns into gibberish
         let cp = if matches!(ext.as_str(), "bat" | "cmd") { 1 } else { 0 };
         return match decode_text_cp(cut, cp) {
             Some(t) => DocView::Text { lines: t.lines().count(), markdown: is_md(path), text: t },
-            None if has_handler => DocView::Host { file: real, host: None, error: None },
+            // a text extension with binary content — in hex: the Windows handler (Excel for .csv) does not draw such
+            // a file, and the window stayed white
             None => hex(path),
         };
     }
@@ -184,10 +274,28 @@ pub fn open(path: &Path) -> DocView {
 }
 
 impl DocView {
-    /// Показати в `rect`; `hwnd` — вікно переглядача (для обробника), `hide` — сховати вікно обробника.
+    /// Show in `rect`; `hwnd` — the viewer window (for the handler), `hide` — hide the handler's window.
     pub fn ui(&mut self, ui: &mut Ui, hwnd: *mut core::ffi::c_void, hide: bool) {
         let rect = ui.max_rect();
+        if let DocView::Loading { path, hex, rx } = self {
+            use std::sync::mpsc::TryRecvError;
+            let res = match rx.try_recv() {
+                Ok(r) => r,
+                Err(TryRecvError::Empty) => {
+                    ui.put(egui::Rect::from_center_size(rect.center() - egui::vec2(0.0, 26.0), egui::Vec2::splat(28.0)), egui::Spinner::new());
+                    ui.painter().text(rect.center() + egui::vec2(0.0, 8.0), egui::Align2::CENTER_CENTER, crate::i18n::t(crate::pane::READING), FontId::proportional(15.0), Color32::GRAY);
+                    return;
+                }
+                Err(TryRecvError::Disconnected) => Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into()),
+            };
+            *self = match res {
+                Err(e) => DocView::Error(e),
+                Ok((_, Some(b))) if *hex => DocView::Hex { size: b.len() as u64, src: HexSrc::Mem(b), cache_off: 0, cache: Vec::new() },
+                Ok((real, bytes)) => build(path, real, bytes),
+            };
+        }
         match self {
+            DocView::Loading { .. } => {}
             DocView::Error(e) => {
                 ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, format!("⚠ {e}"), FontId::proportional(15.0), crate::theme::pal().error);
             }
@@ -197,6 +305,13 @@ impl DocView {
                     return;
                 }
                 let ppp = ui.ctx().pixels_per_point();
+                // the Word previewer shows the document without pages: in a wide window the text spread
+                // over the full width (headings centred in the window, a narrow table on the left) — so a
+                // centred column as wide as an A4 page with margins
+                let mut rect = rect;
+                if doc_group(&ext_of(file)) == "word" && rect.width() > PAGE_W {
+                    rect = egui::Rect::from_center_size(rect.center(), egui::vec2(PAGE_W, rect.height()));
+                }
                 let r = [(rect.min.x * ppp) as i32, (rect.min.y * ppp) as i32, (rect.max.x * ppp) as i32, (rect.max.y * ppp) as i32];
                 if host.is_none() && !hwnd.is_null() {
                     match crate::preview::PreviewHost::open(hwnd, file, r) {
@@ -221,7 +336,7 @@ impl DocView {
                     let mut head = LayoutJob::default();
                     let (o, h, _) = hex_line(0, &[]);
                     let cols: String = (0..16).map(|i| if i == 8 { format!(" {i:02X} ") } else { format!("{i:02X} ") }).collect();
-                    head.append(&format!("{:<w$}  {cols} Текст", crate::i18n::t("Зміщення"), w = o.len()), 0.0, TextFormat::simple(font.clone(), pl.accent));
+                    head.append(&format!("{:<w$}  {cols} {}", crate::i18n::t("Зміщення"), crate::i18n::t("Текст"), w = o.len()), 0.0, TextFormat::simple(font.clone(), pl.accent));
                     let _ = h;
                     ui.add(egui::Label::new(head).selectable(false).extend());
                     ui.separator();
@@ -265,17 +380,17 @@ impl DocView {
             DocView::Text { lines, markdown: true, .. } => crate::tr!("Markdown · {lines} рядків", lines),
             DocView::Text { lines, .. } => crate::tr!("текст · {lines} рядків", lines),
             DocView::Hex { size, .. } => format!("hex · {}", crate::model::fmt_size(*size)),
-            DocView::Error(_) => String::new(),
+            DocView::Error(_) | DocView::Loading { .. } => String::new(),
         }
     }
 
     #[cfg(test)]
     pub fn is_hex(&self) -> bool {
-        matches!(self, DocView::Hex { .. })
+        matches!(self, DocView::Hex { .. } | DocView::Loading { hex: true, .. })
     }
 }
 
-/// Текст із номерами рядків.
+/// Text with line numbers.
 fn code_ui(ui: &mut Ui, text: &str) {
     let dim = crate::theme::pal().dim;
     let font = FontId::monospace(13.0);
@@ -290,7 +405,7 @@ fn code_ui(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(job).selectable(true).extend());
 }
 
-/// Рядок Markdown з **жирним**, *курсивом*, `кодом` і [посиланнями](url).
+/// A Markdown line with **bold**, *italic*, `code` and [links](url).
 fn inline_job(s: &str, size: f32, color: Color32, strong: bool) -> LayoutJob {
     let pl = crate::theme::pal();
     let mut job = LayoutJob::default();
@@ -359,11 +474,11 @@ fn inline_job(s: &str, size: f32, color: Color32, strong: bool) -> LayoutJob {
 }
 
 fn ui_strong(c: Color32) -> Color32 {
-    // трохи яскравіше для жирного
+    // a little brighter for bold
     Color32::from_rgb(c.r().saturating_add(25), c.g().saturating_add(25), c.b().saturating_add(25))
 }
 
-/// Простий рендер Markdown: заголовки, абзаци, списки, цитати, код, таблиці, лінії.
+/// A simple Markdown renderer: headings, paragraphs, lists, quotes, code, tables, rules.
 pub fn markdown_ui(ui: &mut Ui, text: &str) {
     let pl = crate::theme::pal();
     let base = ui.visuals().text_color();
@@ -466,9 +581,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn open_choice() {
+        let mut nav = crate::config::NavPrefs::default();
+        let md = Path::new("README.md");
+        assert!(open_in_teka(&nav, md));
+        assert_eq!(doc_group("docx"), "word");
+        assert_eq!(doc_group("rs"), "text");
+        assert_eq!(doc_group("csv"), "excel");
+        nav.doc_windows = vec!["md".into()];
+        assert!(!open_in_teka(&nav, md), "група «Markdown» — програмою Windows");
+        nav.ext_teka = "*.MD; .log".into();
+        assert!(open_in_teka(&nav, md), "список «завжди в «Теці»» важливіший за групу");
+        nav.ext_windows = "md".into();
+        assert!(!open_in_teka(&nav, md), "«завжди програмою Windows» — найважливіший");
+        assert_eq!(forced(&nav, Path::new("x.jpg")), None);
+        nav.ext_windows = "jpg".into();
+        assert_eq!(forced(&nav, Path::new("x.JPG")), Some(false));
+        assert!(!open_in_teka(&nav, Path::new("run.cmd")));
+    }
+
+    #[test]
+    fn binary_text_file_is_hex() {
+        // a .csv with zeros (binary content): hex view instead of the Windows handler
+        let p = std::env::temp_dir().join("teka-binary-test.csv");
+        std::fs::write(&p, [0u8; 2048]).unwrap();
+        assert!(matches!(open(&p), DocView::Hex { .. }));
+        std::fs::write(&p, b"a;b\n1;2\n").unwrap();
+        assert!(matches!(open(&p), DocView::Text { .. }));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
     fn text_and_lists() {
         assert_eq!(decode_text(b"abc").as_deref(), Some("abc"));
-        // «Тест» у 866 (OEM) і 1251 (ANSI)
+        // “Тест” in 866 (OEM) and 1251 (ANSI)
         assert_eq!(crate::win::decode_cp(&[0x92, 0xA5, 0xE1, 0xE2], 866), "Тест");
         assert_eq!(crate::win::decode_cp(&[0xD2, 0xE5, 0xF1, 0xF2], 1251), "Тест");
         assert!(runs_on_open(Path::new("a.CMD")) && runs_on_open(Path::new("x.reg")) && !runs_on_open(Path::new("a.md")));
@@ -487,7 +633,7 @@ mod tests {
         assert!(h.starts_with("41 42 00 FF 7A "), "{h}");
         assert_eq!(h.len(), 16 * 3 + 1);
         assert_eq!(t, "AB..z");
-        // читання з файлу шматками
+        // reading from a file in chunks
         let p = std::env::temp_dir().join("teka-hex-test.bin");
         let data: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
         std::fs::write(&p, &data).unwrap();
@@ -497,7 +643,7 @@ mod tests {
         assert_eq!(hex_read(&src, &mut cache_off, &mut cache, 199_990, 32), &data[199_990..]);
         assert_eq!(hex_read(&src, &mut cache_off, &mut cache, 10, 16), &data[10..26]);
         let _ = std::fs::remove_file(&p);
-        // двійковий файл без обробника відкривається в hex
+        // a binary file without a handler opens in hex
         let b = std::env::temp_dir().join("teka-hex-test.zzq");
         std::fs::write(&b, [0u8, 1, 2, 3]).unwrap();
         assert!(open(&b).is_hex());

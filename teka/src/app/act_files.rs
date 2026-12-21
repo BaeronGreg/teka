@@ -1,5 +1,5 @@
-//! Дії з файлами й виділенням: буфер обміну, копіювання, видалення, перейменування, мітки, архіви, інструменти файлів.
-//! Обробник для `App::apply` (0.32): повертає дію назад, якщо вона не з цієї теми.
+//! Actions on files and the selection: clipboard, copying, deleting, renaming, labels, archives, file tools. A
+//! handler for `App::apply` (0.32): returns the action back if it is not about this topic.
 
 use super::*;
 
@@ -45,6 +45,44 @@ impl App {
                 let paths = self.sel();
                 self.run_op(if mv { FileOp::Move } else { FileOp::Copy }, paths, Some(dest));
             }
+            // in the Recycle Bin “Delete” means permanently (what is already there cannot go to the Recycle Bin)
+            Action::Delete(_) if self.tab(p).loc == Loc::Recycle => {
+                let paths = self.sel();
+                if paths.is_empty() {
+                    return None;
+                }
+                let names: Vec<String> = self.tab(p).entries.iter().filter(|e| paths.contains(&e.path)).map(|e| e.name.clone()).collect();
+                let what = match names.as_slice() {
+                    [one] => format!("«{one}»"),
+                    _ => plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів")),
+                };
+                self.dialog = Some(Dialog::Confirm {
+                    title: crate::i18n::t("Кошик").into(),
+                    text: crate::tr!("Видалити назавжди {what}?\nЦе не можна відмінити.", what),
+                    danger: true,
+                    then: ConfirmThen::RecyclePurge(paths),
+                });
+            }
+            Action::RecycleRestore => {
+                let paths = self.sel();
+                if paths.is_empty() {
+                    return None;
+                }
+                let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+                // “Undo” — back to the Recycle Bin
+                self.jobs.submit(crate::tr!("Відновлення з Кошика: {what}", what), move || {
+                    let back = crate::recycle::restore(&paths)?;
+                    Ok((!back.is_empty()).then_some(crate::jobs::Undo::Recycle(back)))
+                });
+            }
+            Action::EmptyRecycleBin => {
+                self.dialog = Some(Dialog::Confirm {
+                    title: crate::i18n::t("Кошик").into(),
+                    text: crate::i18n::t("Очистити Кошик на всіх дисках?\nЦе не можна відмінити.").into(),
+                    danger: true,
+                    then: ConfirmThen::EmptyBin,
+                });
+            }
             Action::Delete(false) if matches!(self.tab(p).loc, Loc::Collection(_)) => {
                 self.apply(Action::RemoveFromCollection, ctx);
             }
@@ -63,7 +101,7 @@ impl App {
             Action::StartRename => {
                 let sel = self.sel();
                 if sel.len() > 1 {
-                    self.dialog = Some(Dialog::BatchRename(Box::new(BatchRename::new(sel))));
+                    self.dialog = Some(Dialog::BatchRename(Box::new(BatchRename::new(sel, self.rename_last.clone(), self.rename_presets.clone()))));
                 } else if let Some(path) = sel.into_iter().next() {
                     let text = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     let t = self.tab_mut(p);
@@ -99,11 +137,12 @@ impl App {
                     Loc::Dir(d) => t.selection().into_iter().next().or_else(|| Some(d.clone())),
                     Loc::Search(..) | Loc::Collection(_) => t.selection().into_iter().next(),
                     Loc::Archive(z, _) => Some(z.clone()),
-                    Loc::Ftp(..) => None,
+                    Loc::Ftp(..) | Loc::Network(_) => None,
+                    Loc::Recycle => t.selection().into_iter().next(),
                 };
                 match target {
-                    // диски — стандартне вікно Windows (місце на диску, інструменти)
-                    Some(path) if path.parent().is_none() => win::properties(&path),
+                    // network drives — the standard Windows window (our own would query an unavailable drive)
+                    Some(path) if path.parent().is_none() && win::is_net_path(&path) => win::properties(&path),
                     Some(path) => self.props = Some(crate::propwin::PropWin::new(path, ctx)),
                     None => {}
                 }
@@ -218,7 +257,7 @@ impl App {
                 if sel.is_empty() {
                     self.status(crate::i18n::t("Виберіть файли для перейменування"));
                 } else {
-                    self.dialog = Some(Dialog::BatchRename(Box::new(BatchRename::new(sel))));
+                    self.dialog = Some(Dialog::BatchRename(Box::new(BatchRename::new(sel, self.rename_last.clone(), self.rename_presets.clone()))));
                 }
             }
             Action::UndoRename => match self.jobs.last_undoable() {
@@ -297,6 +336,29 @@ impl App {
                     self.dialog = Some(Dialog::Attrs(Box::new(AttrDlg::new(sel))));
                 }
             }
+            Action::DropMenu { paths, dest } => {
+                use crate::ctxmenu::item;
+                // archive entries and server files do not exist on disk: they can only be copied
+                let real = paths.iter().all(|f| f.exists()) && dest.is_dir();
+                let same = paths.iter().all(|f| f.parent() == Some(dest.as_path()));
+                let mut items = vec![item("Копіювати сюди", "", Action::Transfer { paths: paths.clone(), dest: dest.clone(), mv: false })];
+                if real && !same {
+                    items.push(item("Перемістити сюди", "", Action::Transfer { paths: paths.clone(), dest: dest.clone(), mv: true }));
+                }
+                if real {
+                    items.push(item("Створити ярлики тут", "", Action::ShortcutsIn { paths: paths.clone(), dest: dest.clone() }));
+                }
+                match crate::shellmenu::drop_menu(&paths, real.then_some(dest.as_path()), items) {
+                    Ok(crate::shellmenu::Picked::Teka(a)) => self.apply(a, ctx),
+                    Ok(crate::shellmenu::Picked::Invoked) => self.reload_all(),
+                    Ok(_) => {}
+                    Err(e) => self.status(e),
+                }
+            }
+            Action::ShortcutsIn { paths, dest } => {
+                let title = crate::tr!("Посилання ({}) у «{}»", plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів")), dest.display());
+                self.jobs.submit(title, move || crate::tools::make_links(LinkKind::Shortcut, paths, dest));
+            }
             Action::MakeLink(kind) => {
                 let sel = self.sel();
                 match (sel.is_empty(), self.target_dir()) {
@@ -339,37 +401,51 @@ impl App {
                 let tab = self.tab(i);
                 let (files, bg, items) = match &target {
                     MenuTarget::Selection if sel.is_empty() => return None,
+                    // the Recycle Bin and Network — only Teka's items (the Windows menu for $R files or computers is
+                    // of no use here)
+                    MenuTarget::Selection if matches!(tab.loc, Loc::Recycle | Loc::Network(_)) => (Vec::new(), None, cm::selection_items(i, tab, &colls, self.nav.menu_full)),
                     MenuTarget::Selection => (sel, None, cm::selection_items(i, tab, &colls, self.nav.menu_full)),
                     MenuTarget::Background(d) => (Vec::new(), Some(d.clone()), cm::background_items(i, tab, Some(d))),
                     MenuTarget::VirtualBg => (Vec::new(), None, cm::background_items(i, tab, None)),
                     MenuTarget::Drive(r) => (vec![r.clone()], None, cm::drive_items(i, r, self.nav.menu_full)),
+                    MenuTarget::Place(l) => (Vec::new(), None, cm::place_items(i, l)),
+                    MenuTarget::Crumb(l) => (cm::crumb_file(l).into_iter().collect(), None, cm::crumb_items(i, l)),
                     MenuTarget::Tree(p, fav) => (vec![p.clone()], None, cm::tree_items(i, p, *fav, self.nav.menu_full)),
                 };
-                // власні кнопки з позначкою «Правий клік» (0.34); у меню дерева й дисків — зі шляхом вузла (0.35)
-                let customs: Vec<(usize, String)> = self.custom.iter().enumerate().filter(|(_, c)| c.in_ctx).map(|(i, c)| (i, c.label.clone())).collect();
+                // custom buttons marked “Right click” (0.34); in the tree and drive menus — with the path of the
+                // node (0.35); Network and the Recycle Bin have no path in the tree — do not show them there
+                let place = matches!(target, MenuTarget::Place(_));
+                let customs: Vec<(usize, String)> = self.custom.iter().enumerate().filter(|(_, c)| c.in_ctx && !place).map(|(i, c)| (i, c.label.clone())).collect();
                 let on = match &target {
                     MenuTarget::Drive(r) | MenuTarget::Tree(r, _) => Some(r.as_path()),
                     _ => None,
                 };
+                let crumb = match &target {
+                    MenuTarget::Crumb(l) => cm::crumb_file(l),
+                    _ => None,
+                };
+                let on = on.or(crumb.as_deref());
                 let items = cm::with_custom(items, &customs, on);
                 let items = cm::customize(items, target.kind(), &self.nav.ctx_hidden, &self.nav.ctx_order);
                 let on_selection = matches!(target, MenuTarget::Selection);
-                let intercept = matches!(target, MenuTarget::Selection | MenuTarget::Background(_));
+                let intercept = matches!(target, MenuTarget::Selection | MenuTarget::Background(_)) || crumb.as_ref().is_some_and(|p| p.parent().is_some());
                 match crate::shellmenu::show(&files, bg.as_deref(), extended, intercept, items) {
                     Ok(Picked::Teka(a)) => self.apply(a, ctx),
-                    // «Видалити»/«Перейменувати» з меню Windows — через «Теку» (журнал, перейменування в списку)
+                    // “Delete”/“Rename” from the Windows menu go through Teka (log, renaming in the list)
                     Ok(Picked::Delete) if on_selection => self.apply(Action::Delete(extended), ctx),
                     Ok(Picked::Delete) if !matches!(target, MenuTarget::Drive(_)) => {
                         self.run_op(if extended { FileOp::Delete } else { FileOp::Recycle }, files, None)
                     }
+                    Ok(Picked::Rename) if crumb.is_some() => self.apply(Action::RenamePath(crumb.unwrap()), ctx),
                     Ok(Picked::Rename) if on_selection => self.apply(Action::StartRename, ctx),
+                    Ok(Picked::Properties(path)) => self.props = Some(crate::propwin::PropWin::new(path, ctx)),
                     Ok(Picked::Invoked) => self.reload_all(),
                     Ok(_) => {}
                     Err(e) => self.status(e),
                 }
             }
             Action::ExtractAll(to_other) => {
-                // архів: відкритий у вкладці або вибраний .zip
+                // an archive: open in the tab or a selected .zip
                 let zip = match &self.tab(p).loc {
                     Loc::Archive(z, _) => Some(z.clone()),
                     _ => self.tab(p).cursor_entry().filter(|e| crate::archive::is_archive(&e.path)).map(|e| e.path.clone()),

@@ -1,7 +1,9 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod backdrop;
 mod textmenu;
+mod dragout;
 mod archive;
 mod background;
 mod backups;
@@ -9,13 +11,21 @@ mod backupwin;
 mod config;
 mod shellwin;
 mod copier;
+mod copywin;
 mod crashlog;
 mod ctxmenu;
 mod docview;
 mod dupes;
 mod evalcol;
+mod everything;
 mod format;
 mod ftp;
+mod netmap;
+mod network;
+mod rarlist;
+mod ziplist;
+mod cjk;
+mod recycle;
 mod webdav;
 mod cloud;
 mod icons;
@@ -25,11 +35,13 @@ mod i18n;
 mod install;
 mod jobs;
 mod keys;
+mod libarc;
 mod list;
 mod menuicons;
 mod model;
 mod pane;
 mod panel;
+mod present;
 mod preview;
 mod propwin;
 mod rename;
@@ -61,14 +73,18 @@ mod win;
 use eframe::egui;
 
 fn main() -> eframe::Result<()> {
-    // Службовий режим для build.ps1: Teka.exe --write-ico шлях.ico
+    // Service mode for build.ps1: Teka.exe --write-ico path.ico
     let args: Vec<String> = std::env::args().collect();
+    // a separate process for reading archives (libarc.rs)
+    if args.len() > 2 && args[1] == "--arc" {
+        std::process::exit(libarc::serve(&args[2..]));
+    }
     if args.len() == 3 && args[1] == "--write-ico" {
         let _ = icons::write_ico(std::path::Path::new(&args[2]));
         return Ok(());
     }
 
-    // Помічник Win+E (background::WinEHook): лише хук клавіатури, без вікна й без каналу
+    // The Win+E helper (background::WinEHook): only the keyboard hook, without a window and a pipe
     if args.len() == 3 && args[1] == "--win-e-hook" {
         if let Ok(pid) = args[2].parse() {
             background::run_win_e_hook(pid);
@@ -76,45 +92,66 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
-    // Встановлення в систему й видалення (install.rs): TekaSetup.exe / --install, --uninstall
-    // кроки, що потребують прав адміністратора («Тека» в Program Files), — окремим запуском
+    // Installing into the system and uninstalling (install.rs): TekaSetup.exe / --install, --uninstall; steps that
+    // need administrator rights (Teka in Program Files) are a separate launch
     if let Some(i) = args.iter().position(|a| a == "--install-files" || a == "--apply-update") {
         let (Some(a), Some(b)) = (args.get(i + 1), args.get(i + 2)) else { std::process::exit(2) };
         let r = if args[i] == "--install-files" { install::copy_files(a.as_ref(), b.as_ref()) } else { update::apply_elevated(a.as_ref(), b.as_ref()) };
         std::process::exit(if r.is_ok() { 0 } else { 1 });
     }
     if args.iter().any(|a| a == "--uninstall") {
-        install::run_uninstall();
+        let code = install::run_uninstall(install::is_silent(&args));
+        if install::is_silent(&args) {
+            std::process::exit(code);
+        }
         return Ok(());
     }
     if let Ok(exe) = std::env::current_exe() {
         if install::is_setup(&exe, &args) {
+            if install::is_silent(&args) {
+                std::process::exit(install::run_silent(&args));
+            }
             return install::run_setup();
         }
     }
 
-    // Перезапуск (оновлення, відновлення налаштувань): дочекатися виходу попереднього примірника,
-    // інакше цей запуск знайде його канал, попросить «показатися» й сам вийде.
+    // A restart (update, restoring the settings): wait for the previous instance to exit, otherwise this launch
+    // finds its pipe, asks it to show itself and exits.
     if let Some(pid) = args.iter().find_map(|a| a.strip_prefix("--after=")).and_then(|p| p.parse().ok()) {
         system::wait_pid(pid, 15_000);
     }
 
-    // Запуск з шляхом (заміна Провідника) або «--show» (Win+E): якщо «Тека» вже відкрита — передати їй і вийти.
-    let startup: Vec<String> = args.iter().skip(1).filter(|a| !a.starts_with("--")).map(|a| system::shell_arg(a)).collect();
+    // A launch with a path (Explorer replacement) or “--show” (Win+E): if Teka is already open — pass it on and
+    // exit.
+    let mut startup: Vec<String> = args.iter().skip(1).filter(|a| !a.starts_with("--")).map(|a| system::shell_arg(a)).collect();
     let background = args.iter().any(|a| a == "--background");
-    // тека-виняток із заміни Провідника (0.42) — одразу Провідникові, «Теку» не відкривати
+    // an archive for which Teka was chosen as the program: open its content instead of selecting the file in the
+    // folder
+    if args.iter().any(|a| a == "--archive") {
+        startup.iter_mut().for_each(|p| *p = format!("{}{p}", pane::ARCHIVE_MSG));
+    }
+    // a folder excluded from the Explorer replacement (0.42) — straight to Explorer, do not open Teka
     if args.iter().any(|a| a == "--from-shell") {
         if let Some(p) = startup.first() {
+            // a double click in an Explorer window — stay in it; “Open in Teka” comes without --here
+            if args.iter().any(|a| a == "--here") && system::explorer_here(p) {
+                return Ok(());
+            }
             let nav = config::Config::load().nav;
             if nav.explorer_except_on && system::path_excluded(&nav.explorer_except, std::path::Path::new(p)) && system::shell_passthrough(p) {
                 return Ok(());
             }
         }
     }
+    // “Teka.exe --quit” — close the running Teka (tests, scripts)
+    if args.iter().any(|a| a == "--quit") {
+        system::send_to_running("--quit");
+        return Ok(());
+    }
     if background && system::send_to_running("--background") {
         return Ok(());
     }
-    // запуск без шляху, коли «Тека» вже працює (зокрема схована у фоні) — показати її
+    // a launch without a path when Teka is already running (hidden in the background too) — show it
     if startup.is_empty() && !background && system::send_to_running("\n") {
         return Ok(());
     }
@@ -124,48 +161,27 @@ fn main() -> eframe::Result<()> {
 
     win::init();
     crashlog::install();
-    // перевірка журналу збоїв у debug-збірці: TEKA_CRASH_TEST=1 — паніка одразу після запуску
+    // check of the crash log in a debug build: TEKA_CRASH_TEST=1 — a panic right after the start
     if cfg!(debug_assertions) && std::env::var_os("TEKA_CRASH_TEST").is_some() {
         panic!("тестова паніка (TEKA_CRASH_TEST)");
     }
     let cfg = config::Config::load();
+    i18n::set(&cfg.nav.lang); // before the window is created: its title is in the interface language too
+    if cfg.nav.gdi_output || cfg!(debug_assertions) && std::env::var_os("TEKA_GDI").is_some() {
+        present::enable();
+    }
     let (w, h, max) = cfg.window.unwrap_or((1400.0, 860.0, false));
     let viewport = egui::ViewportBuilder::default()
-        .with_title(crate::i18n::t("Тека"))
+        .with_title(i18n::app_name())
         .with_inner_size([w, h])
         .with_min_inner_size([720.0, 420.0])
         .with_maximized(max && !background)
-        // вікно створюється схованим: eframe показує його після першого намальованого кадру —
-        // без білого спалаху (автозапуск у фоні ховає його знову, лишається значок у треї)
+        // the window is created hidden: eframe shows it after the first drawn frame — without a white flash
+        // (autostart in the background hides it again, the tray icon stays)
         .with_visible(false)
         .with_icon(egui::IconData { rgba: icons::app_icon(64), width: 64, height: 64 });
-    // Рушій (пробно, 0.44.4): DirectX 12 через wgpu — кадри йдуть прямо в DXGI, тож параметр NVIDIA
-    // «Метод відображення Vulkan/OpenGL» (шар DXGI для OpenGL дає «тіні» під час зміни розміру)
-    // «Теку» не зачіпає. Якщо DX12 не запускається (стара відеокарта, віддалений стіл) — OpenGL.
-    // Поки DX12 на перевірці (0.44.4) — типово OpenGL; `TEKA_RENDERER=dx12` вмикає DirectX 12.
-    let state = std::rc::Rc::new(std::cell::RefCell::new(Some((cfg, startup))));
-    let run = |renderer: eframe::Renderer, viewport: egui::ViewportBuilder| {
-        let st = state.clone();
-        let mut options = eframe::NativeOptions { viewport, renderer, ..Default::default() };
-        if let eframe::egui_wgpu::WgpuSetup::CreateNew(c) = &mut options.wgpu_options.wgpu_setup {
-            c.instance_descriptor.backends = wgpu::Backends::DX12;
-        }
-        eframe::run_native(
-            crate::i18n::t("Тека"),
-            options,
-            Box::new(move |cc| {
-                let (cfg, startup) = st.borrow_mut().take().expect("App створюється один раз");
-                Ok(Box::new(app::App::new(cc, cfg, startup)))
-            }),
-        )
-    };
-    let dx12 = std::env::var("TEKA_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("dx12"));
-    if dx12 {
-        match run(eframe::Renderer::Wgpu, viewport.clone()) {
-            // App уже створено — програма відпрацювала (або впала пізніше): не перезапускати
-            r if state.borrow().is_none() => return r,
-            r => eprintln!("DirectX 12 недоступний, OpenGL: {:?}", r.err()),
-        }
-    }
-    run(eframe::Renderer::Glow, viewport)
+    // OpenGL (glow). The trial DirectX 12 (0.44.4) was removed in 0.44.6: the ghosting while resizing was there with
+    // it too — a program profile in the NVIDIA panel removes it (see CLAUDE.md).
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    eframe::run_native(i18n::app_name(), options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, cfg, startup)))))
 }

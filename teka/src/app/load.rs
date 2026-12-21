@@ -1,23 +1,70 @@
-//! Завантаження вкладок і фонові опитування (зміни на диску, FTP, пошук, стовпці), мітки й колекції.
-//! Частина `impl App`, винесена з app.rs (0.31).
+//! Loading tabs and background polling (changes on disk, FTP, search, columns), labels and collections. A part of
+//! `impl App` moved out of app.rs (0.31).
 
 use super::*;
 
 impl App {
-    /// Шляхи від інших запусків («Тека» шлях, заміна Провідника) — відкрити у вкладках.
+    /// Paths from other launches (Teka <path>, Explorer replacement) — open them in the tabs of the Teka window that
+    /// was used last (0.44.8): the main one at once, a second one in its own frame (`take_ext_paths`).
     pub(super) fn poll_inbox(&mut self) {
         let items = std::mem::take(&mut *self.inbox.lock().unwrap());
+        let second = self.ui_win != 0 && self.wins.iter().any(|w| w.id == self.ui_win);
         for msg in items {
             for line in msg.lines().map(str::trim).filter(|l| !l.is_empty()) {
-                self.open_external(PathBuf::from(line.trim_matches('"')));
+                let p = PathBuf::from(line.trim_matches('"'));
+                if second {
+                    self.ext_paths.push(p);
+                } else {
+                    self.open_external(p);
+                }
             }
         }
     }
 
-    /// Шлях ззовні (0.42): якщо тека вже відкрита у вкладці (спершу активна панель, у ній — активна
-    /// вкладка), перейти до цієї вкладки, а файл — виділити в ній; інакше нова вкладка в активній панелі.
+    /// In a second window's frame: open the paths from outside waiting for it and bring the window to the front.
+    pub(super) fn take_ext_paths(&mut self, ctx: &egui::Context) {
+        if self.ext_paths.is_empty() || self.cur_win() == 0 || self.cur_win() != self.ui_win {
+            return;
+        }
+        for p in std::mem::take(&mut self.ext_paths) {
+            self.open_external(p);
+        }
+        // the main window has already been brought to the front (the pipe), so taking the focus within our own
+        // process is allowed
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+
+    /// A path from outside (0.42): if the folder is already open in a tab (first the active pane, in it — the active
+    /// tab), go to that tab, and select a file in it; otherwise a new tab in the active pane.
     pub(super) fn open_external(&mut self, path: PathBuf) {
-        let (dir, file) = if path.is_dir() {
+        // “This PC”, the Recycle Bin, “Network” from the desktop (0.44.16)
+        if let Some(loc) = Loc::from_shell(&path.to_string_lossy()) {
+            let panes: &[usize] = if self.dual { &[self.active, 1 - self.active] } else { &[self.active] };
+            let found = panes.iter().find_map(|&p| {
+                let pane = &self.panes[p];
+                let i = if pane.tab().loc == loc { Some(pane.active) } else { pane.tabs.iter().position(|t| t.loc == loc) };
+                i.map(|i| (p, i))
+            });
+            match found {
+                Some((p, i)) => {
+                    self.active = p;
+                    self.panes[p].active = i;
+                    self.panes[p].tab_mut().loaded = false;
+                }
+                None => self.actions.push(Action::NewTab(self.active, loc)),
+            }
+            return;
+        }
+        let is_dir = win::is_dir_quick(&path);
+        let (dir, file) = if is_dir.is_none() {
+            // do not query the network or a sleeping drive in the window thread: with an extension it is a file,
+            // without one — a folder
+            match path.parent().filter(|_| path.extension().is_some()).map(Path::to_path_buf) {
+                Some(d) => (d, Some(path)),
+                None => (path, None),
+            }
+        } else if is_dir == Some(true) {
             (path, None)
         } else if path.is_file() {
             match path.parent() {
@@ -27,7 +74,8 @@ impl App {
         } else {
             return;
         };
-        // кінцевий «\» відкидається, крім кореня диска: «E:» без скісної — це поточна тека диска, не корінь
+        // the trailing “\” is dropped except for a drive root: “E:” without a slash is the current folder of the
+        // drive, not the root
         let key = |p: &Path| {
             let s = p.to_string_lossy().to_lowercase();
             let t = s.trim_end_matches('\\');
@@ -58,11 +106,11 @@ impl App {
         let Some(f) = file else { return };
         let t = &mut self.panes[p].tabs[i];
         let name = f.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        // шлях — у написанні самої вкладки (інакше виділення не збіжеться з елементами списку)
+        // the path — spelled as in the tab itself (otherwise the selection will not match the items of the list)
         let f = match t.entries.iter().find(|e| e.path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == name)) {
             Some(e) => e.path.clone(),
             None => {
-                // файлу ще немає в списку (щойно завантажено) — перечитати теку
+                // the file is not in the list yet (just downloaded) — read the folder again
                 t.loaded = false;
                 match &t.loc {
                     Loc::Dir(d) => d.join(f.file_name().unwrap_or_default()),
@@ -83,36 +131,72 @@ impl App {
         }
         if !fin.is_empty() {
             self.reload_all();
-            // подія «операцію завершено» (0.32) — після перечитування тек
+            // the “operation finished” event (0.32) — after the folders are read again
             self.ev_ops.extend(fin);
         }
     }
 
-    /// Підставити мітки з бази в елементи вкладки.
-    pub(super) fn apply_labels(labels: &std::collections::HashMap<String, u8>, marks: &std::collections::HashMap<String, u8>, rules: &[(crate::filters::Compiled, u8)], ads: bool, tab: &mut Tab) {
-        // мітки з потоків NTFS — лише для звичайних тек розумного розміру (кожен файл — окреме читання)
-        let ads = ads && matches!(tab.loc, Loc::Dir(_)) && tab.entries.len() <= 5000;
+    /// Put the labels from the database into the items of a tab. true — labels from NTFS streams are needed that are
+    /// not there yet (`labels_ready`): the background reads them (`label_streams_bg`), the list does not wait.
+    pub(super) fn apply_labels(labels: &std::collections::HashMap<String, u8>, marks: &std::collections::HashMap<String, u8>, rules: &[(crate::filters::Compiled, u8)], ads: bool, tab: &mut Tab) -> bool {
+        // labels from NTFS streams — only for ordinary folders of reasonable size (a separate read for every file)
+        // (in a network folder it is a request to the server for every file — only labels from the settings there)
+        let ads = ads && tab.loc.dir().is_some_and(|d| matches!(tab.loc, Loc::Dir(_)) && !win::is_net_path(d)) && tab.entries.len() <= crate::model::MAX_LABEL_FILES;
         if labels.is_empty() && marks.is_empty() && rules.is_empty() && !ads {
-            return;
+            return false;
         }
         let virt = tab.loc.is_virtual() && !matches!(tab.loc, Loc::Search(..) | Loc::Collection(_));
+        let ready = std::mem::take(&mut tab.labels_ready);
         for e in &mut tab.entries {
             let key = crate::tools::label_key(&e.path);
             e.status = marks.get(&key).copied().unwrap_or(0);
+            let stream = std::mem::take(&mut e.label);
             e.label = labels.get(&key).copied().unwrap_or(0);
             if e.label == 0 && ads {
-                e.label = crate::tools::read_label_stream(&e.path).unwrap_or(0);
+                e.label = if ready { stream } else { 0 };
             }
-            // мітка вручну має перевагу; інакше — перший фільтр, що підходить
+            // a label set by hand has priority; otherwise — the first matching filter
             if e.label == 0 {
                 if let Some((_, l)) = rules.iter().find(|(c, _)| c.matches(&crate::filters::Item::from_entry(e, virt))) {
                     e.label = *l;
                 }
             }
         }
+        ads && !ready
     }
 
-    /// Правила «фільтр → мітка» з бібліотеки.
+    /// Labels from NTFS streams read in the background — into the tabs with the same folder.
+    pub(super) fn poll_label_reads(&mut self) {
+        let mut i = 0;
+        while i < self.label_reads.len() {
+            let m = match self.label_reads[i].1.try_recv() {
+                Ok(m) => m,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    i += 1;
+                    continue;
+                }
+                Err(_) => {
+                    self.label_reads.remove(i);
+                    continue;
+                }
+            };
+            let (loc, _) = self.label_reads.remove(i);
+            let rules = self.label_rules();
+            for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc && t.loaded) {
+                let before: Vec<u8> = t.entries.iter().map(|e| e.label).collect();
+                for e in &mut t.entries {
+                    e.label = m.get(&e.path).copied().unwrap_or(0);
+                }
+                t.labels_ready = true;
+                Self::apply_labels(&self.labels, &self.status_marks, &rules, self.nav.label_ads, t);
+                if t.entries.iter().map(|e| e.label).ne(before) {
+                    t.resort();
+                }
+            }
+        }
+    }
+
+    /// “Filter → label” rules from the library.
     pub(super) fn label_rules(&self) -> Vec<(crate::filters::Compiled, u8)> {
         self.filters.iter().filter(|f| f.label > 0).filter_map(|f| f.root.compile().ok().map(|c| (c, f.label))).collect()
     }
@@ -121,7 +205,7 @@ impl App {
         self.collections.iter().map(|c| c.name.clone()).collect()
     }
 
-    /// Елементи колекції (неіснуючі шляхи пропускаються).
+    /// Items of a collection (paths that do not exist are skipped).
     pub(super) fn collection_entries(&mut self, name: &str) -> Vec<crate::model::Entry> {
         let paths: Vec<String> = self.collections.iter().find(|c| c.name == name).map(|c| c.paths.clone()).unwrap_or_default();
         paths
@@ -137,7 +221,7 @@ impl App {
             .collect()
     }
 
-    /// Тека для нових файлів інструментів: інша панель (якщо там тека), інакше поточна.
+    /// The folder for new files of the tools: the other pane (if it has a folder), otherwise the current one.
     pub(super) fn target_dir(&self) -> Option<PathBuf> {
         let p = self.active;
         if self.dual {
@@ -159,7 +243,7 @@ impl App {
         }
         let ch = std::mem::take(&mut *self.changed.lock().unwrap());
         self.last_reload = Instant::now();
-        // подія «нові файли» (0.33): запам'ятати вміст тек до перечитування
+        // the “new files” event (0.33): remember the content of the folders before reading them again
         let watch_new = self.nav.events_on && !self.nav.ev_new.trim().is_empty();
         let mut before: Vec<(PathBuf, std::collections::HashSet<PathBuf>)> = Vec::new();
         for pane in all_panes!(self) {
@@ -173,11 +257,12 @@ impl App {
                         }
                     }
                     t.loaded = false;
+                    t.quiet = !watch_new;
                 }
             }
         }
         for (d, set) in before {
-            // якщо тека вже чекає — лишити старіший знімок
+            // if the folder is already waiting — keep the older snapshot
             if !self.ev_new.iter().any(|(x, _)| *x == d) {
                 self.ev_new.push((d, set));
             }
@@ -190,9 +275,93 @@ impl App {
         self.sizes_dirty = true;
     }
 
+    /// A folder on a drive: read it in the background. true — there is no list yet, do not load the tab; when it is
+    /// ready, `poll_net` marks the tab for loading again. The window does not wait for a network folder at all
+    /// (0.44.14), for a local one — at most `win::DISK_WAIT`: an ordinary drive manages, and the list appears in the
+    /// same frame, while a sleeping one wakes up as Teka stays usable (0.44.19).
+    fn defer_net(&mut self, p: usize) -> bool {
+        let hidden = self.show_hidden;
+        let tab = self.panes[p].tab_mut();
+        let Loc::Dir(d) = &tab.loc else { return false };
+        if tab.net_ready.is_some() {
+            return false;
+        }
+        let net = win::is_net_path(d);
+        // a big local folder has changed (something is downloading, a program writes): reading, labels and sorting
+        // of thousands of files is a noticeable jerk while scrolling (0.44.17). After the user's actions — at once,
+        // as before
+        let wait = !net && !(tab.quiet && tab.error.is_none() && tab.entries.len() >= 300);
+        let d = d.clone();
+        let loc = tab.loc.clone();
+        tab.loaded = true;
+        tab.quiet = false;
+        // an older list that is still being read must not replace the one just read
+        let old = self.net_lists.iter().position(|x| x.0 == loc);
+        let replaced = wait && old.is_some();
+        match old {
+            Some(i) if wait => drop(self.net_lists.remove(i)),
+            Some(i) => {
+                self.net_lists[i].1 = true; // already being read — changes after the start of the read will be picked up by the repeated one
+                return true;
+            }
+            None => {}
+        }
+        let rx = crate::model::list_dir_bg(d.clone(), tab.expanded.clone(), hidden, (tab.fmt.sort, tab.fmt.asc));
+        if wait {
+            if let Ok(res) = rx.recv_timeout(win::LIST_WAIT) {
+                // other tabs with this folder may have been waiting for the discarded read too
+                if replaced {
+                    for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc) {
+                        t.net_ready = Some(res.clone());
+                        t.loaded = false;
+                    }
+                }
+                let tab = self.panes[p].tab_mut();
+                tab.net_ready = Some(res);
+                tab.loaded = false;
+                return false;
+            }
+        }
+        let tab = self.panes[p].tab_mut();
+        if !tab.net_shown {
+            tab.entries.clear();
+            tab.error = Some(crate::pane::loading(&d).into());
+            tab.resort();
+        }
+        self.net_lists.push((loc, false, rx));
+        true
+    }
+
+    /// Take the folders read in the background.
+    pub(super) fn poll_net(&mut self) {
+        let mut i = 0;
+        while i < self.net_lists.len() {
+            let res = match self.net_lists[i].2.try_recv() {
+                Ok(r) => r,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    i += 1;
+                    continue;
+                }
+                Err(_) => Err(crate::i18n::t("З'єднання перервано").into()),
+            };
+            let (loc, again, _) = self.net_lists.remove(i);
+            for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc) {
+                t.net_ready = Some(res.clone());
+                t.loaded = false;
+            }
+            // changed while being read — once more (not after a failure: that would be another timeout)
+            if let (true, true, Loc::Dir(d)) = (again, res.is_ok(), &loc) {
+                self.changed.lock().unwrap().insert(d.clone());
+            }
+        }
+    }
+
     pub(super) fn ensure_loaded(&mut self) {
         for p in self.visible_panes() {
             if !self.tab(p).loaded {
+                if self.defer_net(p) {
+                    continue;
+                }
                 if self.tab(p).loc == Loc::ThisPc {
                     self.drives = win::drives();
                     let f = self.drives_fmt.clone();
@@ -216,15 +385,20 @@ impl App {
                             tab.fmt = f;
                             tab.fmt_src = src;
                         }
+                        // no format of its own: the format of the tab's previous folder or the default one (0.46.7)
                         None => {
+                            if !self.nav.fmt_carry {
+                                tab.sticky = self.formats.default.clone();
+                            }
                             tab.fmt = tab.sticky.clone();
                             tab.fmt_src = FmtSource::Tab;
                         }
                     }
                 }
                 tab.manual = tab.loc.dir().and_then(|d| self.manual_orders.get(&d.to_string_lossy().to_lowercase())).cloned().unwrap_or_default();
+                crate::crashlog::doing(format!("читання: {}", tab.loc.title()));
                 tab.load(hidden, &mut self.types);
-                // глобальні фільтри: ці шаблони не показуються ніколи
+                // global filters: these patterns are never shown
                 let pats: Vec<String> = self.nav.hide_patterns.split(';').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect();
                 if !pats.is_empty() && matches!(tab.loc, Loc::Dir(_)) {
                     tab.entries.retain(|e| {
@@ -232,6 +406,9 @@ impl App {
                         !pats.iter().any(|p| if p.contains(['*', '?']) { wild_match(&n, p) } else { n == *p })
                     });
                     tab.resort();
+                }
+                if matches!(tab.loc, Loc::Dir(_)) && tab.entries.iter().any(|e| crate::libarc::maybe(&e.ext)) {
+                    crate::libarc::warm();
                 }
                 if matches!(tab.loc, Loc::Dir(_)) {
                     crate::shellmenu::warm_types(tab.entries.iter().map(|e| (e.path.as_path(), e.is_dir)));
@@ -250,9 +427,45 @@ impl App {
                     std::thread::spawn(move || {
                         let r = crate::ftp::parse(&url).ok_or_else(|| crate::i18n::t("Невірна адреса FTP").to_string()).and_then(|(site, dir, _)| crate::ftp::list(&site, &dir));
                         let _ = tx.send(r);
+                        win::wake();
                     });
                     self.ftp_lists.retain(|x| x.0 != p);
-                    self.ftp_lists.push((p, loc, rx));
+                    self.ftp_lists.push((p, loc, rx, false));
+                }
+                // the Recycle Bin and Network — in the background (the network may take seconds to answer), the
+                // result is handled as for servers
+                let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
+                if matches!(tab.loc, Loc::Recycle | Loc::Network(_)) {
+                    if tab.fmt_pending {
+                        tab.fmt = match tab.loc {
+                            Loc::Recycle => crate::pane::recycle_format(tab.sticky.clone()),
+                            _ => crate::pane::network_format(tab.sticky.clone()),
+                        };
+                        tab.fmt_pending = false;
+                    }
+                    let loc = tab.loc.clone();
+                    tab.error = Some(crate::pane::READING.into());
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let l2 = loc.clone();
+                    std::thread::spawn(move || {
+                        let r = match &l2 {
+                            Loc::Network(s) => crate::network::list(s.as_deref()),
+                            _ => crate::recycle::list(),
+                        };
+                        let _ = tx.send(r);
+                        win::wake();
+                    });
+                    self.ftp_lists.retain(|x| x.0 != p);
+                    // usually ready within milliseconds — show it in this very frame, without “Reading…” (0.45.1)
+                    match rx.recv_timeout(win::DISK_WAIT) {
+                        Ok(r) => self.remote_ready(loc, r),
+                        Err(_) => {
+                            let tab = self.panes[p].tab_mut();
+                            tab.entries.clear();
+                            tab.resort();
+                            self.ftp_lists.push((p, loc, rx, false));
+                        }
+                    }
                 }
                 let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
                 if let Loc::Archive(z, inner) = &tab.loc {
@@ -261,7 +474,25 @@ impl App {
                         tab.fmt = tab.sticky.clone();
                         tab.fmt_pending = false;
                     }
-                    let res = crate::archive::list(&z, &inner);
+                    // a big archive or a sleeping drive is read on in the background (0.44.19)
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    // a long listing (TGZ) — in portions as it is read (0.46.3)
+                    std::thread::spawn(move || {
+                        let t2 = tx.clone();
+                        let mut part = |v| {
+                            let _ = t2.send(Ok(v));
+                            win::wake();
+                        };
+                        let _ = tx.send(crate::archive::list_progress(&z, &inner, &mut part));
+                        win::wake();
+                    });
+                    let res = rx.recv_timeout(win::LIST_WAIT);
+                    let loc = self.tab(p).loc.clone();
+                    self.ftp_lists.retain(|x| x.0 != p);
+                    let res = res.unwrap_or_else(|_| {
+                        self.ftp_lists.push((p, loc, rx, false));
+                        Err(crate::pane::READING.into())
+                    });
                     let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
                     match res {
                         Ok(mut v) => {
@@ -292,7 +523,13 @@ impl App {
                 }
                 let rules = self.label_rules();
                 let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
-                Self::apply_labels(&self.labels, &self.status_marks, &rules, self.nav.label_ads, tab);
+                if Self::apply_labels(&self.labels, &self.status_marks, &rules, self.nav.label_ads, tab) {
+                    let loc = tab.loc.clone();
+                    let files = tab.entries.iter().map(|e| e.path.clone()).collect();
+                    self.label_reads.retain(|x| x.0 != loc);
+                    self.label_reads.push((loc, crate::model::label_streams_bg(files)));
+                }
+                let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
                 let mut any = false;
                 for e in tab.entries.iter_mut().filter(|e| e.is_dir) {
                     e.dir_size = self.sizes.get(&e.path);
@@ -306,10 +543,10 @@ impl App {
         }
     }
 
-    /// Запустити/підтримувати пошуки для вкладок результатів, забрати нові знахідки.
-    /// Пошук, на який більше не дивиться жодна вкладка, скасовується; повернення «Назад» запускає його знову.
+    /// Start/maintain the searches of result tabs, take new finds. A search no tab looks at any more is cancelled;
+    /// going “Back” starts it again.
     pub(super) fn poll_ftp(&mut self, ctx: &egui::Context) {
-        // вхід у хмарне сховище завершено (у фоні) — перечитати його вкладки
+        // signing in to cloud storage is done (in the background) — read its tabs again
         for b in crate::cloud::take_logged_in() {
             for pane in all_panes!(self) {
                 for t in pane.tabs.iter_mut() {
@@ -320,58 +557,91 @@ impl App {
             }
             ctx.request_repaint();
         }
+        // Recycle Bin: one more drive woke up; “Network”: new devices were found — show them
+        let (bin, net) = (crate::recycle::take_late(), crate::network::take_changed());
+        if bin || net {
+            for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| (bin && t.loc == Loc::Recycle) || (net && t.loc == Loc::Network(None))) {
+                t.loaded = false;
+            }
+            ctx.request_repaint();
+        }
         if self.ftp_lists.is_empty() {
             return;
         }
         ctx.request_repaint_after(Duration::from_millis(150));
         let mut i = 0;
         while i < self.ftp_lists.len() {
-            let res = match self.ftp_lists[i].2.try_recv() {
-                Ok(r) => r,
-                Err(std::sync::mpsc::TryRecvError::Empty) => {
-                    i += 1;
-                    continue;
+            // an archive can send its listing in portions: show the latest one and keep waiting while the channel is
+            // open
+            let mut last = None;
+            let open = loop {
+                match self.ftp_lists[i].2.try_recv() {
+                    Ok(r) => last = Some(r),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break true,
+                    Err(_) => break false,
                 }
-                Err(_) => Err(crate::i18n::t("З'єднання перервано").into()),
             };
-            let (_, loc, _) = self.ftp_lists.remove(i);
-            // вкладка з цією текою — у будь-якому вікні
-            let Some(tab) = all_panes!(self).map(|pn| pn.tab_mut()).find(|t| t.loc == loc) else { continue };
-            match res {
-                Ok(mut v) => {
-                    for e in &mut v {
+            let got = self.ftp_lists[i].3;
+            self.ftp_lists[i].3 |= last.is_some();
+            let loc = self.ftp_lists[i].1.clone();
+            if open {
+                i += 1;
+            } else {
+                self.ftp_lists.remove(i);
+                if last.is_none() && !got {
+                    last = Some(Err(crate::i18n::t("З'єднання перервано").into()));
+                }
+            }
+            if let Some(res) = last {
+                self.remote_ready(loc, res);
+            }
+        }
+    }
+
+    /// The listing of a server, a cloud, the Recycle Bin or “Network” is ready — show it in the tab.
+    fn remote_ready(&mut self, loc: Loc, res: Result<Vec<crate::model::Entry>, String>) {
+        // the tab with this folder — in any window; first the one still waiting (two panes can show one place, and
+        // each reads it itself)
+        let waiting = |t: &Tab| matches!(t.error.as_deref(), Some(e) if e == crate::ftp::LOADING || e == crate::pane::READING);
+        let has_waiting = all_panes!(self).map(|pn| pn.tab()).any(|t| t.loc == loc && waiting(t));
+        let Some(tab) = all_panes!(self).map(|pn| pn.tab_mut()).find(|t| t.loc == loc && (!has_waiting || waiting(t))) else { return };
+        match res {
+            Ok(mut v) => {
+                for e in &mut v {
+                    // devices of “Network” come with their own type
+                    if e.type_name.is_empty() {
                         e.type_name = self.types.get(&e.ext, e.is_dir);
                     }
-                    tab.entries = v;
-                    tab.error = None;
-                    tab.resort();
                 }
-                Err(e) => {
-                    tab.entries.clear();
-                    tab.resort();
-                    if e == crate::ftp::NEED_PASSWORD {
-                        if let Loc::Ftp(b, _) = &loc {
-                            if let Some((site, _, _)) = crate::ftp::parse(b).filter(|x| x.0.cloud > 0) {
-                                tab.error = Some(crate::tr!("Потрібен вхід у {} («{}»)", crate::ftp::kind_label(b), site.host));
-                                if self.dialog.is_none() {
-                                    self.dialog = Some(Dialog::CloudLogin { base: b.clone() });
-                                }
-                                continue;
-                            }
-                            tab.error = Some(crate::tr!("{e} для {b}", e, b));
+                tab.entries = v;
+                tab.error = None;
+                tab.resort();
+            }
+            Err(e) => {
+                tab.entries.clear();
+                tab.resort();
+                if e == crate::ftp::NEED_PASSWORD {
+                    if let Loc::Ftp(b, _) = &loc {
+                        if let Some((site, _, _)) = crate::ftp::parse(b).filter(|x| x.0.cloud > 0) {
+                            tab.error = Some(crate::tr!("Потрібен вхід у {} («{}»)", crate::ftp::kind_label(b), site.host));
                             if self.dialog.is_none() {
-                                self.dialog = Some(Dialog::FtpPassword { base: b.clone(), text: String::new(), save: false, first: true });
+                                self.dialog = Some(Dialog::CloudLogin { base: b.clone() });
                             }
+                            return;
                         }
-                    } else if let Some(rest) = e.strip_prefix(crate::sftp::HOSTKEY) {
-                        let (base, fp) = rest.split_once('|').unwrap_or((rest, ""));
-                        tab.error = Some(crate::tr!("Невідомий сервер {base} — потрібне підтвердження ключа", base));
+                        tab.error = Some(crate::tr!("{e} для {b}", e, b));
                         if self.dialog.is_none() {
-                            self.dialog = Some(Dialog::HostKey { base: base.to_string(), fp: fp.to_string() });
+                            self.dialog = Some(Dialog::FtpPassword { base: b.clone(), text: String::new(), save: false, first: true });
                         }
-                    } else {
-                        tab.error = Some(e);
                     }
+                } else if let Some(rest) = e.strip_prefix(crate::sftp::HOSTKEY) {
+                    let (base, fp) = rest.split_once('|').unwrap_or((rest, ""));
+                    tab.error = Some(crate::tr!("Невідомий сервер {base} — потрібне підтвердження ключа", base));
+                    if self.dialog.is_none() {
+                        self.dialog = Some(Dialog::HostKey { base: base.to_string(), fp: fp.to_string() });
+                    }
+                } else {
+                    tab.error = Some(e);
                 }
             }
         }
@@ -450,9 +720,9 @@ impl App {
         }
     }
 
-    /// Додаткові стовпці: передати запити завантажувачу, розкласти готові значення по вкладках.
+    /// Additional columns: pass the requests to the loader, spread the ready values over the tabs.
     pub(super) fn poll_columns(&mut self) {
-        // сортування за таким стовпцем потребує значень усіх елементів
+        // sorting by such a column needs the values of all items
         for pane in all_panes!(self) {
             for t in &pane.tabs {
                 let group = match t.fmt.group {

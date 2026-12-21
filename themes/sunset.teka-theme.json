@@ -1,0 +1,9 @@
+{
+  "name": "Sunset",
+  "base": "dark",
+  "accent": "#ff9646",
+  "colors": {
+    "list_bg": "#2d1928",
+    "text": "#ffebd7"
+  }
+}

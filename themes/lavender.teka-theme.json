@@ -1,0 +1,8 @@
+{
+  "name": "Lavender",
+  "base": "light",
+  "accent": "#587aff",
+  "colors": {
+    "list_bg": "#dadbe3"
+  }
+}

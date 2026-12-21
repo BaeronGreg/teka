@@ -1,16 +1,16 @@
-//! Резервні копії налаштувань (0.44): групи налаштувань, збереження й відновлення частинами,
-//! скидання з вибором, що лишити, і портативна копія «Теки» на флешку.
+//! Settings backups (0.44): groups of settings, saving and restoring in parts, a reset with a choice of what to
+//! keep, and a portable copy of Teka on a USB stick.
 //!
-//! Усе працює над JSON-деревом `teka.json` (`serde_json::Value`), а не над `Config`: так група —
-//! це просто список ключів, і копія зі старішої чи новішої версії відновлюється без втрат.
-//! Копія з вибраними групами містить лише їхні ключі й службовий об'єкт `"backup"`
-//! (групи, опис, версія). Старі копії (повний teka.json без `"backup"`) містять усі групи.
+//! Everything works on the JSON tree of `teka.json` (`serde_json::Value`), not on `Config`: this way a group is just
+//! a list of keys, and a backup from an older or newer version is restored without losses. A backup with selected
+//! groups holds only their keys and the service object `"backup"` (groups, description, version). Old backups (a
+//! full teka.json without `"backup"`) hold all groups.
 
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-/// Група налаштувань: ключі верхнього рівня teka.json і ключі всередині `nav`.
+/// A group of settings: top-level keys of teka.json and keys inside `nav`.
 pub struct Group {
     pub key: &'static str,
     pub name: &'static str,
@@ -18,7 +18,7 @@ pub struct Group {
     nav: &'static [&'static str],
 }
 
-/// Група «Інші налаштування» — усе, що не потрапило в інші групи (тема, формати тек, поведінка…).
+/// The “Other settings” group — everything that did not get into other groups (theme, folder formats, behaviour…).
 pub const REST: &str = "rest";
 
 pub const GROUPS: &[Group] = &[
@@ -26,7 +26,7 @@ pub const GROUPS: &[Group] = &[
         key: "tabs",
         name: "Вкладки, вікна й розкладки",
         top: &[
-            "tabs", "tab_fmts", "tab_meta", "active_tab", "active", "dual", "tree", "hidden", "window", "find_open", "find_height", "find_collapsed", "split_h", "split_v",
+            "tabs", "tab_fmts", "tab_meta", "active_tab", "active", "dual", "tree", "hidden", "window", "window_rect", "find_open", "find_height", "find_collapsed", "split_h", "split_v",
             "extra_windows", "tab_groups", "layouts", "viewer", "fav_bar",
         ],
         nav: &[],
@@ -43,7 +43,7 @@ pub const GROUPS: &[Group] = &[
     Group { key: REST, name: "Інші налаштування (тема, формати тек, поведінка)", top: &[], nav: &[] },
 ];
 
-/// Службовий ключ копії.
+/// The service key of a backup.
 const META: &str = "backup";
 
 pub fn all_keys() -> Vec<&'static str> {
@@ -58,7 +58,7 @@ fn group_of_nav(k: &str) -> &'static str {
     GROUPS.iter().find(|g| g.nav.contains(&k)).map_or(REST, |g| g.key)
 }
 
-/// Лише ключі вибраних груп (і `nav` лише з їхніми полями).
+/// Only the keys of the selected groups (and `nav` only with their fields).
 pub fn extract(full: &Value, groups: &[&str]) -> Value {
     let mut out = Map::new();
     let Some(obj) = full.as_object() else { return Value::Object(out) };
@@ -78,8 +78,8 @@ pub fn extract(full: &Value, groups: &[&str]) -> Value {
     Value::Object(out)
 }
 
-/// `cur` з вибраними групами з `from`. Ключ групи, якого в `from` немає, прибирається —
-/// тоді він стане типовим (так поводиться копія, зроблена старішою версією).
+/// `cur` with the selected groups from `from`. A key of the group that is missing in `from` is removed — then it
+/// becomes the default (this is how a backup made by an older version behaves).
 pub fn merge(cur: &Value, from: &Value, groups: &[&str]) -> Value {
     let mut out = cur.as_object().cloned().unwrap_or_default();
     out.remove(META);
@@ -108,7 +108,7 @@ pub fn merge(cur: &Value, from: &Value, groups: &[&str]) -> Value {
     Value::Object(out)
 }
 
-/// Які групи є в копії.
+/// Which groups a backup has.
 pub fn groups_in(v: &Value) -> Vec<&'static str> {
     match v.get(META).and_then(|m| m.get("groups")).and_then(|g| g.as_array()) {
         Some(a) => GROUPS.iter().map(|g| g.key).filter(|k| a.iter().any(|x| x.as_str() == Some(*k))).collect(),
@@ -116,7 +116,7 @@ pub fn groups_in(v: &Value) -> Vec<&'static str> {
     }
 }
 
-/// Копія в списку вікна «Резервні копії».
+/// A backup in the list of the “Backups” window.
 pub struct Info {
     pub path: PathBuf,
     pub name: String,
@@ -136,7 +136,7 @@ fn read_json(p: &Path) -> Result<Value, String> {
     Ok(v)
 }
 
-/// Відомості про один файл копії (`None` — не налаштування «Теки»).
+/// Information about one backup file (`None` — not Teka's settings).
 pub fn info(p: &Path) -> Option<Info> {
     let j = read_json(p).ok()?;
     let name = p.file_stem()?.to_string_lossy().into_owned();
@@ -150,7 +150,7 @@ pub fn info(p: &Path) -> Option<Info> {
     })
 }
 
-/// Копії в теці, найновіші першими (файли, що не є налаштуваннями «Теки», пропускаються).
+/// Backups in a folder, the newest first (files that are not Teka's settings are skipped).
 pub fn list(dir: &Path) -> Vec<Info> {
     let mut v: Vec<Info> = std::fs::read_dir(dir)
         .into_iter()
@@ -164,7 +164,7 @@ pub fn list(dir: &Path) -> Vec<Info> {
     v
 }
 
-/// Типова назва копії: «teka-РРРР-ММ-ДД_гг-хх».
+/// Default name of a backup: “teka-YYYY-MM-DD_hh-mm”.
 pub fn default_name() -> String {
     match crate::win::local_parts(SystemTime::now()) {
         Some([y, m, d, h, mi]) => format!("teka-{y}-{m:02}-{d:02}_{h:02}-{mi:02}"),
@@ -172,7 +172,7 @@ pub fn default_name() -> String {
     }
 }
 
-/// Шлях нової копії: назва без недозволених символів, «.json», без перезапису наявної.
+/// Path of a new backup: the name without forbidden characters, “.json”, without overwriting an existing one.
 pub fn target(dir: &Path, name: &str) -> PathBuf {
     let clean: String = name.trim().trim_end_matches(".json").chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
     let clean = if clean.trim().is_empty() { default_name() } else { clean.trim().to_string() };
@@ -190,7 +190,7 @@ fn current() -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| crate::tr!("Файл налаштувань пошкоджено: {e}", e))
 }
 
-/// Записати копію поточних налаштувань (лише вибрані групи) у теку `dir`.
+/// Write a backup of the current settings (only the selected groups) into the folder `dir`.
 pub fn save(dir: &Path, name: &str, groups: &[&str], note: &str) -> Result<PathBuf, String> {
     if groups.is_empty() {
         return Err(crate::i18n::t("Не вибрано, що зберігати").into());
@@ -205,7 +205,7 @@ pub fn save(dir: &Path, name: &str, groups: &[&str], note: &str) -> Result<PathB
     Ok(to)
 }
 
-/// Перевірити й записати нові налаштування (поточні перед цим зберігаються копією).
+/// Check and write new settings (the current ones are saved as a backup before that).
 fn write_config(v: Value) -> Result<(), String> {
     serde_json::from_value::<crate::config::Config>(v.clone()).map_err(|e| crate::tr!("Файл налаштувань пошкоджено: {e}", e))?;
     let _ = crate::settings::export_backup();
@@ -213,8 +213,8 @@ fn write_config(v: Value) -> Result<(), String> {
     std::fs::write(crate::config::path(), text).map_err(|e| crate::tr!("Не вдалося записати teka.json: {}", crate::model::io_err(&e)))
 }
 
-/// Обчислити налаштування після відновлення (без запису): `replace_all` — узяти файл як є
-/// (чого в ньому немає — типове), інакше — вибрані групи з копії поверх поточних.
+/// Work out the settings after restoring (without writing): `replace_all` — take the file as it is (what it lacks is
+/// the default), otherwise the selected groups from the backup over the current ones.
 pub fn restored(cur: &Value, backup: &Value, groups: &[&str], replace_all: bool) -> Value {
     if replace_all {
         let mut v = backup.clone();
@@ -227,7 +227,7 @@ pub fn restored(cur: &Value, backup: &Value, groups: &[&str], replace_all: bool)
     }
 }
 
-/// Відновити з копії (далі — перезапуск програми).
+/// Restore from a backup (then the program restarts).
 pub fn restore(file: &Path, groups: &[&str], replace_all: bool) -> Result<(), String> {
     let b = read_json(file)?;
     if !replace_all && groups.is_empty() {
@@ -236,8 +236,8 @@ pub fn restore(file: &Path, groups: &[&str], replace_all: bool) -> Result<(), St
     write_config(restored(&current()?, &b, groups, replace_all))
 }
 
-/// Налаштування після скидання: типові, крім груп `keep` (їх лишаємо з поточних).
-/// Вікно першого запуску після скидання не показується.
+/// Settings after a reset: the defaults, except for the groups `keep` (kept from the current ones). The first-run
+/// window is not shown after a reset.
 pub fn reset_value(cur: &Value, keep: &[&str]) -> Value {
     let defaults = serde_json::to_value(crate::config::Config::default()).unwrap_or(Value::Null);
     let mut v = merge(&defaults, cur, keep);
@@ -247,19 +247,19 @@ pub fn reset_value(cur: &Value, keep: &[&str]) -> Value {
     v
 }
 
-/// Скинути до заводських, лишивши вибрані групи (далі — перезапуск програми).
+/// Reset to factory settings, keeping the selected groups (then the program restarts).
 pub fn reset(keep: &[&str]) -> Result<(), String> {
     write_config(reset_value(&current()?, keep))
 }
 
-/// Скільки місця треба для портативної копії (exe + налаштування).
+/// How much space a portable copy needs (exe + settings).
 pub fn portable_size() -> u64 {
     let exe = std::env::current_exe().ok().and_then(|p| p.metadata().ok()).map_or(0, |m| m.len());
     exe + crate::config::path().metadata().map_or(0, |m| m.len())
 }
 
-/// Портативна «Тека»: `dest\Teka\Teka.exe` і teka.json з вибраними групами поруч
-/// (без груп — чиста «Тека»). Повертає шлях exe.
+/// A portable Teka: `dest\Teka\Teka.exe` and next to it teka.json with the selected groups (without groups — a clean
+/// Teka). Returns the path of the exe.
 pub fn make_portable(dest: &Path, groups: &[&str]) -> Result<PathBuf, String> {
     let dir = dest.join("Teka");
     std::fs::create_dir_all(&dir).map_err(|e| crate::tr!("Не вдалося створити теку: {}", crate::model::io_err(&e)))?;
@@ -272,11 +272,13 @@ pub fn make_portable(dest: &Path, groups: &[&str]) -> Result<PathBuf, String> {
     } else {
         let mut v = extract(&current()?, groups);
         if let Some(o) = v.as_object_mut() {
-            // на іншому ПК налаштування цього вікна не підходять — розмір і місце вікна типові
+            // on another PC the settings of this window do not fit — the size and place of the window are the
+            // defaults
             o.remove("window");
+            o.remove("window_rect");
             o.remove("extra_windows");
             o.insert("welcomed".into(), Value::Bool(true));
-            // автозапуск, фоновий режим і заміна Провідника стосуються цього ПК
+            // autostart, background mode and the Explorer replacement concern this PC
             if let Some(n) = o.get_mut("nav").and_then(|n| n.as_object_mut()) {
                 for k in ["autostart", "background", "desktop_dbl", "explorer_except_on", "explorer_except"] {
                     n.remove(k);
@@ -310,7 +312,7 @@ mod tests {
                 assert!(seen.insert(*k), "ключ {k} у двох групах");
             }
         }
-        // усі названі ключі справді є в Config / NavPrefs
+        // all the named keys really exist in Config / NavPrefs
         let d = serde_json::to_value(crate::config::Config::default()).unwrap();
         for g in GROUPS {
             for k in g.top {
@@ -334,14 +336,14 @@ mod tests {
         assert_eq!(r["theme"], json!({"dark": true}));
         assert_eq!(r["nav"], json!({"lang": "en", "backup_keep": 5}));
 
-        // повернути лише мітки: решта лишається поточною
+        // bring back only the labels: the rest stays current
         let cur = json!({"tabs": [["E:\\"], []], "labels": {}, "theme": {"dark": false}, "nav": {"lang": "uk", "label_defs": [[1]]}});
         let m = merge(&cur, &s, &["labels"]);
         assert_eq!(m["labels"], json!({"a": 1}));
         assert_eq!(m["tabs"], json!([["E:\\"], []]));
         assert_eq!(m["nav"]["lang"], "uk");
         assert_eq!(m["nav"]["label_defs"], json!([]));
-        // група, якої немає в копії, стає типовою (ключ прибирається)
+        // a group that is missing in the backup becomes the default (the key is removed)
         let m2 = merge(&cur, &json!({"nav": {}}), &["labels"]);
         assert!(m2.get("labels").is_none() && m2["nav"].get("label_defs").is_none());
         assert_eq!(m2["tabs"], cur["tabs"]);
@@ -354,11 +356,11 @@ mod tests {
         let mut part = extract(&s, &["filters"]);
         part.as_object_mut().unwrap().insert(META.into(), json!({"groups": ["filters"], "note": "x"}));
         assert_eq!(groups_in(&part), vec!["filters"]);
-        // «замінити повністю»: службовий ключ не потрапляє в налаштування, решта — типова
+        // “replace completely”: the service key does not get into the settings, the rest is the default
         let r = restored(&s, &part, &[], true);
         assert!(r.get(META).is_none() && r.get("tabs").is_none() && r.get("filters").is_some());
         serde_json::from_value::<crate::config::Config>(r).unwrap();
-        // часткове відновлення дає дійсні налаштування
+        // a partial restore gives valid settings
         let cur = serde_json::to_value(crate::config::Config::default()).unwrap();
         serde_json::from_value::<crate::config::Config>(restored(&cur, &part, &["filters"], false)).unwrap();
     }
@@ -384,7 +386,7 @@ mod tests {
         assert_eq!(exe, dir.join("Teka").join("Teka.exe"));
         let len = std::env::current_exe().unwrap().metadata().unwrap().len();
         assert_eq!(exe.metadata().unwrap().len(), len);
-        // без груп налаштувань немає — на іншому ПК чиста «Тека»
+        // without groups there are no settings — a clean Teka on another PC
         assert!(!dir.join("Teka").join("teka.json").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -401,7 +403,7 @@ mod tests {
         assert_eq!(target(&dir, "a/b:c").file_name().unwrap(), "a_b_c.json");
         std::fs::write(dir.join("x.json"), "{}").unwrap();
         assert_eq!(target(&dir, "x.json").file_name().unwrap(), "x (2).json");
-        // список пропускає чужі файли й читає опис і групи
+        // the list skips foreign files and reads the description and groups
         std::fs::write(dir.join("y.json"), r#"{"backup":{"groups":["tabs"],"note":"до змін"},"tabs":[[],[]]}"#).unwrap();
         let l = list(&dir);
         assert_eq!(l.len(), 1);

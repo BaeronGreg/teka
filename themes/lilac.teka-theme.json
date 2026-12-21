@@ -1,0 +1,9 @@
+{
+  "name": "Lilac",
+  "base": "dark",
+  "accent": "#aa78f0",
+  "colors": {
+    "list_bg": "#221c32",
+    "text": "#ebe4ff"
+  }
+}

@@ -1,43 +1,102 @@
-//! Запуск і збереження: `App::new`, фоновий режим і вікно першого запуску, `save_config` (винесено з app.rs, 0.34).
+//! Start-up and saving: `App::new`, background mode and the first-run window, `save_config` (moved out of app.rs,
+//! 0.34).
 
 use super::*;
 
+/// Watching folders: the changed folders go to `changed`.
+fn dir_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context) -> Option<notify::RecommendedWatcher> {
+    notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        if let Ok(ev) = res {
+            if matches!(ev.kind, notify::EventKind::Access(_)) {
+                return;
+            }
+            if let Ok(mut s) = changed.lock() {
+                for p in ev.paths {
+                    if let Some(par) = p.parent() {
+                        s.insert(par.to_path_buf());
+                    }
+                }
+            }
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
+    })
+    .ok()
+}
+
+/// Watching folders in a thread of its own: `watch` and `unwatch` wait for the network or the drive to answer.
+/// Network and local folders are in different threads, so that an unavailable server does not hold up the local
+/// ones. The whole set of needed folders is sent into the channel.
+fn net_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context) -> std::sync::mpsc::Sender<HashSet<PathBuf>> {
+    use notify::Watcher;
+    let (tx, rx) = std::sync::mpsc::channel::<HashSet<PathBuf>>();
+    let _ = std::thread::Builder::new().name("net-watch".into()).spawn(move || {
+        let mut watcher = None;
+        let mut cur: HashSet<PathBuf> = HashSet::new();
+        while let Ok(mut want) = rx.recv() {
+            while let Ok(newer) = rx.try_recv() {
+                want = newer;
+            }
+            if watcher.is_none() && !want.is_empty() {
+                watcher = dir_watcher(changed.clone(), ctx.clone());
+            }
+            let Some(w) = &mut watcher else { continue };
+            for d in cur.difference(&want) {
+                let _ = w.unwatch(d);
+            }
+            cur.retain(|d| want.contains(d));
+            for d in want {
+                if !cur.contains(&d) && w.watch(&d, notify::RecursiveMode::NonRecursive).is_ok() {
+                    cur.insert(d);
+                }
+            }
+        }
+    });
+    tx
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, cfg: Config, startup: Vec<String>) -> Self {
+        // the entry of the previous run — before this run can make its own
+        let crash_report = crate::crashlog::take_new().map(|s| (s, true));
+        // the pipe comes first of all: while this start goes on, another launch must find this Teka instead of
+        // opening a second one
+        let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(startup));
+        crate::system::start_server(cc.egui_ctx.clone(), inbox.clone());
+        win::set_drives_waker(cc.egui_ctx.clone());
         setup_style(&cc.egui_ctx);
         crate::theme::apply(&cc.egui_ctx, &cfg.theme);
         crate::copier::set_ctx(cc.egui_ctx.clone());
-        crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro);
+        crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro, cfg.nav.copy_unbuffered, cfg.nav.copy_threads);
         crate::jobs::set_log(Some(crate::config::path().with_file_name("teka-journal.csv")));
         crate::tools::set_labels(&cfg.nav.label_defs);
         crate::i18n::set(&cfg.nav.lang);
         crate::evalcol::set_cols(&cfg.nav.custom_cols);
         crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
         crate::settings::set_backup_dir(&cfg.nav.backup_dir);
-        if cfg.nav.backup_auto {
-            let keep = cfg.nav.backup_keep as usize;
-            std::thread::spawn(move || crate::settings::auto_backup(keep, false));
-        }
+        crate::settings::set_auto_backup(cfg.nav.backup_auto, cfg.nav.backup_days, cfg.nav.backup_keep);
+        crate::settings::start_auto_backup();
         crate::decoders::set_ext(&cfg.nav.ext_decoders);
         crate::cloud::set_ids(crate::cloud::ids_of(&cfg.nav));
         crate::cloud::set_store(Some(crate::config::path().with_file_name("teka-cloud.dat")));
         crate::cloud::set_waker(cc.egui_ctx.clone());
-        // оновлення: прибрати рештки попереднього, перевірити нову версію у фоні
+        // updating: clean up what is left of the previous update, check for a new version in the background
         crate::update::cleanup();
+        std::thread::spawn(|| crate::archive::clean_temp(false));
         crate::update::set_waker(cc.egui_ctx.clone());
         if cfg.nav.update_check {
             crate::update::check();
         }
-        let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(startup));
-        crate::system::start_server(cc.egui_ctx.clone(), inbox.clone());
-        // після оновлення чи перенесення exe — команди заміни Провідника мають вести сюди
+        // after an update or moving the exe, the Explorer replacement commands must lead here
         crate::system::refresh_explorer_commands();
         let hotkey = if cfg.hotkey { crate::system::Hotkey::start(cc.egui_ctx.clone()).ok() } else { None };
         crate::system::remember_main();
+        win::watch_drives();
+        crate::crashlog::watch_hangs();
         crate::shellmenu::warm_up(cc.egui_ctx.clone());
         let started_bg = std::env::args().any(|a| a == "--background");
         if cfg.nav.autostart {
-            // оновити шлях у ключі Run (exe могли перенести), не перехоплюючи автозапуск іншої копії
+            // update the path in the Run key (the exe may have been moved) without taking over the autostart of
+            // another copy
             crate::background::refresh_autostart();
         }
         let tray = (cfg.nav.background || cfg.nav.autostart || started_bg).then(|| crate::background::Tray::start(cc.egui_ctx.clone()).ok()).flatten();
@@ -66,23 +125,8 @@ impl App {
         }
 
         let changed: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
-        let (c2, ctx2) = (changed.clone(), cc.egui_ctx.clone());
-        let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-            if let Ok(ev) = res {
-                if matches!(ev.kind, notify::EventKind::Access(_)) {
-                    return;
-                }
-                if let Ok(mut s) = c2.lock() {
-                    for p in ev.paths {
-                        if let Some(par) = p.parent() {
-                            s.insert(par.to_path_buf());
-                        }
-                    }
-                }
-                ctx2.request_repaint_after(Duration::from_millis(50));
-            }
-        })
-        .ok();
+        let disk_watch = net_watcher(changed.clone(), cc.egui_ctx.clone());
+        let net_watch = net_watcher(changed.clone(), cc.egui_ctx.clone());
 
         App {
             panes,
@@ -92,7 +136,7 @@ impl App {
             show_hidden: cfg.hidden,
             favorites: cfg.favorites.iter().map(PathBuf::from).collect(),
             known,
-            icons: Icons::default(),
+            icons: { let mut i = Icons::default(); i.prewarm(&cc.egui_ctx); i },
             types: TypeNames::default(),
             drives: win::drives(),
             tree: Tree::default(),
@@ -103,7 +147,7 @@ impl App {
             labels: cfg.labels.clone(),
             status_marks: cfg.status_marks.clone(),
             collections: cfg.collections.clone(),
-            watcher,
+            disk_watch,
             watched: HashSet::new(),
             changed,
             last_reload: Instant::now(),
@@ -113,15 +157,19 @@ impl App {
             hover_pane: None,
             focus_quick: false,
             update_win: false,
-            crash_report: crate::crashlog::take_new().map(|s| (s, true)),
+            crash_report,
             text_focus: false,
             paste_was_down: false,
             window: cfg.window,
+            window_rect: cfg.window_rect,
             sizes: DirSizes::new(cc.egui_ctx.clone()),
             thumbs: Thumbs::new(cc.egui_ctx.clone()),
             formats: cfg.formats,
             folder_sizes: cfg.folder_sizes,
             manual_sizes: HashSet::new(),
+            hover_size: None,
+            hover_done: HashSet::new(),
+            place: None,
             sizes_dirty: true,
             viewer: Viewer::default(),
             show_viewer: cfg.viewer,
@@ -144,6 +192,8 @@ impl App {
             filters: cfg.filters.clone(),
             filter_win: None,
             sync_tasks: cfg.sync_tasks.clone(),
+            rename_presets: cfg.rename_presets.clone(),
+            rename_last: cfg.rename_last.clone(),
             replace_name: None,
             manual_orders: cfg.manual_orders.clone(),
             drives_fmt: cfg.drives_fmt.clone(),
@@ -192,15 +242,21 @@ impl App {
             script_if: Vec::new(),
             script_item: None,
             rhai_target: None,
+            net_lists: Vec::new(),
+            label_reads: Vec::new(),
+            net_watch,
             ftp_lists: Vec::new(),
             hotkey,
             tray,
+            repaint_watch: Default::default(),
+            copy_win: Default::default(),
             desk,
             wine: if crate::system::win_e_replaced() { crate::background::WinEHook::start(cc.egui_ctx.clone()).ok() } else { None },
             started_bg,
             hide_frames: if started_bg { 3 } else { 0 },
             welcome,
             inbox,
+            ext_paths: Vec::new(),
             tabs_sig: 0,
             settings: None,
             layouts: cfg.layouts.clone(),
@@ -219,23 +275,25 @@ impl App {
         }
     }
 
-    /// Застосувати налаштування з teka.json без перезапуску (0.44: після відновлення копії чи
-    /// скидання). Викликається на початку кадру, поки поля `App` — стан головного вікна.
-    /// Вікна інструментів, переглядачі й черга операцій лишаються; вкладки й другі вікна — з `cfg`.
+    /// Apply the settings from teka.json without a restart (0.44: after restoring a backup or resetting). Called at
+    /// the start of a frame, while the fields of `App` are the state of the main window. Tool windows, viewers and
+    /// the operation queue stay; the tabs and second windows come from `cfg`.
     pub(super) fn apply_config(&mut self, ctx: &egui::Context, cfg: Config) {
         crate::theme::apply(ctx, &cfg.theme);
-        crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro);
+        crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro, cfg.nav.copy_unbuffered, cfg.nav.copy_threads);
         crate::tools::set_labels(&cfg.nav.label_defs);
         crate::i18n::set(&cfg.nav.lang);
         crate::evalcol::set_cols(&cfg.nav.custom_cols);
         crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
         crate::settings::set_backup_dir(&cfg.nav.backup_dir);
+        crate::settings::set_auto_backup(cfg.nav.backup_auto, cfg.nav.backup_days, cfg.nav.backup_keep);
         crate::decoders::set_ext(&cfg.nav.ext_decoders);
         crate::cloud::set_ids(crate::cloud::ids_of(&cfg.nav));
         if cfg.hotkey != self.hotkey_on {
             self.hotkey = if cfg.hotkey { crate::system::Hotkey::start(ctx.clone()).ok() } else { None };
         }
-        // вкладки й другі вікна; вікна ОС колишніх других вікон закриються, бо їх більше не малюють
+        // tabs and second windows; the OS windows of the former second windows will close, because they are no
+        // longer drawn
         let deff = cfg.formats.default.clone();
         self.panes = panes_from(&cfg);
         self.wins = if cfg.nav.restore_windows { wins::restore(&cfg.extra_windows, &deff) } else { Vec::new() };
@@ -245,6 +303,7 @@ impl App {
         self.dual = cfg.dual;
         self.show_tree = cfg.tree;
         self.show_hidden = cfg.hidden;
+        self.window_rect = cfg.window_rect.or(self.window_rect);
         self.show_viewer = cfg.viewer;
         self.favorites = cfg.favorites.iter().map(PathBuf::from).collect();
         self.labels = cfg.labels;
@@ -287,19 +346,19 @@ impl App {
         if let Err(e) = self.apply_background(ctx, bg.background, bg.autostart, bg.desktop_dbl, Some(prev_auto)) {
             self.status(e);
         }
-        // кеші, що залежать від вкладок і міток
+        // caches that depend on tabs and labels
         self.tree = Tree::default();
         self.closed_tabs.clear();
         self.link_prev = [None, None];
         self.tabs_sig = 0;
-        // заголовок — одразу; `title_themed = false` знову «накрив» би вікно на 4 кадри (блимання)
+        // the title bar — at once; `title_themed = false` would cloak the window for 4 frames again (a flicker)
         win::set_dark_titlebar(crate::system::main_window(), crate::theme::is_dark());
         ctx.request_repaint();
     }
 
-    /// Увімкнути/вимкнути фоновий режим, автозапуск і подвійний клік по робочому столу.
-    /// `prev_autostart` — попереднє значення налаштування: реєстр змінюється лише коли його справді
-    /// перемкнули (None — явний вибір, як у вікні першого запуску); інакше лише `refresh_autostart`.
+    /// Turn background mode, autostart and the double click on the desktop on/off.
+    /// `prev_autostart` — the previous value of the setting: the registry is changed only when it was really
+    /// switched (None — an explicit choice, as in the first-run window); otherwise only `refresh_autostart`.
     pub(super) fn apply_background(&mut self, ctx: &egui::Context, background: bool, autostart: bool, desktop_dbl: bool, prev_autostart: Option<bool>) -> Result<(), String> {
         let mut err = Ok(());
         if prev_autostart != Some(autostart) {
@@ -329,7 +388,7 @@ impl App {
         err
     }
 
-    /// «Готово» у вікні першого запуску.
+    /// “Done” in the first-run window.
     pub(super) fn finish_welcome(&mut self, ctx: &egui::Context, w: crate::background::Welcome) {
         if w.explorer != crate::system::explorer_replaced() {
             if let Err(e) = crate::system::set_explorer_replacement(w.explorer) {
@@ -356,9 +415,9 @@ impl App {
         self.config_now().save();
     }
 
-    /// Вкладки між запусками (0.42): коли вкладки головного вікна змінилися (перехід у теку, нова чи
-    /// закрита вкладка), налаштування одразу готуються до запису (`Config::save_later`) і пишуться не
-    /// частіше ніж раз на секунду; при завершенні сеансу Windows недописане пише `system::watch_end_session`.
+    /// Tabs between runs (0.42): when the tabs of the main window change (moving to a folder, a new or closed tab),
+    /// the settings are prepared for writing at once (`Config::save_later`) and written no more than once a second;
+    /// when the Windows session ends, `system::watch_end_session` writes what is left.
     pub(super) fn autosave_tabs(&mut self) {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -388,7 +447,7 @@ impl App {
 
     pub(super) fn config_now(&self) -> Config {
         let tabs = |p: &Pane| p.tabs.iter().map(|t| t.loc.to_config()).collect::<Vec<_>>();
-        // зберігається лише головне вікно (навіть якщо зараз малюється друге)
+        // only the main window is saved (even if a second one is being drawn now)
         let (panes, active, dual, show_tree, show_viewer, find_open) = self.main_state();
         Config {
             tabs: [tabs(&panes[0]), tabs(&panes[1])],
@@ -401,6 +460,7 @@ impl App {
             hidden: self.show_hidden,
             favorites: self.favorites.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
             window: self.window,
+            window_rect: crate::system::main_placement().or(self.window_rect),
             formats: self.formats.clone(),
             folder_sizes: self.folder_sizes,
             viewer: show_viewer,
@@ -430,6 +490,8 @@ impl App {
             drives_fmt: self.drives_fmt.clone(),
             filters: self.filters.clone(),
             sync_tasks: self.sync_tasks.clone(),
+            rename_presets: self.rename_presets.clone(),
+            rename_last: self.rename_last.clone(),
             welcomed: self.welcome.is_none(),
             tab_groups: self.tab_groups.clone(),
             extra_windows: self.extra_windows(),
@@ -438,7 +500,7 @@ impl App {
 
 }
 
-/// Вкладки обох панелей головного вікна з налаштувань (порожня панель — «Цей ПК» / «Завантаження»).
+/// Tabs of both panes of the main window from the settings (an empty pane — “This PC” / “Downloads”).
 pub(super) fn panes_from(cfg: &Config) -> [Pane; 2] {
     let downloads = win::known_folder(&folders::DOWNLOADS).map(Loc::Dir).unwrap_or(Loc::ThisPc);
     let deff = cfg.formats.default.clone();

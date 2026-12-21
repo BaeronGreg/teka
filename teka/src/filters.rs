@@ -1,7 +1,7 @@
-//! Бібліотека збережених фільтрів: фільтр — дерево умов з групами І/АБО
-//! (і запереченням). Умови — назва, розширення, шлях, текст у файлі, розмір, дати, атрибути, тип, мітка,
-//! властивості Windows. Фільтри зберігаються в `teka.json` під назвами й використовуються в «розширеному
-//! режимі» панелі пошуку (далі — у копіюванні, виділенні й синхронізації).
+//! Library of saved filters: a filter is a tree of conditions with AND/OR groups (and negation). The conditions are
+//! name, extension, path, text in the file, size, dates, attributes, type, label, Windows properties. Filters are
+//! stored in `teka.json` under their names and are used in the “advanced mode” of the search panel (and further — in
+//! copying, selecting and synchronization).
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -12,14 +12,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::pane::wild_match;
 
-/// Що перевіряє умова.
+/// What a condition checks.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Field {
     #[default]
     Name,
     Ext,
     Path,
-    /// Текст усередині файлу.
+    /// Text inside the file.
     Content,
     Size,
     Modified,
@@ -27,16 +27,16 @@ pub enum Field {
     Attr,
     Kind,
     Label,
-    /// Властивість Windows: номер у `columns::PROPS`.
+    /// A Windows property: the number in `columns::PROPS`.
     Prop(u16),
-    /// Значок стану (`tools::STATUSES`).
+    /// Status icon (`tools::STATUSES`).
     Status,
 }
 
-/// Як перевіряє.
+/// How it checks.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Op {
-    /// Шаблони через «;» (`*.jpg;звіт*`); без * і ? — частина назви.
+    /// Patterns separated by “;” (`*.jpg;report*`); without * and ? — a part of the name.
     #[default]
     Match,
     NotMatch,
@@ -45,7 +45,7 @@ pub enum Op {
     Gt,
     Lt,
     Between,
-    /// Змінено за останні N днів / раніше ніж N днів тому.
+    /// Changed within the last N days / earlier than N days ago.
     NewerDays,
     OlderDays,
     After,
@@ -71,7 +71,7 @@ pub struct Cond {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub enum Node {
     Cond(Cond),
-    /// Група: `any` — достатньо будь-якої умови (АБО), інакше всіх (І); `not` — заперечення групи.
+    /// A group: `any` — any condition is enough (OR), otherwise all of them (AND); `not` — negation of the group.
     Group { any: bool, not: bool, items: Vec<Node> },
 }
 
@@ -86,11 +86,11 @@ impl Default for Node {
 pub struct Filter {
     pub name: String,
     pub root: Node,
-    /// Мітка, яку отримують файли, що підходять (0 — не мітити).
+    /// The label that matching files get (0 — do not label).
     pub label: u8,
 }
 
-/// Стовпці-поля для меню (без властивостей Windows).
+/// Fields for the menu (without Windows properties).
 const FIELDS: [(Field, &str); 11] = [
     (Field::Name, "Назва"),
     (Field::Ext, "Розширення"),
@@ -114,7 +114,7 @@ fn field_name(f: Field) -> String {
     }
 }
 
-/// Дозволені дії для поля.
+/// Operators allowed for a field.
 fn ops_for(f: Field) -> &'static [(Op, &'static str)] {
     match f {
         Field::Name | Field::Ext | Field::Path => &[(Op::Match, "відповідає"), (Op::NotMatch, "не відповідає"), (Op::Equals, "дорівнює"), (Op::Regex, "рег. вираз")],
@@ -129,7 +129,7 @@ fn ops_for(f: Field) -> &'static [(Op, &'static str)] {
     }
 }
 
-/// Елемент, що перевіряється.
+/// The item being checked.
 pub struct Item<'a> {
     pub path: &'a Path,
     pub name: &'a str,
@@ -139,14 +139,14 @@ pub struct Item<'a> {
     pub created: Option<SystemTime>,
     pub attrs: u32,
     pub label: u8,
-    /// Значок стану (0 — немає).
+    /// Status icon (0 — none).
     pub status: u8,
-    /// Елемент усередині архіву: текст і властивості недоступні.
+    /// An item inside an archive: text and properties are not available.
     pub virt: bool,
 }
 
 impl<'a> Item<'a> {
-    /// Елемент з метаданих файлу на диску.
+    /// An item from the metadata of a file on disk.
     pub fn from_md(path: &'a Path, name: &'a str, md: &std::fs::Metadata, label: u8, status: u8) -> Self {
         use std::os::windows::fs::MetadataExt;
         let attrs = md.file_attributes();
@@ -169,7 +169,7 @@ impl<'a> Item<'a> {
     }
 }
 
-/// Розмір з одиницями: «10», «10 КБ», «1,5 МБ», «2 GB».
+/// A size with units: “10”, “10 КБ”, “1,5 МБ”, “2 GB”.
 pub fn parse_size(s: &str) -> Option<u64> {
     let s = s.trim().to_lowercase().replace(',', ".");
     let split = s.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(s.len());
@@ -186,7 +186,7 @@ pub fn parse_size(s: &str) -> Option<u64> {
     Some((n * k as f64) as u64)
 }
 
-/// Дата «дд.мм.рррр» (кінець дня, якщо `end`).
+/// A date “dd.mm.yyyy” (the end of the day if `end`).
 fn parse_date(s: &str, end: bool) -> Option<SystemTime> {
     let v: Vec<u16> = s.trim().split(['.', '-', '/']).filter_map(|x| x.trim().parse().ok()).collect();
     let [d, m, y] = v[..] else { return None };
@@ -195,7 +195,7 @@ fn parse_date(s: &str, end: bool) -> Option<SystemTime> {
     crate::win::local_to_system(y, m, d, h, mi, sec)
 }
 
-/// Підготовлена умова (розібрані числа, дати, регулярні вирази).
+/// A prepared condition (parsed numbers, dates, regular expressions).
 pub enum Test {
     Pats { pats: Vec<String>, neg: bool },
     Eq(String),
@@ -275,7 +275,7 @@ impl Node {
         })
     }
 
-    /// Чи потрібні властивості Windows (тоді потоку пошуку треба COM).
+    /// Whether Windows properties are needed (then the search thread needs COM).
     pub fn uses_props(&self) -> bool {
         match self {
             Node::Cond(c) => matches!(c.field, Field::Prop(_)),
@@ -283,7 +283,7 @@ impl Node {
         }
     }
 
-    /// Короткий опис для заголовка вкладки результатів.
+    /// A short description for the title of the results tab.
     pub fn describe(&self) -> String {
         match self {
             Node::Cond(c) => {
@@ -324,7 +324,7 @@ impl Compiled {
 }
 
 fn leaf(f: Field, t: &Test, it: &Item) -> bool {
-    // текстове значення поля
+    // text value of the field
     let text = |f: Field| -> Option<(String, Option<f64>)> {
         match f {
             Field::Name => Some((it.name.to_lowercase(), None)),
@@ -390,9 +390,9 @@ fn leaf(f: Field, t: &Test, it: &Item) -> bool {
     }
 }
 
-// ---------------------------------------------------------------- редактор
+// ---------------------------------------------------------------- editor
 
-/// Редактор дерева умов. Повертає true, якщо щось змінилося.
+/// Editor of the tree of conditions. Returns true if something changed.
 pub fn editor(ui: &mut Ui, node: &mut Node, id: &str) -> bool {
     let mut changed = false;
     group_ui(ui, node, id, 0, &mut changed);
@@ -460,11 +460,11 @@ fn group_ui(ui: &mut Ui, node: &mut Node, id: &str, depth: usize, changed: &mut 
     remove_me
 }
 
-/// Рядок умови; true — прибрати.
+/// A row of a condition; true — remove it.
 fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
     let mut del = false;
     ui.horizontal(|ui| {
-        // поле
+        // field
         egui::ComboBox::from_id_salt("field").width(120.0).selected_text(field_name(c.field)).show_ui(ui, |ui| {
             for (f, n) in FIELDS {
                 if ui.selectable_label(c.field == f, n).clicked() && c.field != f {
@@ -501,7 +501,7 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
                 });
             });
         });
-        // дія
+        // operator
         let ops = ops_for(c.field);
         if !ops.iter().any(|o| o.0 == c.op) {
             c.op = ops[0].0;
@@ -512,7 +512,7 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
                 *changed |= ui.selectable_value(&mut c.op, *o, crate::i18n::t(n)).changed();
             }
         });
-        // значення
+        // value
         let mut edit = |ui: &mut Ui, v: &mut String, w: f32, hint: &str| {
             *changed |= ui.add(TextEdit::singleline(v).desired_width(w).hint_text(hint)).changed();
         };
@@ -572,9 +572,9 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
     del
 }
 
-// ---------------------------------------------------------------- вікно бібліотеки
+// ---------------------------------------------------------------- library window
 
-/// Вікно «Бібліотека фільтрів»: список збережених фільтрів і редактор вибраного.
+/// The “Filter library” window: the list of saved filters and the editor of the selected one.
 pub struct FilterWin {
     pub list: Vec<Filter>,
     sel: usize,
@@ -582,7 +582,7 @@ pub struct FilterWin {
 }
 
 pub enum FilterOut {
-    /// Зберегти список (OK / Застосувати).
+    /// Save the list (OK / Apply).
     Save(Vec<Filter>, bool),
     Close,
 }
@@ -596,7 +596,8 @@ impl FilterWin {
         let mut out = None;
         let mut open = true;
         egui::Window::new(crate::i18n::t("Бібліотека фільтрів")).open(&mut open).resizable(false).show(ctx, |ui| {
-            // фіксована висота робочої частини: інакше вертикальний роздільник розтягує вікно й ховає кнопки
+            // fixed height of the working part: otherwise the vertical separator stretches the window and hides the
+            // buttons
             ui.allocate_ui_with_layout(egui::vec2(760.0, 380.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
                 ui.set_min_size(egui::vec2(760.0, 380.0));
                 ui.vertical(|ui| {
@@ -721,7 +722,7 @@ mod tests {
         let p = Path::new("C:\\x\\a.txt");
         let mut a = item(p, "a.txt", 1, 1, 0, false);
         let b = item(p, "b.txt", 1, 1, 0, false);
-        a.status = 3; // «Готово»
+        a.status = 3; // “Done”
         let c = cond(Field::Status, Op::LabelIs, "Готово").compile().unwrap();
         assert!(c.matches(&a) && !c.matches(&b));
         let c = cond(Field::Status, Op::AnyLabel, "").compile().unwrap();
@@ -729,7 +730,7 @@ mod tests {
         let c = cond(Field::Status, Op::NoLabel, "").compile().unwrap();
         assert!(!c.matches(&a) && c.matches(&b));
         assert!(cond(Field::Status, Op::LabelIs, "").compile().is_err());
-        // мітка не плутається зі значком
+        // a label is not confused with an icon
         let c = cond(Field::Label, Op::AnyLabel, "").compile().unwrap();
         assert!(!c.matches(&a));
     }
@@ -740,7 +741,7 @@ mod tests {
         let big_old = item(p, "Звіт 2024.docx", 5 << 20, 40, 0x20, false);
         let small_new = item(p, "фото.jpg", 10 << 10, 1, 0x2, false);
         let dir = item(p, "Тека", 0, 1, 0x10, true);
-        // (назва *.jpg АБО розмір > 1 МБ) І НЕ прихований
+        // (name *.jpg OR size > 1 MB) AND NOT hidden
         let root = Node::Group {
             any: false,
             not: false,
@@ -751,15 +752,15 @@ mod tests {
         };
         let c = root.compile().unwrap();
         assert!(c.matches(&big_old));
-        assert!(!c.matches(&small_new)); // прихований
+        assert!(!c.matches(&small_new)); // hidden
         assert!(!c.matches(&dir));
-        // дати й тип
+        // dates and type
         let c = Node::Group { any: false, not: false, items: vec![cond(Field::Modified, Op::OlderDays, "30"), cond(Field::Kind, Op::IsFile, "")] }.compile().unwrap();
         assert!(c.matches(&big_old) && !c.matches(&small_new));
-        // заперечення групи й регулярний вираз
+        // negation of a group and a regular expression
         let c = Node::Group { any: false, not: true, items: vec![cond(Field::Name, Op::Regex, r"^звіт \d+")] }.compile().unwrap();
         assert!(!c.matches(&big_old) && c.matches(&small_new));
-        // розширення «дорівнює», розмір «між»
+        // extension “equals”, size “between”
         let mut between = Cond { field: Field::Size, op: Op::Between, a: "1 КБ".into(), b: "20 КБ".into() };
         assert!(Node::Cond(between.clone()).compile().unwrap().matches(&small_new));
         between.b = "abc".into();

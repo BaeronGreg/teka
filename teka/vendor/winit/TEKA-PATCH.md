@@ -1,0 +1,14 @@
+# winit 0.30.13 — Teka patch
+
+Copy of winit 0.30.13 from crates.io (Apache-2.0, see LICENSE) with two changes. The non-Windows
+platform code, examples, tests and docs are removed (they are cfg-gated off on Windows).
+
+Change: `src/platform_impl/windows/event_loop.rs`, the `TASKBAR_CREATED` branch — the window state
+lock is released before `set_skip_taskbar` is called. ITaskbarList can deliver `TaskbarCreated` to the
+same window again while the call is in progress; the nested handler then waited forever on the same
+`std::sync::Mutex`. It happened at logon: Teka autostarts while Explorer creates the taskbar
+(Teka 0.46.29). Drop this folder and the `[patch.crates-io]` entry when an upstream winit release fixes it.
+
+Change 2 (Teka 0.49.3): `platform::windows::LAST_DRAG_KEY_STATE` keeps `grfKeyState` of the last `DragEnter`
+(`drop_handler.rs`), so Teka knows that files are dragged in with the right button. Keep it as long as winit's
+drag events do not report the button.

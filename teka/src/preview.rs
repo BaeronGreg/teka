@@ -1,7 +1,6 @@
-//! Попередній перегляд документів обробниками Windows (IPreviewHandler) — PDF, Word, Excel,
-//! PowerPoint, листи Outlook, шрифти тощо: те саме, що показує панель перегляду Провідника.
-//! Обробник малює в дочірньому вікні ОС поверх області в панелі перегляду «Теки»;
-//! тому, поки відкриті діалоги egui, вікно ховається (інакше перекрило б їх).
+//! Preview of documents with Windows handlers (IPreviewHandler) — PDF, Word, Excel, PowerPoint, Outlook messages,
+//! fonts and so on: the same that Explorer's preview pane shows. The handler draws in a child OS window over the
+//! area in Teka's preview pane; so while egui dialogs are open the window is hidden (otherwise it would cover them).
 
 use std::path::{Path, PathBuf};
 
@@ -19,7 +18,7 @@ fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
-/// CLSID обробника попереднього перегляду для розширення (з реєстру, як у Провіднику).
+/// CLSID of the preview handler for an extension (from the registry, as in Explorer).
 pub fn handler_clsid(path: &Path) -> Option<GUID> {
     let ext = path.extension()?.to_string_lossy().to_lowercase();
     let assoc = w(&format!(".{ext}"));
@@ -43,7 +42,7 @@ pub fn handler_clsid(path: &Path) -> Option<GUID> {
     }
 }
 
-/// Чи показувати файл обробником (не зображення й не текст — їх «Тека» показує сама).
+/// Whether to show a file with a handler (not an image or text — Teka shows those itself).
 pub fn wanted(path: &Path) -> bool {
     !crate::imaging::is_image(path) && handler_clsid(path).is_some()
 }
@@ -56,10 +55,13 @@ pub struct PreviewHost {
     visible: bool,
 }
 
-/// Кольори підкладки (COLORREF: 0x00BBGGRR): тло переглядача й текст теми.
+/// Colours of the backing (COLORREF: 0x00BBGGRR): the viewer background and the theme's text.
 fn host_colors() -> (u32, u32) {
     let rgb = |c: eframe::egui::Color32| c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16;
-    if crate::theme::is_dark() {
+    if crate::theme::is_own() {
+        let p = crate::theme::pal();
+        (rgb(p.list_bg), rgb(p.text))
+    } else if crate::theme::is_dark() {
         (rgb(eframe::egui::Color32::from_gray(24)), rgb(eframe::egui::Color32::from_gray(220)))
     } else {
         (rgb(eframe::egui::Color32::WHITE), rgb(eframe::egui::Color32::from_gray(20)))
@@ -70,11 +72,20 @@ unsafe extern "system" fn host_proc(h: HWND, m: u32, wp: windows::Win32::Foundat
     unsafe { DefWindowProcW(h, m, wp, lp) }
 }
 
-/// Клас вікна-підкладки з тлом теми (реєструється для кожної теми окремо — пензель класу сталий).
+/// Class of the backing window with the theme's background (registered separately for each theme — the class brush
+/// is constant).
 fn host_class() -> Vec<u16> {
     use std::sync::Mutex;
     static DONE: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    let name = if crate::theme::is_dark() { "TekaPreviewHostDark" } else { "TekaPreviewHostLight" };
+    // the black and custom themes — a class for every background colour (the class brush is constant)
+    let own = format!("TekaPreviewHost{:06x}", host_colors().0);
+    let name = if crate::theme::is_own() {
+        own.as_str()
+    } else if crate::theme::is_dark() {
+        "TekaPreviewHostDark"
+    } else {
+        "TekaPreviewHostLight"
+    };
     let wide = w(name);
     let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
     if !done.iter().any(|n| n == name) {
@@ -94,18 +105,20 @@ fn host_class() -> Vec<u16> {
 }
 
 impl PreviewHost {
-    /// Створити дочірнє вікно в головному й запустити обробник.
+    /// Make a child window in the main one and start the handler.
     pub fn open(parent: *mut core::ffi::c_void, path: &Path, r: [i32; 4]) -> Result<Self, String> {
+        let _dpi = crate::win::dpi_guard();
         let clsid = handler_clsid(path).ok_or(crate::i18n::t("Немає обробника перегляду"))?;
         unsafe {
             let parent = HWND(parent);
-            // головне вікно не повинно малювати OpenGL поверх дочірнього
+            // the main window must not draw OpenGL over the child
             let st = GetWindowLongPtrW(parent, GWL_STYLE);
             if st & WS_CLIPCHILDREN.0 as isize == 0 {
                 SetWindowLongPtrW(parent, GWL_STYLE, st | WS_CLIPCHILDREN.0 as isize);
             }
-            // своє вікно-підкладка з тлом теми: системне STATIC світле, і поки обробник готує вміст
-            // (PowerToys Markdown — ≈ 250 мс), у темній темі видно білий прямокутник (0.44.3)
+            // our own backing window with the theme's background: the system STATIC is light, and while the handler
+            // prepares the content (PowerToys Markdown — ≈ 250 ms) a white rectangle was visible in the dark theme
+            // (0.44.3)
             let cls = host_class();
             let child = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
@@ -148,7 +161,7 @@ impl PreviewHost {
                 return Err(fail(crate::i18n::t("Обробник не прийняв файл").into()));
             }
             let handler: IPreviewHandler = unk.cast().map_err(|e| fail(e.message()))?;
-            // тло й колір тексту — у тон теми (обробники, що це підтримують)
+            // background and text colour to match the theme (for handlers that support it)
             if let Ok(v) = unk.cast::<IPreviewHandlerVisuals>() {
                 let (bg, fg) = host_colors();
                 let _ = v.SetBackgroundColor(COLORREF(bg));
@@ -161,8 +174,9 @@ impl PreviewHost {
         }
     }
 
-    /// Нове положення (фізичні пікселі клієнтської області головного вікна).
+    /// New position (physical pixels of the main window's client area).
     pub fn place(&mut self, r: [i32; 4]) {
+        let _dpi = crate::win::dpi_guard();
         if r == self.rect {
             return;
         }
@@ -175,6 +189,7 @@ impl PreviewHost {
     }
 
     pub fn show(&mut self, on: bool) {
+        let _dpi = crate::win::dpi_guard();
         if on != self.visible {
             self.visible = on;
             unsafe {
@@ -186,6 +201,7 @@ impl PreviewHost {
 
 impl Drop for PreviewHost {
     fn drop(&mut self) {
+        let _dpi = crate::win::dpi_guard();
         unsafe {
             let _ = self.handler.Unload();
             let _ = DestroyWindow(self.child);
@@ -200,7 +216,7 @@ mod tests {
     #[test]
     fn finds_handlers() {
         crate::win::com_init();
-        // .txt у Windows має вбудований обробник; .zzz — ні
+        // .txt has a built-in handler in Windows; .zzz does not
         assert!(handler_clsid(Path::new("a.zzz-nothing")).is_none());
         let _ = handler_clsid(Path::new("a.pdf"));
     }

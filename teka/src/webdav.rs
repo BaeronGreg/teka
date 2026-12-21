@@ -1,10 +1,11 @@
-//! WebDAV (0.35): адреси «dav://користувач@сервер:порт/шлях» (HTTP) і «davs://…» (HTTPS).
-//! Через WinINet, як FTP (`ftp.rs` — розбір адрес, паролі, диспетчер): TLS і проксі — системні, без нових залежностей.
-//! Шляхи кодуються в UTF-8 з відсотками, тож кирилиця в назвах не спотворюється (на відміну від FTP через WinINet).
-//! Вхід (0.36) — WinINet сам відповідає на виклик сервера: Basic, Digest, NTLM чи Negotiate (Kerberos); ім'я й пароль
-//! передаються в `InternetConnectW`. Basic у режимі dav:// іде мережею відкрито — для чужих серверів davs://.
-//! Завантаження продовжується з «.part» (заголовок Range), вивантаження — PUT цілого файлу (у WebDAV немає дописування),
-//! розмір — власним заголовком Content-Length, тож і файли понад 4 ГБ (0.36).
+//! WebDAV (0.35): addresses “dav://user@server:port/path” (HTTP) and “davs://…” (HTTPS). Through WinINet, like FTP
+//! (`ftp.rs` — parsing addresses, passwords, the dispatcher): TLS and the proxy are the system's, no new
+//! dependencies. Paths are encoded in UTF-8 with percent signs, so Cyrillic names are not distorted (unlike FTP
+//! through WinINet). Signing in (0.36) — WinINet itself answers the server's challenge: Basic, Digest, NTLM or
+//! Negotiate (Kerberos); the name and password are passed to `InternetConnectW`. Basic in dav:// mode goes over the
+//! network in the clear — use davs:// for servers that are not yours. A download continues from “.part” (the Range
+//! header), an upload is a PUT of the whole file (WebDAV has no appending), the size goes in our own Content-Length
+//! header, so files over 4 GB work too (0.36).
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -15,10 +16,10 @@ use windows_sys::Win32::Networking::WinInet::*;
 use crate::ftp::{last_error, password, Handle, Site, NEED_PASSWORD};
 use crate::win::wide;
 
-/// Сирий елемент переліку: (назва, тека?, розмір, час зміни).
+/// A raw item of a listing: (name, is it a folder, size, modification time).
 pub type Raw = (String, bool, u64, Option<SystemTime>);
 
-/// Закодувати шлях «/a/б в» → «/a/%D0%B1%20%D0%B2» (скісні лишаються).
+/// Encode the path “/a/б в” → “/a/%D0%B1%20%D0%B2” (slashes stay).
 pub fn encode_path(p: &str) -> String {
     let mut out = String::new();
     for b in p.bytes() {
@@ -34,7 +35,7 @@ pub fn encode_path(p: &str) -> String {
     out
 }
 
-/// Base64 для заголовка Basic.
+/// Base64 for the Basic header.
 pub fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::new();
@@ -51,25 +52,25 @@ pub fn base64(data: &[u8]) -> String {
     s
 }
 
-/// Відкрите з'єднання з сервером (ім'я й пароль — у дескрипторі з'єднання, вхід робить WinINet).
+/// An open connection to a server (the name and password are in the connection handle, WinINet does the signing in).
 pub struct Conn {
     _s: Handle,
     c: Handle,
     tls: bool,
     site: Site,
-    /// Заголовок Basic у UTF-8 — лише для імені чи пароля не латиницею: WinINet кодує їх у ANSI (1251),
-    /// і сервери з UTF-8 такий вхід не приймають.
+    /// A Basic header in UTF-8 — only for a name or password that is not Latin: WinINet encodes them in ANSI (1251),
+    /// and servers with UTF-8 do not accept such a sign-in.
     utf8_auth: String,
 }
 
-/// Тіло запиту.
+/// Request body.
 enum Body<'a> {
     None,
     Bytes(&'a [u8]),
     File(&'a Path),
 }
 
-/// Відповідь: дескриптор запиту (для читання тіла) і код стану.
+/// A response: the request handle (for reading the body) and the status code.
 struct Resp {
     h: Handle,
     status: u32,
@@ -123,7 +124,7 @@ pub fn connect(site: &Site) -> Result<Conn, String> {
 }
 
 impl Conn {
-    /// Повна HTTP-адреса шляху (для заголовка Destination).
+    /// The full HTTP address of a path (for the Destination header).
     fn http_url(&self, path: &str) -> String {
         let def = if self.tls { 443 } else { 80 };
         let port = if self.site.port == def { String::new() } else { format!(":{}", self.site.port) };
@@ -132,7 +133,8 @@ impl Conn {
 
     fn request(&self, verb: &str, path: &str, headers: &str, body: Body) -> Result<Resp, String> {
         unsafe {
-            // без INTERNET_FLAG_NO_AUTH: на 401 WinINet сам повторює запит з Basic/Digest/NTLM (вікон не показує — NO_UI)
+            // without INTERNET_FLAG_NO_AUTH: on a 401 WinINet itself repeats the request with Basic/Digest/NTLM (it
+            // shows no windows — NO_UI)
             let mut flags = INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_KEEP_CONNECTION | INTERNET_FLAG_NO_UI | INTERNET_FLAG_NO_COOKIES;
             if self.tls {
                 flags |= INTERNET_FLAG_SECURE;
@@ -162,7 +164,7 @@ impl Conn {
         }
     }
 
-    /// Запит, що має завершитися успіхом (2xx); інакше — помилка з кодом.
+    /// A request that has to succeed (2xx); otherwise — an error with the code.
     fn expect(&self, verb: &str, path: &str, headers: &str, body: Body) -> Result<Resp, String> {
         let r = self.request(verb, path, headers, body)?;
         if (200..300).contains(&r.status) {
@@ -172,7 +174,7 @@ impl Conn {
         }
     }
 
-    /// Перелік теки (PROPFIND, глибина 1).
+    /// Listing of a folder (PROPFIND, depth 1).
     pub fn list(&self, dir: &str) -> Result<Vec<Raw>, String> {
         let d = format!("{}/", dir.trim_end_matches('/'));
         let r = self.expect("PROPFIND", &d, "Depth: 1\r\nContent-Type: application/xml; charset=utf-8\r\n", Body::Bytes(PROPFIND_BODY.as_bytes()))?;
@@ -180,7 +182,7 @@ impl Conn {
         Ok(parse_multistatus(&xml, &d))
     }
 
-    /// Властивості одного елемента (PROPFIND, глибина 0): None — немає.
+    /// Properties of one item (PROPFIND, depth 0): None — there is none.
     fn stat(&self, path: &str) -> Result<Option<Raw>, String> {
         let r = self.request("PROPFIND", path, "Depth: 0\r\nContent-Type: application/xml; charset=utf-8\r\n", Body::Bytes(PROPFIND_BODY.as_bytes()))?;
         if r.status == 404 {
@@ -195,7 +197,7 @@ impl Conn {
 
     fn mkcol(&self, path: &str) -> Result<(), String> {
         let r = self.request("MKCOL", &format!("{}/", path.trim_end_matches('/')), "", Body::None)?;
-        // 405 — уже існує
+        // 405 — already exists
         if (200..300).contains(&r.status) || r.status == 405 {
             Ok(())
         } else {
@@ -213,7 +215,7 @@ impl Conn {
         let off = crate::ftp::resume_offset(std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0), size);
         let range = if off > 0 { format!("Range: bytes={off}-\r\n") } else { String::new() };
         let r = self.expect("GET", remote, &range, Body::None)?;
-        // 206 — сервер продовжує з місця обриву; 200 — віддає файл цілком
+        // 206 — the server continues from the place where it broke off; 200 — gives the whole file
         let append = off > 0 && r.status == 206;
         let mut o = std::fs::OpenOptions::new()
             .create(true)
@@ -269,7 +271,7 @@ impl Conn {
         }
         let total = std::fs::metadata(local).map(|m| m.len()).map_err(|e| format!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
         self.expect("PUT", remote, "Content-Type: application/octet-stream\r\n", Body::File(local))?;
-        // звірка розміру, якщо сервер його повідомляє
+        // checking the size if the server reports it
         if let Some((_, false, size, _)) = self.stat(remote)? {
             if size != total {
                 return Err(crate::tr!("WebDAV: вивантаження «{}»: на сервері {size} з {total} байт — повторіть", local.display(), size, total));
@@ -279,9 +281,10 @@ impl Conn {
     }
 }
 
-/// Надіслати файл тілом запиту (потоково, без читання цілком у пам'ять). Розмір — власним заголовком
-/// Content-Length (`dwBufferTotal` у WinINet лише 32-бітний). Якщо сервер попросив вхід (Digest/NTLM),
-/// `HttpEndRequestW` повертає ERROR_INTERNET_FORCE_RETRY — тоді тіло надсилається ще раз.
+/// Send a file as the request body (as a stream, without reading it whole into memory). The size goes in our own
+/// Content-Length header (`dwBufferTotal` in WinINet is only 32-bit). If the server asked for a sign-in
+/// (Digest/NTLM),
+/// `HttpEndRequestW` returns ERROR_INTERNET_FORCE_RETRY — then the body is sent once more.
 unsafe fn send_file(h: &Handle, _hw: &[u16], hlen: u32, p: &Path) -> Result<i32, String> {
     use std::io::{Read, Seek};
     let mut f = std::fs::File::open(p).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
@@ -341,7 +344,7 @@ fn status_text(s: u32) -> String {
 
 const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getcontentlength/><D:getlastmodified/></D:prop></D:propfind>"#;
 
-/// Вийняти шлях з href (абсолютна адреса або шлях), розкодувати відсотки.
+/// Take the path out of an href (an absolute address or a path), decode the percent signs.
 fn href_path(href: &str) -> String {
     let h = href.trim();
     let h = match h.find("://") {
@@ -355,12 +358,12 @@ fn unescape(s: &str) -> String {
     s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }
 
-/// Усі елементи відповіді multistatus: (шлях з href, сирий елемент).
+/// All items of a multistatus response: (the path from href, a raw item).
 fn parse_all(xml: &str) -> Vec<(String, Raw)> {
-    // теги з будь-якими префіксами просторів назв: <D:response>, <d:href>, <lp1:getlastmodified>…
+    // tags with any namespace prefixes: <D:response>, <d:href>, <lp1:getlastmodified>…
     let re = regex::Regex::new(r"<(/?)(?:[A-Za-z0-9_.-]+:)?([A-Za-z0-9_.-]+)[^>]*?(/?)>").unwrap();
     let mut out = Vec::new();
-    // href, тека, розмір, час; властивості з propstat «404» порожні — їх пропускаємо за порожнім текстом
+    // href, folder, size, time; properties from a “404” propstat are empty — skip them by the empty text
     let mut cur: Option<(String, bool, u64, Option<SystemTime>)> = None;
     let mut field = String::new();
     let mut last = 0;
@@ -407,7 +410,7 @@ fn parse_all(xml: &str) -> Vec<(String, Raw)> {
     out
 }
 
-/// Перелік з відповіді на PROPFIND теки `dir` (сама тека — пропускається).
+/// The listing from the response to a PROPFIND of the folder `dir` (the folder itself is skipped).
 pub fn parse_multistatus(xml: &str, dir: &str) -> Vec<Raw> {
     let me = dir.trim_end_matches('/');
     parse_all(xml)
@@ -417,7 +420,7 @@ pub fn parse_multistatus(xml: &str, dir: &str) -> Vec<Raw> {
         .collect()
 }
 
-/// Дата HTTP (RFC 1123): «Wed, 02 Dec 2026 10:20:30 GMT».
+/// An HTTP date (RFC 1123): “Wed, 02 Dec 2026 10:20:30 GMT”.
 pub fn parse_http_date(s: &str) -> Option<SystemTime> {
     let p: Vec<&str> = s.split_whitespace().collect();
     if p.len() < 5 {
@@ -430,7 +433,7 @@ pub fn parse_http_date(s: &str) -> Option<SystemTime> {
     if hms.len() != 3 {
         return None;
     }
-    // дні від 1970-01-01 (алгоритм Г. Хіннанта)
+    // days since 1970-01-01 (H. Hinnant's algorithm)
     let y = if mon <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -442,7 +445,7 @@ pub fn parse_http_date(s: &str) -> Option<SystemTime> {
     (secs >= 0).then(|| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64))
 }
 
-// ---------------------------------------------------------------- операції (виклики з ftp.rs)
+// ---------------------------------------------------------------- operations (called from ftp.rs)
 
 pub fn list(site: &Site, dir: &str) -> Result<Vec<Raw>, String> {
     connect(site)?.list(dir)
@@ -464,7 +467,7 @@ pub fn download(site: &Site, items: &[(String, bool)], dest: &Path) -> Result<Ve
 
 pub fn upload(site: &Site, files: &[PathBuf], dir: &str) -> Result<(), String> {
     let c = connect(site)?;
-    // спершу легкий запит: вхід (Digest/NTLM) відбувається на ньому, а не на передачі великого файлу
+    // first a light request: the sign-in (Digest/NTLM) happens on it, not on the transfer of a big file
     if c.stat(dir)?.is_none() {
         return Err(crate::tr!("WebDAV: теки «{dir}» немає на сервері", dir));
     }
@@ -478,7 +481,7 @@ pub fn upload(site: &Site, files: &[PathBuf], dir: &str) -> Result<(), String> {
 pub fn delete(site: &Site, items: &[(String, bool)]) -> Result<(), String> {
     let c = connect(site)?;
     for (remote, is_dir) in items {
-        // тека видаляється сервером разом із вмістом
+        // the server deletes a folder together with its content
         let p = if *is_dir { format!("{}/", remote.trim_end_matches('/')) } else { remote.clone() };
         c.expect("DELETE", &p, "", Body::None)?;
     }
@@ -529,8 +532,8 @@ mod tests {
         assert_eq!((v[1].0.as_str(), v[1].1), ("Нове", true));
     }
 
-    /// Живий тест: `TEKA_DAV_LOCAL=dav://test:pw@127.0.0.1:8090 cargo test webdav -- --include-ignored`
-    /// (будь-який сервер WebDAV з правом запису, напр. wsgidav).
+    /// A live test: `TEKA_DAV_LOCAL=dav://test:pw@127.0.0.1:8090 cargo test webdav -- --include-ignored` (any WebDAV
+    /// server with write permission, e.g. wsgidav).
     #[test]
     #[ignore]
     fn live() {
@@ -552,7 +555,7 @@ mod tests {
         assert!(l.iter().any(|x| x.0 == "дані.bin" && !x.1 && x.2 == 300_000), "{l:?}");
         assert!(l.iter().any(|x| x.0 == "глибше" && x.1), "{l:?}");
         rename(&site, "/box/Тека з файлами", "/box/Перейменована").unwrap();
-        // докачування: половина файлу вже в «.part»
+        // resuming: half of the file is already in “.part”
         let out = base.join("out");
         std::fs::create_dir_all(&out).unwrap();
         std::fs::write(out.join("дані.bin.part"), &data[..100_000]).unwrap();
@@ -562,7 +565,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(out.join("Перейменована").join("глибше").join("в.txt")).unwrap(), "третій");
         delete(&site, &[("/box".into(), true)]).unwrap();
         assert!(list(&site, "/box").is_err());
-        // файл понад 4 ГБ (лише з TEKA_DAV_BIG=1 — довго й потребує ~9 ГБ на диску)
+        // a file over 4 GB (only with TEKA_DAV_BIG=1 — takes long and needs ~9 GB on disk)
         if std::env::var("TEKA_DAV_BIG").is_ok() {
             let big = base.join("великий.bin");
             let f = std::fs::File::create(&big).unwrap();
@@ -574,7 +577,8 @@ mod tests {
             delete(&site, &[("/великий.bin".into(), false)]).unwrap();
             std::fs::remove_file(&big).unwrap();
         }
-        // невірний пароль → потрібен пароль (для імені не латиницею тестовий wsgidav на повторі WinINet у 1251 дає 500)
+        // wrong password → a password is needed (for a name that is not Latin the test wsgidav gives a 500 on
+        // WinINet's repeat in 1251)
         if site.user.is_ascii() {
             crate::ftp::remember_password(&site.base, "wrong", false);
             assert_eq!(list(&site, "/").err().as_deref(), Some(NEED_PASSWORD));

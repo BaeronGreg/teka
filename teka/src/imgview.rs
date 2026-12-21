@@ -1,7 +1,7 @@
-//! Вбудований переглядач зображень: власне вікно з панеллю
-//! інструментів і рядком стану, перехід між фото теки або архіву, масштаб, повний екран.
-//! Фото з архівів читаються в пам'ять і декодуються без розпакування на диск (`archive::read_bytes`).
-//! Декодування — у фонових потоках (WIC, `imaging.rs`); сусідні фото завантажуються наперед.
+//! The built-in image viewer: its own window with a toolbar and a status bar, moving between the photos of a folder
+//! or archive, zoom, full screen. Photos from archives are read into memory and decoded without extracting to disk
+//! (`archive::read_bytes`). Decoding goes in background threads (WIC, `imaging.rs`); neighbouring photos are loaded
+//! ahead.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -14,23 +14,23 @@ use eframe::egui::{self, Align, Button, Color32, Key, Layout, Margin, RichText, 
 use crate::imaging::Image;
 use crate::model::fmt_size;
 
-/// Що переглядач просить зробити головне вікно.
+/// What the viewer asks the main window to do.
 pub enum ViewOut {
-    /// Видалити в Кошик.
+    /// Delete to the Recycle Bin.
     Delete(PathBuf),
-    /// Перейменувати (шлях, нова назва).
+    /// Rename (path, new name).
     Rename(PathBuf, String),
-    /// Показати файл у панелі («Тека»).
+    /// Show the file in a pane (Teka).
     Reveal(PathBuf),
-    /// Відкрити програмою Windows.
+    /// Open with the Windows program.
     OpenExternal(PathBuf),
-    /// Зробити шпалерами робочого столу.
+    /// Set as the desktop wallpaper.
     Wallpaper(PathBuf),
-    /// Змінено фон / «поверх усіх вікон» / накладку (зберегти в налаштуваннях).
+    /// The background / “on top of all windows” / overlay changed (save in the settings).
     Prefs(u8, bool, bool),
 }
 
-/// Фон переглядача: 0 — темний, 1 — чорний, 2 — білий, 3 — шахівка.
+/// Viewer background: 0 — dark, 1 — black, 2 — white, 3 — checkerboard.
 const BG_NAMES: [&str; 4] = ["темний", "чорний", "білий", "шахівка"];
 
 struct Loaded {
@@ -38,26 +38,29 @@ struct Loaded {
     img: Result<Arc<Image>, String>,
     bytes: u64,
     ms: u128,
+    /// A file from an archive (without extracting): found out in the background, together with the loading.
+    virt: bool,
+    modified: Option<std::time::SystemTime>,
 }
 
 pub struct ImgView {
     pub open: bool,
-    /// Номер вікна (кожен переглядач — окреме вікно ОС) і лічильник кадрів: вікно створюється
-    /// схованим і показується, коли вже намальоване (без білого спалаху).
+    /// Number of the window (each viewer is a separate OS window) and the frame counter: the window is created
+    /// hidden and shown when it has already been drawn (without a white flash).
     id: u64,
     frames: u8,
     born: Instant,
-    /// Вікно, «накрите» на перші кадри після показу (0 — немає).
+    /// The window cloaked for the first frames after showing (0 — none).
     cloaked: isize,
-    /// Для чого вже підігнано розмір вікна: (файл, поворот, масштаб). Вікно набуває розміру
-    /// зображення (без смуг навколо) і змінюється разом з масштабом; ручна зміна розміру лишається.
+    /// What the window size has already been fitted to: (file, rotation, scale). The window takes the size of the
+    /// image (without bands around it) and changes together with the scale; a manual resize stays.
     sized_for: Option<(PathBuf, u8, Option<u32>)>,
     files: Vec<PathBuf>,
     idx: usize,
     tex: Option<(PathBuf, TextureHandle)>,
     shown: Option<(Arc<Image>, u64, u128)>,
     error: Option<String>,
-    /// None — вмістити у вікно.
+    /// None — fit into the window.
     zoom: Option<f32>,
     pan: Vec2,
     full: bool,
@@ -65,48 +68,52 @@ pub struct ImgView {
     rx: Receiver<Loaded>,
     cache: VecDeque<(PathBuf, Arc<Image>, u64, u128)>,
     requested: Vec<PathBuf>,
+    /// About the loaded files: whether it is a file from an archive and when it was changed. The panel and the
+    /// overlay ask for this every frame: checking the file on disk there stopped the window when the photo was on a
+    /// network or slow drive (0.46.4).
+    facts: std::collections::HashMap<PathBuf, (bool, Option<std::time::SystemTime>)>,
     rename: Option<String>,
     focus_rename: bool,
-    /// Масштаб «вмістити» в останньому кадрі.
+    /// The “fit” scale in the last frame.
     last_fit: f32,
-    /// Анімація: поточний кадр і коли показати наступний.
+    /// Animation: the current frame and when to show the next one.
     frame: usize,
     next_frame: Instant,
-    /// Поворот на 90° (0–3) і віддзеркалення — лише для показу, файл не змінюється.
+    /// Rotation by 90° (0–3) and mirroring — only for showing, the file does not change.
     rot: u8,
     flip_h: bool,
     flip_v: bool,
-    /// Слайд-шоу: коли показати наступне фото.
+    /// Slideshow: when to show the next photo.
     slideshow: Option<Instant>,
     slide_secs: f32,
-    /// Неграфічний файл (документ, текст).
+    /// A file that is not an image (a document, text).
     doc: Option<crate::docview::DocView>,
     ctx: egui::Context,
-    /// Фон (див. BG_NAMES), поверх усіх вікон, накладка з даними файлу (F10).
+    /// Background (see BG_NAMES), on top of all windows, the overlay with the file's information (F10).
     bg: u8,
     on_top: bool,
     info: bool,
-    /// Який рівень вікна вже задано (щоб не слати команду щокадру).
+    /// Which window level is already set (not to send the command every frame).
     top_applied: Option<bool>,
-    /// Змінено користувачем у цьому кадрі — повідомити головне вікно.
+    /// Changed by the user in this frame — tell the main window.
     prefs_changed: bool,
-    /// Виділена область: частки показаного (поверненого) зображення 0…1.
+    /// The selected area: shares of the shown (rotated) image 0…1.
     sel: Option<egui::Rect>,
-    /// Початок виділення під час перетягування (частки).
+    /// Start of the selection while dragging (shares).
     sel_drag: Option<egui::Pos2>,
-    /// Перетягування мишею виділяє (інакше — з Shift).
+    /// Dragging with the mouse selects (otherwise — with Shift).
     sel_mode: bool,
-    /// Поворот/віддзеркалення, для яких зроблено виділення.
+    /// The rotation/mirroring the selection was made for.
     sel_tf: (u8, bool, bool),
-    /// Повідомлення в рядку стану (копіювання, збереження).
+    /// A message in the status bar (copying, saving).
     note: Option<(String, Instant)>,
-    /// Шістнадцятковий перегляд (Ctrl+H), зберігається при переході між файлами.
+    /// Hex view (Ctrl+H), kept when moving between files.
     hex: bool,
 }
 
 const CACHE: usize = 5;
 
-/// Команди меню й кнопок переглядача.
+/// Commands of the viewer's menu and buttons.
 enum Cmd {
     Prev,
     Next,
@@ -144,18 +151,23 @@ fn is_virtual(p: &Path) -> bool {
 fn load(path: &Path) -> Loaded {
     crate::win::com_init();
     let t = Instant::now();
-    let (img, bytes) = match crate::archive::virtual_parts(path) {
+    let parts = crate::archive::virtual_parts(path);
+    let virt = parts.is_some();
+    let (img, bytes, modified) = match parts {
         Some((arc, inner)) => match crate::archive::read_bytes(&arc, &inner) {
-            Ok(b) => (crate::imaging::decode_for(path, &b, None), b.len() as u64),
-            Err(e) => (Err(e), 0),
+            Ok(b) => (crate::imaging::decode_for(path, &b, None), b.len() as u64, None),
+            Err(e) => (Err(e), 0, None),
         },
-        None => (crate::imaging::decode_file(path, None), std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)),
+        None => {
+            let m = std::fs::metadata(path).ok();
+            (crate::imaging::decode_file(path, None), m.as_ref().map_or(0, |m| m.len()), m.and_then(|m| m.modified().ok()))
+        }
     };
-    Loaded { path: path.to_path_buf(), img: img.map(Arc::new), bytes, ms: t.elapsed().as_millis() }
+    Loaded { path: path.to_path_buf(), img: img.map(Arc::new), bytes, ms: t.elapsed().as_millis(), virt, modified }
 }
 
 impl ImgView {
-    /// `files` — усі зображення теки/архіву в порядку показу; `start` — з якого почати.
+    /// `files` — all images of the folder/archive in display order; `start` — which one to start with.
     pub fn new(ctx: &egui::Context, files: Vec<PathBuf>, start: &Path) -> Self {
         let idx = files.iter().position(|f| f == start).unwrap_or(0);
         let files = if files.is_empty() { vec![start.to_path_buf()] } else { files };
@@ -180,6 +192,7 @@ impl ImgView {
             rx,
             cache: VecDeque::new(),
             requested: Vec::new(),
+            facts: Default::default(),
             rename: None,
             focus_rename: false,
             last_fit: 1.0,
@@ -208,12 +221,12 @@ impl ImgView {
         v
     }
 
-    /// Чи це вікно зараз показує файл.
+    /// Whether this window shows the file now.
     pub fn shows(&self, p: &Path) -> bool {
         self.current().is_some_and(|c| c == p)
     }
 
-    /// Вивести вікно наперед.
+    /// Bring the window to the front.
     pub fn focus(&self) {
         self.ctx.send_viewport_cmd_to(self.vid(), egui::ViewportCommand::Minimized(false));
         self.ctx.send_viewport_cmd_to(self.vid(), egui::ViewportCommand::Focus);
@@ -223,7 +236,7 @@ impl ImgView {
         egui::ViewportId::from_hash_of(("teka-image-viewer", self.id))
     }
 
-    /// Параметри з налаштувань.
+    /// Parameters from the settings.
     pub fn set_prefs(&mut self, bg: u8, on_top: bool, info: bool) {
         self.bg = bg.min(3);
         self.on_top = on_top;
@@ -232,6 +245,12 @@ impl ImgView {
 
     fn current(&self) -> Option<&PathBuf> {
         self.files.get(self.idx)
+    }
+
+    /// The current file is already on the screen (or it will not be: an error, not an image).
+    fn current_shown(&self) -> bool {
+        let Some(cur) = self.current() else { return true };
+        self.error.is_some() || !crate::imaging::is_image(cur) || self.tex.as_ref().is_some_and(|t| &t.0 == cur)
     }
 
     fn request(&mut self, p: PathBuf) {
@@ -247,7 +266,16 @@ impl ImgView {
         });
     }
 
-    /// Поточне й сусідні (наперед).
+    /// The current and neighbouring files — do not drop them from the cache.
+    fn near(&self) -> Vec<PathBuf> {
+        let n = self.files.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        [self.idx, (self.idx + 1) % n, (self.idx + n - 1) % n].iter().filter_map(|&i| self.files.get(i).cloned()).collect()
+    }
+
+    /// The current and neighbouring ones (ahead).
     fn request_around(&mut self) {
         let n = self.files.len();
         if n == 0 {
@@ -287,7 +315,7 @@ impl ImgView {
         }
     }
 
-    /// Прибрати поточний файл зі списку (після видалення).
+    /// Remove the current file from the list (after deleting).
     pub fn remove_current(&mut self) {
         if self.idx < self.files.len() {
             let p = self.files.remove(self.idx);
@@ -301,7 +329,7 @@ impl ImgView {
         }
     }
 
-    /// Після перейменування.
+    /// After renaming.
     pub fn renamed(&mut self, old: &Path, new: PathBuf) {
         if let Some(f) = self.files.iter_mut().find(|f| f.as_path() == old) {
             *f = new.clone();
@@ -321,11 +349,23 @@ impl ImgView {
     fn poll(&mut self) {
         while let Ok(l) = self.rx.try_recv() {
             self.requested.retain(|p| *p != l.path);
+            self.facts.insert(l.path.clone(), (l.virt, l.modified));
             match l.img {
                 Ok(img) => {
                     self.cache.push_back((l.path, img, l.bytes, l.ms));
+                    // drop the oldest one but not the current or neighbouring ones: when flipping quickly back and
+                    // forth several photos arrive per frame, and the current one was pushed out before it was shown
+                    // — the previous one stayed on the screen, and the wheel and arrows waited for it forever
+                    let near = self.near();
                     while self.cache.len() > CACHE {
-                        self.cache.pop_front();
+                        match self.cache.iter().position(|c| !near.contains(&c.0)) {
+                            Some(i) => {
+                                self.cache.remove(i);
+                            }
+                            None => {
+                                self.cache.pop_front();
+                            }
+                        }
                     }
                 }
                 Err(e) => {
@@ -339,6 +379,10 @@ impl ImgView {
         if self.tex.as_ref().is_some_and(|t| t.0 == cur) {
             return;
         }
+        // the current one is neither in the cache nor in the queue (pushed out) — ask for it again
+        if self.error.is_none() && crate::imaging::is_image(&cur) && !self.cache.iter().any(|c| c.0 == cur) && !self.requested.contains(&cur) {
+            self.request(cur.clone());
+        }
         if let Some((_, img, bytes, ms)) = self.cache.iter().find(|c| c.0 == cur).cloned() {
             let ci = egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &img.rgba);
             let opts = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
@@ -351,7 +395,7 @@ impl ImgView {
         }
     }
 
-    /// Наступний кадр GIF, якщо час.
+    /// The next GIF frame, if it is time.
     fn animate(&mut self) {
         let Some((img, ..)) = &self.shown else { return };
         if img.anim.len() < 2 {
@@ -369,8 +413,8 @@ impl ImgView {
         self.ctx.request_repaint_after(self.next_frame.saturating_duration_since(now));
     }
 
-    /// Підігнати вікно під зображення: типово — рівно за розміром фото (зменшеного, якщо воно
-    /// більше за екран), після зміни масштабу — за новим розміром, доки вміщається на екрані.
+    /// Fit the window to the image: by default exactly to the size of the photo (reduced if it is bigger than the
+    /// screen), after a change of the scale — to the new size, as long as it fits the screen.
     fn size_window(&mut self, ui: &egui::Ui, canvas: egui::Rect, img: Vec2) {
         let Some(path) = self.current().cloned() else { return };
         let key = (path, self.rot, self.zoom.map(f32::to_bits));
@@ -387,7 +431,7 @@ impl ImgView {
         if busy || self.full {
             return;
         }
-        // рядки меню й стану та рамка вікна
+        // the menu and status rows and the window frame
         let chrome = (inner.size() - canvas.size()).max(Vec2::ZERO);
         let frame = outer.map_or(Vec2::new(16.0, 40.0), |o| (o.size() - inner.size()).max(Vec2::ZERO));
         let room = (mon * 0.94 - chrome - frame).max(Vec2::new(200.0, 150.0));
@@ -395,17 +439,17 @@ impl ImgView {
             None => (room.x / img.x).min(room.y / img.y).min(1.0),
             Some(z) => z,
         };
-        // не менше за найменше вікно: у дуже малих фото смуги лишаються
+        // no smaller than the smallest window: very small photos keep the bands
         let want = (img * scale).min(room).max(Vec2::new(480.0, 320.0) - chrome) + chrome;
         if (want - inner.size()).abs().max_elem() < 1.0 {
             return;
         }
         ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
-        // вікно росте й стискається від свого центру (уперше — від центру екрана) і не виходить за екран;
-        // на іншому моніторі (координати поза головним) місце не чіпаємо
+        // the window grows and shrinks from its centre (the first time — from the centre of the screen) and does not
+        // go beyond the screen; on another monitor (coordinates outside the main one) leave the place alone
         if let Some(o) = outer {
             let size = want + frame;
-            let area = Vec2::new(mon.x, mon.y - 48.0); // без панелі задач
+            let area = Vec2::new(mon.x, mon.y - 48.0); // without the taskbar
             if o.min.x >= -8.0 && o.min.y >= -8.0 && o.min.x < mon.x && o.min.y < mon.y {
                 let c = if first { (area / 2.0).to_pos2() } else { o.center() };
                 let x = (c.x - size.x / 2.0).min(area.x - size.x).max(0.0).round();
@@ -422,7 +466,7 @@ impl ImgView {
         (avail.x / w).min(avail.y / h).min(1.0)
     }
 
-    /// Показати вікно. Повертає дії для головного вікна.
+    /// Show the window. Returns actions for the main window.
     pub fn show(&mut self, ctx: &egui::Context) -> Vec<ViewOut> {
         self.poll();
         self.animate();
@@ -440,7 +484,7 @@ impl ImgView {
             .with_title(&title)
             .with_inner_size([1280.0, 820.0])
             .with_min_inner_size([480.0, 320.0])
-            // схованим, доки не намальовано перший кадр (інакше — білий спалах)
+            // hidden until the first frame is drawn (otherwise — a white flash)
             .with_visible(false)
             .with_icon(egui::IconData { rgba: crate::icons::app_icon(64), width: 64, height: 64 });
         let vid = self.vid();
@@ -469,17 +513,19 @@ impl ImgView {
                 1 => Color32::BLACK,
                 2 => Color32::WHITE,
                 _ if self.full => Color32::BLACK,
+                _ if crate::theme::is_own() => crate::theme::pal().list_bg,
                 _ => Color32::from_gray(24),
             };
             egui::CentralPanel::default().frame(egui::Frame::default().fill(fill)).show(ui, |ui| self.canvas(ui));
         });
         if self.frames < 7 {
-            // показати, коли вікно вже має розмір зображення (або це документ / помилка / довге завантаження)
+            // show it when the window already has the size of the image (or it is a document / an error / a long
+            // load)
             let ready = self.doc.is_some() || self.error.is_some() || self.sized_for.is_some() || self.born.elapsed().as_millis() > 600;
             if self.frames < 2 {
                 self.frames += 1;
             } else if self.frames >= 3 {
-                // показане, але ще «накрите»: відкрити, коли кілька кадрів уже намальовано
+                // shown but still cloaked: uncover it when a few frames have been drawn
                 self.frames += 1;
                 if self.frames == 7 && self.cloaked != 0 {
                     crate::win::cloak(self.cloaked as *mut std::ffi::c_void, false);
@@ -511,16 +557,21 @@ impl ImgView {
             }
             return;
         }
-        // модифікатори — з самої події: швидке Ctrl+2 відпускає Ctrl у тому ж кадрі
-        let keys: Vec<(Key, egui::Modifiers)> = ctx.input(|i| {
+        // the modifiers come from the event itself: a quick Ctrl+2 releases Ctrl in the same frame
+        let keys: Vec<(Key, egui::Modifiers, bool)> = ctx.input(|i| {
             i.events.iter().filter_map(|e| match e {
-                egui::Event::Key { key, pressed: true, modifiers, .. } => Some((*key, *modifiers)),
-                egui::Event::Copy => Some((Key::C, egui::Modifiers::CTRL)),
+                egui::Event::Key { key, pressed: true, modifiers, repeat, .. } => Some((*key, *modifiers, *repeat)),
+                egui::Event::Copy => Some((Key::C, egui::Modifiers::CTRL, false)),
                 _ => None,
             }).collect()
         });
-        for (k, mods) in keys {
-            // Ctrl+1…8 — масштаб 100…800 %
+        for (k, mods, repeat) in keys {
+            // an arrow held down: the key repeat (~30 times a second) is faster than reading a photo (0.1 s and
+            // more) — the number ran, and nothing changed on the screen. A repeat flips only a photo that is shown.
+            if repeat && matches!(k, Key::ArrowRight | Key::PageDown | Key::Space | Key::ArrowLeft | Key::PageUp | Key::Backspace) && !self.current_shown() {
+                continue;
+            }
+            // Ctrl+1…8 — zoom 100…800 %
             if mods.ctrl {
                 let n = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8].iter().position(|x| *x == k);
                 if let Some(n) = n {
@@ -568,9 +619,9 @@ impl ImgView {
         }
     }
 
-    /// Документ, текст або hex для поточного файлу (для фото без hex — None).
+    /// A document, text or hex for the current file (None for a photo without hex).
     fn load_doc(&mut self) {
-        self.doc = None; // спершу закрити попередній обробник
+        self.doc = None; // first close the previous handler
         let Some(cur) = self.files.get(self.idx).cloned() else { return };
         if self.hex {
             self.doc = Some(crate::docview::hex(&cur));
@@ -584,7 +635,7 @@ impl ImgView {
         self.load_doc();
     }
 
-    /// Виділення в пікселях поверненого зображення: (x, y, ширина, висота).
+    /// The selection in pixels of the rotated image: (x, y, width, height).
     fn sel_px(&self) -> Option<(u32, u32, u32, u32)> {
         let (img, ..) = self.shown.as_ref()?;
         let s = self.sel?;
@@ -594,7 +645,7 @@ impl ImgView {
         (x1 > x0 && y1 > y0).then_some((x0, y0, x1 - x0, y1 - y0))
     }
 
-    /// Поточний кадр з поворотом, віддзеркаленням і обрізкою за виділенням.
+    /// The current frame with the rotation, mirroring and cropping by the selection.
     fn rendered(&self) -> Option<(u32, u32, Vec<u8>)> {
         let (img, ..) = self.shown.as_ref()?;
         let px: &[u8] = img.anim.get(self.frame).map_or(&img.rgba, |f| &f.0);
@@ -609,7 +660,7 @@ impl ImgView {
         self.ctx.request_repaint_after(std::time::Duration::from_secs(4));
     }
 
-    /// Ctrl+C: виділене (або все фото) — у буфер обміну.
+    /// Ctrl+C: the selected area (or the whole photo) — to the clipboard.
     fn copy(&mut self) {
         if self.doc.is_some() {
             return;
@@ -620,7 +671,7 @@ impl ImgView {
         self.set_note(m);
     }
 
-    /// Ctrl+S: зберегти виділене новим файлом поруч з оригіналом (для архіву — поруч з архівом).
+    /// Ctrl+S: save the selected area as a new file next to the original (for an archive — next to the archive).
     fn crop_save(&mut self) {
         if self.doc.is_some() || self.sel.is_none() {
             return;
@@ -678,7 +729,7 @@ impl ImgView {
         }
     }
 
-    /// Виконати команду меню чи кнопки.
+    /// Run a command of the menu or a button.
     fn run(&mut self, c: Cmd, ctx: &egui::Context, out: &mut Vec<ViewOut>) {
         let cur = self.current().cloned();
         match c {
@@ -721,14 +772,14 @@ impl ImgView {
         }
     }
 
-    /// Верхній рядок: меню «Файл / Правка / Вигляд» і кнопки з кольоровими значками.
+    /// The top row: the menus “File / Edit / View” and buttons with coloured icons.
     fn toolbar(&mut self, ui: &mut egui::Ui, out: &mut Vec<ViewOut>) {
         use crate::menuicons::Tone;
-        let virt = self.current().is_some_and(|p| is_virtual(p));
+        let virt = self.current().is_some_and(|p| self.facts.get(p).is_some_and(|f| f.0));
         let doc = self.doc.is_some();
         let many = self.files.len() > 1;
         let mut cmd: Option<Cmd> = None;
-        // пункт меню: значок, підпис, клавіша
+        // a menu item: icon, label, key
         let mi = |ui: &mut egui::Ui, cmd: &mut Option<Cmd>, icon: &'static str, tone: Tone, label: &str, key: &str, enabled: bool, c: Cmd| {
             let ic = if icon.is_empty() { None } else { crate::menuicons::icon(ui.ctx(), icon, tone) };
             if crate::menuicons::item(ui, enabled, ic, label, key).clicked() {
@@ -798,7 +849,7 @@ impl ImgView {
                 mi(ui, &mut cmd, if self.full { "check" } else { "maximize" }, Tone::Green, crate::i18n::t("На весь екран"), "F11", true, Cmd::Full);
             });
             ui.add_space(6.0);
-            // кнопки
+            // buttons
             let tb = |ui: &mut egui::Ui, cmd: &mut Option<Cmd>, icon: &'static str, tone: Tone, text: &str, tip: &str, sel: bool, enabled: bool, c: Cmd| {
                 let b = match crate::menuicons::icon(ui.ctx(), icon, tone) {
                     Some(t) => {
@@ -896,7 +947,7 @@ impl ImgView {
                     ui.label(RichText::new(m).small().strong());
                 }
             }
-            if self.current().is_some_and(|p| is_virtual(p)) {
+            if self.current().is_some_and(|p| self.facts.get(p).is_some_and(|f| f.0)) {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(RichText::new(crate::i18n::t("з архіву (без розпакування)")).small().color(dim));
                 });
@@ -922,11 +973,12 @@ impl ImgView {
             return;
         };
         let Some(orig) = self.shown.as_ref().map(|s| s.0.orig) else { return };
-        // поки вантажиться наступний файл, на екрані ще попередній — розмір вікна за ним не міняти
+        // while the next file is loading, the previous one is still on the screen — do not change the window size
+        // for it
         let fresh = self.tex.as_ref().map(|t| &t.0) == self.current();
         let fit = self.fit_scale(rect.size());
         self.last_fit = fit;
-        // колесо: без Ctrl — наступне/попереднє, з Ctrl — масштаб
+        // the wheel: without Ctrl — next/previous, with Ctrl — zoom
         let (raw, zd, ctrl) = ui.input(|i| {
             let wheel: f32 = i.events.iter().filter_map(|e| match e {
                 egui::Event::MouseWheel { delta, .. } => Some(delta.y),
@@ -938,7 +990,11 @@ impl ImgView {
             if (zd - 1.0).abs() > 0.001 {
                 self.zoom_by(zd);
             } else if !ctrl && raw.abs() > 0.5 {
-                self.step(if raw > 0.0 { -1 } else { 1 });
+                // like the arrows: go on only when the current photo is already on the screen, otherwise a fast
+                // wheel skips files that have not loaded in time
+                if self.current_shown() {
+                    self.step(if raw > 0.0 { -1 } else { 1 });
+                }
                 return;
             }
         }
@@ -964,11 +1020,11 @@ impl ImgView {
         if resp.double_clicked() {
             self.toggle_full(&ui.ctx().clone());
         }
-        // не відпускати зображення за межі вікна
+        // do not let the image go beyond the window
         let max = ((size - rect.size()) * 0.5).max(Vec2::ZERO);
         self.pan = self.pan.clamp(-max, max);
         let r = egui::Rect::from_center_size(rect.center() + self.pan, size);
-        // кути екрана TL, TR, BR, BL отримують кути текстури з урахуванням повороту й віддзеркалення
+        // the screen corners TL, TR, BR, BL get the texture corners with regard to the rotation and mirroring
         let mut uv = [egui::pos2(0.0, 0.0), egui::pos2(1.0, 0.0), egui::pos2(1.0, 1.0), egui::pos2(0.0, 1.0)];
         for u in &mut uv {
             if self.flip_h {
@@ -986,7 +1042,7 @@ impl ImgView {
         mesh.indices.extend([0, 1, 2, 0, 2, 3]);
         let painter = ui.painter().with_clip_rect(rect);
         if self.bg == 3 {
-            // шахівка лише під видимою частиною зображення (прозорі ділянки PNG/GIF)
+            // the checkerboard only under the visible part of the image (transparent areas of PNG/GIF)
             let vis = r.intersect(rect);
             let t = 12.0;
             painter.rect_filled(vis, 0.0, Color32::from_gray(204));
@@ -1005,7 +1061,7 @@ impl ImgView {
             }
         }
         painter.add(egui::Shape::mesh(mesh));
-        // виділення області
+        // selecting an area
         let to_n = |p: egui::Pos2| egui::pos2(((p.x - r.left()) / r.width()).clamp(0.0, 1.0), ((p.y - r.top()) / r.height()).clamp(0.0, 1.0));
         if resp.drag_started() && selecting {
             if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
@@ -1056,14 +1112,14 @@ impl ImgView {
         }
     }
 
-    /// Накладка з даними файлу (F10).
+    /// The overlay with the file's information (F10).
     fn overlay(&self, ui: &egui::Ui, rect: egui::Rect) {
         let Some(p) = self.current() else { return };
         let mut lines = vec![p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()];
         if let Some((img, bytes, _)) = &self.shown {
             lines.push(crate::tr!("{} × {} пікс. · {}", img.orig.0, img.orig.1, fmt_size(*bytes)));
         }
-        if let Some(t) = std::fs::metadata(p).ok().and_then(|m| m.modified().ok()) {
+        if let Some(t) = self.facts.get(p).and_then(|f| f.1) {
             lines.push(crate::tr!("Змінено: {}", crate::model::fmt_time(Some(t))));
         }
         let z = match self.zoom {
@@ -1086,6 +1142,21 @@ impl ImgView {
             let gh = g.size().y;
             painter.galley(egui::pos2(bx.left() + 10.0, y), g, Color32::WHITE);
             y += gh + 2.0;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// A manual check of decoding one file: `TEKA_IMG=path cargo test imgview -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn decode_env() {
+        let Ok(p) = std::env::var("TEKA_IMG") else { return };
+        let l = super::load(std::path::Path::new(&p));
+        println!("ms={} bytes={} ok={} err={:?}", l.ms, l.bytes, l.img.is_ok(), l.img.as_ref().err());
+        if let Ok(i) = &l.img {
+            println!("size={}x{}", i.width, i.height);
         }
     }
 }

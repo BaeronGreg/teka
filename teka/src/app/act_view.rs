@@ -1,5 +1,5 @@
-//! Дії вигляду: сортування, стовпці, групи, формати тек, режими показу, панелі, меню, розкладки, вікна.
-//! Обробник для `App::apply` (0.32): повертає дію назад, якщо вона не з цієї теми.
+//! View actions: sorting, columns, groups, folder formats, view modes, panes, menus, layouts, windows. A handler for
+//! `App::apply` (0.32): returns the action back if it is not about this topic.
 
 use super::*;
 
@@ -11,7 +11,7 @@ impl App {
             Action::SaveManualOrder(dir, names) => {
                 let key = dir.to_string_lossy().to_lowercase();
                 self.manual_orders.insert(key, names.clone());
-                // та сама тека в інших вкладках — той самий порядок
+                // the same folder in other tabs — the same order
                 for pane in &mut self.panes {
                     for t in &mut pane.tabs {
                         if t.loc.dir() == Some(dir.as_path()) && t.fmt.sort == SortKey::Manual && t.manual != names {
@@ -23,7 +23,7 @@ impl App {
                 self.save_config();
             }
             Action::Sort(i, SortKey::Manual) => {
-                // перший вибір ручного сортування: поточний порядок стає ручним
+                // manual sorting chosen for the first time: the current order becomes the manual one
                 let t = self.panes[i].tab_mut();
                 if t.manual.is_empty() {
                     t.manual = t.view.iter().map(|&x| t.entries[x].name.clone()).collect();
@@ -91,8 +91,31 @@ impl App {
             }),
             Action::ComputeSizes => {
                 let dirs: Vec<PathBuf> = self.sel().into_iter().filter(|p| p.is_dir()).collect();
+                self.sizes.forget(&dirs); // asked to count — count again
                 self.manual_sizes.extend(dirs);
                 self.sizes_dirty = true;
+            }
+            Action::OpenArchiver(z) => {
+                let own = Some(PathBuf::from(&self.nav.archive_app)).filter(|p| p.is_file());
+                match own.or_else(|| crate::archive::archivers().into_iter().next().map(|a| a.1)) {
+                    Some(app) => win::open_with_bg(app, z),
+                    None => win::open_bg(move || Ok(z)),
+                }
+            }
+            Action::HoverSize(p) => {
+                // the next folder under the pointer cancels the previous one if it is still being counted: a big one
+                // does not hold the queue; inside an archive and on servers there is nothing to count: such folders
+                // do not exist on disk
+                let in_arc = self.visible_panes().into_iter().any(|i| matches!(&self.tab(i).loc, Loc::Archive(z, _) if p.starts_with(z)));
+                if !win::is_net_path(&p) && p.is_absolute() && !in_arc && self.hover_size.as_ref() != Some(&p) {
+                    self.sizes.forget([&p]);
+                    self.hover_size = Some(p);
+                    self.sizes_dirty = true;
+                    // actions run at the end of a frame, and the set of folders is given at the start of the next
+                    // one — without a new frame (the pointer is still) the counting did not start and “…” did not
+                    // appear
+                    ctx.request_repaint();
+                }
             }
             Action::ToggleFolderSizes => {
                 self.folder_sizes = !self.folder_sizes;
@@ -124,7 +147,7 @@ impl App {
                 }
             }
             Action::CloseWindow => self.close_window(ctx),
-            Action::FormatSave(sub) => {
+            Action::FormatSave(p, sub) => {
                 if let Some(d) = self.cur_dir(p) {
                     let fmt = self.tab(p).fmt.clone();
                     let k = self.formats.save(&d, sub, fmt);
@@ -133,7 +156,7 @@ impl App {
                     self.status(if sub { crate::i18n::t("Формат збережено для теки й підтек") } else { crate::i18n::t("Формат збережено для теки") });
                 }
             }
-            Action::FormatForget => {
+            Action::FormatForget(p) => {
                 if let Some(k) = self.tab(p).fmt_src.key().map(str::to_string) {
                     self.formats.remove(&k);
                     let t = self.tab_mut(p);

@@ -1,0 +1,25 @@
+name: Feature request
+description: An idea for something new or better
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: English and Ukrainian are both fine. One idea per issue, please.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do
+      description: The task, and what is inconvenient or missing now.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+      description: Where it would be and how it would behave. A sketch or screenshot helps.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Pull request
+      options:
+        - label: I would like to try making this myself

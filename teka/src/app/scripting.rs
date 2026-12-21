@@ -1,14 +1,13 @@
-//! Сценарії: виконання кроків, підстановки, умови, Rhai.
-//! Частина `impl App`, винесена з app.rs (0.31).
+//! Scripts: running steps, substitutions, conditions, Rhai. A part of `impl App` moved out of app.rs (0.31).
 
 use super::*;
 
 impl App {
-    /// Виконувати кроки сценарію; після переходу — чекати, доки тека завантажиться.
+    /// Run the steps of a script; after a move — wait until the folder is loaded.
     pub(super) fn run_script(&mut self, ctx: &egui::Context) {
         use crate::script::{Side, Step};
         while !self.script.is_empty() {
-            // запит @confirm ще відкритий — сценарій чекає на відповідь
+            // the @confirm question is still open — the script waits for the answer
             if matches!(self.dialog, Some(Dialog::Confirm { .. })) {
                 return;
             }
@@ -18,10 +17,10 @@ impl App {
             }
             let step = self.script.pop_front().unwrap();
             let p = self.active;
-            // керування потоком
+            // flow control
             let running = self.script_if.iter().all(|(par, c, el)| *par && (*c != *el));
             if step == Step::ForEach {
-                // тіло циклу — до @next; повторюється для кожного виділеного
+                // the body of the loop goes up to @next; it is repeated for every selected item
                 let mut body = Vec::new();
                 while let Some(x) = self.script.pop_front() {
                     if x == Step::Next {
@@ -197,7 +196,7 @@ impl App {
         }
     }
 
-    /// Підстановки для шляхів у сценарії (без лапок): {dir} {other} {name}.
+    /// Substitutions for paths in a script (without quotes): {dir} {other} {name}.
     pub(super) fn script_subst(&self, s: &str) -> String {
         let p = self.active;
         let dir = self.cur_dir(p).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
@@ -225,8 +224,8 @@ impl App {
         out
     }
 
-    /// Елемент для виразів сценарію: зі списку активної панелі або прямо з диска.
-    /// Сценарій Rhai (0.30): виконується одразу над знімком стану, дії — у чергу сценарію.
+    /// An item for script expressions: from the active pane's list or straight from disk. A Rhai script (0.30): runs
+    /// at once over a snapshot of the state, the actions go to the script queue.
     pub(super) fn run_rhai(&mut self, label: &str, program: &str) {
         let src = match crate::rhaiscript::source(program) {
             Ok(s) => s,
@@ -240,7 +239,7 @@ impl App {
         let mut dir = self.cur_dir(p).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
         let other = self.cur_dir(1 - p).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
         let mut selected = self.sel();
-        // кнопка з меню дерева чи диска: вузол — і виділення, і тека
+        // a button from the tree or drive menu: the node is both the selection and the folder
         if let Some(t) = self.rhai_target.take() {
             dir = t.to_string_lossy().into_owned();
             selected = vec![t];
@@ -270,9 +269,9 @@ impl App {
         Some(e)
     }
 
-    /// Умова @if.
+    /// The @if condition.
     pub(super) fn script_cond(&self, c: &str) -> bool {
-        // «=вираз» — умова мовою власних стовпців
+        // “=expression” — a condition in the language of custom columns
         if let Some(x) = c.trim().strip_prefix('=') {
             let x = self.script_subst(x);
             let item = self.script_item.clone().or_else(|| self.tab(self.active).cursor.clone().or_else(|| self.sel().first().cloned()));

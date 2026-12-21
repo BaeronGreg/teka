@@ -1,8 +1,8 @@
-//! Власний індекс файлів для миттєвого пошуку за назвою (вмикається в налаштуваннях, типово вимкнено).
-//! У пам'яті — назви всіх файлів і тек вибраних дисків (`Vol`): запис = батько + назва + прапорці.
-//! Будується фоновим обходом, зберігається в `teka-index.dat` поруч з exe, оновлюється стеженням
-//! за змінами (notify). Пошук бере з індексу лише кандидатів за назвою (`candidates`), решту умов
-//! і саму наявність файлу перевіряє `search.rs` — застарілий запис не дає хибного результату.
+//! Our own file index for instant search by name (turned on in the settings, off by default). In memory — the names
+//! of all files and folders of the chosen drives (`Vol`): an entry = parent + name + flags. It is built by a
+//! background walk, stored in `teka-index.dat` next to the exe and updated by watching changes (notify). The search
+//! takes only candidates by name from the index (`candidates`); the other conditions and the very existence of the
+//! file are checked by `search.rs` — a stale entry gives no false result.
 
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
@@ -22,10 +22,10 @@ const F_DIR: u8 = 1;
 const F_HID: u8 = 2;
 const F_DEAD: u8 = 4;
 const REPARSE: u32 = 0x400;
-/// Теки в корені диска, які не індексуються.
+/// Folders in the root of a drive that are not indexed.
 const SKIP_TOP: [&str; 2] = ["$recycle.bin", "system volume information"];
 const MAGIC: &[u8; 8] = b"TEKAIDX1";
-/// Найбільше нових елементів з однієї події (перенесена велика тека) — далі повний обхід диска.
+/// The greatest number of new items from one event (a big folder moved in) — above it, a full walk of the drive.
 const MAX_SUBTREE: usize = 200_000;
 
 #[derive(Clone, Copy)]
@@ -36,14 +36,14 @@ struct Rec {
     flags: u8,
 }
 
-/// Індекс однієї теки-кореня (зазвичай диска). Батько завжди має менший номер, ніж його вміст.
+/// The index of one root folder (usually a drive). A parent always has a smaller number than its content.
 struct Vol {
     root: PathBuf,
-    /// Корінь без «\» у кінці («C:», «E:\Claude»).
+    /// The root without a “\” at the end (“C:”, “E:\Claude”).
     root_s: String,
     recs: Vec<Rec>,
     names: Vec<u8>,
-    /// хеш (батько, назва малими) → номер запису
+    /// hash of (parent, lowercase name) → entry number
     map: HashMap<u64, u32>,
     built: u64,
     live: usize,
@@ -85,7 +85,7 @@ impl Vol {
         std::str::from_utf8(&self.names[r.off as usize..r.off as usize + r.len as usize]).unwrap_or("")
     }
 
-    /// Частина шляху після кореня («» — сам корінь); None — шлях не в цьому корені.
+    /// The part of a path after the root (“” — the root itself); None — the path is not in this root.
     fn rel<'a>(&self, path: &'a str) -> Option<&'a str> {
         let p = path.trim_end_matches('\\');
         let head = p.get(..self.root_s.len())?;
@@ -106,8 +106,8 @@ impl Vol {
         (r.parent == parent && same_name(self.name(i), name)).then_some(i)
     }
 
-    /// Додати запис. Повертає номер і чи він новий. None — індекс переповнено.
-    /// Видалений запис не оживає — створюється новий: інакше разом з текою «повернувся» б її старий вміст.
+    /// Add an entry. Returns the number and whether it is new. None — the index is full. A deleted entry is not
+    /// revived — a new one is created: otherwise the old content of a folder would “come back” together with it.
     fn add(&mut self, parent: u32, name: &str, flags: u8) -> Option<(u32, bool)> {
         if let Some(i) = self.child(parent, name) {
             let r = &mut self.recs[i as usize];
@@ -127,7 +127,7 @@ impl Vol {
         Some((i, true))
     }
 
-    /// Запис за відносним шляхом (NONE — корінь); None — немає такого (або видалений).
+    /// An entry by its relative path (NONE — the root); None — there is none (or it was deleted).
     fn resolve(&self, rel: &str) -> Option<u32> {
         let mut cur = NONE;
         for part in rel.split('\\').filter(|p| !p.is_empty()) {
@@ -154,7 +154,7 @@ impl Vol {
         PathBuf::from(s)
     }
 
-    /// Додати елемент за повним шляхом (відсутні теки на шляху створюються як звичайні теки).
+    /// Add an item by its full path (missing folders on the path are created as ordinary folders).
     fn add_path(&mut self, path: &Path, flags: u8) -> bool {
         let s = path.to_string_lossy();
         let Some(rel) = self.rel(&s) else { return false };
@@ -190,7 +190,7 @@ impl Vol {
     }
 }
 
-/// Обійти теку `start` (її запис — `parent`) і додати все знайдене. false — перервано.
+/// Walk the folder `start` (its entry is `parent`) and add everything found. false — interrupted.
 fn scan_into(vol: &mut Vol, parent: u32, start: PathBuf, abort: &dyn Fn() -> bool) -> bool {
     let mut queue: VecDeque<(u32, PathBuf)> = VecDeque::new();
     queue.push_back((parent, start));
@@ -225,7 +225,7 @@ fn build(root: &Path, abort: &dyn Fn() -> bool) -> Option<Vol> {
     Some(v)
 }
 
-/// Корінь індексу, що покриває шлях (найдовший).
+/// The index root that covers a path (the longest one).
 fn covering<'a>(vols: &'a [Vol], path: &str) -> Option<(&'a Vol, u32)> {
     let mut best: Option<(&Vol, u32)> = None;
     for v in vols {
@@ -240,13 +240,13 @@ fn covering<'a>(vols: &'a [Vol], path: &str) -> Option<(&'a Vol, u32)> {
     best
 }
 
-/// Кандидати з індексу: елементи під `root`, для яких `pred(назва, це_тека)` істинне.
-/// Вміст прихованих тек пропускається, якщо `hidden` хибне (як у звичайному пошуку).
+/// Candidates from the index: items under `root` for which `pred(name, is_folder)` is true. The content of hidden
+/// folders is skipped if `hidden` is false (as in an ordinary search).
 fn candidates_in(vols: &[Vol], root: &Path, recursive: bool, hidden: bool, cancel: &AtomicBool, pred: &mut dyn FnMut(&str, bool) -> bool) -> Option<Vec<PathBuf>> {
     let s = root.to_string_lossy();
     let (v, base) = covering(vols, &s)?;
     let n = v.recs.len();
-    // 0 — поза текою пошуку, 1 — видимий, 2 — у прихованій теці або прихований сам
+    // 0 — outside the search folder, 1 — visible, 2 — in a hidden folder or hidden itself
     let mut st = vec![0u8; n];
     let mut hits = Vec::new();
     for i in 0..n {
@@ -290,7 +290,7 @@ fn apply_ops(vols: &mut [Vol], ops: &[Op]) {
             Op::Add(p, _) | Op::Del(p) => p,
         };
         let s = p.to_string_lossy();
-        // найдовший корінь, що містить шлях
+        // the longest root that contains the path
         let Some(v) = vols.iter_mut().filter(|v| v.rel(&s).is_some()).max_by_key(|v| v.root_s.len()) else { continue };
         match op {
             Op::Add(p, f) => {
@@ -303,7 +303,8 @@ fn apply_ops(vols: &mut [Vol], ops: &[Op]) {
     }
 }
 
-/// Операції для нового шляху: сам елемент і (для теки) її вміст. true у другому значенні — тека завелика.
+/// Operations for a new path: the item itself and (for a folder) its content. true in the second value — the folder
+/// is too big.
 fn ops_for_new(path: &Path, out: &mut Vec<Op>) -> bool {
     let Ok(md) = std::fs::symlink_metadata(path) else { return false };
     let a = md.file_attributes();
@@ -401,7 +402,7 @@ fn decode(b: &[u8]) -> Option<Vec<Vol>> {
     Some(vols)
 }
 
-// ───────────── спільний стан і фоновий потік ─────────────
+// ───────────── shared state and the background thread ─────────────
 
 enum Msg {
     Fs(notify::Event),
@@ -417,16 +418,16 @@ struct State {
 }
 
 static STATE: RwLock<State> = RwLock::new(State { vols: Vec::new(), tx: None, file: None, scanning: None });
-/// Покоління налаштувань: потік старого покоління завершується.
+/// Generation of the settings: the thread of an old generation ends.
 static GEN: AtomicU64 = AtomicU64::new(0);
 static SCANNED: AtomicU64 = AtomicU64::new(0);
 
-/// Стан індексу для показу в налаштуваннях і панелі пошуку.
+/// State of the index for showing in the settings and the search panel.
 pub struct Status {
     pub on: bool,
-    /// (корінь, кількість елементів, час побудови — секунди Unix)
+    /// (root, number of items, build time — Unix seconds)
     pub vols: Vec<(String, usize, u64)>,
-    /// Що зараз обходиться й скільки вже знайдено.
+    /// What is being walked now and how many items have been found.
     pub scanning: Option<(String, u64)>,
     pub file_size: u64,
 }
@@ -445,20 +446,21 @@ pub fn enabled() -> bool {
     STATE.read().unwrap().tx.is_some()
 }
 
-/// Кандидати з індексу; None — тека не в індексі (ще не збудовано або інший диск): шукати обходом.
+/// Candidates from the index; None — the folder is not in the index (not built yet or another drive): search by
+/// walking.
 pub fn candidates(root: &Path, recursive: bool, hidden: bool, cancel: &AtomicBool, pred: &mut dyn FnMut(&str, bool) -> bool) -> Option<Vec<PathBuf>> {
     let st = STATE.read().unwrap();
     candidates_in(&st.vols, root, recursive, hidden, cancel, pred)
 }
 
-/// Збудувати індекс заново (кнопка в налаштуваннях).
+/// Build the index anew (the button in the settings).
 pub fn rebuild() {
     if let Some(tx) = &STATE.read().unwrap().tx {
         let _ = tx.send(Msg::Rescan);
     }
 }
 
-/// Теки, які індексуються: вибрані в налаштуваннях або всі локальні незнімні диски.
+/// Folders that are indexed: those chosen in the settings or all local non-removable drives.
 pub fn roots_of(chosen: &[String]) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = chosen.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).map(PathBuf::from).collect();
     if v.is_empty() {
@@ -468,15 +470,15 @@ pub fn roots_of(chosen: &[String]) -> Vec<PathBuf> {
 }
 
 pub fn fixed_drives() -> Vec<PathBuf> {
-    crate::win::drives().into_iter().filter(|d| matches!(d.kind, crate::win::DriveKind::Ssd | crate::win::DriveKind::Hdd)).map(|d| d.root).collect()
+    crate::win::drives_known().into_iter().filter(|d| matches!(d.kind, crate::win::DriveKind::Ssd | crate::win::DriveKind::Hdd)).map(|d| d.root).collect()
 }
 
-/// Застосувати налаштування (запуск програми й «Застосувати»): файл індексу — поруч з exe.
+/// Apply the settings (at start-up and on “Apply”): the index file is next to the exe.
 pub fn apply_prefs(on: bool, chosen: &[String], refresh: bool) {
     configure(on, roots_of(chosen), refresh, Some(crate::config::path().with_file_name("teka-index.dat")));
 }
 
-/// Увімкнути/вимкнути індекс. Вимкнений: пам'ять звільняється, файл індексу видаляється.
+/// Turn the index on/off. When off: the memory is freed, the index file is deleted.
 pub fn configure(on: bool, roots: Vec<PathBuf>, refresh: bool, file: Option<PathBuf>) {
     let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
     let mut st = STATE.write().unwrap();
@@ -540,7 +542,7 @@ fn worker(gen: u64, roots: Vec<PathBuf>, refresh: bool, file: Option<PathBuf>, t
         }
         st.vols = loaded;
     }
-    // стеження починається до обходу: зміни під час обходу чекають у каналі й застосовуються після нього
+    // watching starts before the walk: changes during the walk wait in the channel and are applied after it
     let wtx = tx.clone();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         if let Ok(ev) = res {
@@ -598,7 +600,7 @@ fn worker(gen: u64, roots: Vec<PathBuf>, refresh: bool, file: Option<PathBuf>, t
             }
             Err(RecvTimeoutError::Timeout) => {}
         }
-        // пропущені події (переповнений буфер Windows) — повний обхід, але не частіше ніж раз на 10 хв
+        // missed events (an overflowed Windows buffer) — a full walk, but no more than once in 10 min
         if overflow && last_full.elapsed() > Duration::from_secs(600) {
             full = true;
         }
@@ -621,7 +623,7 @@ fn worker(gen: u64, roots: Vec<PathBuf>, refresh: bool, file: Option<PathBuf>, t
     }
 }
 
-/// Подія стеження → операції над індексом. true — тека завелика, потрібен повний обхід.
+/// A watch event → operations on the index. true — the folder is too big, a full walk is needed.
 fn ops_of(ev: &notify::Event, out: &mut Vec<Op>) -> bool {
     use notify::event::{EventKind, ModifyKind, RenameMode};
     let mut big = false;
@@ -637,7 +639,7 @@ fn ops_of(ev: &notify::Event, out: &mut Vec<Op>) -> bool {
             big |= ops_for_new(&ev.paths[1], out);
         }
         EventKind::Modify(ModifyKind::Name(_)) => {
-            // невідомий бік перейменування: є на диску — додати, немає — прибрати
+            // an unknown side of a rename: it is on disk — add, it is not — remove
             for p in &ev.paths {
                 if p.symlink_metadata().is_ok() {
                     big |= ops_for_new(p, out);
@@ -684,19 +686,19 @@ mod tests {
         let mut vols = vec![build(&d, &|| false).unwrap()];
         assert_eq!(vols[0].live, 7);
         assert_eq!(names(&vols, &d, true, "звіт"), ["docs\\звіт про рік.txt", "Фото\\2024\\Звіт.TXT"]);
-        // тека пошуку всередині індексу; без підтек — лише її вміст
+        // the search folder is inside the index; without subfolders — only its content
         assert_eq!(names(&vols, &d.join("Фото"), true, "звіт"), ["2024\\Звіт.TXT"]);
         assert!(names(&vols, &d.join("Фото"), false, "звіт").is_empty());
         assert_eq!(names(&vols, &d.join("Фото"), false, "море"), ["море.jpg"]);
-        // регістр теки пошуку не має значення
+        // the case of the search folder does not matter
         let any = AtomicBool::new(false);
         assert_eq!(candidates_in(&vols, &d.join("фото"), false, false, &any, &mut |n, _| n.contains("море")).unwrap().len(), 1);
-        // тека поза індексом і тека, якої в індексі немає
+        // a folder outside the index and a folder the index does not have
         let no = AtomicBool::new(false);
         assert!(candidates_in(&vols, Path::new("Q:\\немає"), true, false, &no, &mut |_, _| true).is_none());
         assert!(candidates_in(&vols, &d.join("нова"), true, false, &no, &mut |_, _| true).is_none());
 
-        // зміни на диску: новий файл у новій теці, перейменування, видалення теки
+        // changes on disk: a new file in a new folder, a rename, deleting a folder
         std::fs::create_dir_all(d.join("нова\\глибше")).unwrap();
         std::fs::write(d.join("нова\\глибше\\звіт2.txt"), b"1").unwrap();
         let mut ops = Vec::new();
@@ -708,12 +710,12 @@ mod tests {
         assert_eq!(names(&vols, &d, true, "звіт"), ["нова\\глибше\\звіт2.txt"]);
         assert_eq!(names(&vols, &d, true, "підсумок"), ["docs\\підсумок.txt"]);
         assert!(names(&vols, &d, true, "море").is_empty());
-        // тека повернулася: з нею — лише те, що додано знову, а не її старий вміст
+        // the folder came back: with it — only what was added again, not its old content
         apply_ops(&mut vols, &[Op::Add(d.join("Фото"), F_DIR), Op::Add(d.join("Фото\\море.jpg"), 0)]);
         assert_eq!(names(&vols, &d, true, "море"), ["Фото\\море.jpg"]);
         assert_eq!(names(&vols, &d, true, "звіт"), ["нова\\глибше\\звіт2.txt"]);
 
-        // збереження й читання
+        // saving and reading
         let back = decode(&encode(&vols)).unwrap();
         assert_eq!(back[0].live, vols[0].live);
         assert_eq!(names(&back, &d, true, "звіт"), ["нова\\глибше\\звіт2.txt"]);
@@ -731,10 +733,10 @@ mod tests {
         let vols = [v];
         let no = AtomicBool::new(false);
         let count = |root: &Path, hidden| candidates_in(&vols, root, true, hidden, &no, &mut |n, _| n.contains("jpg") || n.contains("TXT")).unwrap().len();
-        // вміст прихованої теки не видно, поки приховані не показуються
+        // the content of a hidden folder is not visible while hidden ones are not shown
         assert_eq!(count(&d, false), 0);
         assert_eq!(count(&d, true), 2);
-        // але якщо шукати просто в прихованій теці — видно (як і під час звичайного обходу)
+        // but if the search is right in the hidden folder — it is visible (as in an ordinary walk)
         assert_eq!(count(&d.join("Фото"), false), 2);
         let _ = std::fs::remove_dir_all(&d);
     }

@@ -1,5 +1,5 @@
-//! Дії навігації й вкладок: переходи, відкриття, історія, вкладки й групи вкладок, обране, пов'язані панелі.
-//! Обробник для `App::apply` (0.32): повертає дію назад, якщо вона не з цієї теми.
+//! Navigation and tab actions: moving, opening, history, tabs and tab groups, favorites, linked panes. A handler for
+//! `App::apply` (0.32): returns the action back if it is not about this topic.
 
 use super::*;
 
@@ -43,10 +43,10 @@ impl App {
                     if s.len() == 2 && s.ends_with(':') {
                         path = PathBuf::from(format!("{s}\\"));
                     }
-                    if path.is_dir() {
+                    if win::is_dir_quick(&path).unwrap_or_else(|| path.extension().is_none() || path.is_dir()) {
                         self.tab_mut(i).navigate(Loc::Dir(path));
                     } else if path.is_file() && self.image_viewer && crate::imaging::is_image(&path) {
-                        // фото за шляхом — у вбудованому переглядачі (з фото тієї ж теки)
+                        // a photo given by its path — in the built-in viewer (with the photos of the same folder)
                         if let Some(dir) = path.parent() {
                             self.tab_mut(i).navigate(Loc::Dir(dir.to_path_buf()));
                             self.ensure_loaded();
@@ -59,12 +59,10 @@ impl App {
                     } else if path.is_file() && crate::archive::is_archive(&path) {
                         self.tab_mut(i).navigate(Loc::Archive(path, String::new()));
                     } else if let Some((arc, inner)) = crate::archive::virtual_parts(&path) {
-                        // шлях усередині архіву: «…\архів.zip\тека»
+                        // a path inside an archive: “…\archive.zip\folder”
                         self.tab_mut(i).navigate(Loc::Archive(arc, inner));
                     } else if path.is_file() {
-                        if let Err(e) = win::open(&path) {
-                            self.status(e);
-                        }
+                        win::open_bg(move || Ok(path));
                     } else {
                         self.status(crate::tr!("Шлях не знайдено: {s}", s));
                     }
@@ -113,9 +111,31 @@ impl App {
                 self.active = i;
                 self.tab_mut(i).go_up();
             }
+            Action::NetMap(share) => self.dialog = Some(Dialog::NetMap(Box::new(crate::netmap::MapDlg::new(share.as_deref())))),
+            Action::NetUnmap(None) => self.dialog = Some(Dialog::NetUnmap(Box::new(crate::netmap::UnmapDlg::new()))),
+            Action::NetUnmap(Some(root)) => {
+                std::thread::spawn(move || {
+                    if let Err(e) = win::unmap_drive(&root, false) {
+                        win::push_open_error(crate::model::io_err(&e));
+                    }
+                });
+            }
+            Action::NetLogin(i) => {
+                if let Loc::Dir(d) = self.tab(i).loc.clone() {
+                    let owner = win::active_window();
+                    std::thread::spawn(move || {
+                        win::com_init();
+                        match win::net_login(&d, owner) {
+                            Ok(()) => win::net_changed(), // folders that could not be read will be read again
+                            Err(e) if e.raw_os_error() == Some(1223) => {} // the user changed their mind
+                            Err(e) => win::push_open_error(crate::model::io_err(&e)),
+                        }
+                    });
+                }
+            }
             Action::Refresh(i) => {
                 if let Loc::Search(_, id) = &self.tab(i).loc {
-                    // пошук запуститься заново в poll_searches
+                    // the search will start again in poll_searches
                     let id = *id;
                     self.searches.remove(&id);
                     return None;
@@ -136,15 +156,17 @@ impl App {
                 }
                 if is_dir {
                     self.tab_mut(i).navigate(Loc::Archive(z, inner));
+                } else if crate::docview::open_in_teka(&self.nav, &path) {
+                    // text, PDF, Office — view without extracting anything (0.46)
+                    self.apply(Action::ViewImage(i, path), ctx);
                 } else {
-                    match crate::archive::extract_temp(&z, &inner) {
-                        Ok(f) => {
-                            if let Err(e) = win::open(&f) {
-                                self.status(e);
-                            }
-                        }
-                        Err(e) => self.status(e),
-                    }
+                    // in the queue, not silently: extracting a big file takes long, and it is visible that work goes
+                    // on
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    self.jobs.submit_net(crate::tr!("Відкриття «{name}»", name), move || {
+                        win::com_init();
+                        win::open(&crate::archive::extract_temp(&z, &inner)?).map(|_| None)
+                    });
                 }
             }
             Action::Open(i, path, is_dir) if matches!(self.tab(i).loc, Loc::Ftp(..)) => {
@@ -153,10 +175,10 @@ impl App {
                         self.tab_mut(i).navigate(Loc::Ftp(site.base, dir));
                     }
                 } else {
-                    // завантажити в тимчасову теку й відкрити
+                    // download into a temporary folder and open
                     let tmp = std::env::temp_dir().join("teka-ftp").join(format!("{}", Instant::now().elapsed().as_nanos() ^ std::process::id() as u128));
                     let name = path.to_string_lossy().rsplit('/').next().unwrap_or(crate::i18n::t("файл")).to_string();
-                    self.jobs.submit(crate::tr!("Відкриття «{name}» з FTP", name), move || {
+                    self.jobs.submit_net(crate::tr!("Відкриття «{name}» з FTP", name), move || {
                         std::fs::create_dir_all(&tmp).map_err(|e| io_err(&e))?;
                         crate::ftp::download(&[(path, false)], &tmp)?;
                         win::open(&tmp.join(&name))?;
@@ -170,22 +192,33 @@ impl App {
                     self.status(e);
                 }
             }
-            Action::Open(i, path, false) if self.nav.view_docs && !crate::imaging::is_image(&path) && !crate::archive::is_archive(&path) && !crate::docview::runs_on_open(&path) && crate::docview::viewable(&path) => {
+            // a document in the built-in viewer — by the groups and extension lists in the settings (0.44.8)
+            Action::Open(i, path, false) if crate::docview::open_in_teka(&self.nav, &path) => {
                 self.apply(Action::ViewImage(i, path), ctx);
             }
-            Action::Open(i, path, false) if self.image_viewer && crate::imaging::is_image(&path) => {
+            Action::Open(i, path, false) if self.image_viewer && crate::imaging::is_image(&path) && crate::docview::forced(&self.nav, &path).is_none() => {
                 self.apply(Action::ViewImage(i, path), ctx);
             }
-            Action::Open(i, path, false) if self.nav.archives_as_folders && crate::archive::is_archive(&path) => {
+            Action::Open(i, path, false) if self.nav.archives_as_folders && crate::archive::is_archive(&path) && crate::docview::forced(&self.nav, &path).is_none() => {
                 self.active = i;
                 self.tab_mut(i).navigate(Loc::Archive(path, String::new()));
             }
+            Action::Open(_, path, false) if !self.nav.archives_as_folders && !self.nav.archive_app.is_empty() && crate::archive::is_common(&path) && crate::docview::forced(&self.nav, &path).is_none() => {
+                win::open_with_bg(PathBuf::from(&self.nav.archive_app), path);
+            }
+            Action::Open(_, path, false) if crate::network::is_device(&path) => crate::network::open_device(&path),
             Action::Open(i, path, is_dir) => {
                 if is_dir {
                     self.active = i;
                     self.tab_mut(i).navigate(Loc::Dir(path));
-                } else if let Err(e) = win::open(&path) {
-                    self.status(e);
+                } else if win::is_net_path(&path) {
+                    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    self.jobs.submit_net(crate::tr!("Відкриття «{name}»", name), move || {
+                        win::com_init();
+                        win::open(&path).map(|_| None)
+                    });
+                } else {
+                    win::open_bg(move || Ok(path));
                 }
             }
             Action::AddFavorite(path) => {
@@ -211,6 +244,8 @@ impl App {
                     Loc::Collection(_) => String::new(),
                     Loc::Archive(z, _) => z.to_string_lossy().into_owned(),
                     Loc::Ftp(b, p) => format!("{b}{p}"),
+                    Loc::Recycle => String::new(),
+                    Loc::Network(s) => s.clone().unwrap_or_else(|| "\\\\".into()),
                 });
                 t.focus_path_edit = true;
             }
@@ -227,7 +262,10 @@ impl App {
                     self.linked = false;
                 }
             }
-            Action::OpenRecycleBin => win::open_recycle_bin(),
+            Action::OpenRecycleBin => {
+                let a = self.active;
+                self.tab_mut(a).navigate(Loc::Recycle);
+            }
             Action::StartTabLabel(pane, idx) => {
                 if let Some(t) = self.panes[pane].tabs.get(idx) {
                     let text = if t.label.is_empty() { t.loc.title() } else { t.label.clone() };
@@ -334,15 +372,24 @@ impl App {
                     let pane = &mut self.panes[fp];
                     let t = pane.tabs.remove(fi);
                     let to = if ti > fi { ti - 1 } else { ti };
-                    pane.tabs.insert(to.min(pane.tabs.len()), t);
+                    let s = t.stack;
+                    let to = to.min(pane.tabs.len());
+                    pane.tabs.insert(to, t);
+                    // stays in the stack only if it was put next to another tab of the same stack
+                    if s != 0 && ![to.wrapping_sub(1), to + 1].iter().any(|&k| pane.tabs.get(k).is_some_and(|x| x.stack == s)) {
+                        pane.tabs[to].stack = 0;
+                    }
                     pane.active = to.min(pane.tabs.len() - 1);
+                    pane.normalize_stacks();
                 } else {
                     if self.panes[fp].tabs.len() == 1 {
                         self.status(crate::i18n::t("Остання вкладка панелі — щоб перенести, спершу відкрийте ще одну"));
                         return None;
                     }
                     let src = &mut self.panes[fp];
-                    let t = src.tabs.remove(fi);
+                    let mut t = src.tabs.remove(fi);
+                    // stack numbers are separate in each pane
+                    t.stack = 0;
                     if src.active > fi || src.active >= src.tabs.len() {
                         src.active = src.active.saturating_sub(1);
                     }
@@ -355,12 +402,103 @@ impl App {
                 self.active = tp;
                 self.save_config();
             }
+            Action::MoveStack { from: (fp, fi), to: (tp, ti) } => {
+                let Some(r) = self.panes.get(fp).and_then(|p| p.stack_range(fi)) else {
+                    self.apply(Action::MoveTab { from: (fp, fi), to: (tp, ti) }, ctx);
+                    return None;
+                };
+                if fp == tp && ti >= r.start && ti <= r.end {
+                    return None;
+                }
+                if fp != tp && r.len() == self.panes[fp].tabs.len() {
+                    self.status(crate::i18n::t("Остання вкладка панелі — щоб перенести, спершу відкрийте ще одну"));
+                    return None;
+                }
+                let shown = self.panes[fp].tabs[fi].uid;
+                let src_active = self.panes[fp].tab().uid;
+                let mut moved: Vec<Tab> = self.panes[fp].tabs.drain(r.clone()).collect();
+                if fp == tp {
+                    let pane = &mut self.panes[fp];
+                    let to = if ti > r.start { ti - r.len() } else { ti }.min(pane.tabs.len());
+                    for (k, t) in moved.into_iter().enumerate() {
+                        pane.tabs.insert(to + k, t);
+                    }
+                    pane.active = pane.tabs.iter().position(|t| t.uid == shown).unwrap_or(0);
+                } else {
+                    let src = &mut self.panes[fp];
+                    src.active = src.tabs.iter().position(|t| t.uid == src_active).unwrap_or(r.start.min(src.tabs.len() - 1));
+                    let dst = &mut self.panes[tp];
+                    let id = dst.new_stack_id();
+                    let to = ti.min(dst.tabs.len());
+                    for (k, mut t) in moved.drain(..).enumerate() {
+                        t.stack = id;
+                        dst.tabs.insert(to + k, t);
+                    }
+                    dst.active = dst.tabs.iter().position(|t| t.uid == shown).unwrap_or(to);
+                    self.dual = true;
+                }
+                self.active = tp;
+                self.save_config();
+            }
+            Action::StackTab { from: (fp, fi), onto: (tp, ti) } => {
+                if (fp == tp && fi == ti) || fi >= self.panes[fp].tabs.len() || ti >= self.panes[tp].tabs.len() {
+                    return None;
+                }
+                if fp != tp && self.panes[fp].tabs.len() == 1 {
+                    self.status(crate::i18n::t("Остання вкладка панелі — щоб перенести, спершу відкрийте ще одну"));
+                    return None;
+                }
+                let target = self.panes[tp].tabs[ti].uid;
+                let id = match self.panes[tp].tabs[ti].stack {
+                    0 => self.panes[tp].new_stack_id(),
+                    s => s,
+                };
+                self.panes[tp].tabs[ti].stack = id;
+                let mut t = self.panes[fp].tabs.remove(fi);
+                if fp != tp {
+                    let src = &mut self.panes[fp];
+                    if src.active > fi || src.active >= src.tabs.len() {
+                        src.active = src.active.saturating_sub(1);
+                    }
+                    self.dual = true;
+                }
+                t.stack = id;
+                let pane = &mut self.panes[tp];
+                let at = pane.tabs.iter().position(|x| x.uid == target).unwrap_or(0);
+                let end = pane.stack_range(at).map_or(at + 1, |r| r.end);
+                pane.tabs.insert(end, t);
+                pane.active = end;
+                pane.normalize_stacks();
+                self.active = tp;
+                self.save_config();
+            }
+            Action::UnstackTab(i, t) => {
+                let pane = &mut self.panes[i];
+                if let Some(r) = pane.stack_range(t) {
+                    let mut tab = pane.tabs.remove(t);
+                    tab.stack = 0;
+                    let to = r.end - 1;
+                    pane.tabs.insert(to, tab);
+                    pane.active = to;
+                    pane.normalize_stacks();
+                    self.save_config();
+                }
+            }
+            Action::DissolveStack(i, t) => {
+                let pane = &mut self.panes[i];
+                if let Some(r) = pane.stack_range(t) {
+                    for k in r {
+                        pane.tabs[k].stack = 0;
+                    }
+                    self.save_config();
+                }
+            }
             Action::RestoreTab => match self.closed_tabs.pop() {
                 Some((i, loc)) => self.apply(Action::NewTab(i, loc), ctx),
                 None => self.status(crate::i18n::t("Немає закритих вкладок")),
             },
             Action::QuickSearch(text) => {
-                // шукати там, що відкрито в активній панелі; результат — у ній же
+                // search what is open in the active pane; the result goes to the same pane
                 let mut roots = self.search_roots(p);
                 if roots.is_empty() {
                     self.status(crate::i18n::t("У цьому місці пошук за назвою недоступний — відкрийте теку або «Цей ПК»"));
@@ -374,7 +512,7 @@ impl App {
                 spec.flat = false;
                 spec.kind = crate::search::Kind::Any;
                 spec.name = text;
-                spec.everything = crate::search::es_exe().is_some() && !crate::findex::enabled();
+                spec.everything = self.nav.use_everything && crate::everything::running();
                 spec.own_index = crate::findex::enabled();
                 self.quick_search.clear();
                 self.apply(Action::StartSearch(spec), ctx);

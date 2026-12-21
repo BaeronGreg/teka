@@ -1,5 +1,5 @@
-//! Копіювання/переміщення з фільтром: з вибраних файлів і тек
-//! переносяться лише файли, що підходять за шаблоном, розміром і датою; структура тек зберігається.
+//! Copying/moving with a filter: of the selected files and folders only the files matching the pattern, size and
+//! date are transferred; the folder structure is kept.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -12,20 +12,20 @@ use crate::pane::wild_match;
 
 #[derive(Clone)]
 pub struct CopyFilter {
-    /// Шаблони через «;» (`*.jpg;*.png`); порожньо — усі файли.
+    /// Patterns separated by “;” (`*.jpg;*.png`); empty — all files.
     pub pattern: String,
-    /// Виключити за шаблоном.
+    /// Exclude by a pattern.
     pub exclude: String,
     pub min_kb: String,
     pub max_kb: String,
-    /// Змінені за останні N днів (порожньо — будь-коли).
+    /// Changed within the last N days (empty — any time).
     pub days: String,
     pub mv: bool,
-    /// Зберегти структуру тек (інакше — усе в одну теку).
+    /// Keep the folder structure (otherwise — everything into one folder).
     pub structure: bool,
     pub first: bool,
     pub err: Option<String>,
-    /// Фільтр з бібліотеки (замість простих полів): (назва, умови).
+    /// A filter from the library (instead of the simple fields): (name, conditions).
     pub lib: Option<(String, crate::filters::Node)>,
 }
 
@@ -45,7 +45,7 @@ impl CopyFilter {
         }
     }
 
-    /// Пари (файл, тека призначення) для `sel` → `dest`.
+    /// Pairs (file, destination folder) for `sel` → `dest`.
     pub fn collect(&self, sel: &[PathBuf], dest: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
         let pats = split(&self.pattern);
         let excl = split(&self.exclude);
@@ -94,7 +94,7 @@ impl CopyFilter {
             if s.file_name().is_some_and(|n| excluded(&n.to_string_lossy())) {
                 continue;
             }
-            // тека: обійти, зберігаючи шлях відносно батька вибраної теки
+            // a folder: walk it, keeping the path relative to the parent of the selected folder
             let base = s.parent().unwrap_or(s);
             let mut stack = vec![s.clone()];
             while let Some(d) = stack.pop() {
@@ -119,7 +119,7 @@ impl CopyFilter {
         Ok(out)
     }
 
-    /// Вміст діалогу: Some(true) — виконати, Some(false) — скасувати.
+    /// Content of the dialog: Some(true) — run, Some(false) — cancel.
     pub fn ui(&mut self, ui: &mut Ui, count: usize, dest: &Path, filters: &[crate::filters::Filter]) -> Option<bool> {
         let mut out = None;
         let mut enter = false;
@@ -193,7 +193,7 @@ fn split(s: &str) -> Vec<String> {
     s.split(';').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect()
 }
 
-/// Перенести пари (файл, тека) через `copier` теками призначення; Undo — спільний.
+/// Transfer pairs (file, folder) through `copier` by destination folders; the Undo is shared.
 pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool) -> Result<Option<Undo>, String> {
     let mut groups: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
     for (s, d) in items {
@@ -204,7 +204,7 @@ pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool) -> Result<Option<Undo>, Str
     let mut errs = Vec::new();
     for (dest, files) in groups {
         if !dest.exists() {
-            // найвища тека, якої ще не було, — для Ctrl+Z
+            // the topmost folder that did not exist yet — for Ctrl+Z
             let top = dest.ancestors().take_while(|a| !a.exists()).last().map(Path::to_path_buf);
             std::fs::create_dir_all(&dest).map_err(|e| crate::model::io_err(&e))?;
             if let Some(t) = top {
@@ -264,7 +264,7 @@ mod tests {
         assert!(!dest.join("фото").join("c.txt").exists());
         assert!(!dest.join("tmp").exists());
         assert!(dest.join("e.jpg").exists());
-        // Ctrl+Z приберe теку «фото» цілком і e.jpg
+        // Ctrl+Z will remove the whole folder “фото” and e.jpg
         match undo {
             Some(Undo::Recycle(v)) => {
                 assert!(v.contains(&dest.join("фото")) && v.contains(&dest.join("e.jpg")) && v.len() == 2, "{v:?}");

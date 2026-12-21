@@ -1,5 +1,5 @@
-//! Дрібні інструменти: атрибути й дати, посилання/ярлики, розбиття й об'єднання файлів,
-//! зведення типів, експорт списку, мітки.
+//! Small tools: attributes and dates, links/shortcuts, splitting and joining files, a summary of types, exporting
+//! the list, labels.
 
 use std::io::{Read, Write};
 use std::os::windows::fs::MetadataExt;
@@ -12,10 +12,10 @@ use crate::jobs::Undo;
 use crate::model::{fmt_size, fmt_time, Entry};
 use crate::win;
 
-// ---------------------------------------------------------------- мітки
+// ---------------------------------------------------------------- labels
 
-/// Типові кольорові мітки (індекс + 1 зберігається в налаштуваннях; 0 — без мітки).
-/// Поточні (з власними назвами й кольорами) — `labels()`.
+/// Default colour labels (index + 1 is stored in the settings; 0 — no label). The current ones (with own names and
+/// colours) are `labels()`.
 pub const LABELS: [(&str, Color32); 7] = [
     ("Червона", Color32::from_rgb(235, 80, 80)),
     ("Помаранчева", Color32::from_rgb(245, 150, 60)),
@@ -26,36 +26,36 @@ pub const LABELS: [(&str, Color32); 7] = [
     ("Сіра", Color32::from_rgb(150, 150, 150)),
 ];
 
-/// Власні назви й кольори міток («Налаштування → Визначення міток»).
-/// Значки стану (на додачу до кольорових міток): значок і назва; номер у базі — індекс + 1.
-/// Перше поле — назва значка з набору меню (`menuicons`), друге — назва стану.
+/// Own names and colours of labels (“Settings → Label definitions”).
+/// Status icons (in addition to the colour labels): the icon and the name; the number in the database is index + 1.
+/// The first field is the name of an icon of the menu set (`menuicons`), the second one is the name of the status.
 pub const STATUSES: [(&str, &str); 6] = [("flag", "Прапорець"), ("star-filled", "Важливе"), ("check", "Готово"), ("circle-help", "Питання"), ("hourglass", "В роботі"), ("x", "Відхилено")];
-/// Кольори значків стану (у тому ж порядку).
+/// Colours of the status icons (in the same order).
 pub const STATUS_TONES: [crate::menuicons::Tone; 6] = {
     use crate::menuicons::Tone::*;
     [Red, Yellow, Green, Blue, Purple, Red]
 };
 
-/// Значок стану з набору меню і його колір (None для 0).
+/// A status icon from the menu set and its colour (None for 0).
 pub fn status_icon(s: u8) -> Option<(&'static str, crate::menuicons::Tone)> {
     let i = (s as usize).wrapping_sub(1);
     Some((STATUSES.get(i)?.0, STATUS_TONES[i]))
 }
 
-/// Назва стану (порожньо для 0).
+/// Name of a status (empty for 0).
 pub fn status_name(s: u8) -> &'static str {
     STATUSES.get((s as usize).wrapping_sub(1)).map_or("", |x| x.1)
 }
 
 static CUR_LABELS: std::sync::RwLock<[(&'static str, Color32); 7]> = std::sync::RwLock::new(LABELS);
 
-/// Поточні мітки: назва й колір (типові, якщо не змінено в налаштуваннях).
+/// The current labels: name and colour (the defaults unless changed in the settings).
 pub fn labels() -> [(&'static str, Color32); 7] {
     *CUR_LABELS.read().unwrap()
 }
 
-/// Застосувати власні визначення (порожня назва — типова). Рядки «витікають» навмисно:
-/// змінюються рідко, а `&'static str` дозволяє не чіпати всі місця, де мітки показуються.
+/// Apply own definitions (an empty name — the default). The strings are “leaked” on purpose: they change rarely, and
+/// `&'static str` lets all the places that show labels stay as they are.
 pub fn set_labels(defs: &[(String, [u8; 3])]) {
     let mut v = LABELS;
     for (i, (n, c)) in defs.iter().enumerate().take(v.len()) {
@@ -65,13 +65,14 @@ pub fn set_labels(defs: &[(String, [u8; 3])]) {
     *CUR_LABELS.write().unwrap() = v;
 }
 
-/// Номер мітки за назвою (поточною або типовою — щоб старі фільтри не ламалися після перейменування).
+/// Number of a label by its name (the current or the default one — so that old filters do not break after a
+/// renaming).
 pub fn label_by_name(n: &str) -> Option<usize> {
     labels().iter().position(|x| x.0 == n).or_else(|| LABELS.iter().position(|x| x.0 == n))
 }
 
-/// Мітка в альтернативному потоці NTFS (`файл:teka.label`): мандрує разом з файлом при
-/// перейменуванні й переміщенні будь-якою програмою (на томах NTFS).
+/// A label in an alternate NTFS stream (`file:teka.label`): it travels with the file when any program renames or
+/// moves it (on NTFS volumes).
 fn label_stream(p: &Path) -> PathBuf {
     let mut s = p.as_os_str().to_os_string();
     s.push(":teka.label");
@@ -84,8 +85,8 @@ pub fn read_label_stream(p: &Path) -> Option<u8> {
     (1..=LABELS.len() as u8).contains(&l).then_some(l)
 }
 
-/// Записати (0 — прибрати) мітку в потік; час зміни файлу відновлюється, щоб синхронізація
-/// й резервні копії не вважали файл зміненим. Помилки (FAT, лише читання, мережа) ігноруються.
+/// Write (0 — remove) the label into the stream; the modification time of the file is restored, so that
+/// synchronization and backups do not take the file for changed. Errors (FAT, read-only, network) are ignored.
 pub fn write_label_stream(p: &Path, l: u8) {
     use std::os::windows::fs::OpenOptionsExt;
     let md = std::fs::metadata(p).ok();
@@ -93,7 +94,7 @@ pub fn write_label_stream(p: &Path, l: u8) {
     if r.is_err() {
         return;
     }
-    // FILE_WRITE_ATTRIBUTES, FILE_FLAG_BACKUP_SEMANTICS (для тек)
+    // FILE_WRITE_ATTRIBUTES, FILE_FLAG_BACKUP_SEMANTICS (for folders)
     if let (Some(md), Ok(f)) = (md, std::fs::OpenOptions::new().access_mode(0x100).custom_flags(0x0200_0000).open(p)) {
         let mut t = std::fs::FileTimes::new();
         if let Ok(m) = md.modified() {
@@ -122,7 +123,7 @@ pub fn label_key(p: &Path) -> String {
     p.to_string_lossy().to_lowercase()
 }
 
-// ---------------------------------------------------------------- атрибути й дати
+// ---------------------------------------------------------------- attributes and dates
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tri {
@@ -152,7 +153,7 @@ pub struct AttrPlan {
 }
 
 impl AttrPlan {
-    /// Лише біти атрибутів одного файлу (вікно «Властивості»).
+    /// Only the attribute bits of one file (the “Properties” window).
     pub fn bits(file: PathBuf, set: u32, clear: u32) -> Self {
         AttrPlan { files: vec![file], set, clear, modified: None, created: None, recursive: false }
     }
@@ -167,7 +168,7 @@ fn time_text(t: Option<SystemTime>) -> String {
     fmt_time(t)
 }
 
-/// «дд.мм.рррр гг:хх» (локальний час) → SystemTime.
+/// “dd.mm.yyyy hh:mm” (local time) → SystemTime.
 fn parse_time(s: &str) -> Option<SystemTime> {
     let s = s.trim();
     let (date, time) = s.split_once(' ').unwrap_or((s, "00:00"));
@@ -230,10 +231,10 @@ impl AttrDlg {
             ui.add_enabled(self.created.0, TextEdit::singleline(&mut self.created.1).desired_width(160.0));
             ui.end_row();
         });
-        ui.label(RichText::new(crate::i18n::t("Формат: дд.мм.рррр гг:хх")).small().color(Color32::from_gray(140)));
+        ui.label(RichText::new(crate::i18n::t("Формат: дд.мм.рррр гг:хх")).small().color(crate::theme::pal().dim));
         ui.checkbox(&mut self.recursive, crate::i18n::t("Також для вмісту вибраних тек"));
         if let Some(e) = &self.err {
-            ui.colored_label(Color32::from_rgb(240, 110, 110), e);
+            ui.colored_label(crate::theme::pal().error, e);
         }
         ui.separator();
         let mut out = None;
@@ -299,7 +300,7 @@ pub fn apply_attrs(p: AttrPlan) -> Result<Option<Undo>, String> {
         let a = md.file_attributes();
         prev.push((t.clone(), a, md.modified().ok(), md.created().ok()));
         let na = (a | p.set) & !p.clear;
-        // «лише для читання» заважає змінювати час — тож спершу час, потім атрибути
+        // “read-only” prevents changing the time — so first the time, then the attributes
         if p.modified.is_some() || p.created.is_some() {
             if a & 0x1 != 0 {
                 win::set_attrs(t, a & !0x1)?;
@@ -311,7 +312,7 @@ pub fn apply_attrs(p: AttrPlan) -> Result<Option<Undo>, String> {
     Ok(Some(Undo::Attrs(prev)))
 }
 
-// ---------------------------------------------------------------- посилання
+// ---------------------------------------------------------------- links
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum LinkKind {
@@ -332,7 +333,7 @@ impl LinkKind {
     }
 }
 
-/// Створити посилання на кожен файл у теці `dest`. Повертає відміну (прибрати створене).
+/// Make a link to every file in the folder `dest`. Returns the undo (remove what was created).
 pub fn make_links(kind: LinkKind, files: Vec<PathBuf>, dest: PathBuf) -> Result<Option<Undo>, String> {
     let mut created = Vec::new();
     for f in &files {
@@ -366,7 +367,7 @@ pub fn make_links(kind: LinkKind, files: Vec<PathBuf>, dest: PathBuf) -> Result<
     Ok(Some(Undo::Recycle(created)))
 }
 
-// ---------------------------------------------------------------- розбиття й об'єднання
+// ---------------------------------------------------------------- splitting and joining
 
 const UNITS: [(&str, u64); 3] = [("КБ", 1 << 10), ("МБ", 1 << 20), ("ГБ", 1 << 30)];
 
@@ -410,10 +411,10 @@ impl SplitDlg {
         });
         let part = self.size.trim().replace(',', ".").parse::<f64>().ok().map(|v| (v * UNITS[self.unit].1 as f64) as u64);
         if let Some(p) = part.filter(|p| *p > 0) {
-            ui.label(RichText::new(crate::tr!("Буде частин: {}  (.001, .002, …)", total.div_ceil(p))).color(Color32::from_gray(160)));
+            ui.label(RichText::new(crate::tr!("Буде частин: {}  (.001, .002, …)", total.div_ceil(p))).color(crate::theme::pal().dim));
         }
         if let Some(e) = &self.err {
-            ui.colored_label(Color32::from_rgb(240, 110, 110), e);
+            ui.colored_label(crate::theme::pal().error, e);
         }
         ui.separator();
         let mut out = None;
@@ -469,7 +470,7 @@ pub fn split_file(file: &Path, part: u64, dest: &Path) -> Result<Option<Undo>, S
     Ok(Some(Undo::Recycle(created)))
 }
 
-/// Частини для об'єднання: за будь-якою частиною «x.001»/«x.002»… знайти всі по порядку.
+/// Parts for joining: by any part “x.001”/“x.002”… find all of them in order.
 pub fn join_parts(any: &Path) -> Option<(Vec<PathBuf>, String)> {
     let name = any.file_name()?.to_string_lossy().into_owned();
     let (base, num) = name.rsplit_once('.')?;
@@ -495,9 +496,9 @@ pub fn join_files(parts: &[PathBuf], out: &Path) -> Result<Option<Undo>, String>
     Ok(Some(Undo::Recycle(vec![out.to_path_buf()])))
 }
 
-// ---------------------------------------------------------------- зведення типів і експорт
+// ---------------------------------------------------------------- summary of types and export
 
-/// (тип, кількість, розмір), за спаданням розміру.
+/// (type, count, size), by descending size.
 pub fn type_summary(entries: &[&Entry]) -> Vec<(String, usize, u64)> {
     let mut m: std::collections::HashMap<String, (usize, u64)> = Default::default();
     for e in entries {
@@ -516,7 +517,7 @@ pub fn summary_ui(ui: &mut Ui, rows: &[(String, usize, u64)]) -> Option<String> 
     egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
         egui::Grid::new("types").num_columns(4).striped(true).spacing([16.0, 3.0]).show(ui, |ui| {
             for h in [crate::i18n::t("Тип"), crate::i18n::t("Кількість"), crate::i18n::t("Розмір"), ""] {
-                ui.label(RichText::new(h).color(Color32::from_gray(160)));
+                ui.label(RichText::new(h).color(crate::theme::pal().dim));
             }
             ui.end_row();
             for (t, n, s) in rows {
@@ -533,7 +534,7 @@ pub fn summary_ui(ui: &mut Ui, rows: &[(String, usize, u64)]) -> Option<String> 
     pick
 }
 
-/// Таблиця для експорту: заголовок + рядки.
+/// The table for the export: a header + rows.
 pub fn export_rows(entries: &[&Entry]) -> Vec<[String; 7]> {
     let mut v = vec![[
         crate::i18n::t("Назва").to_string(),
@@ -558,7 +559,7 @@ pub fn export_rows(entries: &[&Entry]) -> Vec<[String; 7]> {
     v
 }
 
-/// CSV для Excel (UTF-8 з BOM, роздільник «;»).
+/// CSV for Excel (UTF-8 with a BOM, the separator is “;”).
 pub fn write_csv(path: &Path, rows: &[[String; 7]]) -> Result<(), String> {
     let esc = |s: &str| {
         if s.contains([';', '"', '\n']) {
@@ -598,7 +599,7 @@ mod tests {
         join_files(&parts, &out).unwrap();
         assert_eq!(std::fs::read(&out).unwrap(), data);
 
-        // атрибути й дата з відміною
+        // attributes and the date with undo
         let t = parse_time("01.02.2020 03:04").unwrap();
         let undo = apply_attrs(AttrPlan { files: vec![out.clone()], set: 0x1, clear: 0, modified: Some(t), created: None, recursive: false })
             .unwrap()
@@ -609,7 +610,7 @@ mod tests {
         undo.run().unwrap();
         assert!(!std::fs::metadata(&out).unwrap().permissions().readonly());
 
-        // жорстке посилання й ярлик
+        // a hard link and a shortcut
         let sub = base.join("sub");
         std::fs::create_dir_all(&sub).unwrap();
         make_links(LinkKind::Hard, vec![out.clone()], sub.clone()).unwrap();
@@ -635,11 +636,11 @@ mod label_stream_tests {
         let before = std::fs::metadata(&p).unwrap().modified().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(30));
         write_label_stream(&p, 3);
-        // %TEMP% може бути не на NTFS — тоді потоків немає й перевіряти нічого
+        // %TEMP% may not be on NTFS — then there are no streams and nothing to check
         if let Some(l) = read_label_stream(&p) {
             assert_eq!(l, 3);
             assert_eq!(std::fs::metadata(&p).unwrap().modified().unwrap(), before, "час зміни не має змінюватися");
-            // мітка мандрує з файлом
+            // the label travels with the file
             let q = p.with_extension("moved.txt");
             std::fs::rename(&p, &q).unwrap();
             assert_eq!(read_label_stream(&q), Some(3));
@@ -658,7 +659,7 @@ mod label_defs_tests {
 
     #[test]
     fn custom_label_names_and_colors() {
-        // змінюємо лише останню мітку й одразу повертаємо (стан спільний для всіх тестів)
+        // change only the last label and bring it back at once (the state is shared by all tests)
         let mut defs: Vec<(String, [u8; 3])> = LABELS.iter().map(|(_, c)| (String::new(), [c.r(), c.g(), c.b()])).collect();
         defs[6] = ("Архів".into(), [10, 20, 30]);
         set_labels(&defs);

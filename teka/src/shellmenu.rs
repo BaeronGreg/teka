@@ -1,7 +1,7 @@
-//! Справжнє контекстне меню Провідника (IContextMenu): 7-Zip, «Надіслати», «Відкрити за допомогою»,
-//! розширення інших програм. COM-інтерфейси — з crate `windows` (IShellFolder, IContextMenu/2/3).
-//! Підменю, що заповнюються на льоту, потребують пересилання повідомлень вікна в IContextMenu2/3
-//! — для цього на час показу меню вікно програми тимчасово «підкласується» (SetWindowSubclass).
+//! The real context menu of Explorer (IContextMenu): 7-Zip, “Send to”, “Open with”, extensions of other programs.
+//! The COM interfaces come from the crate `windows` (IShellFolder, IContextMenu/2/3). Submenus that are filled on
+//! the fly need the window's messages forwarded to IContextMenu2/3 — for this the program window is temporarily
+//! subclassed while the menu is shown (SetWindowSubclass).
 
 use std::ffi::c_void;
 use std::mem::size_of;
@@ -13,7 +13,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     IContextMenu, IContextMenu2, IContextMenu3, IShellFolder, SHBindToObject, SHBindToParent, SHParseDisplayName, CMF_EXPLORE,
-    CMF_EXTENDEDVERBS, CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, GCS_VERBW,
+    CMF_EXTENDEDVERBS, CMF_NORMAL, CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, GCS_VERBW,
 };
 use windows::Win32::UI::WindowsAndMessaging::HMENU;
 
@@ -23,23 +23,29 @@ use crate::win::wide;
 
 const FIRST_ID: u32 = 1;
 const LAST_ID: u32 = 0x7FFF;
-/// Пункти «Теки» отримують ID від цього числа.
+/// Teka's items get IDs starting from this number.
 const TEKA_ID: u32 = 0x8000;
 const CMF_CANRENAME: u32 = 0x10;
 
-/// Що вибрав користувач у меню.
+/// What the Windows “Open with” submenu is called in different languages (lowercase, without “&” and dots).
+const OPEN_WITH_NAMES: &[&str] = &["відкрити за допомогою", "open with", "öffnen mit", "abrir con", "ouvrir avec", "otwórz za pomocą", "открыть с помощью"];
+
+/// What the user chose in the menu.
 pub enum Picked {
     Nothing,
-    /// Команду виконала сама оболонка.
+    /// The shell itself carried out the command.
     Invoked,
-    /// «Видалити» / «Перейменувати» з меню Windows — виконає «Тека» сама (з журналом і перейменуванням у списку).
+    /// “Delete” / “Rename” from the Windows menu — Teka carries them out itself (with the log and renaming in the
+    /// list).
     Delete,
     Rename,
-    /// Пункт «Теки».
+    /// “Properties” of one file or folder — Teka's own window (`propwin`).
+    Properties(PathBuf),
+    /// A Teka item.
     Teka(Action),
 }
 
-/// PIDL для шляху; звільняється в Drop.
+/// A PIDL for a path; freed in Drop.
 struct Pidl(*mut ITEMIDLIST);
 
 impl Pidl {
@@ -57,14 +63,14 @@ impl Drop for Pidl {
     }
 }
 
-/// IContextMenu для файлів (одна батьківська тека) або для фону теки.
+/// IContextMenu for files (one parent folder) or for the background of a folder.
 unsafe fn context_menu(hwnd: HWND, files: &[PathBuf], background: Option<&Path>) -> Result<IContextMenu, String> {
     if let Some(dir) = background {
         let p = Pidl::new(dir).ok_or(crate::i18n::t("Тека недоступна для оболонки"))?;
         let folder: IShellFolder = SHBindToObject(None, p.0, None).map_err(|_| crate::i18n::t("Не вдалося відкрити теку в оболонці").to_string())?;
         return folder.CreateViewObject(hwnd).map_err(|_| crate::i18n::t("Меню теки недоступне").into());
     }
-    // елементи мають бути з однієї батьківської теки (у дисків батька немає — це «Цей ПК»)
+    // the items must be from one parent folder (drives have no parent — that is “This PC”)
     let parent = files.first().ok_or(crate::i18n::t("Нічого не вибрано"))?.parent();
     let mut full = Vec::new();
     for f in files.iter().filter(|f| f.parent() == parent) {
@@ -78,13 +84,13 @@ unsafe fn context_menu(hwnd: HWND, files: &[PathBuf], background: Option<&Path>)
         if folder.is_none() {
             folder = Some(f);
         }
-        children.push(last); // вказує всередину `full`, живе до кінця функції
+        children.push(last); // points inside `full`, lives until the end of the function
     }
     let folder = folder.filter(|_| !children.is_empty()).ok_or(crate::i18n::t("Не вдалося отримати меню оболонки"))?;
     folder.GetUIObjectOf(hwnd, &children, None).map_err(|_| crate::i18n::t("Меню оболонки недоступне").into())
 }
 
-/// Обидва інтерфейси для пересилання повідомлень меню (на час показу).
+/// Both interfaces for forwarding menu messages (while the menu is shown).
 struct MsgTarget {
     cm2: Option<IContextMenu2>,
     cm3: Option<IContextMenu3>,
@@ -112,8 +118,8 @@ unsafe extern "system" fn subclass_proc(hwnd: *mut c_void, msg: u32, wp: usize, 
     DefSubclassProc(hwnd as _, msg, wp, lp)
 }
 
-/// Кольоровий кружечок 16×16 (32 біт з альфою) для пункту меню; кешується на весь час роботи.
-/// Значок набору меню як малюнок 16×16 для нативного меню (32-біт DIB, премультиплікований BGRA; кеш на весь час роботи).
+/// A coloured dot 16×16 (32 bits with alpha) for a menu item; cached for the whole run. An icon of the menu set as a
+/// 16×16 bitmap for the native menu (a 32-bit DIB, premultiplied BGRA; cached for the whole run).
 fn icon_bitmap(name: &'static str, rgb: [u8; 3]) -> *mut c_void {
     use std::collections::HashMap;
     use std::sync::Mutex;
@@ -139,7 +145,7 @@ fn icon_bitmap(name: &'static str, rgb: [u8; 3]) -> *mut c_void {
             return null_mut();
         }
         let px = std::slice::from_raw_parts_mut(bits as *mut u8, (N * N * 4) as usize);
-        // RGBA → BGRA (обидва премультипліковані)
+        // RGBA → BGRA (both premultiplied)
         for (d, s) in px.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
             d.copy_from_slice(&[s[2], s[1], s[0], s[3]]);
         }
@@ -178,7 +184,7 @@ fn dot_bitmap(rgb: [u8; 3]) -> *mut c_void {
                 let d = ((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)).sqrt();
                 let a = (r + 0.5 - d).clamp(0.0, 1.0);
                 let i = ((y * N + x) * 4) as usize;
-                // BGRA, премультиплікований
+                // BGRA, premultiplied
                 px[i] = (rgb[2] as f32 * a) as u8;
                 px[i + 1] = (rgb[1] as f32 * a) as u8;
                 px[i + 2] = (rgb[0] as f32 * a) as u8;
@@ -202,56 +208,119 @@ unsafe fn set_item_bitmap(menu: *mut c_void, id: u32, bmp: *mut c_void) {
     SetMenuItemInfoW(menu as _, id, 0, &mi);
 }
 
-/// Додати пункти «Теки» в нативне меню; дії складаються в `acts`, ID = TEKA_ID + індекс.
+/// Add Teka's items to a native menu; the actions go to `acts`, ID = TEKA_ID + index.
 unsafe fn append(menu: *mut c_void, items: Vec<MI>, acts: &mut Vec<Action>) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{AppendMenuW, CreatePopupMenu};
+    insert(menu, u32::MAX, items, acts);
+}
+
+/// The same, but from the position `at` (`u32::MAX` — at the end).
+unsafe fn insert(menu: *mut c_void, mut at: u32, items: Vec<MI>, acts: &mut Vec<Action>) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, InsertMenuW};
     const MF_GRAYED: u32 = 0x1;
     const MF_CHECKED: u32 = 0x8;
     const MF_POPUP: u32 = 0x10;
     const MF_SEPARATOR: u32 = 0x800;
+    const MF_BYPOSITION: u32 = 0x400;
+    let mut put = |f: u32, id: usize, text: *const u16| {
+        InsertMenuW(menu as _, at, MF_BYPOSITION | f, id, text);
+        if at != u32::MAX {
+            at += 1;
+        }
+    };
     for it in items {
         match it {
-            MI::Sep => {
-                AppendMenuW(menu as _, MF_SEPARATOR, 0, null());
-            }
+            MI::Sep => put(MF_SEPARATOR, 0, null()),
             MI::Item { text, key, action, checked, enabled } => {
                 let id = TEKA_ID as usize + acts.len();
                 acts.push(action);
                 let text = crate::i18n::t(&text).to_string();
                 let t = if key.is_empty() { text } else { format!("{text}\t{}", crate::i18n::t(&key)) };
                 let f = if checked { MF_CHECKED } else { 0 } | if enabled { 0 } else { MF_GRAYED };
-                AppendMenuW(menu as _, f, id, wide(&t).as_ptr());
+                put(f, id, wide(&t).as_ptr());
             }
             MI::Color { text, action, rgb } => {
                 let id = TEKA_ID as usize + acts.len();
                 acts.push(action);
-                AppendMenuW(menu as _, 0, id, wide(crate::i18n::t(&text)).as_ptr());
+                put(0, id, wide(crate::i18n::t(&text)).as_ptr());
                 set_item_bitmap(menu, id as u32, dot_bitmap(rgb));
             }
             MI::Icon { text, action, icon, rgb } => {
                 let id = TEKA_ID as usize + acts.len();
                 acts.push(action);
-                AppendMenuW(menu as _, 0, id, wide(crate::i18n::t(&text)).as_ptr());
+                put(0, id, wide(crate::i18n::t(&text)).as_ptr());
                 set_item_bitmap(menu, id as u32, icon_bitmap(icon, rgb));
+            }
+            // a program from “Open with ▸”: the name is not translated, the icon is its own
+            MI::App { text, action, icon } => {
+                let id = TEKA_ID as usize + acts.len();
+                acts.push(action);
+                put(0, id, wide(&text).as_ptr());
+                if let Some(px) = icon {
+                    set_item_bitmap(menu, id as u32, rgba_bitmap(&px));
+                }
             }
             MI::Sub(t, v) => {
                 let sub = CreatePopupMenu();
                 append(sub as _, v, acts);
-                AppendMenuW(menu as _, MF_POPUP, sub as usize, wide(crate::i18n::t(&t)).as_ptr());
+                put(MF_POPUP, sub as usize, wide(crate::i18n::t(&t)).as_ptr());
             }
         }
     }
 }
 
-/// Показати одне спільне меню біля курсора: пункти Windows (Провідник, програми) + пункти «Теки».
-/// `files` порожній і `background` None — лише пункти «Теки».
-/// `extended` — розширене меню Windows (як Shift+правий клік у Провіднику).
-/// `intercept` — «Видалити»/«Перейменувати» повертаються «Теці», а не виконуються оболонкою.
+/// A program icon (RGBA, not premultiplied) → a 32-bit DIB for a menu item. There are several such items per menu,
+/// and a menu does not free its bitmaps itself — the small leak is limited on purpose by a cache keyed by the
+/// content.
+fn rgba_bitmap(px: &(usize, usize, Vec<u8>)) -> *mut c_void {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use windows_sys::Win32::Graphics::Gdi::{CreateDIBSection, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS};
+    static CACHE: Mutex<Option<HashMap<u64, isize>>> = Mutex::new(None);
+    let (w, h, rgba) = px;
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut s = std::collections::hash_map::DefaultHasher::new();
+        (w, h, rgba).hash(&mut s);
+        s.finish()
+    };
+    let mut g = CACHE.lock().unwrap();
+    let map = g.get_or_insert_with(HashMap::new);
+    if let Some(b) = map.get(&key) {
+        return *b as *mut c_void;
+    }
+    unsafe {
+        let mut bi: BITMAPINFO = std::mem::zeroed();
+        bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bi.bmiHeader.biWidth = *w as i32;
+        bi.bmiHeader.biHeight = -(*h as i32);
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        let mut bits: *mut c_void = null_mut();
+        let b = CreateDIBSection(null_mut(), &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if b.is_null() || bits.is_null() || rgba.len() < w * h * 4 {
+            return null_mut();
+        }
+        let out = std::slice::from_raw_parts_mut(bits as *mut u8, w * h * 4);
+        // RGBA → BGRA, premultiplied
+        for (d, s) in out.chunks_exact_mut(4).zip(rgba.chunks_exact(4)) {
+            let a = s[3] as u32;
+            d.copy_from_slice(&[(s[2] as u32 * a / 255) as u8, (s[1] as u32 * a / 255) as u8, (s[0] as u32 * a / 255) as u8, s[3]]);
+        }
+        map.insert(key, b as isize);
+        b as *mut c_void
+    }
+}
+
+/// Show one combined menu at the pointer: Windows items (Explorer, programs) + Teka's items.
+/// `files` is empty and `background` is None — only Teka's items.
+/// `extended` — the extended Windows menu (like Shift+right click in Explorer).
+/// `intercept` — “Delete”/“Rename” are returned to Teka instead of being carried out by the shell.
 pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, intercept: bool, extra: Vec<MI>) -> Result<Picked, String> {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
     use windows_sys::Win32::UI::Shell::{RemoveWindowSubclass, SetWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, GetForegroundWindow, GetMenuItemCount, TrackPopupMenuEx,
+        AppendMenuW, CreatePopupMenu, DeleteMenu, DestroyMenu, GetCursorPos, GetForegroundWindow, GetMenuItemCount, GetMenuStringW,
+        TrackPopupMenuEx, MF_BYPOSITION,
     };
 
     unsafe {
@@ -261,7 +330,7 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
         }
         let hwnd = HWND(raw_hwnd);
         let menu = CreatePopupMenu();
-        // меню Windows (якщо оболонка його дає)
+        // the Windows menu (if the shell gives it)
         let mut cm: Option<IContextMenu> = None;
         if !files.is_empty() || background.is_some() {
             if let Ok(c) = context_menu(hwnd, files, background) {
@@ -271,8 +340,31 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
                 }
             }
         }
-        // пункти «Теки»
+        // Teka's items
         let mut acts: Vec<Action> = Vec::new();
+        let mut extra = extra;
+        // Teka's “Open with…” goes in place of the Windows submenu of the same name (its extension fills the items
+        // on the fly and is sometimes empty or missing), otherwise — right after “Open”
+        let is_ow = |m: &MI| matches!(m, MI::Sub(_, v) if v.iter().any(|x| matches!(x, MI::Item { action: Action::ChooseDefault(_), .. })));
+        if let (true, Some(i)) = (cm.is_some(), extra.iter().position(is_ow)) {
+            let group = vec![extra.remove(i)];
+            if i == 0 && matches!(extra.first(), Some(MI::Sep)) {
+                extra.remove(0);
+            }
+            let n = GetMenuItemCount(menu).max(0);
+            let mut at = n.min(1);
+            for k in 0..n {
+                let mut t = [0u16; 128];
+                let len = GetMenuStringW(menu, k as u32, t.as_mut_ptr(), t.len() as i32, MF_BYPOSITION) as usize;
+                let label = String::from_utf16_lossy(&t[..len.min(t.len())]).replace('&', "").trim_end_matches(['.', '…']).trim().to_lowercase();
+                if OPEN_WITH_NAMES.contains(&label.as_str()) {
+                    DeleteMenu(menu, k as u32, MF_BYPOSITION);
+                    at = k;
+                    break;
+                }
+            }
+            insert(menu as _, at as u32, group, &mut acts);
+        }
         if !extra.is_empty() {
             if GetMenuItemCount(menu) > 0 {
                 AppendMenuW(menu, 0x800, 0, null());
@@ -311,9 +403,18 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
             } else {
                 String::new()
             };
+            // several files and the network — the standard Windows window; drives — our own (0.46.4)
+            let own_props = match (files, background) {
+                ([f], _) => Some(f.as_path()),
+                ([], bg) => bg,
+                _ => None,
+            }
+            .filter(|p| !crate::win::is_net_path(p))
+            .map(Path::to_path_buf);
             result = match verb.as_str() {
                 "delete" if intercept => Ok(Picked::Delete),
                 "rename" if intercept => Ok(Picked::Rename),
+                "properties" if own_props.is_some() => Ok(Picked::Properties(own_props.unwrap())),
                 _ => {
                     let dir_w = background.or_else(|| files.first().and_then(|f| f.parent())).map(wide);
                     let info = CMINVOKECOMMANDINFOEX {
@@ -329,7 +430,7 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
                         ..Default::default()
                     };
                     match cm.InvokeCommand(&info as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO) {
-                        // 0x800704C7 — користувач скасував
+                        // 0x800704C7 — cancelled by the user
                         Err(e) if e.code().0 != 0x8007_04C7_u32 as i32 => Err(format!("Команду меню не виконано (0x{:08X})", e.code().0 as u32)),
                         _ => Ok(Picked::Invoked),
                     }
@@ -342,11 +443,144 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
     }
 }
 
-/// Розігріти меню Windows у фоні. Перший показ меню оболонки після запуску триває близько
-/// секунди: Windows завантажує розширення меню всіх програм (архіватори, антивірус, хмари).
-/// Тут вони завантажуються заздалегідь у фоновому потоці, тож перший правий клік не чекає.
+/// Classes registered under `HKCR\<Directory|Folder|Drive>\shellex\DragDropHandlers` — the items archivers
+/// (7-Zip, WinRAR) add to the right-button drop menu of Explorer.
+fn drop_handlers(dest: &Path) -> Vec<windows::core::GUID> {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CLASSES_ROOT, KEY_READ, RRF_RT_REG_SZ};
+    let mut out: Vec<windows::core::GUID> = Vec::new();
+    for class in [if dest.parent().is_none() { "Drive" } else { "Directory" }, "Folder"] {
+        let base = format!(r"{class}\shellex\DragDropHandlers");
+        unsafe {
+            let mut h: HKEY = null_mut();
+            if RegOpenKeyExW(HKEY_CLASSES_ROOT, wide(&base).as_ptr(), 0, KEY_READ, &mut h) != 0 {
+                continue;
+            }
+            for i in 0.. {
+                let mut buf = [0u16; 256];
+                let mut n = buf.len() as u32;
+                if RegEnumKeyExW(h, i, buf.as_mut_ptr(), &mut n, null_mut(), null_mut(), null_mut(), null_mut()) != 0 {
+                    break;
+                }
+                let name = String::from_utf16_lossy(&buf[..n as usize]);
+                // the class is the default value, or the key name itself
+                let mut val = [0u16; 128];
+                let mut size = std::mem::size_of_val(&val) as u32;
+                RegGetValueW(h, wide(&name).as_ptr(), null(), RRF_RT_REG_SZ, null_mut(), val.as_mut_ptr().cast(), &mut size);
+                let val = String::from_utf16_lossy(&val[..val.iter().position(|&c| c == 0).unwrap_or(0)]);
+                if let Some(id) = parse_clsid(&val).or_else(|| parse_clsid(&name)).filter(|id| !out.contains(id)) {
+                    out.push(id);
+                }
+            }
+            RegCloseKey(h);
+        }
+    }
+    out
+}
+
+fn parse_clsid(s: &str) -> Option<windows::core::GUID> {
+    let s = s.trim();
+    if !s.starts_with('{') {
+        return None;
+    }
+    let w = wide(s);
+    unsafe { windows::Win32::System::Com::CLSIDFromString(PCWSTR(w.as_ptr())).ok() }
+}
+
+/// One handler's menu for these files dropped into `dest`.
+unsafe fn drop_handler(id: &windows::core::GUID, data: &windows::Win32::System::Com::IDataObject, dest: &Pidl) -> Option<IContextMenu> {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::System::Registry::HKEY;
+    use windows::Win32::UI::Shell::IShellExtInit;
+    let init: IShellExtInit = CoCreateInstance(id, None, CLSCTX_INPROC_SERVER).ok()?;
+    init.Initialize(Some(dest.0 as *const ITEMIDLIST), data, Some(HKEY::default())).ok()?;
+    init.cast().ok()
+}
+
+/// Command ids given to one drop handler.
+const DROP_BLOCK: u32 = 0x400;
+
+/// Add the handlers' items to `menu`; the ids of handler `k` start at `FIRST_ID + k * DROP_BLOCK`.
+unsafe fn add_drop_handlers(menu: *mut c_void, files: &[PathBuf], dest: &Path) -> Vec<IContextMenu> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetMenuItemCount;
+    let mut out: Vec<IContextMenu> = Vec::new();
+    let (Some(pidl), Some(data)) = (Pidl::new(dest), crate::dragout::data_object(files)) else { return out };
+    for id in drop_handlers(dest).iter().take(16) {
+        let Some(cm) = drop_handler(id, &data, &pidl) else { continue };
+        let first = FIRST_ID + out.len() as u32 * DROP_BLOCK;
+        let at = GetMenuItemCount(menu as _).max(0) as u32;
+        if cm.QueryContextMenu(HMENU(menu as _), at, first, first + DROP_BLOCK - 1, CMF_NORMAL).is_ok() {
+            out.push(cm);
+        }
+    }
+    out
+}
+
+/// Menu for files dropped with the right button: Teka's items (they go through the queue, with undo),
+/// then what archivers offer for this folder, then Cancel. `dest` is `None` when the shell cannot take part
+/// (files inside archives, servers).
+pub fn drop_menu(files: &[PathBuf], dest: Option<&Path>, items: Vec<MI>) -> Result<Picked, String> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, GetMenuItemCount, TrackPopupMenuEx};
+    const MF_SEPARATOR: u32 = 0x800;
+    unsafe {
+        let mut wnd = GetActiveWindow() as *mut c_void;
+        if wnd.is_null() {
+            // dropped from another program: without the foreground the menu would not close on a click elsewhere
+            wnd = crate::system::window_under_cursor();
+            crate::system::raise_window(wnd);
+        }
+        let menu = CreatePopupMenu();
+        let mut acts: Vec<Action> = Vec::new();
+        append(menu as _, items, &mut acts);
+        AppendMenuW(menu, MF_SEPARATOR, 0, null());
+        let before = GetMenuItemCount(menu);
+        let handlers = dest.map(|d| add_drop_handlers(menu as _, files, d)).unwrap_or_default();
+        if GetMenuItemCount(menu) > before {
+            AppendMenuW(menu, MF_SEPARATOR, 0, null());
+        }
+        // id 0x7FFF belongs to no handler and to no Teka item: choosing it does nothing
+        AppendMenuW(menu, 0, LAST_ID as usize, wide(crate::i18n::t("Скасувати")).as_ptr());
+        let mut pt = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+        GetCursorPos(&mut pt);
+        // TPM_RETURNCMD (0x100) | TPM_RIGHTBUTTON (0x2)
+        let cmd = TrackPopupMenuEx(menu, 0x100 | 0x2, pt.x, pt.y, wnd as _, null()) as u32;
+        let mut result = Ok(Picked::Nothing);
+        if cmd >= TEKA_ID {
+            let i = (cmd - TEKA_ID) as usize;
+            if i < acts.len() {
+                result = Ok(Picked::Teka(acts.swap_remove(i)));
+            }
+        } else if let Some(cm) = cmd.checked_sub(FIRST_ID).and_then(|c| handlers.get((c / DROP_BLOCK) as usize)) {
+            let id = ((cmd - FIRST_ID) % DROP_BLOCK) as usize;
+            let dir = dest.map(wide);
+            let info = CMINVOKECOMMANDINFOEX {
+                cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
+                // CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE
+                fMask: 0x4000 | 0x2000_0000,
+                hwnd: HWND(wnd),
+                lpVerb: PCSTR(id as *const u8),
+                nShow: 1,
+                lpVerbW: PCWSTR(id as *const u16),
+                lpDirectoryW: dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
+                ptInvoke: POINT { x: pt.x, y: pt.y },
+                ..Default::default()
+            };
+            result = match cm.InvokeCommand(&info as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO) {
+                // 0x800704C7 — cancelled by the user
+                Err(e) if e.code().0 != 0x8007_04C7_u32 as i32 => Err(format!("Команду меню не виконано (0x{:08X})", e.code().0 as u32)),
+                _ => Ok(Picked::Invoked),
+            };
+        }
+        DestroyMenu(menu);
+        result
+    }
+}
+
+/// Warm up the Windows menu in the background. The first showing of the shell menu after start-up takes about a
+/// second: Windows loads the menu extensions of all programs (archivers, antivirus, clouds). Here they are loaded
+/// ahead of time in a background thread, so the first right click does not wait.
 pub fn warm_up(ctx: eframe::egui::Context) {
-    // черга типів файлів приймає одразу: теки, відкриті під час запуску, чекають у ній
+    // the queue of file types accepts at once: folders opened during start-up wait in it
     let (tx, rx) = std::sync::mpsc::channel::<PathBuf>();
     *TYPES.lock().unwrap() = Some(tx);
     std::thread::spawn(move || {
@@ -354,7 +588,7 @@ pub fn warm_up(ctx: eframe::egui::Context) {
         crate::win::com_init();
         let file = std::env::current_exe().ok();
         let dir = std::env::var_os("SystemRoot").map(PathBuf::from).or_else(|| file.as_ref().and_then(|f| f.parent().map(Path::to_path_buf)));
-        // файл, тека, фон теки, диск — у кожного свій набір розширень
+        // a file, a folder, the background of a folder, a drive — each has its own set of extensions
         let mut targets: Vec<(Vec<PathBuf>, Option<PathBuf>)> = Vec::new();
         targets.extend(file.map(|f| (vec![f], None)));
         if let Some(d) = dir {
@@ -367,7 +601,7 @@ pub fn warm_up(ctx: eframe::egui::Context) {
         }
         WARM.store(1, std::sync::atomic::Ordering::Relaxed);
         ctx.request_repaint();
-        // далі — типи файлів з відкритих тек (`warm_types`)
+        // then — file types from the opened folders (`warm_types`)
         for p in rx {
             unsafe { query_once(&[p], None) };
         }
@@ -377,20 +611,20 @@ pub fn warm_up(ctx: eframe::egui::Context) {
 static TYPES: std::sync::Mutex<Option<std::sync::mpsc::Sender<PathBuf>>> = std::sync::Mutex::new(None);
 static SEEN: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
 
-/// Розширення меню Windows довантажуються окремо для кожного типу файлів (≈ 0,3 с на перший
-/// правий клік по теці, .png тощо), але один раз на процес. Тому після відкриття теки по одному
-/// файлу кожного нового типу віддається фоновому потоку розігріву. `items` — (шлях, чи тека).
+/// Windows menu extensions are loaded separately for every file type (≈ 0.3 s on the first right click on a folder,
+/// .png and so on), but once per process. So after a folder is opened, one file of every new type is given to the
+/// background warm-up thread. `items` — (path, is it a folder).
 pub fn warm_types<'a>(items: impl Iterator<Item = (&'a Path, bool)>) {
     let tx = TYPES.lock().unwrap();
     let Some(tx) = tx.as_ref() else { return };
     let mut seen = SEEN.lock().unwrap();
     let seen = seen.get_or_insert_with(Default::default);
-    let mut left = 24; // не більше за раз
+    let mut left = 24; // no more at a time
     for (p, dir) in items {
         if left == 0 {
             break;
         }
-        // лише локальні диски: мережеві шляхи можуть відповідати довго
+        // only local drives: network paths may take long to answer
         let s = p.as_os_str().to_string_lossy();
         if s.as_bytes().get(1) != Some(&b':') {
             return;
@@ -403,11 +637,11 @@ pub fn warm_types<'a>(items: impl Iterator<Item = (&'a Path, bool)>) {
     }
 }
 
-/// 0 — ще ні, 1 — розширення завантажено у фоні, 2 — готовий і потік вікна.
+/// 0 — not yet, 1 — the extensions are loaded in the background, 2 — the window thread is ready too.
 static WARM: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
-/// Другий крок розігріву — у потоці вікна (у нього свої об'єкти оболонки, ще ≈ 0,4 с на перший
-/// показ). Виконується один раз у спокійному кадрі: без натиснутих клавіш і руху миші.
+/// The second step of the warm-up — in the window thread (it has its own shell objects, another ≈ 0.4 s on the first
+/// showing). Done once in a quiet frame: no keys pressed and no mouse movement.
 pub fn warm_ui(ctx: &eframe::egui::Context) {
     use std::sync::atomic::Ordering::Relaxed;
     if WARM.load(Relaxed) != 1 {
@@ -430,7 +664,7 @@ pub fn warm_ui(ctx: &eframe::egui::Context) {
     }
 }
 
-/// Побудувати меню оболонки в тимчасовому меню й одразу знищити його.
+/// Build the shell menu in a temporary menu and destroy it at once.
 unsafe fn query_once(files: &[PathBuf], background: Option<&Path>) -> i32 {
     use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, GetMenuItemCount};
     let menu = CreatePopupMenu();
@@ -446,8 +680,60 @@ unsafe fn query_once(files: &[PathBuf], background: Option<&Path>) -> i32 {
 mod timing {
     use super::*;
 
-    /// Скільки часу оболонка будує своє меню: уперше в іншому потоці (як `warm_up`), далі — тут
-    /// (`cargo test menu_timing -- --ignored --nocapture`).
+    /// Archivers' drop handlers load and fill a menu without errors; which ones exist depends on the PC.
+    #[test]
+    fn drop_handlers_fill_menu() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, GetMenuItemCount, GetMenuStringW, MF_BYPOSITION};
+        crate::win::com_init();
+        // a ZIP: archivers and Windows' own “Compressed folders” offer to extract it
+        let dest = std::env::temp_dir();
+        let f = dest.join(format!("teka-drop-{}.zip", std::process::id()));
+        {
+            use std::io::Write;
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&f).unwrap());
+            z.start_file("a.txt", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b"a").unwrap();
+            z.finish().unwrap();
+        }
+        assert!(parse_clsid("{23170F69-40C1-278A-1000-000100020000}").is_some());
+        assert!(parse_clsid("7-Zip").is_none());
+        unsafe {
+            let menu = CreatePopupMenu();
+            let cms = add_drop_handlers(menu as _, &[f.clone()], &dest);
+            println!("classes {}, menus {}", drop_handlers(&dest).len(), cms.len());
+            for i in 0..GetMenuItemCount(menu) {
+                let mut t = [0u16; 128];
+                let n = GetMenuStringW(menu, i as u32, t.as_mut_ptr(), 128, MF_BYPOSITION) as usize;
+                println!("  {}", String::from_utf16_lossy(&t[..n]));
+            }
+            DestroyMenu(menu);
+        }
+        let _ = std::fs::remove_file(&f);
+    }
+
+    /// “Properties” in the Windows menu has the name “properties” — Teka's window is opened by it.
+    #[test]
+    fn properties_verb() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, GetMenuItemCount, GetMenuItemID};
+        crate::win::com_init();
+        let f = std::env::current_exe().unwrap();
+        unsafe {
+            let menu = CreatePopupMenu();
+            let cm = context_menu(HWND(null_mut()), &[f], None).unwrap();
+            cm.QueryContextMenu(HMENU(menu as _), 0, FIRST_ID, LAST_ID, CMF_EXPLORE).unwrap();
+            let found = (0..GetMenuItemCount(menu)).map(|i| GetMenuItemID(menu, i)).filter(|id| (FIRST_ID..=LAST_ID).contains(id)).any(|id| {
+                let mut buf = [0u16; 128];
+                let ok = cm.GetCommandString((id - FIRST_ID) as usize, GCS_VERBW, None, PSTR(buf.as_mut_ptr() as *mut u8), buf.len() as u32).is_ok();
+                let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
+                ok && String::from_utf16_lossy(&buf[..n]).eq_ignore_ascii_case("properties")
+            });
+            DestroyMenu(menu);
+            assert!(found);
+        }
+    }
+
+    /// How long the shell builds its menu: the first time in another thread (like `warm_up`), then — here (`cargo
+    /// test menu_timing -- --ignored --nocapture`).
     #[test]
     #[ignore]
     fn menu_timing() {
@@ -457,7 +743,7 @@ mod timing {
         std::thread::spawn(move || {
             crate::win::com_init();
             unsafe { query_once(&[f2], None) };
-            // TEKA_MENU_WARM=1 — ті самі файли спершу у фоновому потоці
+            // TEKA_MENU_WARM=1 — the same files first in a background thread
             if std::env::var("TEKA_MENU_WARM").is_ok() {
                 for p in std::env::var("TEKA_MENU_FILES").unwrap_or_default().split(';').filter(|s| !s.is_empty()) {
                     let t = std::time::Instant::now();
@@ -475,7 +761,8 @@ mod timing {
             let n = unsafe { query_once(&[f.clone()], None) };
             println!("round {round}: {:?}, items {n}", t.elapsed());
         }
-        // свої файли: TEKA_MENU_FILES=шлях;шлях — кожен двічі (перший раз довантажуються розширення типу)
+        // own files: TEKA_MENU_FILES=path;path — each one twice (the first time the extensions of the type are
+        // loaded)
         for p in std::env::var("TEKA_MENU_FILES").unwrap_or_default().split(';').filter(|s| !s.is_empty()) {
             for round in 0..2 {
                 let t = std::time::Instant::now();
@@ -483,5 +770,33 @@ mod timing {
                 println!("{p} #{round}: {:?}, items {n}", t.elapsed());
             }
         }
+    }
+}
+
+/// “Choose another app” through the file's menu — the same way Explorer does it: only this way Windows 11 shows the
+/// choosing window with the “Always” button (SHOpenWithDialog and OpenAs_RunDLL give only “Just once”). Call it in a
+/// background thread with COM; false — the shell menu is not available.
+pub fn run_openas(file: &Path, owner: isize) -> bool {
+    unsafe {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu};
+        let hwnd = HWND(owner as _);
+        let Ok(cm) = context_menu(hwnd, &[file.to_path_buf()], None) else { return false };
+        let menu = CreatePopupMenu();
+        let _ = cm.QueryContextMenu(HMENU(menu as _), 0, FIRST_ID, LAST_ID, CMF_NORMAL);
+        let w = wide("openas");
+        let dir_w = file.parent().map(wide);
+        let info = CMINVOKECOMMANDINFOEX {
+            cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
+            fMask: 0x4000, // CMIC_MASK_UNICODE
+            hwnd,
+            lpVerb: PCSTR(b"openas\0".as_ptr()),
+            lpVerbW: PCWSTR(w.as_ptr()),
+            lpDirectoryW: dir_w.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
+            nShow: 1,
+            ..Default::default()
+        };
+        let ok = cm.InvokeCommand(&info as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO).is_ok();
+        DestroyMenu(menu);
+        ok
     }
 }

@@ -1,4 +1,4 @@
-//! Головне вікно: меню, панель інструментів, дерево, дві панелі зі вкладками, діалоги, гарячі клавіші.
+//! The main window: menus, toolbar, folder tree, two panes with tabs, dialogs, shortcuts.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -9,7 +9,6 @@ use eframe::egui::{
     self, pos2, vec2, Align, Align2, Button, Color32, DragAndDrop, Frame, Id, Key, Label, Layout, Margin, Modifiers,
     Rect, RichText, ScrollArea, Sense, TextEdit, TextureId, Ui,
 };
-use notify::Watcher;
 
 mod chrome;
 mod menubar;
@@ -59,9 +58,8 @@ use crate::win::{self, folders, DriveInfo, FileOp};
 pub fn accent() -> Color32 {
     crate::theme::pal().accent
 }
-pub const BAR_BLUE: Color32 = Color32::from_rgb(30, 144, 255);
 pub const BAR_RED: Color32 = Color32::from_rgb(235, 85, 85);
-/// Шрифти й базовий стиль «Теки» для окремих вікон поза `App` (установник).
+/// Teka's fonts and base style for separate windows outside `App` (the installer).
 pub fn base_style(ctx: &egui::Context) {
     setup_style(ctx);
 }
@@ -92,20 +90,21 @@ pub struct App {
     labels: std::collections::HashMap<String, u8>,
     status_marks: std::collections::HashMap<String, u8>,
     collections: Vec<crate::config::Collection>,
-    watcher: Option<notify::RecommendedWatcher>,
+    /// Watching local folders — also in a thread of its own: the drive may be asleep (0.44.19).
+    disk_watch: std::sync::mpsc::Sender<HashSet<PathBuf>>,
     watched: HashSet<PathBuf>,
     changed: Arc<Mutex<HashSet<PathBuf>>>,
     last_reload: Instant,
     typeahead: (String, Instant),
-    /// Пов'язані панелі (гортаються разом) і теки панелей у минулому кадрі.
+    /// Linked panes (browsed together) and the panes' folders in the previous frame.
     linked: bool,
     link_prev: [Option<PathBuf>; 2],
     hover_pane: Option<usize>,
-    /// Поставити фокус у поле пошуку рядка меню (Ctrl+Shift+L).
+    /// Put the focus into the search field of the menu bar (Ctrl+Shift+L).
     focus_quick: bool,
-    /// відкрито вікно оновлення (`app/update.rs`)
+    /// the update window is open (`app/update.rs`)
     update_win: bool,
-    /// Вікно журналу збоїв: (текст, це збій минулого запуску) — 0.44.4
+    /// Crash log window: (text, whether it is a crash of the previous run) — 0.44.4
     crash_report: Option<(String, bool)>,
     text_focus: bool,
     paste_was_down: bool,
@@ -114,6 +113,12 @@ pub struct App {
     sizes: DirSizes,
     folder_sizes: bool,
     manual_sizes: HashSet<PathBuf>,
+    /// The folder the pointer rests on (`Action::HoverSize`).
+    hover_size: Option<PathBuf>,
+    /// Sizes counted under the pointer: they go away when the user moves elsewhere (0.46.1).
+    hover_done: HashSet<PathBuf>,
+    /// Where the user is now: whether a window is active, which one, the pane and the place in it.
+    place: Option<(bool, u32, usize, Loc)>,
     sizes_dirty: bool,
     thumbs: Thumbs,
     viewer: Viewer,
@@ -121,110 +126,127 @@ pub struct App {
     rects: [Rect; 2],
     searches: std::collections::HashMap<u64, SearchJob>,
     next_search: u64,
-    /// Панель пошуку внизу вікна (Ctrl+F).
+    /// The search panel at the bottom of the window (Ctrl+F).
     find: FindPanel,
     find_open: bool,
     find_height: f32,
-    /// Поділ панелей (частка першої): поруч і одна над одною; зберігається в teka.json.
+    /// The split of the panes (share of the first one): side by side and one above the other; saved in teka.json.
     split_h: f32,
     split_v: f32,
     find_resize: Option<f32>,
-    /// Пошуки, що виводять результати в колекцію: id → (пошук, назва колекції).
+    /// Searches that send their results to a collection: id → (search, collection name).
     coll_jobs: std::collections::HashMap<u64, (SearchJob, String)>,
-    /// Значення додаткових стовпців (властивості Windows, контрольні суми).
+    /// Values of the additional columns (Windows properties, checksums).
     cols: crate::columns::ColLoader,
     col_req: Vec<(PathBuf, SortKey)>,
-    /// Бібліотека збережених фільтрів і її вікно.
+    /// The library of saved filters and its window.
     filters: Vec<crate::filters::Filter>,
     filter_win: Option<crate::filters::FilterWin>,
     sync_tasks: Vec<crate::sync::SyncTask>,
-    /// Діалог «Файл уже існує»: (для якого файлу, власна назва).
+    rename_presets: Vec<crate::rename::Preset>,
+    rename_last: Option<crate::rename::Preset>,
+    /// The “File already exists” dialog: (which file it is for, own name).
     replace_name: Option<(PathBuf, String)>,
     manual_orders: std::collections::HashMap<String, Vec<String>>,
-    /// Формат «Цей ПК» (окремо від форматів тек).
+    /// The format of “This PC” (separate from folder formats).
     drives_fmt: FolderFormat,
-    /// Контекстне меню викликане з клавіатури (Shift+F10) — тоді Shift не означає «розширене».
+    /// The context menu was called from the keyboard (Shift+F10) — then Shift does not mean “extended”.
     menu_from_key: bool,
-    /// Режим редагування вбудованих меню (0.30).
+    /// Editing mode of the built-in menus (0.30).
     menu_edit: bool,
-    /// Події Rhai (0.31): запуск уже оброблено; останні теки панелей (вікно, панель); час спрацювань.
+    /// Rhai events (0.31): start-up already handled; the last folders of the panes (window, pane); times of the
+    /// runs.
     ev_started: bool,
     ev_prev: std::collections::HashMap<(u32, usize), PathBuf>,
     ev_times: Vec<std::time::Instant>,
-    /// Подія виділення: (вікно, панель, відбиток виділення), коли змінилося, чи вже спрацювала.
+    /// The selection event: (window, pane, fingerprint of the selection), when it changed, whether it has already
+    /// run.
     ev_sel: Option<((u32, usize, u64), std::time::Instant, bool)>,
-    /// Завершені операції, що чекають на подію «op».
+    /// Finished operations waiting for the “op” event.
     ev_ops: Vec<(String, String, f32)>,
-    /// Подія «вкладка»: (вікно, uid активної вкладки) минулого кадру.
+    /// The “tab” event: (window, uid of the active tab) in the previous frame.
     ev_tab: Option<(u32, u64)>,
-    /// Подія «нові файли»: тека й шляхи, що були в ній до зміни на диску.
+    /// The “new files” event: the folder and the paths it had before the change on disk.
     ev_new: Vec<(PathBuf, std::collections::HashSet<PathBuf>)>,
     theme: crate::theme::Theme,
     toolbar_hidden: Vec<String>,
     toolbar_order: Vec<String>,
     custom: Vec<crate::system::CustomCmd>,
     hotkey_on: bool,
-    /// Перепризначені гарячі клавіші (id → поєднання).
+    /// Reassigned shortcuts (id → key combination).
     keymap: std::collections::BTreeMap<String, String>,
-    /// Вікно перегляду зображень.
-    /// Вікна перегляду (фото, документи): кожен відкритий файл — у своєму вікні.
+    /// Image viewer window. Viewer windows (photos, documents): every open file has a window of its own.
     imgviews: Vec<crate::imgview::ImgView>,
     image_viewer: bool,
-    /// Поле «Пошук у …» у рядку меню.
+    /// The “Search in …” field of the menu bar.
     quick_search: String,
     ftp_sites: Vec<crate::config::FtpSite>,
     fav_bar: bool,
     toolbar_size: u8,
     nav: crate::config::NavPrefs,
-    /// Анімація вмісту панелей: (момент переходу, напрямок: 1 — глибше, -1 — назад/вгору).
+    /// Animation of the panes' content: (moment of the move, direction: 1 — deeper, -1 — back/up).
     pub(crate) anim: [(Instant, f32); 2],
-    /// Попереднє місце кожної панелі (щоб помітити перехід).
+    /// The previous place of each pane (to notice a move).
     anim_loc: [Loc; 2],
-    /// Закриті вкладки (для «Відновити закриту вкладку»): (панель, місце).
+    /// Closed tabs (for “Reopen closed tab”): (pane, place).
     closed_tabs: Vec<(usize, Loc)>,
     title_themed: bool,
     cloak_frames: u8,
+    /// Place of the main window (`Config::window_rect`): set on the first frame while the window is cloaked.
+    window_rect: Option<[i32; 4]>,
     home: Option<PathBuf>,
-    /// Хмарні сховища (OneDrive тощо).
+    /// Cloud storage folders (OneDrive and others).
     clouds: Vec<(String, PathBuf)>,
-    /// Кроки сценарію власної кнопки, що ще виконуються.
+    /// Steps of a custom button's script that are still running.
     script: std::collections::VecDeque<crate::script::Step>,
-    /// Змінні сценаріїв (@set) і стек умов (@if): (батьківська гілка виконується, умова, у @else).
+    /// Script variables (@set) and the stack of conditions (@if): (the parent branch runs, the condition, in @else).
     script_vars: std::collections::HashMap<String, String>,
     script_if: Vec<(bool, bool, bool)>,
-    /// Поточний елемент @foreach (0.29).
+    /// The current item of @foreach (0.29).
     script_item: Option<PathBuf>,
-    /// Шлях для наступного сценарію Rhai замість виділення (кнопка з меню дерева/диска, 0.35).
+    /// The path for the next Rhai script instead of the selection (a button from the tree/drive menu, 0.35).
     rhai_target: Option<PathBuf>,
-    /// Перелік FTP-тек, що завантажуються у фоні: (панель, тека, результат).
-    ftp_lists: Vec<(usize, Loc, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>)>,
+    /// FTP folder listings loading in the background: (pane, folder, result). Network folders being read in the
+    /// background: (place, read once more when finished, result).
+    net_lists: Vec<(Loc, bool, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>)>,
+    /// Labels from NTFS streams still being read in the background (0.46.3).
+    label_reads: Vec<(Loc, std::sync::mpsc::Receiver<std::collections::HashMap<PathBuf, u8>>)>,
+    /// Watching network folders — in a thread of its own (`net_watch`).
+    net_watch: std::sync::mpsc::Sender<HashSet<PathBuf>>,
+    ftp_lists: Vec<(usize, Loc, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>, bool)>,
     hotkey: Option<crate::system::Hotkey>,
-    /// Фоновий режим (0.26): значок у треї, хук подвійного кліку по робочому столу, вікно першого запуску.
+    /// Background mode (0.26): the tray icon, the hook for double clicks on the desktop, the first-run window.
     tray: Option<crate::background::Tray>,
+    /// Diagnostics of continuous frames (`crashlog::RepaintWatch`).
+    repaint_watch: crate::crashlog::RepaintWatch,
+    /// The copy progress window (`copywin.rs`).
+    copy_win: crate::copywin::CopyWin,
     desk: Option<crate::background::DesktopHook>,
-    /// Хук Win+E (коли ввімкнено «Win+E відкриває «Теку»»).
+    /// The Win+E hook (when “Win+E opens Teka” is on).
     wine: Option<crate::background::WinEHook>,
-    /// Запущено з «--background» (автозапуск) — трей потрібен, навіть якщо фоновий режим вимкнено.
+    /// Started with “--background” (autostart) — the tray icon is needed even if background mode is off.
     started_bg: bool,
-    /// Скільки перших кадрів ще ховати вікно (eframe показує його після першого кадру сам).
+    /// How many of the first frames still have to hide the window (eframe shows it by itself after the first frame).
     hide_frames: u8,
     welcome: Option<crate::background::Welcome>,
     inbox: Arc<Mutex<Vec<String>>>,
-    /// Відбиток вкладок головного вікна для `autosave_tabs`.
+    /// Paths from outside for the second window that was used last (`ui_win`) — opened in its own frame (0.44.8).
+    ext_paths: Vec<PathBuf>,
+    /// Fingerprint of the main window's tabs for `autosave_tabs`.
     tabs_sig: u64,
     settings: Option<crate::settings::SettingsWin>,
     layouts: Vec<crate::config::LayoutSave>,
     tab_groups: Vec<crate::config::TabGroup>,
     sync: Option<SyncWin>,
     dupes: Option<DupWin>,
-    /// Власне вікно «Властивості» (`propwin.rs`).
+    /// Teka's own “Properties” window (`propwin.rs`).
     props: Option<crate::propwin::PropWin>,
-    /// Вікно «Резервні копії налаштувань» (`backupwin.rs`, 0.44).
+    /// The “Settings backups” window (`backupwin.rs`, 0.44).
     backup_win: Option<crate::backupwin::BackupWin>,
-    /// Налаштування, відновлені з копії: застосовуються на початку наступного кадру (`apply_config`).
+    /// Settings restored from a backup: applied at the start of the next frame (`apply_config`).
     pending_cfg: Option<Config>,
-    /// Кілька вікон (0.28, `app/wins.rs`): інші вікна, стан головного, поки малюється друге,
-    /// номер вікна, що малюється, лічильник номерів, «закрити це вікно», вікно для діалогів.
+    /// Several windows (0.28, `app/wins.rs`): the other windows, the state of the main one while a second one is
+    /// drawn, the number of the window being drawn, the number counter, “close this window”, the window for dialogs.
     wins: Vec<WinState>,
     parked: Option<WinState>,
     cur_win: u32,
@@ -264,7 +286,7 @@ impl App {
         self.tab(self.active).selection()
     }
 
-    /// Елементи активної вкладки в порядку показу: (шлях, тека?, назва).
+    /// Items of the active tab in display order: (path, is it a folder, name).
     fn items(&self, p: usize) -> Vec<(PathBuf, bool, String)> {
         let t = self.tab(p);
         match t.loc {
@@ -273,41 +295,152 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------ фонові події
+    // ------------------------------------------------------------ background events
 }
 
 impl eframe::App for App {
-    /// Події контекстного меню текстових полів (`textmenu`) — у вхід наступного кадру.
+    /// Events of the text fields' context menu (`textmenu`) — go into the input of the next frame.
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::textmenu::inject(raw_input);
+        App::external_hover(_ctx, raw_input);
     }
 
-    /// Колір вікна до першого намальованого кадру — у тон теми (не білий).
+    /// Colour of the window before the first drawn frame — matches the theme (not white).
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         crate::theme::pal().list_bg.to_normalized_gamma_f32()
     }
 
-    fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = &root.ctx().clone();
+    /// Before every `ui`, and for a minimised, hidden or covered window — instead of it (eframe then does not
+    /// call `ui`). Everything that must work in any state of the window is here: quitting, closing, updating.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // check of the hang log in a debug build: TEKA_HANG_TEST=<ms> — the window thread “falls asleep” once, 3 s
+        // after the start (a hidden window does not get into the log if the pause is shorter than 10 s)
+        if cfg!(debug_assertions) {
+            static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            let t = *START.get_or_init(std::time::Instant::now);
+            if let Some(ms) = std::env::var("TEKA_HANG_TEST").ok().and_then(|v| v.parse::<u64>().ok()) {
+                if t.elapsed().as_secs() >= 3 && !DONE.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                }
+                ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            }
+        }
         if crate::system::take_admin_started() {
             self.save_config();
             crate::config::flush();
             crate::system::quit_now();
         }
+        self.update_steps();
+        self.repaint_watch.frame(ctx);
+        if cfg!(debug_assertions) && std::env::var_os("TEKA_REPAINT_TEST").is_some() {
+            ctx.request_repaint(); // check of `RepaintWatch`: artificial continuous frames
+        }
+        // check of the copy progress window: TEKA_COPY_TEST="from|to" — copying at start-up, a pause after 15 s
+        if cfg!(debug_assertions) {
+            static ONCE: std::sync::Once = std::sync::Once::new();
+            // TEKA_COPY_DELAY=<ms> — start not on the first frame but later (screenshots for the README)
+            static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            let t0 = *T0.get_or_init(std::time::Instant::now);
+            let delay = std::env::var("TEKA_COPY_DELAY").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+            if delay > 0 && t0.elapsed().as_millis() < delay as u128 {
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            } else if let Some(v) = std::env::var_os("TEKA_COPY_TEST") {
+                ONCE.call_once(|| {
+                    let v = v.to_string_lossy().into_owned();
+                    if let Some((a, b)) = v.split_once('|') {
+                        let paths: Vec<PathBuf> = std::fs::read_dir(a).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+                        self.jobs.submit(crate::i18n::t("Копіювання"), crate::jobs::copy_job(paths, PathBuf::from(b)));
+                        if std::env::var_os("TEKA_COPY_HIDE").is_some() {
+                            self.copy_win.hide_next = true;
+                        }
+                        if std::env::var_os("TEKA_COPY_SKIP").is_some() {
+                            // check of the error dialog and the summary: answer “Skip” after 4 s
+                            std::thread::spawn(|| {
+                                std::thread::sleep(std::time::Duration::from_millis(4000));
+                                if let Some(p) = crate::copier::current() {
+                                    p.answer_error(crate::copier::OnError::Skip);
+                                }
+                            });
+                        }
+                        std::thread::spawn(|| {
+                            std::thread::sleep(std::time::Duration::from_millis(15000));
+                            if let Some(p) = crate::copier::current() {
+                                p.paused.store(true, std::sync::atomic::Ordering::Relaxed);
+                            }
+                        });
+                    }
+                });
+            }
+        }
+        if crate::system::take_closed_to_tray() {
+            // the window is already hidden in the subclass (WM_CLOSE) — write the settings and bring winit's state
+            // in line
+            self.save_config();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
+        if ctx.input(|i| i.viewport().close_requested()) {
+            self.save_config();
+            if self.tray.is_some() && !crate::background::quitting() {
+                // background mode: the window only hides, Teka stays in the tray
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            } else {
+                self.tray = None; // remove the icon before the process exits
+                self.desk = None;
+                crate::shellwin::revoke_all();
+                // the normal exit of the process (after run_native) sometimes hangs: a process without a window
+                // stays with one thread and holds the pipe — finish at once, the settings are already written
+                // (0.44.8)
+                crate::config::flush();
+                crate::system::quit_now();
+            }
+        }
+    }
+
+    fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = &root.ctx().clone();
+        // an in-process preview handler may have changed the thread's DPI mode — restore it
+        win::keep_dpi();
+        // at the end of the frame (and on an early return) — open the links of this frame ourselves
+        let _links = OpenLinks(ctx.clone());
+        #[cfg(debug_assertions)]
+        let _frame_log = FrameLog::new(ctx);
+        if win::take_drives_changed() {
+            self.drives = win::drives_known();
+            // the computer is on the network again — open the folders that could not be read
+            for t in crate::app::wins::all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
+                let dead = t.error.as_deref().is_some_and(|e| e != crate::ftp::LOADING);
+                if dead && matches!(&t.loc, Loc::Dir(d) if win::is_net_path(d) && win::net_drive_state(d).is_none() && !win::net_login_needed(d)) {
+                    t.loaded = false;
+                }
+            }
+        }
+        if self.drives.iter().any(|d| d.kind == win::DriveKind::Network) {
+            win::poll_net_drives(&self.drives);
+            ctx.request_repaint_after(Duration::from_secs(31));
+        }
+        for e in win::take_open_errors() {
+            self.status(e);
+        }
         if crate::system::take_admin_cancelled() {
             self.status(crate::i18n::t("Перезапуск скасовано"));
         }
-        // заголовок вікна в тон теми (вікно з'являється вже після App::new)
+        // title bar in the theme's colour (the window appears only after App::new)
         if !self.title_themed {
             let h = crate::system::main_window();
             if !h.is_null() {
                 win::set_dark_titlebar(h, crate::theme::is_dark());
                 win::cloak(h, true);
+                // the saved place and size — while the window is still cloaked (no visible jump)
+                if let Some(r) = self.window_rect {
+                    crate::system::restore_placement(r);
+                }
                 self.title_themed = true;
                 self.cloak_frames = 4;
             }
         }
-        // вікно «накрите» перші кадри: eframe показує його раніше, ніж на екрані є перший кадр
+        // the window is cloaked for the first frames: eframe shows it before the first frame is on the screen
         if self.cloak_frames > 0 {
             self.cloak_frames -= 1;
             if self.cloak_frames == 0 {
@@ -315,7 +448,7 @@ impl eframe::App for App {
             }
             ctx.request_repaint();
         }
-        // масштаб інтерфейсу з налаштувань
+        // interface scale from the settings
         let z = self.nav.ui_scale.clamp(0.7, 2.0);
         if (ctx.zoom_factor() - z).abs() > 0.001 {
             ctx.set_zoom_factor(z);
@@ -328,16 +461,26 @@ impl eframe::App for App {
         self.poll_searches(ctx);
         self.poll_columns();
         self.poll_ftp(ctx);
+        self.poll_net();
+        self.poll_label_reads();
+        self.drop_hover_sizes(ctx);
+        crate::cjk::apply(ctx);
         self.poll_changes(ctx);
+        // tabs of a stack stay together (after opening, closing and moving tabs)
+        for pn in all_panes!(self) {
+            pn.normalize_stacks();
+        }
         self.request_sizes();
         self.apply_sizes();
         self.thumbs.poll(ctx);
+        self.icons.poll(ctx);
         self.sync_watches();
         if !self.wins.iter().any(|w| w.id == self.ui_win) {
             self.ui_win = 0;
         }
 
         self.window_body(root, ctx, true);
+        crate::crashlog::doing(String::new());
         crate::textmenu::frame(ctx);
         let mut vi = 0;
         while vi < self.imgviews.len() {
@@ -371,9 +514,7 @@ impl eframe::App for App {
                         Err(e) => self.status(e),
                     },
                     crate::imgview::ViewOut::OpenExternal(p) => {
-                        if let Err(e) = win::open(&p) {
-                            self.status(e);
-                        }
+                        win::open_bg(move || Ok(p));
                     }
                 }
             }
@@ -388,13 +529,13 @@ impl eframe::App for App {
         crate::shellmenu::warm_ui(ctx);
         let shown = crate::system::take_shown();
         if shown {
-            self.hide_frames = 0; // уже показали з трею
+            self.hide_frames = 0; // already shown from the tray
         } else if self.hide_frames > 0 {
             self.hide_frames -= 1;
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
         if shown {
-            // вікно показано ззовні (трей, робочий стіл) — повідомити winit, щоб його стан збігався
+            // the window was shown from outside (tray, desktop) — tell winit so that its state matches
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
@@ -404,27 +545,76 @@ impl eframe::App for App {
                 self.finish_welcome(ctx, w);
             }
         }
-        if ctx.input(|i| i.viewport().close_requested()) {
-            self.save_config();
-            if self.tray.is_some() && !crate::background::quitting() {
-                // фоновий режим: вікно лише ховається, «Тека» лишається в треї
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-            } else {
-                self.tray = None; // прибрати значок до виходу процесу
-                self.desk = None;
-                crate::shellwin::revoke_all();
-            }
-        }
         self.autosave_tabs();
-        // «Показати в теці» з інших програм (якщо «Тека» замінює Провідник)
+        // “Show in folder” from other programs (if Teka replaces Explorer)
         let folders = {
             let (panes, active, dual, ..) = self.main_state();
-            std::array::from_fn(|i| match &panes[i].tab().loc {
-                Loc::Dir(d) if dual || i == active => Some(d.clone()),
+            let mut v: [Option<PathBuf>; 2] = std::array::from_fn(|i| match &panes[i].tab().loc {
+                // an open archive — its folder: without a registered window “Show in folder” went to Explorer
+                // (0.44.18)
+                Loc::Archive(z, _) if (dual || i == active) && !win::is_net_path(z) => z.parent().map(Path::to_path_buf),
+                // not a network one: Windows would look for it on the network in this thread
+                Loc::Dir(d) if (dual || i == active) && !win::is_net_path(d) => Some(d.clone()),
                 _ => None,
-            })
+            });
+            // the main window is registered first — its place must not stay empty
+            if v[0].is_none() {
+                v.swap(0, 1);
+            }
+            v
         };
         crate::shellwin::sync(ctx, &self.inbox, folders);
+    }
+}
+
+/// Without opening them, eframe only queues links (`Hyperlink`, `open_url`) in the frame — Teka opens them itself
+/// (0.46.7). Debug only: `TEKA_FRAMES=<file>` — draw frames continuously and every 2 s append to the file the number
+/// of frames and the average and longest time of `App::ui` (measuring smoothness, e.g. of the tree on big folders).
+#[cfg(debug_assertions)]
+struct FrameLog(std::time::Instant, egui::Context);
+
+#[cfg(debug_assertions)]
+impl FrameLog {
+    fn new(ctx: &egui::Context) -> Self {
+        FrameLog(std::time::Instant::now(), ctx.clone())
+    }
+}
+
+#[cfg(debug_assertions)]
+impl Drop for FrameLog {
+    fn drop(&mut self) {
+        use std::sync::Mutex;
+        static ACC: Mutex<(u32, f64, f64, Option<std::time::Instant>)> = Mutex::new((0, 0.0, 0.0, None));
+        let Some(file) = std::env::var_os("TEKA_FRAMES") else { return };
+        let ms = self.0.elapsed().as_secs_f64() * 1000.0;
+        self.1.request_repaint();
+        let mut a = ACC.lock().unwrap();
+        a.0 += 1;
+        a.1 += ms;
+        a.2 = a.2.max(ms);
+        let start = *a.3.get_or_insert(self.0);
+        if start.elapsed().as_secs_f64() >= 2.0 {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+                let _ = writeln!(f, "frames {} avg {:.2} ms max {:.2} ms", a.0, a.1 / a.0 as f64, a.2);
+            }
+            *a = (0, 0.0, 0.0, Some(std::time::Instant::now()));
+        }
+    }
+}
+
+struct OpenLinks(egui::Context);
+
+impl Drop for OpenLinks {
+    fn drop(&mut self) {
+        self.0.output_mut(|o| {
+            o.commands.retain(|c| match c {
+                egui::OutputCommand::OpenUrl(u) => {
+                    crate::win::open_url(&u.url);
+                    false
+                }
+                _ => true,
+            })
+        });
     }
 }

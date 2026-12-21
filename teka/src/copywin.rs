@@ -1,0 +1,477 @@
+//! The copy and move progress window (0.46.16): from and to, the bar, files and bytes, the current and average
+//! speed, the speed graph, the files being copied, the queue; pause, cancel, “Hide”. Shown when a separate window is
+//! chosen in the settings (`NavPrefs::copy_progress == 0`, the default); a hidden window leaves the progress on the
+//! toolbar, and a click on it opens the window again.
+
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::Arc;
+
+use eframe::egui::{self, vec2, Align2, Color32, RichText, Sense, Stroke};
+
+use crate::copier::Progress;
+
+/// How many seconds of the speed history the graph shows.
+const SPAN: f64 = 60.0;
+/// How often to take a speed sample, s.
+const STEP: f64 = 0.1;
+
+#[derive(Default)]
+pub struct CopyWin {
+    /// Samples (time, bytes copied) of the current operation.
+    hist: Vec<(f64, u64)>,
+    /// The operation the history belongs to (the address of `Progress`).
+    key: usize,
+    /// The user hid the window for this operation.
+    pub hidden: bool,
+    /// The window was opened with the button on the toolbar, although “on the toolbar” is chosen in the settings.
+    pub forced: bool,
+    /// Only for checking in debug (`TEKA_COPY_HIDE`): hide the window of the next operation at once.
+    pub hide_next: bool,
+    /// The file of the last “file already exists” question that has already been announced (flashing in the
+    /// taskbar).
+    asked: Option<std::path::PathBuf>,
+    /// Summary of an operation with skipped files (the “Not everything was copied” window).
+    pub summary: Option<crate::copier::Summary>,
+    /// Time of the graph: it goes only outside a pause, so the graph stands still while paused and goes on after it
+    /// without a gap.
+    vt: f64,
+    /// The real time of the previous frame.
+    last_real: f64,
+    /// The top of the graph's scale — grows at once, falls smoothly (so that the graph does not “breathe”).
+    top: f64,
+    /// The shown average speed — smoothly catches up with the real one (the dashed line does not jump).
+    avg_shown: f64,
+    /// The bottom of the graph's scale: the scale covers only the range of speeds, not from zero.
+    bot: f64,
+    /// The “live” head of the curve: every frame it is drawn smoothly to the last speed, so the end of the graph
+    /// does not jump.
+    head: f64,
+    /// How many rows “being copied now” there have been in this operation: the block does not shrink back, and the
+    /// window does not jerk when there is now 1, now 4 threads with files (small files).
+    rows: usize,
+}
+
+impl CopyWin {
+    /// A new operation — a new history, the window is visible again.
+    fn sync(&mut self, pr: &Arc<Progress>) {
+        let k = Arc::as_ptr(pr) as usize;
+        if k != self.key {
+            self.key = k;
+            self.hist.clear();
+            self.hidden = false;
+            self.forced = false;
+            if self.hide_next {
+                self.hide_next = false;
+                self.hidden = true;
+            }
+            self.vt = 0.0;
+            self.last_real = 0.0;
+            self.top = 0.0;
+            self.avg_shown = 0.0;
+            self.rows = 0;
+            self.bot = 0.0;
+            self.head = 0.0;
+        }
+    }
+
+    /// Whether the window is visible for this operation (`window_mode` — a separate window is chosen in the
+    /// settings).
+    pub fn shown(&mut self, pr: &Arc<Progress>, window_mode: bool) -> bool {
+        self.sync(pr);
+        !self.hidden && (window_mode || self.forced)
+    }
+
+    /// A new “file already exists” question — draw attention (flashing in the taskbar), once per question.
+    pub fn notice_conflict(&mut self, pr: &Arc<Progress>) {
+        let dst = pr.conflict.lock().unwrap().as_ref().map(|c| c.dst.clone()).or_else(|| pr.failure.lock().unwrap().as_ref().map(|f| f.src.clone()));
+        if dst.is_some() && dst != self.asked {
+            crate::system::flash_main();
+        }
+        self.asked = dst;
+    }
+
+    /// The “Not everything was copied” window: the list of skipped files with the reasons. Returns (is it a move,
+    /// [(folder, files)]) for “Retry skipped”.
+    #[allow(clippy::type_complexity)]
+    pub fn summary_ui(&mut self, ctx: &egui::Context) -> Option<(bool, Vec<(std::path::PathBuf, Vec<std::path::PathBuf>)>)> {
+        let s = self.summary.as_ref()?;
+        let pl = crate::theme::pal();
+        let (mut close, mut retry) = (false, false);
+        let title = if s.mv { crate::i18n::t("Не все переміщено") } else { crate::i18n::t("Не все скопійовано") };
+        egui::Window::new(title)
+            .id(egui::Id::unique("copy-summary-win"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_width(540.0);
+                ui.horizontal(|ui| {
+                    if let Some(img) = crate::menuicons::gimage(ui.ctx(), "⚠", crate::menuicons::tone_color(crate::menuicons::Tone::Yellow), 24.0) {
+                        ui.add(img);
+                    }
+                    ui.label(RichText::new(crate::tr!("Пропущено файлів: {}", s.failed.len())).strong().size(15.0));
+                });
+                ui.add_space(6.0);
+                egui::Frame::new()
+                    .fill(pl.list_bg)
+                    .stroke(Stroke::new(1.0, pl.line))
+                    .corner_radius(6)
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                            for (src, _, why) in &s.failed {
+                                let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::Label::new(RichText::new(&name).strong()).truncate()).on_hover_text(src.display().to_string());
+                                    ui.add(egui::Label::new(RichText::new(why).color(pl.error)).truncate()).on_hover_text(why.as_str());
+                                });
+                            }
+                            for e in &s.other {
+                                ui.add(egui::Label::new(RichText::new(e).color(pl.error)).wrap());
+                            }
+                        });
+                    });
+                ui.add_space(8.0);
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    if ui.add(crate::menuicons::gbutton(ui, "↺ Повторити пропущені").min_size(vec2(0.0, 28.0))).clicked() {
+                        retry = true;
+                    }
+                    if ui.add(crate::menuicons::gbutton(ui, "📋 Копіювати список").min_size(vec2(0.0, 28.0))).clicked() {
+                        let t: Vec<String> = s.failed.iter().map(|(p, _, w)| format!("{}\t{}", p.display(), w)).chain(s.other.iter().cloned()).collect();
+                        ui.ctx().copy_text(t.join("\n"));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(egui::Button::new(crate::i18n::t("Закрити")).min_size(vec2(90.0, 28.0))).clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            });
+        if retry {
+            let s = self.summary.take()?;
+            // the skipped ones — into the same folder where they were to go (grouped by the destination folder)
+            let mut groups: Vec<(std::path::PathBuf, Vec<std::path::PathBuf>)> = Vec::new();
+            for (src, dst, _) in s.failed {
+                let d = dst.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+                match groups.iter_mut().find(|g| g.0 == d) {
+                    Some(g) => g.1.push(src),
+                    None => groups.push((d, vec![src])),
+                }
+            }
+            return Some((s.mv, groups));
+        }
+        if close {
+            self.summary = None;
+        }
+        None
+    }
+
+    /// Open the window again (the button or a click on the progress on the toolbar).
+    pub fn reopen(&mut self) {
+        self.hidden = false;
+        self.forced = true;
+    }
+
+    /// Speed over the last ~2 s, bytes/s.
+    fn speed_now(&self) -> f64 {
+        let Some(&(t1, d1)) = self.hist.last() else { return 0.0 };
+        let Some(&(t0, d0)) = self.hist.iter().rev().find(|(t, _)| t1 - t >= 2.0).or(self.hist.first()) else { return 0.0 };
+        if t1 - t0 < 0.2 {
+            return 0.0;
+        }
+        d1.saturating_sub(d0) as f64 / (t1 - t0)
+    }
+
+    /// Draw the window. `queued` — names of the jobs waiting in the queue.
+    pub fn ui(&mut self, ctx: &egui::Context, pr: &Arc<Progress>, queued: &[String]) {
+        self.sync(pr);
+        if self.hidden {
+            return;
+        }
+        let real = ctx.input(|i| i.time);
+        let dt = if self.last_real > 0.0 { (real - self.last_real).clamp(0.0, 1.0) } else { 0.0 };
+        self.last_real = real;
+        let paused = pr.paused.load(Relaxed);
+        if !paused {
+            self.vt += dt;
+        }
+        let now = self.vt;
+        let done = pr.done.load(Relaxed);
+        if !paused && self.hist.last().is_none_or(|(t, _)| now - t >= STEP) {
+            self.hist.push((now, done));
+            let cut = self.hist.iter().position(|(t, _)| now - t <= SPAN).unwrap_or(0);
+            if cut > 0 {
+                self.hist.drain(..cut);
+            }
+        }
+        let pl = crate::theme::pal();
+        // while paused everything that “moves” is yellow
+        let tint = if paused { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
+        let title = if pr.mv { crate::i18n::t("Переміщення") } else { crate::i18n::t("Копіювання") };
+        let area = ctx.content_rect();
+        const W: f32 = 460.0;
+        let mut hide = false;
+        egui::Window::new(title)
+            .id(egui::Id::unique("copy-progress-win"))
+            .collapsible(false)
+            .resizable(false)
+            .pivot(Align2::RIGHT_BOTTOM)
+            .default_pos(area.right_bottom() - vec2(18.0, 40.0))
+            .show(ctx, |ui| {
+                ui.set_width(W);
+                ui.spacing_mut().item_spacing.y = 6.0;
+                let frac = pr.fraction();
+                let speed_now = if paused { 0.0 } else { self.speed_now() };
+                // the average — by the graph's time (while paused it stands still, so the average does not creep
+                // either)
+                let avg = if self.vt > 1.0 { done as f64 / self.vt } else { pr.speed() };
+
+                // ── percentage and speed ──
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{:.0} %", frac * 100.0)).size(28.0).strong().color(pl.text));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.vertical(|ui| {
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                                ui.label(RichText::new(crate::tr!("{}/с", crate::model::fmt_size(speed_now as u64))).size(17.0).strong().color(tint));
+                                let sub = if paused {
+                                    crate::i18n::t("пауза").to_string()
+                                } else {
+                                    pr.eta().map(|s| if s >= 60 { crate::tr!("ще {} хв {} с", s / 60, s % 60) } else { crate::tr!("ще {} с", s) }).unwrap_or_default()
+                                };
+                                ui.label(RichText::new(sub).color(pl.dim));
+                            });
+                        });
+                    });
+                });
+
+                // ── the bar ──
+                let (r, _) = ui.allocate_exact_size(vec2(W, 8.0), Sense::hover());
+                ui.painter().rect_filled(r, 4.0, pl.bar_bg);
+                if frac > 0.0 {
+                    let mut f = r;
+                    f.set_width((r.width() * frac).max(8.0));
+                    ui.painter().rect_filled(f, 4.0, tint);
+                }
+                ui.add_space(2.0);
+
+                // ── from → to ──
+                let card = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
+                    egui::Frame::new()
+                        .fill(pl.list_bg)
+                        .stroke(Stroke::new(1.0, pl.line))
+                        .corner_radius(6)
+                        .inner_margin(egui::Margin::symmetric(10, 8))
+                        .show(ui, |ui| {
+                            ui.set_width(W - 22.0);
+                            add(ui);
+                        });
+                };
+                let place = |ui: &mut egui::Ui, cap: &str, path: &str, icon: &str| {
+                    let p = std::path::Path::new(path);
+                    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
+                    let parent = p.parent().map(|x| x.display().to_string()).unwrap_or_default();
+                    ui.horizontal(|ui| {
+                        ui.add_sized(vec2(44.0, 18.0), egui::Label::new(RichText::new(cap).small().color(pl.dim)));
+                        if let Some(img) = crate::menuicons::gimage(ui.ctx(), icon, tint, 16.0) {
+                            ui.add(img);
+                        }
+                        ui.add(egui::Label::new(RichText::new(&name).strong()).truncate()).on_hover_text(path);
+                        if !parent.is_empty() {
+                            ui.add(egui::Label::new(RichText::new(&parent).small().color(pl.dim)).truncate()).on_hover_text(path);
+                        }
+                    });
+                };
+                card(ui, &mut |ui| {
+                    place(ui, crate::i18n::t("Звідки:"), &pr.from, "📁");
+                    place(ui, crate::i18n::t("Куди:"), &pr.to, "➡");
+                });
+
+                // ── tiles with numbers ──
+                let (fd, ft) = (pr.files_done.load(Relaxed), pr.files_total.load(Relaxed));
+                let total = pr.total.load(Relaxed);
+                let threads = pr.threads.load(Relaxed).max(1);
+                let tiles = [
+                    (crate::i18n::t("Файли"), format!("{fd} / {ft}")),
+                    (crate::i18n::t("Обсяг"), format!("{} / {}", crate::model::fmt_size(done), crate::model::fmt_size(total))),
+                    (crate::i18n::t("Середня"), crate::tr!("{}/с", crate::model::fmt_size(avg as u64))),
+                    (crate::i18n::t("Потоки"), threads.to_string()),
+                ];
+                // widths of the tiles: the amount is the longest, the threads — one digit
+                let share = [0.22, 0.36, 0.26, 0.16];
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    for ((cap, val), k) in tiles.iter().zip(share) {
+                        let tw = (W - 3.0 * 6.0) * k;
+                        egui::Frame::new()
+                            .fill(pl.list_bg)
+                            .stroke(Stroke::new(1.0, pl.line))
+                            .corner_radius(6)
+                            .inner_margin(egui::Margin::symmetric(8, 6))
+                            .show(ui, |ui| {
+                                ui.set_width(tw - 18.0);
+                                ui.vertical(|ui| {
+                                    ui.spacing_mut().item_spacing.y = 1.0;
+                                    ui.label(RichText::new(*cap).small().color(pl.dim));
+                                    ui.add(egui::Label::new(RichText::new(val).strong()).truncate());
+                                });
+                            });
+                    }
+                });
+
+                // ── speed graph for the last minute ──
+                let (r, _) = ui.allocate_exact_size(vec2(W, 78.0), Sense::hover());
+                let p = ui.painter_at(r);
+                p.rect(r, 6.0, pl.list_bg, Stroke::new(1.0, pl.line), egui::StrokeKind::Inside);
+                // a point is the average speed over 2 s (20 samples), then moving smoothing: copying goes in bursts
+                let mut pts: Vec<(f64, f64)> = self.hist.windows(21).map(|w| (w[20].0, w[20].1.saturating_sub(w[0].1) as f64 / (w[20].0 - w[0].0).max(0.01))).collect();
+                let mut sm = pts.first().map(|x| x.1).unwrap_or(0.0);
+                for q in pts.iter_mut() {
+                    sm += (q.1 - sm) * 0.25;
+                    q.1 = sm;
+                }
+                if let Some(&(_, v)) = pts.last() {
+                    self.head = if self.head <= 0.0 { v } else if paused { self.head } else { self.head + (v - self.head) * (1.0 - (-dt / 0.3).exp()) };
+                    pts.push((now, self.head));
+                }
+                // the scale is only the range of speeds (at least 25 % of the greatest), with a margin of 15 %
+                let hi = pts.iter().map(|x| x.1).fold(avg.max(1.0), f64::max);
+                let lo = pts.iter().map(|x| x.1).fold(avg.max(1.0), f64::min);
+                let span = (hi - lo).max(hi * 0.25);
+                let mid = (hi + lo) / 2.0;
+                let (t_top, t_bot) = (mid + span * 0.65, (mid - span * 0.65).max(0.0));
+                // the scale widens quickly (0.3 s) and narrows slowly (3 s); the average — in ≈ 1 s
+                let ease = |tc: f64| 1.0 - (-dt / tc).exp();
+                if self.top <= 0.0 {
+                    (self.top, self.bot) = (t_top, t_bot);
+                } else if !paused {
+                    self.top += (t_top - self.top) * ease(if t_top > self.top { 0.3 } else { 3.0 });
+                    self.bot += (t_bot - self.bot) * ease(if t_bot < self.bot { 0.3 } else { 3.0 });
+                }
+                if self.avg_shown <= 0.0 {
+                    self.avg_shown = avg;
+                } else if !paused {
+                    self.avg_shown += (avg - self.avg_shown) * ease(1.0);
+                }
+                let (top, bot) = (self.top.max(1.0), self.bot.min(self.top - 1.0).max(0.0));
+                let inner = r.shrink2(vec2(1.0, 6.0));
+                let y = |v: f64| (inner.bottom() - ((v - bot) / (top - bot)) as f32 * (inner.height() - 10.0)).clamp(inner.top(), inner.bottom());
+                // by time — from the start over the whole width, then the last 60 s
+                let shown = now.clamp(10.0, SPAN);
+                let x = |t: f64| (r.right() - 6.0 - ((now - t) / shown) as f32 * (r.width() - 7.0)).max(r.left() + 1.0);
+                // the grid: quarters of the height
+                for k in 1..4 {
+                    let yy = inner.bottom() - (inner.height() - 10.0) * k as f32 / 4.0;
+                    p.hline(r.x_range().shrink(6.0), yy, Stroke::new(1.0, pl.line.gamma_multiply(0.6)));
+                }
+                if pts.len() > 1 {
+                    let line: Vec<egui::Pos2> = pts.iter().map(|&(t, v)| egui::pos2(x(t), y(v))).collect();
+                    let fill = Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 45);
+                    for w in line.windows(2) {
+                        // the fill under the curve — in strips (the curve is not convex)
+                        p.add(egui::Shape::convex_polygon(vec![w[0], w[1], egui::pos2(w[1].x, inner.bottom()), egui::pos2(w[0].x, inner.bottom())], fill, Stroke::NONE));
+                    }
+                    p.add(egui::Shape::line(line.clone(), Stroke::new(2.0, tint)));
+                    if let Some(last) = line.last() {
+                        p.circle_filled(*last, 3.0, tint);
+                    }
+                }
+                if self.avg_shown > 0.0 {
+                    // the average speed — a dashed line
+                    let ya = y(self.avg_shown);
+                    p.extend(egui::Shape::dashed_line(&[egui::pos2(r.left() + 6.0, ya), egui::pos2(r.right() - 6.0, ya)], Stroke::new(1.0, pl.dim), 5.0, 4.0));
+                }
+                let small = egui::FontId::proportional(10.5);
+                if top > 1.1 {
+                    p.text(r.left_top() + vec2(7.0, 4.0), Align2::LEFT_TOP, crate::tr!("{}/с", crate::model::fmt_size(top as u64)), small.clone(), pl.dim);
+                    p.text(r.left_bottom() + vec2(7.0, -4.0), Align2::LEFT_BOTTOM, crate::tr!("{}/с", crate::model::fmt_size(bot as u64)), small.clone(), pl.dim);
+                }
+                p.text(r.right_bottom() + vec2(-7.0, -4.0), Align2::RIGHT_BOTTOM, crate::tr!("{} с", shown.round() as u64), small.clone(), pl.dim);
+                p.text(r.right_top() + vec2(-7.0, 4.0), Align2::RIGHT_TOP, crate::i18n::t("— — середня"), small, pl.dim);
+
+                // ── being copied now ──
+                let active = pr.active.lock().unwrap().clone();
+                let cur: Vec<String> = if active.is_empty() { vec![pr.current.lock().unwrap().clone()] } else { active };
+                let cur: Vec<&String> = cur.iter().filter(|n| !n.is_empty()).collect();
+                self.rows = self.rows.max(cur.len().min(4) + usize::from(cur.len() > 4));
+                let rows = self.rows;
+                if rows > 0 {
+                    card(ui, &mut |ui| {
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        for n in cur.iter().take(4) {
+                            ui.horizontal(|ui| {
+                                if let Some(img) = crate::menuicons::gimage(ui.ctx(), "📄", pl.dim, 14.0) {
+                                    ui.add(img);
+                                }
+                                ui.add(egui::Label::new(n.as_str()).truncate()).on_hover_text(n.as_str());
+                            });
+                        }
+                        if cur.len() > 4 {
+                            ui.label(RichText::new(crate::tr!("… і ще {}", cur.len() - 4)).small().color(pl.dim));
+                        }
+                        // empty rows up to the greatest number there has been (a constant window size)
+                        for _ in cur.len().min(4) + usize::from(cur.len() > 4)..rows {
+                            ui.horizontal(|ui| {
+                                if let Some(img) = crate::menuicons::gimage(ui.ctx(), "📄", egui::Color32::TRANSPARENT, 14.0) {
+                                    ui.add(img);
+                                }
+                                ui.label(" ");
+                            });
+                        }
+                    });
+                }
+
+                // ── the queue ──
+                if !queued.is_empty() {
+                    egui::CollapsingHeader::new(RichText::new(crate::tr!("У черзі: {}", queued.len())).color(pl.dim))
+                        .id_salt("copy-queue")
+                        .show(ui, |ui| {
+                            for q in queued.iter().take(8) {
+                                ui.add(egui::Label::new(RichText::new(format!("• {q}")).small().color(pl.dim)).truncate());
+                            }
+                        });
+                }
+
+                // ── buttons ──
+                ui.add_space(2.0);
+                ui.allocate_ui_with_layout(vec2(W, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let b = crate::menuicons::gbutton(ui, if paused { "▶ Продовжити" } else { "⏸ Пауза" });
+                    if ui.add(b.min_size(vec2(118.0, 26.0))).clicked() {
+                        pr.paused.store(!paused, Relaxed);
+                    }
+                    let red = crate::menuicons::tone_color(crate::menuicons::Tone::Red);
+                    let b = crate::menuicons::gbutton_c(ui, "✕ Скасувати", Some(red));
+                    if ui.add(b.min_size(vec2(110.0, 26.0))).clicked() {
+                        pr.cancel.store(true, Relaxed);
+                        pr.answer(crate::copier::Answer::Cancel, false);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let b = crate::menuicons::gbutton(ui, "⏷ Сховати");
+                        if ui.add(b.min_size(vec2(96.0, 26.0))).on_hover_text(crate::i18n::t("Хід лишиться на панелі інструментів; клік по ньому відкриє вікно")).clicked() {
+                            hide = true;
+                        }
+                    });
+                });
+            });
+        if hide {
+            self.hidden = true;
+            self.forced = false;
+        }
+        // while copying — smoothly (≈ 30 frames/s), while paused — rarely
+        ctx.request_repaint_after(std::time::Duration::from_millis(if paused { 250 } else { 33 }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn speed_now_from_history() {
+        let mut w = CopyWin::default();
+        assert_eq!(w.speed_now(), 0.0);
+        w.hist = vec![(0.0, 0), (1.0, 100), (2.0, 300), (3.0, 600)];
+        // the last 2 s: from t=1 to t=3 — 500 bytes
+        assert!((w.speed_now() - 250.0).abs() < 1e-6);
+    }
+}

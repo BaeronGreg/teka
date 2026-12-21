@@ -1,11 +1,14 @@
-//! Встановлення «Теки» в систему (для поточного користувача, без прав адміністратора) і видалення.
+//! Installing Teka into the system (for the current user, without administrator rights) and uninstalling.
 //!
-//! Той самий exe вміє встановити себе: файл з назвою `TekaSetup*.exe` (або параметр `--install`)
-//! показує вікно установника (тека, ярлики, фоновий режим), копіює себе у вибрану теку як
-//! `Teka.exe`, створює ярлики й запис у «Параметри → Програми → Встановлені програми»
-//! (HKCU `…\Uninstall\Teka`). Видалення — звідти ж (`Teka.exe --uninstall`). Тека встановлення має
-//! бути доступна для запису: налаштування й далі лежать поруч з exe, а оновлення з програми
-//! працює так само, як у портативній версії.
+//! The same exe can install itself: a file named `TekaSetup*.exe` (or the parameter `--install`) shows the installer
+//! window (folder, shortcuts, background mode), copies itself into the chosen folder as
+//! `Teka.exe`, makes shortcuts and an entry in “Settings → Apps → Installed apps” (HKCU `…\Uninstall\Teka`).
+//! Uninstalling is from there too (`Teka.exe --uninstall`). The installation folder should be writable: the settings
+//! still lie next to the exe, and updating from the program works the same way as in the portable version.
+//!
+//! Without a window (0.46.11, for winget and scripts): `TekaSetup.exe --install --silent [--dir=FOLDER] [--desktop]`
+//! and `Teka.exe --uninstall --silent` (the settings stay). Exit code: 0 — success, 1 — an error. Without a window
+//! UAC is not asked: without administrator rights a new installation goes to `%LOCALAPPDATA%\Programs\Teka`.
 
 use std::path::{Path, PathBuf};
 
@@ -15,8 +18,8 @@ use crate::system::{reg_delete_tree, reg_get, reg_set, reg_set_dword};
 
 const UNINSTALL_KEY_REAL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Teka";
 
-/// Пісочниця для ручних перевірок (лише debug-збірка): `TEKA_SETUP_TEST=тека` — типова тека,
-/// ярлики й запис реєстру (`Software\TekaTest\Setup`) опиняються там, а не в системі.
+/// A sandbox for manual checks (debug build only): `TEKA_SETUP_TEST=folder` — the default folder, the shortcuts and
+/// the registry entry (`Software\TekaTest\Setup`) go there instead of the system.
 fn sandbox() -> Option<PathBuf> {
     if cfg!(debug_assertions) {
         std::env::var_os("TEKA_SETUP_TEST").map(PathBuf::from)
@@ -35,7 +38,7 @@ fn uninstall_key() -> &'static str {
 const EXE: &str = "Teka.exe";
 const LNK: &str = "Тека.lnk";
 
-/// Куди ставити: тека програми, ярлики, ключ реєстру з записом про програму.
+/// Where to install: the program folder, the shortcuts, the registry key with the entry about the program.
 pub struct Target {
     pub dir: PathBuf,
     pub lnks: Vec<PathBuf>,
@@ -48,7 +51,7 @@ impl Target {
     }
 }
 
-/// Типова тека: `C:\Program Files\Teka`.
+/// The default folder: `C:\Program Files\Teka`.
 pub fn default_dir() -> Option<PathBuf> {
     if let Some(s) = sandbox() {
         return Some(s.join("Programs").join("Teka"));
@@ -70,24 +73,24 @@ fn desktop_lnk() -> Option<PathBuf> {
     crate::win::known_folder(&crate::win::folders::DESKTOP).map(|d| d.join(LNK))
 }
 
-/// Тека встановленої «Теки» (з запису про програму), якщо її exe ще на місці.
+/// Folder of the installed Teka (from the entry about the program) if its exe is still in place.
 pub fn installed_dir() -> Option<PathBuf> {
     let d = PathBuf::from(reg_get(uninstall_key(), Some("InstallLocation"))?);
     d.join(EXE).exists().then_some(d)
 }
 
-/// Чи цей exe — встановлена копія (запущений з теки, записаної в реєстрі).
+/// Whether this exe is the installed copy (started from the folder recorded in the registry).
 pub fn is_installed() -> bool {
     let (Some(loc), Ok(exe)) = (reg_get(uninstall_key(), Some("InstallLocation")), std::env::current_exe()) else { return false };
     exe.parent().is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(loc.trim_end_matches('\\')))
 }
 
-/// Чи запущено як установник: файл `TekaSetup*.exe` або параметр `--install`.
+/// Whether started as the installer: a file `TekaSetup*.exe` or the parameter `--install`.
 pub fn is_setup(exe: &Path, args: &[String]) -> bool {
     args.iter().any(|a| a == "--install") || exe.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase().starts_with("tekasetup"))
 }
 
-/// Чи годиться шлях для встановлення.
+/// Whether a path is suitable for installing.
 pub fn check_dir(dir: &Path) -> Result<(), String> {
     let s = dir.to_string_lossy();
     let b = s.as_bytes();
@@ -100,8 +103,8 @@ pub fn check_dir(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Створити теку й покласти в неї exe (у Program Files цей крок виконує окремий запуск з правами
-/// адміністратора — `--install-files`).
+/// Make the folder and put the exe into it (in Program Files a separate launch with administrator rights does this
+/// step — `--install-files`).
 pub fn copy_files(src: &Path, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| crate::tr!("Не вдалося створити теку «{}»: {e}", dir.display(), e))?;
     let exe = dir.join(EXE);
@@ -111,7 +114,7 @@ pub fn copy_files(src: &Path, dir: &Path) -> Result<(), String> {
     if std::fs::copy(src, &exe).is_ok() {
         return Ok(());
     }
-    // exe зайнятий (стара «Тека» ще працює): відкласти його вбік і поставити новий
+    // the exe is busy (an old Teka is still running): move it aside and put the new one
     let old = dir.join(format!("{EXE}.old"));
     let _ = std::fs::remove_file(&old);
     let moved = std::fs::rename(&exe, &old).is_ok();
@@ -131,8 +134,8 @@ pub fn copy_files(src: &Path, dir: &Path) -> Result<(), String> {
     }
 }
 
-/// Покласти exe (за потреби — із запитом прав адміністратора), створити ярлики й запис про
-/// програму. Налаштування не чіпаються.
+/// Put the exe in place (asking for administrator rights if needed), make the shortcuts and the entry about the
+/// program. The settings are not touched.
 pub fn install_to(src: &Path, t: &Target, version: &str) -> Result<PathBuf, String> {
     let exe = t.exe();
     if let Err(e) = copy_files(src, &t.dir) {
@@ -154,12 +157,13 @@ pub fn install_to(src: &Path, t: &Target, version: &str) -> Result<PathBuf, Stri
     let exe_s = exe.to_string_lossy();
     let lnks = t.lnks.iter().map(|l| l.to_string_lossy().into_owned()).collect::<Vec<_>>().join("|");
     for (name, val) in [
-        ("DisplayName", crate::i18n::t("Тека").to_string()),
+        ("DisplayName", crate::i18n::app_name().to_string()),
         ("DisplayVersion", version.to_string()),
         ("Publisher", "BaeronGreg".to_string()),
         ("DisplayIcon", exe_s.to_string()),
         ("InstallLocation", t.dir.to_string_lossy().into_owned()),
         ("UninstallString", format!("\"{exe_s}\" --uninstall")),
+        ("QuietUninstallString", format!("\"{exe_s}\" --uninstall --silent")),
         ("URLInfoAbout", format!("https://github.com/{}", crate::update::REPO)),
         ("Shortcuts", lnks),
     ] {
@@ -171,7 +175,7 @@ pub fn install_to(src: &Path, t: &Target, version: &str) -> Result<PathBuf, Stri
     Ok(exe)
 }
 
-/// Прибрати ярлики (записані під час встановлення) і запис про програму.
+/// Remove the shortcuts (recorded when installing) and the entry about the program.
 pub fn unregister(key: &str) {
     for l in reg_get(key, Some("Shortcuts")).unwrap_or_default().split('|').filter(|l| l.to_lowercase().ends_with(".lnk")) {
         let _ = std::fs::remove_file(l);
@@ -179,20 +183,20 @@ pub fn unregister(key: &str) {
     reg_delete_tree(key);
 }
 
-/// Файли й теки з налаштуваннями та даними користувача (у теці `config::data_dir`).
+/// Files and folders with the user's settings and data (in the folder `config::data_dir`).
 const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
 const DATA_DIRS: &[&str] = &[crate::settings::BACKUP_DIR, "Резервні копії налаштувань"];
 
-/// Команда для `cmd /c`, що після короткої паузи (щоб цей процес устиг завершитися) видаляє
-/// програму. Видаляються лише файли самої «Теки» — користувач міг вибрати теку, де є й інше;
-/// сама тека прибирається, тільки якщо лишилася порожньою.
+/// A command for `cmd /c` that deletes the program after a short pause (so that this process has time to end). Only
+/// the files of Teka itself are deleted — the user could have chosen a folder with other things in it; the folder
+/// itself is removed only if it is left empty.
 pub fn removal_command(dir: &Path) -> String {
     let d = dir.to_string_lossy();
     let list = [EXE.to_string(), format!("{EXE}.old"), format!("{EXE}.new")].iter().map(|f| format!("\"{d}\\{f}\"")).collect::<Vec<_>>().join(" ");
     format!("ping -n 3 127.0.0.1 >nul & del /f /q {list} 2>nul & rmdir \"{d}\" 2>nul")
 }
 
-/// Видалити налаштування й дані користувача; теку — лише якщо це окрема тека даних і вона спорожніла.
+/// Delete the user's settings and data; the folder — only if it is a separate data folder and is now empty.
 pub fn remove_data(data: &Path, exe_dir: &Path) {
     for f in DATA {
         let _ = std::fs::remove_file(data.join(f));
@@ -200,7 +204,7 @@ pub fn remove_data(data: &Path, exe_dir: &Path) {
     for d in DATA_DIRS {
         let _ = std::fs::remove_dir_all(data.join(d));
     }
-    // копії пошкоджених налаштувань (`config::load`)
+    // copies of damaged settings (`config::load`)
     for e in std::fs::read_dir(data).into_iter().flatten().flatten() {
         let n = e.file_name().to_string_lossy().into_owned();
         if n.starts_with("teka-broken-") && n.ends_with(".json") {
@@ -217,11 +221,11 @@ fn remove_files_later(dir: &Path) {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let cmd = format!("/c \"{}\"", removal_command(dir));
     if crate::system::protected_dir(dir) {
-        // Program Files: видаляти може лише адміністратор (запит Windows)
+        // Program Files: only an administrator can delete (a Windows prompt)
         let _ = crate::system::start_elevated("cmd.exe", &cmd);
         return;
     }
-    // cmd розбирає рядок сам: лапки пишемо власноруч, поточна тека — не та, яку видаляємо
+    // cmd parses the line itself: write the quotes by hand; the current folder is not the one being deleted
     let _ = std::process::Command::new("cmd").raw_arg(cmd).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW).spawn();
 }
 
@@ -236,27 +240,29 @@ fn has_data(dir: &Path) -> bool {
     DATA.iter().chain(DATA_DIRS).any(|n| dir.join(n).exists())
 }
 
-/// Увімкнути в налаштуваннях (тека `dir` — `config::data_dir_for`) фоновий режим і/або автозапуск (вимкнене не
-/// чіпаємо: під час оновлення це вже вибір користувача). Інші налаштування зберігаються.
-pub fn apply_options(dir: &Path, background: bool, autostart: bool, update_check: bool) {
+/// Turn on background mode and/or autostart in the settings (the folder `dir` is `config::data_dir_for`) (leave
+/// alone what is off: on an update it is already the user's choice). The other settings are kept.
+pub fn apply_options(dir: &Path, background: bool, autostart: bool, update_check: bool, lang: &str) {
     let _ = std::fs::create_dir_all(dir);
     let p = dir.join("teka.json");
     let mut cfg: crate::config::Config = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     cfg.nav.background |= background;
     cfg.nav.autostart |= autostart;
-    // єдиний мережевий запит без дії користувача — перевірка оновлень на GitHub; вибір — в установнику (0.44.4)
+    // the only network request without the user's action is checking for updates on GitHub; the choice is in the
+    // installer (0.44.4)
     cfg.nav.update_check = update_check;
+    cfg.nav.lang = lang.to_string();
     if let Ok(s) = serde_json::to_string_pretty(&cfg) {
         let _ = std::fs::write(p, s);
     }
 }
 
-/// Діалог Windows «Вибір теки».
+/// The Windows “Select folder” dialog.
 fn pick_folder(start: &Path) -> Option<PathBuf> {
     pick_folder_titled(start, crate::i18n::t("Тека для встановлення «Теки»"))
 }
 
-/// Діалог Windows «Вибір теки» з власним заголовком.
+/// The Windows “Select folder” dialog with an own title.
 pub(crate) fn pick_folder_titled(start: &Path, title: &str) -> Option<PathBuf> {
     use windows::core::{Interface, HSTRING};
     use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
@@ -266,7 +272,7 @@ pub(crate) fn pick_folder_titled(start: &Path, title: &str) -> Option<PathBuf> {
         let opts = dlg.GetOptions().ok()?;
         dlg.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
         let _ = dlg.SetTitle(&HSTRING::from(title));
-        // почати з найближчої наявної теки
+        // start from the nearest existing folder
         let mut from = Some(start);
         while let Some(p) = from {
             if p.is_dir() {
@@ -277,7 +283,7 @@ pub(crate) fn pick_folder_titled(start: &Path, title: &str) -> Option<PathBuf> {
             }
             from = p.parent();
         }
-        // власник — активне вікно: діалог модальний і поверх нього
+        // the owner is the active window: the dialog is modal and stays above it
         let owner = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow();
         dlg.Show((!owner.is_null()).then_some(windows::Win32::Foundation::HWND(owner as _))).ok()?;
         let item = dlg.GetResult().ok()?;
@@ -289,7 +295,64 @@ pub(crate) fn pick_folder_titled(start: &Path, title: &str) -> Option<PathBuf> {
     }
 }
 
-// ---------------------------------------------------------------- вікно установника
+// ---------------------------------------------------------------- installing without a window
+
+/// Whether working without windows was asked for (`--silent`; `/S`, `/silent`, `/quiet` are the usual switches of
+/// installers).
+pub fn is_silent(args: &[String]) -> bool {
+    args.iter().any(|a| matches!(a.to_lowercase().as_str(), "--silent" | "/s" | "/silent" | "/quiet" | "/verysilent"))
+}
+
+/// Parameters of a silent installation: the folder (`--dir=…`) and a desktop shortcut (`--desktop`).
+fn silent_opts(args: &[String]) -> (Option<PathBuf>, bool) {
+    let dir = args.iter().find_map(|a| a.strip_prefix("--dir=")).map(|d| PathBuf::from(d.trim_matches('"').trim_end_matches('\\')));
+    (dir.filter(|d| !d.as_os_str().is_empty()), args.iter().any(|a| a == "--desktop"))
+}
+
+/// Installing without a window: like the “Install” button with the default values. On an update the folder,
+/// shortcuts and settings stay as they were. Returns the exit code.
+pub fn run_silent(args: &[String]) -> i32 {
+    crate::win::init();
+    crate::win::com_init();
+    let (dir_arg, desktop_arg) = silent_opts(args);
+    let old_dir = installed_dir();
+    let explicit = dir_arg.is_some() || old_dir.is_some();
+    let Some(mut dir) = dir_arg.or_else(|| old_dir.clone()).or_else(default_dir) else { return 1 };
+    // without a window nobody will confirm the UAC prompt, and the installation would hang (winget validation,
+    // 0.46.14): without administrator rights a new installation goes to the user's folder, and an explicitly given
+    // protected folder is an error
+    if crate::system::protected_dir(&dir) && !crate::system::is_admin() {
+        if explicit {
+            return 1;
+        }
+        let Some(user) = std::env::var_os("LOCALAPPDATA") else { return 1 };
+        dir = PathBuf::from(user).join("Programs").join("Teka");
+    }
+    if check_dir(&dir).is_err() {
+        return 1;
+    }
+    let Ok(src) = std::env::current_exe() else { return 1 };
+    let had = reg_get(uninstall_key(), Some("Shortcuts")).unwrap_or_default().to_lowercase();
+    let had_desktop = desktop_lnk().is_some_and(|d| had.contains(&d.to_string_lossy().to_lowercase()));
+    let cfg: Option<crate::config::Config> = std::fs::read_to_string(crate::config::data_dir_for(&dir).join("teka.json")).ok().and_then(|s| serde_json::from_str(&s).ok());
+    unregister(uninstall_key());
+    let mut lnks: Vec<PathBuf> = start_menu_lnk().into_iter().collect();
+    if desktop_arg || had_desktop {
+        lnks.extend(desktop_lnk());
+    }
+    let t = Target { dir, lnks, key: uninstall_key().into() };
+    match install_to(&src, &t, &crate::update::current()) {
+        Ok(_) => {
+            // a new installation — as in the window (background mode yes, autostart no); an update — as it was
+            let (bg, update_check, lang) = cfg.map_or((true, true, String::new()), |c| (c.nav.background, c.nav.update_check, c.nav.lang));
+            apply_options(&crate::config::data_dir_for(&t.dir), bg, false, update_check, &lang);
+            0
+        }
+        Err(_) => 1,
+    }
+}
+
+// ---------------------------------------------------------------- installer window
 
 enum Page {
     Form,
@@ -304,6 +367,8 @@ struct Setup {
     autostart: bool,
     update_check: bool,
     launch: bool,
+    /// Teka's language (a code from `i18n::LANGS`); empty — by the Windows language.
+    lang: String,
     old: Option<String>,
     error: Option<String>,
     page: Page,
@@ -316,11 +381,14 @@ impl Setup {
         let old_dir = installed_dir();
         let old = old_dir.as_ref().and_then(|_| reg_get(uninstall_key(), Some("DisplayVersion")));
         let dir = old_dir.clone().or_else(default_dir).unwrap_or_else(|| PathBuf::from(r"C:\Teka"));
-        // під час оновлення — показати те, що вже ввімкнено
+        // on an update — show what is already turned on
         let cfg: Option<crate::config::Config> = old_dir.as_ref().and_then(|d| std::fs::read_to_string(crate::config::data_dir_for(d).join("teka.json")).ok()).and_then(|s| serde_json::from_str(&s).ok());
         let had = reg_get(uninstall_key(), Some("Shortcuts")).unwrap_or_default().to_lowercase();
         let desk = desktop_lnk().map(|l| l.to_string_lossy().to_lowercase());
+        let lang = cfg.as_ref().map(|c| c.nav.lang.clone()).unwrap_or_default();
+        crate::i18n::set(&lang);
         Setup {
+            lang,
             dir: dir.to_string_lossy().into_owned(),
             desktop: old.is_some() && desk.is_some_and(|d| had.contains(&d)),
             start_menu: true,
@@ -344,7 +412,8 @@ impl Setup {
             self.error = Some(crate::i18n::t("Не вдалося визначити файл установника.").into());
             return;
         };
-        // якщо «Теку» переносять в іншу теку — прибрати старі ярлики й запис (файли старої теки лишаються)
+        // if Teka is being moved to another folder — remove the old shortcuts and entry (the files of the old folder
+        // stay)
         unregister(uninstall_key());
         let mut lnks = Vec::new();
         if self.start_menu {
@@ -356,7 +425,7 @@ impl Setup {
         let t = Target { dir, lnks, key: uninstall_key().into() };
         match install_to(&src, &t, &crate::update::current()) {
             Ok(exe) => {
-                apply_options(&crate::config::data_dir_for(&t.dir), self.background, self.autostart, self.update_check);
+                apply_options(&crate::config::data_dir_for(&t.dir), self.background, self.autostart, self.update_check, &self.lang);
                 self.error = None;
                 self.page = Page::Done(exe);
             }
@@ -375,7 +444,17 @@ impl eframe::App for Setup {
         egui::CentralPanel::default().frame(egui::Frame::default().fill(pl.side).inner_margin(20)).show(root, |ui| {
             ui.spacing_mut().item_spacing.y = 7.0;
             ui.spacing_mut().button_padding = egui::vec2(12.0, 5.0);
-            ui.heading(crate::tr!("Тека {}", ver.strip_suffix(".0").unwrap_or(&ver)));
+            ui.horizontal(|ui| {
+                ui.heading(crate::tr!("Тека {}", ver.strip_suffix(".0").unwrap_or(&ver)));
+                if matches!(self.page, Page::Form) {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if language_combo(ui, &mut self.lang) {
+                            crate::i18n::set(&self.lang);
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Title(crate::i18n::t("Встановлення «Теки»").into()));
+                        }
+                    });
+                }
+            });
             match &self.page {
                 Page::Form => {
                     let sub = match &self.old {
@@ -391,7 +470,7 @@ impl eframe::App for Setup {
                         ui.add(egui::TextEdit::singleline(&mut self.dir).desired_width(w));
                         if ui.button(crate::i18n::t("Огляд…")).clicked() {
                             if let Some(p) = pick_folder(Path::new(self.dir.trim())) {
-                                // вибрана тека — батьківська: програма отримує власну теку «Teka»
+                                // the chosen folder is the parent: the program gets its own folder “Teka”
                                 let p = if p.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("Teka")) { p } else { p.join("Teka") };
                                 self.dir = p.to_string_lossy().into_owned();
                                 self.error = None;
@@ -423,7 +502,7 @@ impl eframe::App for Setup {
                                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                                 }
                                 let label = if self.old.is_some() { crate::i18n::t("Оновити") } else { crate::i18n::t("Встановити") };
-                                let b = egui::Button::new(RichText::new(label).color(egui::Color32::WHITE).strong()).fill(pl.accent);
+                                let b = egui::Button::new(RichText::new(label).color(crate::theme::on_accent()).strong()).fill(pl.accent);
                                 if ui.add(b).clicked() {
                                     self.install();
                                 }
@@ -444,7 +523,7 @@ impl eframe::App for Setup {
                     ui.checkbox(&mut self.launch, crate::i18n::t("Запустити «Теку» зараз"));
                     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let b = egui::Button::new(RichText::new(crate::i18n::t("Готово")).color(egui::Color32::WHITE).strong()).fill(pl.accent);
+                            let b = egui::Button::new(RichText::new(crate::i18n::t("Готово")).color(crate::theme::on_accent()).strong()).fill(pl.accent);
                             if ui.add(b).clicked() {
                                 if self.launch {
                                     let _ = std::process::Command::new(&exe).spawn();
@@ -459,7 +538,22 @@ impl eframe::App for Setup {
     }
 }
 
-/// Установник: окреме невелике вікно (тека, ярлики, фоновий режим).
+/// Choosing Teka's language: the Windows language or one of `i18n::LANGS`. true — changed.
+fn language_combo(ui: &mut egui::Ui, lang: &mut String) -> bool {
+    let old = lang.clone();
+    let name = |code: &str| crate::i18n::LANGS.iter().find(|l| l.0 == code).map_or(code.to_string(), |l| l.1.to_string());
+    let auto = format!("{} ({})", crate::i18n::t("Як у Windows"), name(crate::i18n::system_lang()));
+    let shown = if lang.is_empty() { auto.clone() } else { name(lang) };
+    egui::ComboBox::from_id_salt("setup-lang").selected_text(shown).width(190.0).show_ui(ui, |ui| {
+        ui.selectable_value(lang, String::new(), auto);
+        for l in crate::i18n::LANGS {
+            ui.selectable_value(lang, l.0.to_string(), l.1);
+        }
+    });
+    *lang != old
+}
+
+/// The installer: a separate small window (folder, shortcuts, background mode).
 pub fn run_setup() -> eframe::Result<()> {
     crate::i18n::set("");
     crate::win::init();
@@ -474,7 +568,7 @@ pub fn run_setup() -> eframe::Result<()> {
     eframe::run_native(crate::i18n::t("Встановлення «Теки»"), options, Box::new(|cc| Ok(Box::new(Setup::new(cc)))))
 }
 
-// ---------------------------------------------------------------- видалення
+// ---------------------------------------------------------------- uninstalling
 
 enum Ask {
     YesNo,
@@ -482,7 +576,7 @@ enum Ask {
     Info,
 }
 
-/// 1 — так/OK, 0 — ні, -1 — скасувати.
+/// 1 — yes/OK, 0 — no, -1 — cancel.
 fn ask(kind: Ask, title: &str, text: &str) -> i32 {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDNO, IDOK, IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO, MB_YESNOCANCEL};
     let flags = match kind {
@@ -498,36 +592,43 @@ fn ask(kind: Ask, title: &str, text: &str) -> i32 {
     }
 }
 
-/// Видалення (викликає Windows з «Встановлених програм»): запит, прибирання слідів у системі,
-/// видалення файлів після завершення цього процесу.
-pub fn run_uninstall() {
+/// Uninstalling (called by Windows from “Installed apps”): a question, removing the traces in the system, deleting
+/// the files after this process ends.
+/// `silent` — without questions (winget): the settings stay. Returns the exit code.
+pub fn run_uninstall(silent: bool) -> i32 {
+    crate::i18n::set(&crate::config::Config::load().nav.lang);
     let title = crate::i18n::t("Видалення «Теки»");
-    // видаляємо лише справжню встановлену копію: портативну «Теку» цей параметр не чіпає
+    // delete only a real installed copy: this parameter does not touch a portable Teka
     let dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
     let (true, Some(dir)) = (is_installed(), dir) else {
-        ask(Ask::Info, title, crate::i18n::t("Ця «Тека» портативна — її не встановлено в систему.\nЩоб прибрати її, просто видаліть файл Teka.exe."));
-        return;
+        if !silent {
+            ask(Ask::Info, title, crate::i18n::t("Ця «Тека» портативна — її не встановлено в систему.\nЩоб прибрати її, просто видаліть файл Teka.exe."));
+        }
+        return 1;
     };
-    if ask(Ask::YesNo, title, crate::i18n::t("Видалити «Теку» з цього комп'ютера?")) != 1 {
-        return;
+    if !silent && ask(Ask::YesNo, title, crate::i18n::t("Видалити «Теку» з цього комп'ютера?")) != 1 {
+        return 1;
     }
     let data = crate::config::data_dir_for(&dir);
-    let mut keep = false;
-    if has_data(&data) {
+    let mut keep = silent;
+    if !silent && has_data(&data) {
         match ask(Ask::YesNoCancel, title, crate::i18n::t("Видалити також ваші налаштування «Теки» (вкладки, обране, мітки, журнал)?\n\n«Так» — видалити все.\n«Ні» — лишити налаштування на випадок повторного встановлення.")) {
             1 => {}
             0 => keep = true,
-            _ => return,
+            _ => return 1,
         }
     }
-    // запущена «Тека» (зокрема у фоні) тримає свій exe — попросити її завершитися
+    // a running Teka (in the background too) holds its exe — ask it to quit
     crate::system::send_to_running("--quit");
-    // сліди в системі, які вмикаються з налаштувань «Теки»
+    // traces in the system that are turned on from Teka's settings
     if crate::background::autostart_enabled() {
         let _ = crate::background::set_autostart(false);
     }
-    // заміну Провідника знімаємо, лише якщо вона веде на цю копію (а не на портативну «Теку» деінде)
+    // remove the Explorer replacement only if it leads to this copy (not to a portable Teka elsewhere)
     let ours = std::env::current_exe().ok().zip(reg_get(r"Software\Classes\Directory\shell\teka\command", None)).is_some_and(|(e, c)| c.to_lowercase().contains(&e.to_string_lossy().to_lowercase()));
+    if crate::system::archives_registered_here() {
+        let _ = crate::system::register_archives(false);
+    }
     if ours && crate::system::explorer_replaced() {
         let _ = crate::system::set_explorer_replacement(false);
     }
@@ -538,14 +639,28 @@ pub fn run_uninstall() {
     if !keep {
         remove_data(&data, &dir);
     }
-    ask(Ask::Info, title, crate::i18n::t("«Теку» видалено."));
-    // файли програми — після завершення цього процесу (тому вже після останнього вікна)
+    if !silent {
+        ask(Ask::Info, title, crate::i18n::t("«Теку» видалено."));
+    }
+    // the program files — after this process ends (so already after the last window)
     remove_files_later(&dir);
+    0
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silent_switches() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(is_silent(&a(&["--install", "--silent"])));
+        assert!(is_silent(&a(&["/S"])));
+        assert!(!is_silent(&a(&["--install"])));
+        assert_eq!(silent_opts(&a(&["--dir=D:\\Apps\\Teka\\", "--desktop"])), (Some(PathBuf::from(r"D:\Apps\Teka")), true));
+        assert_eq!(silent_opts(&a(&["--dir=\"C:\\Program Files\\Teka\""])), (Some(PathBuf::from(r"C:\Program Files\Teka")), false));
+        assert_eq!(silent_opts(&a(&["--dir="])), (None, false));
+    }
 
     #[test]
     fn setup_is_recognised_by_name() {
@@ -560,7 +675,7 @@ mod tests {
         let d = Path::new(r"D:\Програми\Teka");
         let c = removal_command(d);
         assert!(c.contains(r#""D:\Програми\Teka\Teka.exe""#) && !c.contains("teka.json"));
-        // теку — лише якщо порожня (без /s): у ній можуть бути чужі файли
+        // the folder — only if empty (without /s): it may contain other files
         assert!(c.ends_with(r#"rmdir "D:\Програми\Teka" 2>nul"#) && !c.contains("/s"));
     }
 
@@ -574,10 +689,10 @@ mod tests {
         std::fs::write(prog.join("teka.json"), "{}").unwrap();
         std::fs::write(prog.join("чуже.txt"), "x").unwrap();
         assert!(has_data(&data));
-        // окрема тека даних зникає повністю
+        // a separate data folder disappears completely
         remove_data(&data, &prog);
         assert!(!data.exists());
-        // дані поруч з програмою: чужі файли й сама тека лишаються
+        // data next to the program: other files and the folder itself stay
         remove_data(&prog, &prog);
         assert!(!prog.join("teka.json").exists() && prog.join("чуже.txt").exists());
         let _ = std::fs::remove_dir_all(&base);
@@ -606,7 +721,7 @@ mod tests {
         std::fs::write(&src, vec![0x4D, 0x5A, 1, 2, 3]).unwrap();
         let key = format!(r"Software\TekaTest\Uninstall-{}", std::process::id());
         let t = Target { dir: base.join("Моя тека").join("Teka"), lnks: vec![base.join("Menu").join(LNK), base.join("Desktop").join(LNK)], key: key.clone() };
-        // налаштування попереднього встановлення мають пережити повторне
+        // the settings of the previous installation must survive a repeated one
         std::fs::create_dir_all(&t.dir).unwrap();
         std::fs::write(t.dir.join("teka.json"), r#"{"dual":false}"#).unwrap();
 
@@ -616,11 +731,11 @@ mod tests {
         assert_eq!(reg_get(&key, Some("DisplayVersion")).as_deref(), Some("1.2.3"));
         assert_eq!(reg_get(&key, Some("UninstallString")), Some(format!("\"{}\" --uninstall", exe.display())));
         assert!(has_data(&t.dir));
-        // параметри установника потрапляють у налаштування, решта налаштувань лишається
-        apply_options(&t.dir, true, false, true);
+        // the installer's parameters get into the settings, the other settings stay
+        apply_options(&t.dir, true, false, true, "pl");
         let cfg: crate::config::Config = serde_json::from_str(&std::fs::read_to_string(t.dir.join("teka.json")).unwrap()).unwrap();
         assert!(cfg.nav.background && !cfg.nav.autostart && !cfg.dual);
-        // повторне встановлення з самої встановленої копії нічого не ламає
+        // installing again from the installed copy itself breaks nothing
         install_to(&exe, &t, "1.2.4").unwrap();
         assert_eq!(reg_get(&key, Some("DisplayVersion")).as_deref(), Some("1.2.4"));
 

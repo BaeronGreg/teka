@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.44.4** (2026-12-10). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.46.25** (2026-12-16). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -17,7 +17,7 @@ Difficulty: **E** easy · **M** medium · **H** hard.
 | **Columns (0.15)** | width only in the header; the header menu (quick columns, “Columns ▸” with 11 categories, “Sort by ▸” with reverse order, “Group by ▸” with group order and “expand/collapse all”); the “Folder format…” dialog; new columns: name without extension, full path, date accessed, 41 Windows properties (photo dimensions and EXIF, duration, music, documents, program versions…), CRC32/MD5/SHA-1/SHA-256 checksums — in the background, sortable |
 | Search and filters | filter, global filters (0.13), the search panel (0.14): linked to the pane, several folders, exclusions, archives, diacritics, date/time/size, presets, refining, output to a tab/pane/collection; a filter library with AND/OR conditions (0.19–0.20); Everything; a built-in file index (0.38, off by default) |
 | Operations | own copy engine with progress, pause and a replace dialog (0.12), queue and log, Ctrl+Z, copying with a filter (0.14), batch rename, links, attributes and dates, splitting/joining |
-| Archives and network | ZIP built in, 7z/RAR/ISO… through 7-Zip/NanaZip, photos in archives without extracting; FTP and SFTP with an address book and resuming (0.27), WebDAV and Nextcloud (0.35–0.36), Google Drive, OneDrive, Dropbox (0.37) |
+| Archives and network | ZIP built in, 7z/RAR/ISO… through 7-Zip/NanaZip, photos in archives without extracting; FTP and SFTP with an address book and resuming (0.27), mapping network drives (0.48), WebDAV and Nextcloud (0.35–0.36), Google Drive, OneDrive, Dropbox (0.37) |
 | Viewers | a separate photo window (zoom, rotation, slideshow, wallpaper, GIF, SVG), Office/PDF/Markdown documents through Windows preview handlers, text and code |
 | Tools | folder synchronization, duplicates, labels, collections, metadata (reading and writing), image conversion, file type summary, CSV export |
 | Settings | a window with categories and search, themes and accent color, keyboard shortcuts, toolbar button order (0.14), custom toolbars and menus (0.29), editing the built-in and context menus (0.30–0.35), file types (0.27), settings backups (0.23), dark Windows menus |
@@ -32,13 +32,18 @@ Everything from the original plan (columns, filters, synchronization, duplicates
 
 | What | Difficulty | Note |
 |---|---|---|
-| **Interface languages** — English, Polish, German, Spanish, French ✅ 0.42; property column names from Windows ✅ 0.43; left: proofreading the translations by native speakers, choosing the language in the installer window (now — the Windows language), a translated window title | M | A new language — see STRUCTURE.en.md “A new language” |
+| ✅ 0.49.4 **“Compatible window output”** — the finished frame goes to the window through GDI instead of the OpenGL driver (a setting, off by default) | H | A user reported the window flickering while the mouse moves (RTX 4060, 165 Hz). An assumption, not confirmed yet: the driver turns on G-SYNC for the window. First a test build: measure the load (4K included) and check the flicker on that user's PC; also check the ghosting while resizing. Needs our own change in `eframe` (frame output — `glow_integration.rs`) |
+| ✅ 0.48.1 **Black (OLED) theme** — issue #10 | E | ✅ 0.49 editor for custom themes (`Pal` colors, saving to a file); 0.49.1 panel background photos; 0.49.2 theme from one colour |
+| ✅ 0.49.3 **Right-button dragging with a menu; Alt+Tab while dragging** — issues #12, #11 | M | `shellmenu::drop_menu`, `App::drag_out` |
+| ✅ 0.49.3 **Everything without es.exe** (issue #10) — names from the index of a running Everything | M | `everything.rs`, `search::take_candidates` |
+| ✅ 0.48.1 **Smooth tree on big branches** — the tree only processes the rows in view (a folder with 2000 subfolders: frame 88 → 14 ms in debug) | M | Left, if ever needed: a flat list of visible rows instead of nested nodes |
+| **Interface languages** — English, Polish, German, Spanish, French ✅ 0.42; property column names from Windows ✅ 0.43; language choice in the installer window and the window title ✅ 0.44.19; left: proofreading the translations by native speakers | M | A new language — see STRUCTURE.en.md “A new language” |
 | **English documentation** ✅ 0.42: README, CHANGELOG, DOCS.en.md, STRUCTURE.en.md, ROADMAP.en.md; left — keeping both languages up to date after every version | E | Ukrainian is the primary language; update the English files together with it |
 | **A GitHub page with Teka screenshots and GIFs**: the main screenshot in the README ✅ 0.42, animations of two panes, search and the viewer ✅ 0.43 (`docs/*.gif`); optionally left: properties and the context menu — they show programs installed on the PC, so record them only on a clean system | M | Record only in a test environment: a debug build with its own `teka.json`, a folder with made-up files; no user names in paths, no real drives, folders, network addresses, cloud accounts, mail or tabs of other programs; review every frame before publishing and strip image metadata |
 | Installer: installing “for all users” (an HKLM entry, shared shortcuts) | M | Now the program entry and shortcuts are for the user who installed it |
 | File index: reading the MFT/USN journal | H | Only if the normal walk turns out to be too slow; needs administrator rights |
 | Cloud: testing with the real services | M | 0.37 was tested only on a mock server; needs client IDs |
-| Cloud: exporting Google documents (Docs → .docx, Sheets → .xlsx), Google shared drives, SharePoint | M | Optional |
+| Cloud: exporting Google documents ✅ 0.44.19 (checked on a mock server); left: Google shared drives, SharePoint | M | Optional |
 
 Limitation: of the cloud services, only Google Drive, OneDrive, Dropbox and Nextcloud are supported (the owner's decision).
 
@@ -48,7 +53,59 @@ Secure erase and wiping free space, crash logs, password-encrypted backups (if n
 ---
 
 ## History of completed plans
+- 0.48: mapping and disconnecting network drives from Teka (`win::map_drive`, `win::unmap_drive`).
+- 0.47.1: network drives are under “This PC” in the tree again, unconnected drives are shown, “Sign in to the server…”.
+- 0.47: several folders opened at once always reach the running Teka (the single-instance pipe).
+- 0.46.35: reordering in lists with buttons below the list or by dragging the handle.
+- 0.46.34: own order of the tree sections, “✕” on tabs and “+” right after the last one (optional).
+- 0.46.33: drives expand in place in This PC, percentages on the usage bars (optional).
+- 0.46.32: a click on an icon expands a tree branch or a folder in Details (optional).
+- 0.46.31: asking before copying or moving (optional).
+- 0.46.30: two-level tab stacks (optional, in Settings).
 - 0.44.2: more compact path bar without “This PC” at the start, OneDrive icon, garbled names.
+- 0.46.2: exact rectangle selection, “Show in folder” scrolls to the file, large folders at once, cache of files from archives.
+- 0.46.9: holding an arrow key in the photo viewer flips through photos.
+- 0.46.10: the folder tree expands, scrolls to and highlights the active panel's folder.
+- 0.46.11: installing and uninstalling without a window (`--silent`) — for winget.
+- 0.46.25: registering in IShellWindows again after Explorer restarts (`shellwin::shell_alive`).
+- 0.46.24: favorites bar — spacing 10, folders that don't fit go to a “»” menu (`fav_bar`); the continuous-frames watchdog logs only from 10 frames/s (`RepaintWatch::MIN_FPS`).
+- 0.46.23: dragging files into a server pane and onto its folders (`list_view(…, drop_to)`), spring-loaded server folders.
+- 0.46.22: ICC colour profiles → sRGB in the photo viewer (`imaging::to_srgb`). Later, if needed: real HDR in the viewer (own DXGI FP16/scRGB surface over egui, 16-bit decoding, gain maps).
+- 0.46.21: text extensions with binary content → hex, not the Windows handler (`docview::build`).
+- 0.46.20: copy window keeps a steady height (`CopyWin::rows`); benchmark `copier::tests::bench_copy`, `TEKA_COPY_DELAY`.
+- 0.46.19: file-type icons read in the background thread (`Icons::by_type`, `prewarm`).
+- 0.46.18: crash log — a hidden window's pause is logged only beyond 10 s (`crashlog::watch_hangs`).
+- 0.46.17: window position remembered (`window_rect`), size no longer shrinks with the interface scale.
+- 0.46.16: copy progress window (default), several files at once between SSDs/network, large files without cache; endless frames from the path bar fixed.
+- 0.46.15: the C runtime is built into the exe (`teka/.cargo/config.toml`, crt-static) — runs without the Visual C++ Redistributable.
+- 0.46.14: silent install without administrator rights does not ask for UAC and installs per-user.
+- 0.46.13: the close button in background mode reliably hides the window to the tray; frequent folders are not checked every frame.
+- 0.46.12: shortcut properties show the target, arguments and start-in folder; symbolic links and junctions; aligned cards.
+- 0.46.8: “Open with ▸” with a list of apps and “Choose another app” (also sets the default app), “This PC” no longer freezes, EXIF-rotated photos open at once, compact crash log with “Report on GitHub”, sorting by name without an arrow, the scrollbar no longer flickers, narrow “Servers” menu.
+- 0.46.7: batch rename redone, own format per folder, Japanese and Chinese names, working links, editing a saved server, small fixes.
+- 0.46.6: drive properties panels do not overlap, “Change…” opens Default apps.
+- 0.46.5: drive properties in Teka's window, working “Open with…” in properties and in the right-click menu.
+- 0.46.4: the image viewer does not freeze on a slow drive, “Report on GitHub” fills in the issue.
+- 0.46.3: the window does not wait for folders and archives, labels in the background, fast ZIP and 7z, TGZ bit by bit, thicker scrollbars.
+- 0.46.1: large RAR files without unpacking, files from archives in the background, the folder size under the pointer does not go stale.
+- 0.46: RAR and 7z without 7-Zip, viewing documents inside archives, choice of archiver.
+- 0.45.1: faster Recycle Bin and Network, their menu in the tree, several open settings groups, windows close without a “shadow”.
+- 0.45: folder size under the pointer; sorting Latin first, then Cyrillic; new settings window (groups, cards, search for options), the “Where to find things” guide.
+- 0.44.19: a sleeping drive and starting programs do not block the window; freezes from 2 s are logged; Google documents export; language in the installer; the program name is not translated.
+- 0.44.18: an Explorer window opened by the user does not redirect to Teka; right-click menu in the path bar; Teka as the program for archives.
+- 0.44.17: smooth scrolling in large folders, Teka's own Properties window from the right-click menu.
+- 0.44.16: This PC, Recycle Bin and Network on the desktop open in Teka.
+- 0.44.15: Recycle Bin and Network open in Teka's panel (restore, delete permanently, shared folders of computers).
+- 0.44.14: network folders are read in the background, network drives are under Servers, freezes are in the crash log.
+- 0.44.13: an unreachable network drive does not block the window, no second Teka, updating and closing with a minimized window.
+- 0.44.12: separate queue for server operations; SFTP detects a dropped connection quickly.
+- 0.44.11: multi-select of drives in “This PC” (rectangle, Ctrl/Shift); files dragged in from outside go to the folder/tab/tree node under the cursor.
+- 0.44.10: autostart via a scheduled task (right after sign-in), cleanup of old `.old*`.
+- 0.44.9: smooth scrollable tab strip, “«”/“»” buttons (click scrolls, hold lists all tabs); updating with a busy “.old”.
+- 0.44.8: Admin no longer loses Teka (hung processes), folders from outside open in the last used window; rubber-band selection, dragging to the desktop and between windows, drag image, new “File already exists” window, per-type choice between the viewer and Windows programs.
+- 0.44.7: one Teka in the tray even as administrator.
+- 0.44.6: trial DirectX 12 removed.
+- 0.44.5: group headers as a band, icons in the tree header, Cyrillic on FTP, full address in the Server field.
 - 0.44.4: updates without freezing or tray ghosts, privacy in the installer, SignPath signing preparation, trial DirectX 12, crash log, collapse the whole tree.
 - 0.44.3: Admin restart without disappearing or freezing, documents without a white flash, built-in document viewer by default, autostart not taken over by another copy.
 - 0.44.1: restore and reset without a restart; clipboard and a context menu in text fields.

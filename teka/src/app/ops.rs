@@ -1,10 +1,30 @@
-//! Файлові операції, відповіді синхронізації, підтвердження діалогів.
-//! Частина `impl App`, винесена з app.rs (0.31).
+//! File operations, answers of the synchronization, confirming dialogs. A part of `impl App` moved out of app.rs
+//! (0.31).
 
 use super::*;
 
 impl App {
-    /// Відповідь вікна/вкладки синхронізації.
+    /// A new address of a saved server (0.46.7): the name stays if the user set it; an automatic one (“user@server”)
+    /// is updated together with the address.
+    fn save_site(&mut self, i: usize, url: String) {
+        let Some(site) = self.ftp_sites.get_mut(i) else { return };
+        // the automatic name is “user@server” without the port and folder (as in `submit_dialog`)
+        let auto = |u: &str| {
+            let a = crate::ftp::strip_scheme(u).split('/').next().unwrap_or("");
+            match a.rsplit_once(':') {
+                Some((h, p)) if !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()) => h.to_string(),
+                _ => a.to_string(),
+            }
+        };
+        if site.name == auto(&site.url) {
+            site.name = auto(&url);
+        }
+        site.url = url;
+        self.save_config();
+        self.status(crate::i18n::t("Підключення збережено"));
+    }
+
+    /// An answer of the synchronization window/tab.
     pub(super) fn sync_out(&mut self, o: SyncOut) {
         match o {
             SyncOut::Close => self.sync = None,
@@ -37,20 +57,20 @@ impl App {
         }
     }
 
-    /// Поставити файлову операцію в чергу завдань (з записом у журнал і відміною, де можливо).
+    /// Put a file operation into the job queue (with a log entry and undo where possible).
     pub(super) fn run_op(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
         if paths.is_empty() {
             self.status(crate::i18n::t("Нічого не обрано"));
             return;
         }
-        // FTP: завантаження, вивантаження, видалення
+        // FTP: downloading, uploading, deleting
         if crate::ftp::is_ftp_path(&paths[0]) {
             let dirs: std::collections::HashSet<PathBuf> = self.tab(self.active).entries.iter().filter(|e| e.is_dir).map(|e| e.path.clone()).collect();
             let items: Vec<(PathBuf, bool)> = paths.iter().map(|p| (p.clone(), dirs.contains(p))).collect();
             let what = plural(items.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
             match (op, dest) {
                 (FileOp::Copy | FileOp::Move, Some(d)) if !crate::ftp::is_ftp_path(&d) => {
-                    self.jobs.submit(crate::tr!("Завантаження {what} з FTP", what), move || {
+                    self.jobs.submit_net(crate::tr!("Завантаження {what} з FTP", what), move || {
                         let created = crate::ftp::download(&items, &d)?;
                         Ok((!created.is_empty()).then_some(Undo::Recycle(created)))
                     });
@@ -68,13 +88,13 @@ impl App {
             match op {
                 FileOp::Copy | FileOp::Move => {
                     let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
-                    self.jobs.submit(crate::tr!("Вивантаження {what} на FTP", what), move || crate::ftp::upload(&paths, &d).map(|_| None));
+                    self.jobs.submit_net(crate::tr!("Вивантаження {what} на FTP", what), move || crate::ftp::upload(&paths, &d).map(|_| None));
                 }
                 _ => self.status(crate::i18n::t("На FTP можна лише копіювати")),
             }
             return;
         }
-        // елементи всередині архіву: можна лише розпакувати (копіювати)
+        // items inside an archive can only be extracted (copied)
         if let Some(zip) = paths[0].ancestors().skip(1).find(|a| a.is_file() && crate::archive::is_archive(a)).map(Path::to_path_buf) {
             match (op, dest) {
                 (FileOp::Copy, Some(d)) => {
@@ -95,6 +115,28 @@ impl App {
                 return;
             }
         }
+        if let Some(d) = dest.as_ref().filter(|_| matches!(op, FileOp::Copy | FileOp::Move)) {
+            let ask = match self.nav.confirm_ops {
+                1 => op == FileOp::Move,
+                2 => true,
+                _ => false,
+            };
+            if ask {
+                let (what, to) = op_words(&paths, d);
+                let (title, text) = if op == FileOp::Move {
+                    (crate::i18n::t("Переміщення"), crate::tr!("Перемістити {what}{to}?", what, to))
+                } else {
+                    (crate::i18n::t("Копіювання"), crate::tr!("Копіювати {what}{to}?", what, to))
+                };
+                self.dialog = Some(Dialog::Confirm { title: title.into(), text, danger: false, then: ConfirmThen::Op(op, paths, d.clone()) });
+                return;
+            }
+        }
+        self.submit_op(op, paths, dest);
+    }
+
+    /// Puts an operation into the queue — without checks and without asking (`run_op` does that).
+    pub(super) fn submit_op(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
         let what = if paths.len() == 1 {
             format!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
         } else {
@@ -221,7 +263,7 @@ impl App {
                     return;
                 }
                 if crate::ftp::is_ftp_path(&dir) {
-                    self.jobs.submit(crate::tr!("Нова тека «{t}» на FTP", t), move || crate::ftp::mkdir(&dir, &t).map(|_| None));
+                    self.jobs.submit_net(crate::tr!("Нова тека «{t}» на FTP", t), move || crate::ftp::mkdir(&dir, &t).map(|_| None));
                     return;
                 }
                 let new = dir.join(&t);
@@ -233,8 +275,8 @@ impl App {
                     Err(e) => self.status(crate::tr!("Не вдалося створити теку: {}", io_err(&e))),
                 }
             }
-            Some(Dialog::FtpConnect { proto, host, path, book, .. }) if proto >= 4 => {
-                // хмарне сховище: «хост» адреси — назва облікового запису
+            Some(Dialog::FtpConnect { proto, host, path, book, edit, .. }) if proto >= 4 => {
+                // cloud storage: the “host” of the address is the name of the account
                 let scheme = crate::ftp::SCHEMES[(proto as usize).min(6)].0;
                 let mut acc: String = host.trim().chars().map(|c| if "/\\:@?#".contains(c) { '-' } else { c }).collect();
                 if acc.is_empty() {
@@ -242,6 +284,10 @@ impl App {
                 }
                 let path = if path.trim().starts_with('/') { path.trim().to_string() } else { format!("/{}", path.trim()) };
                 let url = format!("{scheme}://{acc}{}", if path == "/" { "" } else { path.as_str() });
+                if let Some(i) = edit {
+                    self.save_site(i, url);
+                    return;
+                }
                 if book && !self.ftp_sites.iter().any(|s| s.url == url) {
                     let kind = crate::ftp::kind_label(&url);
                     self.ftp_sites.push(crate::config::FtpSite { name: format!("{kind}: {acc}"), url: url.clone() });
@@ -252,15 +298,21 @@ impl App {
             }
             Some(Dialog::CloudLogin { base }) => {
                 let kind = crate::ftp::kind_label(&base);
-                self.jobs.submit(crate::tr!("Вхід у {kind}", kind), move || crate::cloud::login(&base).map(|_| None));
+                self.jobs.submit_net(crate::tr!("Вхід у {kind}", kind), move || crate::cloud::login(&base).map(|_| None));
                 self.status(crate::tr!("Відкрито сторінку входу {kind} у браузері — увійдіть там", kind));
             }
-            Some(Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, .. }) => {
-                let host = host.trim().to_string();
+            Some(Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, edit, .. }) => {
+                // the “Server” field also accepts a full address “ftp://name@server:port/folder” (0.44.5)
+                let f = crate::ftp::host_field(&host);
+                let host = f.host;
                 if host.is_empty() {
                     self.status(crate::i18n::t("Вкажіть сервер"));
                     return;
                 }
+                let proto = f.proto.unwrap_or(proto);
+                let user = if user.trim().is_empty() || user.trim() == "anonymous" { f.user.unwrap_or(user) } else { user };
+                let port = if port.trim().is_empty() { f.port.unwrap_or(port) } else { port };
+                let path = if path.trim().is_empty() || path.trim() == "/" { f.path.unwrap_or(path) } else { path };
                 let scheme = crate::ftp::SCHEMES[(proto as usize).min(3)].0;
                 let user = user.trim();
                 let auth = if user.is_empty() { String::new() } else { format!("{user}@") };
@@ -271,6 +323,10 @@ impl App {
                 if let Some((site, _, _)) = crate::ftp::parse(&url) {
                     if !pass.is_empty() {
                         crate::ftp::remember_password(&site.base, &pass, save);
+                    }
+                    if let Some(i) = edit {
+                        self.save_site(i, url);
+                        return;
                     }
                     if book && !self.ftp_sites.iter().any(|s| s.url == url) {
                         self.ftp_sites.push(crate::config::FtpSite { name: format!("{auth}{host}"), url: url.clone() });
@@ -358,7 +414,7 @@ impl App {
             }
             Some(Dialog::HostKey { base, fp }) => {
                 if let Some((site, _, _)) = crate::ftp::parse(&base) {
-                    self.jobs.submit(crate::tr!("Довіра серверу {}", site.host), move || crate::sftp::trust(&site, &fp).map(|_| None));
+                    self.jobs.submit_net(crate::tr!("Довіра серверу {}", site.host), move || crate::sftp::trust(&site, &fp).map(|_| None));
                 }
             }
             Some(Dialog::FtpPassword { base, text, save, .. }) => {
@@ -397,5 +453,16 @@ impl App {
         self.tree.clear();
     }
 
-    // ------------------------------------------------------------ інтерфейс
+    // ------------------------------------------------------------ interface
+}
+
+/// “name” or “N items” and “ → «folder»” for the question before copying/moving.
+fn op_words(paths: &[PathBuf], d: &Path) -> (String, String) {
+    let what = if paths.len() == 1 {
+        format!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| paths[0].display().to_string()))
+    } else {
+        plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))
+    };
+    let to = format!(" → «{}»", d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| d.display().to_string()));
+    (what, to)
 }

@@ -1,15 +1,15 @@
-# Збирає Teka.exe з teka\ (Rust, egui) і вшиває іконку та опис версії.
-# Портативний Rust з ..\_tools\rust, набір MSVC (teka\rust-toolchain.toml; потрібні VS Build Tools); кеш — %TEMP%\teka-target.
+# Builds Teka.exe from teka\ (Rust, egui) and embeds the icon and version information.
+# Portable Rust from ..\_tools\rust, the MSVC toolchain (teka\rust-toolchain.toml; needs VS Build Tools); cache — %TEMP%\teka-target.
 $ErrorActionPreference = 'Stop'
 $here  = $PSScriptRoot
 $tools = Join-Path $here '..\_tools\rust'
-# портативний Rust автора; якщо його немає — звичайний rustup з PATH
+# the author's portable Rust; if there is none — the ordinary rustup from PATH
 if (Test-Path $tools) {
     $env:RUSTUP_HOME = Join-Path $tools 'rustup'
     $env:CARGO_HOME  = Join-Path $tools 'cargo'
     $env:PATH = (Join-Path $tools 'cargo\bin') + ';' + $env:PATH
 }
-# кеш збирання; у CI (GitHub Actions) його задає workflow
+# build cache; on CI (GitHub Actions) the workflow sets it
 if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'teka-target' }
 
 Push-Location (Join-Path $here 'teka')
@@ -17,13 +17,13 @@ try { cargo build --release; if ($LASTEXITCODE) { throw 'cargo build failed' } }
 
 $exe = Join-Path $here 'Teka.exe'
 $running = Get-Process Teka -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
-# спершу закрити чемно (програма збереже вкладки), потім — примусово
+# first close it politely (the program saves its tabs), then by force
 foreach ($r in $running) { [void]$r.CloseMainWindow(); if (-not $r.WaitForExit(3000)) { $r | Stop-Process -Force } }
 Start-Sleep -Milliseconds 300
 $built = Join-Path $env:CARGO_TARGET_DIR 'release\Teka.exe'
 Copy-Item $built $exe -Force
 
-# Іконку малює сама програма (icons::app_icon) — одне джерело для вікна і для exe.
+# The program draws the icon itself (icons::app_icon) — one source for the window and the exe.
 $ico = Join-Path $here 'teka.ico'
 Start-Process -FilePath $built -ArgumentList '--write-ico', "`"$ico`"" -Wait
 
@@ -85,19 +85,19 @@ public static class Res {
 }
 "@
 
-# версія — одна, з teka\Cargo.toml (0.X.Y → 0.X.Y.0)
+# there is one version, in teka\Cargo.toml (0.X.Y → 0.X.Y.0)
 $cargoVer = (Select-String -Path (Join-Path $here 'teka\Cargo.toml') -Pattern '^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"' | Select-Object -First 1).Matches[0].Groups
 $v = 1..3 | ForEach-Object { [int]$cargoVer[$_].Value }
 $fileVer = "$($v[0]).$($v[1]).$($v[2]).0"
 $ver = [Res]::Version($v[0], $v[1], $v[2], 0, @(
     'CompanyName',      'Teka',
-    'FileDescription',  'Тека — файловий менеджер',
+    'FileDescription',  'Teka File Manager',
     'FileVersion',      $fileVer,
     'InternalName',     'Teka',
     'OriginalFilename', 'Teka.exe',
-    'ProductName',      'Teka',  # назва проєкту (вимога SignPath: однакова в усіх підписаних файлах)
+    'ProductName',      'Teka',  # the project name (SignPath requires it to be the same in all signed files)
     'ProductVersion',   $fileVer,
-    'Comments',         'Двопанельний файловий менеджер українською, Rust + egui'
+    'Comments',         'Two-pane file manager for Windows (Rust + egui)'
 ))
 [Res]::Embed($exe, $ico, $ver)
 Write-Host "Built $exe ($fileVer)"

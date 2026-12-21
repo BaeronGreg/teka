@@ -1,5 +1,5 @@
-//! Мініатюри й великі зображення файлів через Windows (IShellItemImageFactory) у фоновому потоці.
-//! Ключ кешу — (шлях, розмір, час зміни), тож змінений файл отримує нову мініатюру сам.
+//! Thumbnails and big images of files through Windows (IShellItemImageFactory) in a background thread. The cache key
+//! is (path, size, modification time), so a changed file gets a new thumbnail by itself.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -19,12 +19,19 @@ struct State {
 
 pub struct Thumbs {
     st: Arc<(Mutex<State>, Condvar)>,
-    tex: HashMap<Key, Option<TextureHandle>>,
+    /// The texture and the number of the frame when it was last shown.
+    tex: HashMap<Key, (Option<TextureHandle>, u64)>,
+    /// Ready but not yet turned into textures (no more than `PER_FRAME` per frame).
+    ready: std::collections::VecDeque<(Key, Img)>,
+    frame: u64,
     pending: HashSet<Key>,
 }
 
 const MAX_QUEUE: usize = 300;
 const MAX_CACHE: usize = 1500;
+/// After an overflow this many of the last shown ones stay.
+const KEEP_CACHE: usize = 1000;
+const PER_FRAME: usize = 6;
 
 pub fn mtime_key(t: Option<SystemTime>) -> u64 {
     t.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
@@ -38,13 +45,15 @@ impl Thumbs {
             .name("thumbs".into())
             .spawn(move || worker(st2, ctx))
             .expect("thread");
-        Thumbs { st, tex: HashMap::new(), pending: HashSet::new() }
+        Thumbs { st, tex: HashMap::new(), ready: Default::default(), frame: 0, pending: HashSet::new() }
     }
 
-    /// Забрати готові результати й завантажити текстури (раз на кадр).
+    /// Take the ready results and load the textures (once per frame).
     pub fn poll(&mut self, ctx: &egui::Context) {
-        let done = std::mem::take(&mut self.st.0.lock().unwrap().done);
-        for (k, img) in done {
+        self.frame += 1;
+        self.ready.extend(std::mem::take(&mut self.st.0.lock().unwrap().done));
+        for _ in 0..PER_FRAME {
+            let Some((k, img)) = self.ready.pop_front() else { break };
             self.pending.remove(&k);
             let t = img.map(|(w, h, px, premul)| {
                 let ci = if premul {
@@ -54,17 +63,26 @@ impl Thumbs {
                 };
                 ctx.load_texture(format!("thumb:{}:{}", k.0.display(), k.1), ci, TextureOptions::LINEAR)
             });
-            self.tex.insert(k, t);
+            self.tex.insert(k, (t, self.frame));
         }
+        if !self.ready.is_empty() {
+            ctx.request_repaint();
+        }
+        // remove those not shown for long instead of all at once: visible thumbnails disappeared and were read again
         if self.tex.len() > MAX_CACHE {
-            self.tex.clear();
+            let mut used: Vec<u64> = self.tex.values().map(|v| v.1).collect();
+            let i = used.len() - KEEP_CACHE;
+            let oldest = *used.select_nth_unstable(i).1;
+            let now = self.frame;
+            self.tex.retain(|_, v| v.1 >= oldest || v.1 + 2 >= now);
         }
     }
 
-    /// Текстура й її розмір у пікселях; None — ще не готова (запит поставлено в чергу) або недоступна.
+    /// The texture and its size in pixels; None — not ready yet (the request is in the queue) or not available.
     pub fn get(&mut self, path: &Path, size: u32, mtime: u64) -> Option<(TextureId, egui::Vec2)> {
         let k = (path.to_path_buf(), size, mtime);
-        if let Some(t) = self.tex.get(&k) {
+        if let Some((t, used)) = self.tex.get_mut(&k) {
+            *used = self.frame;
             return t.as_ref().map(|t| (t.id(), t.size_vec2()));
         }
         if self.pending.insert(k.clone()) {
@@ -90,7 +108,7 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context) {
         let k = {
             let mut s = m.lock().unwrap();
             loop {
-                // LIFO: найсвіжіші запити (видимі зараз) — першими
+                // LIFO: the freshest requests (those visible now) go first
                 if let Some(k) = s.queue.pop() {
                     break k;
                 }
@@ -98,8 +116,8 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context) {
             }
         };
         let img = match crate::archive::virtual_parts(&k.0) {
-            // фото всередині архіву: читаємо в пам'ять і декодуємо зменшеним
-            Some((arc, inner)) if crate::imaging::is_image(&k.0) => crate::archive::read_bytes(&arc, &inner)
+            // a photo inside an archive: read into memory and decode downscaled
+            Some((arc, inner)) if crate::imaging::is_image(&k.0) && !crate::archive::slow_files(&arc) => crate::archive::read_bytes(&arc, &inner)
                 .ok()
                 .and_then(|b| crate::imaging::decode_for(&k.0, &b, Some(k.1)).ok())
                 .map(|i| (i.width as usize, i.height as usize, i.rgba, false)),

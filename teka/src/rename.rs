@@ -1,267 +1,772 @@
-//! Пакетне перейменування: шаблон з макросами, пошук/заміна (regex),
-//! регістр, лічильник; попередній перегляд «було → стане»; безпечне виконання в два етапи.
+//! Batch renaming (reworked in 0.46.7): the modes “pattern with * and ?”, “find and replace”, “regular expression”;
+//! the old and new name; case and numbering; options (apply without a match too, number equal names, hide unchanged
+//! ones, files in subfolders, equal names with different extensions as one); a preview with checkboxes; sets (ready
+//! ones and own ones); “Apply” without closing and “Undo”. The renaming is safe, in two stages (`execute`).
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use eframe::egui::{self, Color32, RichText, ScrollArea, TextEdit, Ui};
+use eframe::egui::{self, RichText, ScrollArea, TextEdit, Ui};
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum CaseMode {
-    Keep,
-    Lower,
     Upper,
+    Lower,
     Title,
     Sentence,
 }
 
-impl CaseMode {
-    const ALL: [(CaseMode, &'static str); 5] = [
-        (CaseMode::Keep, "Без змін"),
-        (CaseMode::Lower, "нижній регістр"),
-        (CaseMode::Upper, "ВЕРХНІЙ РЕГІСТР"),
-        (CaseMode::Title, "Кожне Слово З Великої"),
-        (CaseMode::Sentence, "Як у реченні"),
-    ];
+const CAPS: [(CaseMode, &str); 4] = [
+    (CaseMode::Upper, "ВСІ ВЕЛИКІ"),
+    (CaseMode::Lower, "усі малі"),
+    (CaseMode::Title, "Кожне Слово З Великої"),
+    (CaseMode::Sentence, "Як у реченні"),
+];
+
+const MODES: [&str; 3] = ["Шаблон з * і ?", "Знайти й замінити", "Регулярний вираз"];
+
+/// Renaming settings; a set is the same with a name. The last used ones are saved.
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Preset {
+    pub name: String,
+    /// 0 — pattern with * and ?, 1 — find and replace, 2 — regular expression.
+    pub mode: u8,
+    pub old: String,
+    pub new: String,
+    pub case_sensitive: bool,
+    /// Leave the extension alone (and do not search in it).
+    pub ignore_ext: bool,
+    pub cap_on: bool,
+    pub cap: u8,
+    pub num_on: bool,
+    /// “0001” — what to start with and how many digits.
+    pub num_from: String,
+    pub num_by: i64,
+    /// Apply the case and numbering to names that do not match the “Old name” too.
+    pub always: bool,
+    /// Equal new names — append “ (2)”, “ (3)”…
+    pub auto_number: bool,
+    pub hide_same: bool,
+    pub subfolders: bool,
+    pub folders_too: bool,
+    /// “photo.jpg” and “photo.xmp” — one number.
+    pub as_one: bool,
+}
+
+impl Default for Preset {
+    fn default() -> Self {
+        Preset {
+            name: String::new(),
+            mode: 0,
+            old: "*".into(),
+            new: "*".into(),
+            case_sensitive: false,
+            ignore_ext: true,
+            cap_on: false,
+            cap: 2,
+            num_on: false,
+            num_from: "1".into(),
+            num_by: 1,
+            always: false,
+            auto_number: false,
+            hide_same: false,
+            subfolders: false,
+            folders_too: false,
+            as_one: false,
+        }
+    }
+}
+
+/// Ready sets (cannot be deleted; the names are translated).
+fn builtins() -> Vec<Preset> {
+    let d = Preset::default();
+    vec![
+        Preset { name: "Кожне Слово З Великої".into(), cap_on: true, cap: 2, ..d.clone() },
+        Preset { name: "Безпечні для інтернету".into(), mode: 2, old: "[^A-Za-z0-9._-]+".into(), new: "_".into(), cap_on: true, cap: 1, always: true, ..d.clone() },
+        Preset { name: "Пронумерувати файли".into(), new: "*_[#]".into(), num_on: true, num_from: "001".into(), ..d.clone() },
+        Preset { name: "Дата й час на початку".into(), new: "[D]_[T]_*".into(), ..d.clone() },
+        Preset { name: "Підкреслення → пробіли".into(), mode: 1, old: "_".into(), new: " ".into(), ..d.clone() },
+        Preset { name: "Унікальні назви".into(), auto_number: true, ..d },
+    ]
+}
+
+struct Row {
+    path: PathBuf,
+    old: String,
+    /// `Ok(None)` — unchanged.
+    new: Result<Option<String>, String>,
+    on: bool,
 }
 
 pub struct BatchRename {
+    /// The selection (folders with their content, if “files in subfolders”).
     pub files: Vec<PathBuf>,
-    pub template: String,
-    pub keep_ext: bool,
-    pub find: String,
-    pub replace: String,
-    pub use_regex: bool,
-    pub match_case: bool,
-    pub case: CaseMode,
-    pub start: i64,
-    pub step: i64,
-    pub digits: usize,
-    preview: Vec<(String, Result<Option<String>, String>)>,
+    pub p: Preset,
+    /// Own sets (saved in the settings).
+    pub presets: Vec<Preset>,
+    /// The sets changed — save the settings.
+    pub presets_changed: bool,
+    rows: Vec<Row>,
+    /// Cleared checkboxes of rows (by path).
+    off: HashSet<PathBuf>,
+    /// New names from the clipboard (a line per file) instead of the rules.
+    manual: Option<Vec<String>>,
+    /// Renames applied in this window — for “Undo” (the last one is at the end).
+    undo: Vec<Vec<(PathBuf, PathBuf)>>,
+    filter: String,
+    save_as: Option<String>,
+    status: Option<String>,
     dirty: bool,
     focus: bool,
 }
 
 pub enum Outcome {
-    Apply(Vec<(PathBuf, PathBuf)>),
+    /// Rename; `close` — and close the window (OK), otherwise leave it open (“Apply”).
+    Apply { plan: Vec<(PathBuf, PathBuf)>, close: bool },
+    /// Undo the last one applied in this window (the list “new → old”).
+    Undo(Vec<(PathBuf, PathBuf)>),
     Cancel,
 }
 
-const HELP: &str = "[N] назва без розширення · [E] розширення · [O] повна назва · [C] лічильник · [D] дата зміни · [T] час · [P] назва теки";
+const HELP: &str = "* і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки";
 
 impl BatchRename {
-    pub fn new(files: Vec<PathBuf>) -> Self {
+    pub fn new(files: Vec<PathBuf>, last: Option<Preset>, presets: Vec<Preset>) -> Self {
         BatchRename {
             files,
-            template: "[N]".into(),
-            keep_ext: true,
-            find: String::new(),
-            replace: String::new(),
-            use_regex: false,
-            match_case: false,
-            case: CaseMode::Keep,
-            start: 1,
-            step: 1,
-            digits: 2,
-            preview: Vec::new(),
+            p: last.unwrap_or_default(),
+            presets,
+            presets_changed: false,
+            rows: Vec::new(),
+            off: HashSet::new(),
+            manual: None,
+            undo: Vec::new(),
+            filter: String::new(),
+            save_as: None,
+            status: None,
             dirty: true,
             focus: true,
         }
     }
 
+    /// Applied without closing: go on with the new names.
+    pub fn applied(&mut self, undo: Vec<(PathBuf, PathBuf)>) {
+        let map: HashMap<&PathBuf, &PathBuf> = undo.iter().map(|(new, old)| (old, new)).collect();
+        self.files = self.files.iter().map(|f| map.get(f).map_or_else(|| f.clone(), |n| (*n).clone())).collect();
+        self.status = Some(crate::tr!("Перейменовано: {}", undo.len()));
+        self.undo.push(undo);
+        self.manual = None;
+        self.dirty = true;
+    }
+
+    /// “Undo” is done: the old names again.
+    pub fn undone(&mut self) {
+        if let Some(u) = self.undo.pop() {
+            let map: HashMap<&PathBuf, &PathBuf> = u.iter().map(|(new, old)| (new, old)).collect();
+            self.files = self.files.iter().map(|f| map.get(f).map_or_else(|| f.clone(), |o| (*o).clone())).collect();
+            self.status = Some(crate::tr!("Відмінено: {}", u.len()));
+        }
+        self.dirty = true;
+    }
+
+    /// Files for renaming: the selection or, with “files in subfolders”, the content of the selected folders.
+    fn expand(&self) -> Vec<PathBuf> {
+        if !self.p.subfolders {
+            return self.files.clone();
+        }
+        let mut out = Vec::new();
+        for f in &self.files {
+            if f.is_dir() {
+                walk(f, self.p.folders_too, &mut out);
+                if self.p.folders_too {
+                    out.push(f.clone());
+                }
+            } else {
+                out.push(f.clone());
+            }
+            if out.len() > 50_000 {
+                break;
+            }
+        }
+        out
+    }
+
     fn compute(&mut self) {
         self.dirty = false;
-        let re = if self.find.is_empty() {
-            None
-        } else {
-            let pat = if self.use_regex { self.find.clone() } else { regex::escape(&self.find) };
-            let pat = if self.match_case { pat } else { format!("(?i){pat}") };
-            match Regex::new(&pat) {
-                Ok(r) => Some(r),
-                Err(_) => {
-                    self.preview = self.files.iter().map(|f| (fname(f), Err(crate::i18n::t("Помилка у виразі пошуку").into()))).collect();
-                    return;
-                }
-            }
+        let p = self.p.clone();
+        let files = self.expand();
+        let flags = if p.case_sensitive { "" } else { "(?i)" };
+        let re = match p.mode {
+            0 => Regex::new(&format!("{flags}^{}$", wild_to_regex(if p.old.is_empty() { "*" } else { &p.old }))).map_err(|_| ()),
+            2 if !p.old.is_empty() => Regex::new(&format!("{flags}{}", p.old)).map_err(|_| ()),
+            1 if !p.old.is_empty() => Regex::new(&format!("{flags}{}", regex::escape(&p.old))).map_err(|_| ()),
+            _ => Err(()),
         };
-        let mut out = Vec::new();
-        for (i, f) in self.files.iter().enumerate() {
+        let bad_re = p.mode == 2 && !p.old.is_empty() && re.is_err();
+        let repl = if p.mode == 2 { regex_repl(&p.new) } else { p.new.replace('$', "$$") };
+        let (start, width) = parse_from(&p.num_from);
+        let mut numbers: HashMap<String, i64> = HashMap::new();
+        let mut k = 0i64;
+        let mut m_i = 0usize;
+        let mut rows: Vec<Row> = Vec::new();
+        for f in &files {
             let full = fname(f);
+            let on = !self.off.contains(f);
             let is_dir = f.is_dir();
             let (stem, ext) = match full.rfind('.') {
-                Some(p) if p > 0 && !is_dir => (full[..p].to_string(), full[p + 1..].to_string()),
+                Some(d) if d > 0 && !is_dir => (full[..d].to_string(), full[d + 1..].to_string()),
                 _ => (full.clone(), String::new()),
             };
-            let md = std::fs::metadata(f).ok();
-            let parts = md.and_then(|m| m.modified().ok()).and_then(crate::win::local_parts);
-            let counter = self.start + self.step * i as i64;
-            let tmpl = if self.template.trim().is_empty() { "[N]" } else { self.template.as_str() };
-            let mut name = tmpl
-                .replace("[N]", &stem)
-                .replace("[E]", &ext)
-                .replace("[O]", &full)
-                .replace("[C]", &format!("{:0w$}", counter, w = self.digits))
-                .replace("[P]", &f.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-            if let Some([y, mo, d, h, mi]) = parts {
-                name = name.replace("[D]", &format!("{y}-{mo:02}-{d:02}")).replace("[T]", &format!("{h:02}-{mi:02}"));
+            let (target, tail) = if p.ignore_ext && !ext.is_empty() { (stem.clone(), format!(".{ext}")) } else { (full.clone(), String::new()) };
+            if !on {
+                rows.push(Row { path: f.clone(), old: full, new: Ok(None), on });
+                continue;
             }
-            if let Some(re) = &re {
-                name = re.replace_all(&name, self.replace.as_str()).into_owned();
+            // new names from the clipboard — in the order of the checked rows
+            if let Some(m) = &self.manual {
+                let n = m.get(m_i).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+                m_i += 1;
+                let new = n.filter(|n| *n != full);
+                rows.push(Row { path: f.clone(), old: full, new: Ok(new), on });
+                continue;
             }
-            name = apply_case(&name, self.case);
-            if self.keep_ext && !ext.is_empty() && !tmpl.contains("[E]") && !tmpl.contains("[O]") {
-                let ext_c = match self.case {
-                    CaseMode::Upper => ext.to_uppercase(),
-                    CaseMode::Lower => ext.to_lowercase(),
-                    _ => ext.clone(),
-                };
-                name = format!("{name}.{ext_c}");
+            if bad_re {
+                rows.push(Row { path: f.clone(), old: full, new: Err(crate::i18n::t("помилка в регулярному виразі").into()), on });
+                continue;
             }
-            out.push((full, name));
+            let matched: Option<String> = match (&re, p.mode) {
+                (Ok(r), 0) => r.captures(&target).map(|c| fill_wild(&p.new, &c)),
+                (Ok(r), _) if r.is_match(&target) => Some(r.replace_all(&target, repl.as_str()).into_owned()),
+                // an empty “Find” — the name as it is (then the case and number)
+                (Err(_), 1 | 2) => Some(target.clone()),
+                _ => None,
+            };
+            let Some(mut n) = matched.or_else(|| p.always.then(|| target.clone())) else {
+                rows.push(Row { path: f.clone(), old: full, new: Ok(None), on });
+                continue;
+            };
+            // the number: equal names with different extensions have one, if “as one”
+            let key = format!("{}|{}", f.parent().map(|d| d.to_string_lossy().to_lowercase()).unwrap_or_default(), stem.to_lowercase());
+            let num = if p.as_one {
+                *numbers.entry(key).or_insert_with(|| {
+                    k += 1;
+                    k - 1
+                })
+            } else {
+                k += 1;
+                k - 1
+            };
+            let number = format!("{:0w$}", start + p.num_by * num, w = width);
+            if p.num_on && !n.contains("[#]") && !n.contains("[C]") {
+                n.push('_');
+                n.push_str(&number);
+            }
+            n = n.replace("[#]", &number).replace("[C]", &number).replace("[N]", &stem).replace("[E]", &ext).replace("[O]", &full);
+            n = n.replace("[P]", &f.parent().and_then(|d| d.file_name()).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default());
+            if n.contains("[D]") || n.contains("[T]") {
+                let parts = std::fs::metadata(f).ok().and_then(|m| m.modified().ok()).and_then(crate::win::local_parts);
+                if let Some([y, mo, d, h, mi]) = parts {
+                    n = n.replace("[D]", &format!("{y}-{mo:02}-{d:02}")).replace("[T]", &format!("{h:02}-{mi:02}"));
+                }
+            }
+            // “Leave the extension alone” — the case of the extension stays too
+            if p.cap_on {
+                n = apply_case(&n, CAPS[(p.cap as usize).min(CAPS.len() - 1)].0);
+            }
+            let new = format!("{n}{tail}");
+            rows.push(Row { path: f.clone(), old: full.clone(), new: Ok((new != full).then_some(new)), on });
         }
-        // перевірки
-        let sources: HashSet<String> = self.files.iter().map(|f| f.to_string_lossy().to_lowercase()).collect();
-        let mut seen: HashMap<String, usize> = HashMap::new();
-        for (_, n) in &out {
-            *seen.entry(n.to_lowercase()).or_default() += 1;
-        }
-        self.preview = out
-            .into_iter()
-            .zip(&self.files)
-            .map(|((old, new), f)| {
-                let r = if new == old {
-                    Ok(None)
-                } else if new.trim().is_empty() {
-                    Err(crate::i18n::t("порожня назва").into())
-                } else if new.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) {
-                    Err(crate::i18n::t("недопустимі символи").into())
-                } else if new.ends_with(['.', ' ']) {
-                    Err(crate::i18n::t("закінчується крапкою чи пробілом").into())
-                } else if seen[&new.to_lowercase()] > 1 {
-                    Err(crate::i18n::t("повтор назви").into())
-                } else {
-                    let target = f.with_file_name(&new);
-                    let t = target.to_string_lossy().to_lowercase();
-                    if target.exists() && !sources.contains(&t) && !new.eq_ignore_ascii_case(&old) {
-                        Err(crate::i18n::t("такий файл уже є").into())
-                    } else {
-                        Ok(Some(new))
-                    }
-                };
-                (old, r)
-            })
-            .collect();
+        check(&mut rows, p.auto_number);
+        self.rows = rows;
     }
 
     fn plan(&self) -> Vec<(PathBuf, PathBuf)> {
-        self.files
+        let mut v: Vec<(PathBuf, PathBuf)> = self
+            .rows
             .iter()
-            .zip(&self.preview)
-            .filter_map(|(f, (_, r))| match r {
-                Ok(Some(n)) => Some((f.clone(), f.with_file_name(n))),
+            .filter(|r| r.on)
+            .filter_map(|r| match &r.new {
+                Ok(Some(n)) => Some((r.path.clone(), r.path.with_file_name(n))),
                 _ => None,
             })
-            .collect()
+            .collect();
+        // deeper ones first: a folder is renamed after its content
+        v.sort_by_key(|(f, _)| std::cmp::Reverse(f.components().count()));
+        v
     }
 
     pub fn ui(&mut self, ui: &mut Ui) -> Option<Outcome> {
-        let mut changed = false;
-        egui::Grid::new("batch-rename").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-            ui.label(crate::i18n::t("Шаблон назви:"));
-            let r = ui.add(TextEdit::singleline(&mut self.template).desired_width(420.0));
-            if std::mem::take(&mut self.focus) {
-                r.request_focus();
-            }
-            changed |= r.changed();
-            ui.end_row();
-            ui.label("");
-            ui.label(RichText::new(HELP).small().color(Color32::from_gray(150)));
-            ui.end_row();
-            ui.label("");
-            changed |= ui.checkbox(&mut self.keep_ext, crate::i18n::t("Зберегти розширення")).changed();
-            ui.end_row();
-            ui.label(crate::i18n::t("Знайти:"));
-            changed |= ui.add(TextEdit::singleline(&mut self.find).desired_width(420.0)).changed();
-            ui.end_row();
-            ui.label(crate::i18n::t("Замінити на:"));
-            changed |= ui.add(TextEdit::singleline(&mut self.replace).desired_width(420.0).hint_text(crate::i18n::t("у regex можна $1, $2…"))).changed();
-            ui.end_row();
-            ui.label("");
-            ui.horizontal(|ui| {
-                changed |= ui.checkbox(&mut self.use_regex, crate::i18n::t("Регулярний вираз")).changed();
-                changed |= ui.checkbox(&mut self.match_case, crate::i18n::t("Враховувати регістр")).changed();
+        let t = crate::i18n::t;
+        let pal = crate::theme::pal();
+        let mut out = None;
+        let before = self.p.clone();
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(200.0);
+                self.presets_ui(ui);
             });
-            ui.end_row();
-            ui.label(crate::i18n::t("Регістр:"));
-            egui::ComboBox::from_id_salt("case")
-                .selected_text(CaseMode::ALL.iter().find(|c| c.0 == self.case).map_or("", |c| crate::i18n::t(c.1)))
-                .show_ui(ui, |ui| {
-                    for (c, n) in CaseMode::ALL {
-                        changed |= ui.selectable_value(&mut self.case, c, crate::i18n::t(n)).changed();
+            ui.separator();
+            ui.vertical(|ui| {
+                self.rules_ui(ui);
+                if self.p != before {
+                    self.dirty = true;
+                    self.status = None;
+                }
+                if self.dirty {
+                    self.compute();
+                }
+                self.rows_ui(ui);
+                let errors = self.rows.iter().filter(|r| r.on && r.new.is_err()).count();
+                let renames = self.rows.iter().filter(|r| r.on && matches!(r.new, Ok(Some(_)))).count();
+                ui.horizontal(|ui| {
+                    if let Some(m) = &self.manual {
+                        ui.label(RichText::new(crate::tr!("Нові назви — з буфера обміну ({})", m.len())).color(pal.accent));
+                        if ui.small_button(t("За правилами")).clicked() {
+                            self.manual = None;
+                            self.dirty = true;
+                        }
+                    } else if errors > 0 {
+                        ui.colored_label(pal.error, crate::tr!("Помилок: {errors}", errors));
+                    } else if let Some(s) = &self.status {
+                        ui.label(RichText::new(s).color(pal.dim));
+                    } else {
+                        ui.label(RichText::new(crate::tr!("Буде перейменовано: {renames}", renames)).color(pal.dim));
                     }
                 });
-            ui.end_row();
-            ui.label(crate::i18n::t("Лічильник [C]:"));
-            ui.horizontal(|ui| {
-                ui.label(crate::i18n::t("від"));
-                changed |= ui.add(egui::DragValue::new(&mut self.start)).changed();
-                ui.label(crate::i18n::t("крок"));
-                changed |= ui.add(egui::DragValue::new(&mut self.step)).changed();
-                ui.label(crate::i18n::t("цифр"));
-                changed |= ui.add(egui::DragValue::new(&mut self.digits).range(1..=8)).changed();
+                ui.separator();
+                // the bottom row: on the left — the clipboard and “Undo”, on the right — OK · Cancel · Apply (of a
+                // constant height: right_to_left in an ordinary row takes the whole height)
+                let stroke = egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color);
+                let btn = |s: &str| egui::Button::new(s).min_size(egui::vec2(92.0, 26.0)).stroke(stroke);
+                let w = ui.available_width();
+                ui.allocate_ui_with_layout(egui::vec2(w, 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    self.clipboard_ui(ui);
+                    if ui.add_enabled(!self.undo.is_empty(), btn(t("Відмінити"))).on_hover_text(t("Повернути назви, змінені в цьому вікні")).clicked() {
+                        if let Some(u) = self.undo.last() {
+                            out = Some(Outcome::Undo(u.clone()));
+                        }
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(6.0);
+                        let ok = errors == 0 && renames > 0;
+                        if ui.add_enabled(ok, btn(t("Застосувати"))).on_hover_text(t("Перейменувати й лишити вікно відкритим")).clicked() {
+                            out = Some(Outcome::Apply { plan: self.plan(), close: false });
+                        }
+                        if ui.add(btn(t("Скасувати"))).clicked() {
+                            out = Some(Outcome::Cancel);
+                        }
+                        let ok_btn = btn("OK").fill(pal.accent.gamma_multiply(0.62));
+                        if ui.add_enabled(errors == 0, ok_btn).clicked() {
+                            out = Some(if renames > 0 { Outcome::Apply { plan: self.plan(), close: true } } else { Outcome::Cancel });
+                        }
+                    });
+                });
             });
-            ui.end_row();
-        });
-        if changed || self.dirty {
-            self.compute();
-        }
-        ui.separator();
-        let errors = self.preview.iter().filter(|p| p.1.is_err()).count();
-        let renames = self.preview.iter().filter(|p| matches!(p.1, Ok(Some(_)))).count();
-        ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
-            egui::Grid::new("rename-preview").num_columns(3).striped(true).spacing([10.0, 2.0]).show(ui, |ui| {
-                ui.label(RichText::new(crate::i18n::t("Було")).strong());
-                ui.label("");
-                ui.label(RichText::new(crate::i18n::t("Стане")).strong());
-                ui.end_row();
-                for (old, r) in &self.preview {
-                    ui.label(old);
-                    ui.label("→");
-                    match r {
-                        Ok(Some(n)) => ui.label(RichText::new(n).color(Color32::from_rgb(130, 200, 255))),
-                        Ok(None) => ui.label(RichText::new(crate::i18n::t("без змін")).color(Color32::from_gray(130))),
-                        Err(e) => ui.label(RichText::new(format!("⚠ {e}")).color(Color32::from_rgb(240, 110, 110))),
-                    };
-                    ui.end_row();
-                }
-            });
-        });
-        ui.separator();
-        let mut out = None;
-        ui.horizontal(|ui| {
-            let ok = errors == 0 && renames > 0;
-            if ui.add_enabled(ok, egui::Button::new(crate::tr!("Перейменувати ({renames})", renames))).clicked() {
-                out = Some(Outcome::Apply(self.plan()));
-            }
-            if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                out = Some(Outcome::Cancel);
-            }
-            if errors > 0 {
-                ui.colored_label(Color32::from_rgb(240, 110, 110), crate::tr!("Помилок: {errors}", errors));
-            }
         });
         out
     }
+
+    /// On the left: ready and own sets, saving, searching.
+    fn presets_ui(&mut self, ui: &mut Ui) {
+        let t = crate::i18n::t;
+        if ui.button(t("Зберегти набір…")).on_hover_text(t("Зберегти поточні налаштування як набір")).clicked() {
+            self.save_as = Some(self.p.name.clone());
+        }
+        if let Some(name) = &mut self.save_as {
+            let r = ui.add(TextEdit::singleline(name).hint_text(t("Назва набору")).desired_width(190.0));
+            if !r.has_focus() && !r.lost_focus() {
+                r.request_focus();
+            }
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let ok = !name.trim().is_empty();
+            let mut done = false;
+            ui.horizontal(|ui| {
+                if ui.add_enabled(ok, egui::Button::new(t("Зберегти"))).clicked() || (enter && ok) {
+                    let mut np = self.p.clone();
+                    np.name = name.trim().to_string();
+                    self.presets.retain(|x| x.name != np.name);
+                    self.presets.push(np);
+                    self.presets_changed = true;
+                    done = true;
+                } else if ui.button(t("Скасувати")).clicked() {
+                    done = true;
+                }
+            });
+            if done {
+                self.save_as = None;
+            }
+        }
+        // the search is at the top, under “Save set…”: at the bottom under the list it “hung” in the middle of the
+        // panel
+        ui.add_space(4.0);
+        ui.add(TextEdit::singleline(&mut self.filter).hint_text(t("Шукати набір")).desired_width(190.0));
+        ui.add_space(4.0);
+        let f = self.filter.to_lowercase();
+        let mut load = None;
+        let mut del = None;
+        let all: Vec<(Option<usize>, Preset)> = builtins().into_iter().map(|x| (None, x)).chain(self.presets.iter().cloned().enumerate().map(|(i, x)| (Some(i), x))).collect();
+        ScrollArea::vertical().id_salt("rn-presets").max_height(430.0).min_scrolled_height(430.0).auto_shrink([false, false]).show(ui, |ui| {
+            for (own, pr) in all {
+                let shown = if own.is_some() { pr.name.clone() } else { t(&pr.name).to_string() };
+                if !f.is_empty() && !shown.to_lowercase().contains(&f) {
+                    continue;
+                }
+                ui.horizontal(|ui| {
+                    // the set whose settings are in effect now is marked (the name does not count); clearing the
+                    // mark restores the default settings
+                    let same = Preset { name: self.p.name.clone(), ..pr.clone() } == self.p;
+                    let mut on = same;
+                    if ui.checkbox(&mut on, &shown).changed() {
+                        load = Some(if on { pr.clone() } else { Preset::default() });
+                    }
+                    if let Some(j) = own {
+                        if ui.small_button("✕").on_hover_text(t("Видалити набір")).clicked() {
+                            del = Some(j);
+                        }
+                    }
+                });
+            }
+        });
+        if let Some(pr) = load {
+            self.p = pr;
+            self.manual = None;
+        }
+        if let Some(j) = del {
+            self.presets.remove(j);
+            self.presets_changed = true;
+        }
+    }
+
+    /// Mode, old and new name, actions and options.
+    fn rules_ui(&mut self, ui: &mut Ui) {
+        let t = crate::i18n::t;
+        let pal = crate::theme::pal();
+        let p = &mut self.p;
+        egui::Grid::new("rn-main").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+            ui.label(t("Режим:"));
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("rn-mode").width(220.0).selected_text(t(MODES[(p.mode as usize).min(2)])).show_ui(ui, |ui| {
+                    for (i, m) in MODES.iter().enumerate() {
+                        ui.selectable_value(&mut p.mode, i as u8, t(m));
+                    }
+                });
+                if ui.button(t("Скинути")).on_hover_text(t("Типові налаштування")).clicked() {
+                    *p = Preset::default();
+                }
+            });
+            ui.end_row();
+            ui.label(t(match p.mode {
+                0 => "Стара назва:",
+                1 => "Знайти:",
+                _ => "Вираз:",
+            }));
+            ui.add(TextEdit::singleline(&mut p.old).desired_width(540.0).hint_text(match p.mode {
+                0 => "*",
+                1 => t("текст"),
+                _ => "(\\d+)",
+            }));
+            ui.end_row();
+            ui.label(t(if p.mode == 0 { "Нова назва:" } else { "Замінити на:" }));
+            let r = ui.add(TextEdit::singleline(&mut p.new).desired_width(540.0).hint_text(if p.mode == 2 { "\\1" } else { "" }));
+            if std::mem::take(&mut self.focus) {
+                r.request_focus();
+            }
+            ui.end_row();
+            ui.label("");
+            ui.label(RichText::new(t(HELP)).small().color(pal.dim));
+            ui.end_row();
+            ui.label("");
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut p.case_sensitive, t("Враховувати регістр"));
+                ui.checkbox(&mut p.ignore_ext, t("Не чіпати розширення"));
+            });
+            ui.end_row();
+        });
+        ui.add_space(4.0);
+        ui.label(RichText::new(t("Дії")).strong().color(pal.accent));
+        egui::Grid::new("rn-actions").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+            ui.checkbox(&mut p.cap_on, t("Регістр:"));
+            ui.add_enabled_ui(p.cap_on, |ui| {
+                egui::ComboBox::from_id_salt("rn-cap").width(220.0).selected_text(t(CAPS[(p.cap as usize).min(3)].1)).show_ui(ui, |ui| {
+                    for (i, c) in CAPS.iter().enumerate() {
+                        ui.selectable_value(&mut p.cap, i as u8, t(c.1));
+                    }
+                });
+            });
+            ui.end_row();
+            ui.checkbox(&mut p.num_on, t("Нумерувати від:"));
+            ui.add_enabled_ui(p.num_on, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add(TextEdit::singleline(&mut p.num_from).desired_width(70.0)).on_hover_text(t("«0001» — почати з 1 і писати 4 цифри"));
+                    ui.label(t("крок"));
+                    ui.add(egui::DragValue::new(&mut p.num_by).range(-1000..=1000));
+                    ui.label(RichText::new(t("номер — там, де [#], або в кінці")).small().color(pal.dim));
+                });
+            });
+            ui.end_row();
+        });
+        ui.add_space(4.0);
+        ui.label(RichText::new(t("Параметри")).strong().color(pal.accent));
+        ui.columns(2, |c| {
+            c[0].checkbox(&mut p.always, t("Застосовувати дії й без збігу з назвою"));
+            c[0].checkbox(&mut p.auto_number, t("Нумерувати однакові нові назви"));
+            c[0].checkbox(&mut p.hide_same, t("Ховати незмінні в переліку"));
+            c[1].checkbox(&mut p.subfolders, t("Перейменувати й файли в підтеках"));
+            c[1].add_enabled_ui(p.subfolders, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(18.0);
+                    ui.checkbox(&mut p.folders_too, t("і самі теки"));
+                });
+            });
+            c[1].checkbox(&mut p.as_one, t("Однакові назви з різним розширенням — як одна"));
+        });
+        ui.add_space(4.0);
+    }
+
+    /// Preview: checkbox, current and new name.
+    fn rows_ui(&mut self, ui: &mut Ui) {
+        let t = crate::i18n::t;
+        let pal = crate::theme::pal();
+        let all_on = self.rows.iter().all(|r| r.on);
+        let hide = self.p.hide_same;
+        let mut toggle: Option<(PathBuf, bool)> = None;
+        let mut toggle_all: Option<bool> = None;
+        let w = ui.available_width();
+        egui::Frame::new().fill(pal.list_bg).stroke(egui::Stroke::new(1.0, pal.line)).corner_radius(4).inner_margin(6).show(ui, |ui| {
+            ui.set_width(w - 14.0);
+            let col = ((w - 70.0) / 2.0).max(120.0);
+            ui.horizontal(|ui| {
+                let mut a = all_on;
+                if ui.checkbox(&mut a, "").changed() {
+                    toggle_all = Some(a);
+                }
+                cell(ui, col, egui::Label::new(RichText::new(t("Поточна назва")).strong()));
+                cell(ui, col, egui::Label::new(RichText::new(t("Нова назва")).strong()));
+            });
+            ui.separator();
+            ScrollArea::vertical().id_salt("rn-rows").max_height(300.0).min_scrolled_height(300.0).auto_shrink([false, false]).show(ui, |ui| {
+                for r in &self.rows {
+                    if hide && r.on && matches!(r.new, Ok(None)) {
+                        continue;
+                    }
+                    ui.horizontal(|ui| {
+                        let mut on = r.on;
+                        if ui.checkbox(&mut on, "").changed() {
+                            toggle = Some((r.path.clone(), on));
+                        }
+                        cell(ui, col, egui::Label::new(&r.old).truncate()).on_hover_text(r.path.to_string_lossy());
+                        let (txt, c) = match &r.new {
+                            _ if !r.on => ("—".to_string(), pal.dim),
+                            Ok(Some(n)) => (n.clone(), pal.accent),
+                            Ok(None) => (r.old.clone(), pal.dim),
+                            Err(e) => (format!("⚠ {e}"), pal.error),
+                        };
+                        cell(ui, col, egui::Label::new(RichText::new(txt).color(c)).truncate());
+                    });
+                }
+            });
+        });
+        if let Some((path, on)) = toggle {
+            if on {
+                self.off.remove(&path);
+            } else {
+                self.off.insert(path);
+            }
+            self.dirty = true;
+        }
+        if let Some(on) = toggle_all {
+            if on {
+                self.off.clear();
+            } else {
+                self.off = self.rows.iter().map(|r| r.path.clone()).collect();
+            }
+            self.dirty = true;
+        }
+    }
+
+    /// “Clipboard ▾”: copy the old or new names, paste new ones as a list.
+    fn clipboard_ui(&mut self, ui: &mut Ui) {
+        let t = crate::i18n::t;
+        ui.menu_button(t("Буфер обміну ▾"), |ui| {
+            if ui.button(t("Копіювати поточні назви")).clicked() {
+                ui.ctx().copy_text(self.rows.iter().map(|r| r.old.as_str()).collect::<Vec<_>>().join("\r\n"));
+                ui.close();
+            }
+            if ui.button(t("Копіювати нові назви")).clicked() {
+                let v: Vec<String> = self
+                    .rows
+                    .iter()
+                    .map(|r| match &r.new {
+                        Ok(Some(n)) if r.on => n.clone(),
+                        _ => r.old.clone(),
+                    })
+                    .collect();
+                ui.ctx().copy_text(v.join("\r\n"));
+                ui.close();
+            }
+            if ui.button(t("Вставити нові назви (по рядку на файл)")).clicked() {
+                if let Some(txt) = arboard::Clipboard::new().ok().and_then(|mut c| c.get_text().ok()) {
+                    self.manual = Some(txt.lines().map(str::to_string).collect());
+                    self.dirty = true;
+                }
+                ui.close();
+            }
+        });
+    }
 }
 
-fn fname(p: &std::path::Path) -> String {
+/// A preview cell of a given width, the text goes from the left edge.
+fn cell(ui: &mut Ui, w: f32, l: egui::Label) -> egui::Response {
+    ui.allocate_ui_with_layout(egui::vec2(w, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_width(w);
+        ui.add(l)
+    })
+    .inner
+}
+
+fn walk(dir: &Path, dirs: bool, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut v: Vec<_> = rd.flatten().collect();
+    v.sort_by_key(|e| e.file_name().to_string_lossy().to_lowercase());
+    for e in v {
+        if out.len() > 50_000 {
+            return;
+        }
+        let p = e.path();
+        if e.file_type().is_ok_and(|t| t.is_dir() && !t.is_symlink()) {
+            walk(&p, dirs, out);
+            if dirs {
+                out.push(p);
+            }
+        } else {
+            out.push(p);
+        }
+    }
+}
+
+/// “*.jpg” → “(.*)\.jpg”: every * and ? is a group that the new name takes in order.
+fn wild_to_regex(w: &str) -> String {
+    let mut s = String::new();
+    for ch in w.chars() {
+        match ch {
+            '*' => s.push_str("(.*)"),
+            '?' => s.push_str("(.)"),
+            c => s.push_str(&regex::escape(&c.to_string())),
+        }
+    }
+    s
+}
+
+/// The new name from a pattern: * and ? in turn are the parts found by * and ? of the old name.
+fn fill_wild(new: &str, c: &regex::Captures) -> String {
+    let mut out = String::new();
+    let mut g = 1;
+    for ch in new.chars() {
+        if ch == '*' || ch == '?' {
+            out.push_str(c.get(g).map_or("", |m| m.as_str()));
+            g += 1;
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// “\1” in the replacement is the same as “${1}” (many editors write it like this).
+fn regex_repl(s: &str) -> String {
+    let mut out = String::new();
+    let mut it = s.chars().peekable();
+    while let Some(ch) = it.next() {
+        if ch == '\\' && it.peek().is_some_and(|c| c.is_ascii_digit()) {
+            let mut n = String::new();
+            while let Some(d) = it.peek().copied().filter(|c| c.is_ascii_digit()) {
+                n.push(d);
+                it.next();
+            }
+            out.push_str(&format!("${{{n}}}"));
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// “0001” → (1, 4 digits); “7” → (7, 1).
+fn parse_from(s: &str) -> (i64, usize) {
+    let s = s.trim();
+    let n = s.parse::<i64>().unwrap_or(1);
+    let w = if s.starts_with('0') && s.len() > 1 { s.len() } else { 1 };
+    (n, w)
+}
+
+/// Checks of the new names; `auto` — append “ (2)”, “ (3)”… to equal ones instead of an error.
+fn check(rows: &mut [Row], auto: bool) {
+    let sources: HashSet<String> = rows.iter().map(|r| r.path.to_string_lossy().to_lowercase()).collect();
+    let mut taken: HashSet<String> = HashSet::new();
+    // names that stay (unchanged or unchecked) are already taken
+    for r in rows.iter() {
+        if !(r.on && matches!(r.new, Ok(Some(_)))) {
+            taken.insert(dir_key(&r.path, &r.old));
+        }
+    }
+    for r in rows.iter_mut() {
+        let Ok(Some(new)) = r.new.clone() else { continue };
+        if !r.on {
+            continue;
+        }
+        let err = if new.trim().is_empty() {
+            Some(crate::i18n::t("порожня назва"))
+        } else if new.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) {
+            Some(crate::i18n::t("недопустимі символи"))
+        } else if new.ends_with(['.', ' ']) {
+            Some(crate::i18n::t("закінчується крапкою чи пробілом"))
+        } else {
+            None
+        };
+        if let Some(e) = err {
+            r.new = Err(e.into());
+            continue;
+        }
+        let path = r.path.clone();
+        let old = r.old.clone();
+        let busy = |n: &str, taken: &HashSet<String>| {
+            let target = path.with_file_name(n);
+            taken.contains(&dir_key(&path, n)) || (target.exists() && !sources.contains(&target.to_string_lossy().to_lowercase()) && !n.eq_ignore_ascii_case(&old))
+        };
+        let mut name = new.clone();
+        if busy(&name, &taken) {
+            if !auto {
+                r.new = Err(crate::i18n::t("така назва вже є").into());
+                continue;
+            }
+            let (stem, ext) = match new.rfind('.') {
+                Some(d) if d > 0 => (&new[..d], &new[d..]),
+                _ => (new.as_str(), ""),
+            };
+            let mut k = 2;
+            while busy(&format!("{stem} ({k}){ext}"), &taken) {
+                k += 1;
+            }
+            name = format!("{stem} ({k}){ext}");
+        }
+        taken.insert(dir_key(&r.path, &name));
+        r.new = Ok((name != r.old).then_some(name));
+    }
+}
+
+fn dir_key(p: &Path, name: &str) -> String {
+    format!("{}|{}", p.parent().map(|d| d.to_string_lossy().to_lowercase()).unwrap_or_default(), name.to_lowercase())
+}
+
+fn fname(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 fn apply_case(s: &str, c: CaseMode) -> String {
     match c {
-        CaseMode::Keep => s.to_string(),
         CaseMode::Lower => s.to_lowercase(),
         CaseMode::Upper => s.to_uppercase(),
         CaseMode::Title => {
@@ -274,7 +779,7 @@ fn apply_case(s: &str, c: CaseMode) -> String {
                 } else {
                     out.extend(ch.to_lowercase());
                 }
-                if !ch.is_alphanumeric() {
+                if !ch.is_alphanumeric() && ch != '\'' && ch != '’' {
                     start = true;
                 }
             }
@@ -291,15 +796,13 @@ fn apply_case(s: &str, c: CaseMode) -> String {
     }
 }
 
-/// Виконати перейменування; якщо нові назви перетинаються зі старими — через тимчасові назви.
-/// Повертає список (нова, стара) для відміни.
+/// Do the renaming; if new names overlap with old ones — through temporary names. Returns the list (new, old) for
+/// undo.
 pub fn execute(plan: &[(PathBuf, PathBuf)]) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let sources: HashSet<String> = plan.iter().map(|(f, _)| f.to_string_lossy().to_lowercase()).collect();
     let need_tmp = plan.iter().any(|(_, t)| sources.contains(&t.to_string_lossy().to_lowercase()));
     let mut done = Vec::new();
-    let err = |e: std::io::Error, f: &PathBuf, n: usize| {
-        crate::tr!("Не вдалося перейменувати «{}»: {} (виконано {n})", fname(f), crate::model::io_err(&e), n)
-    };
+    let err = |e: std::io::Error, f: &PathBuf, n: usize| crate::tr!("Не вдалося перейменувати «{}»: {} (виконано {n})", fname(f), crate::model::io_err(&e), n);
     if need_tmp {
         let pid = std::process::id();
         let mut staged = Vec::new();
@@ -326,29 +829,70 @@ mod tests {
     use super::*;
 
     #[test]
-    fn swap_names_and_counter() {
+    fn swap_names_and_rules() {
         let base = std::env::temp_dir().join(format!("teka-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
         let (a, b) = (base.join("a.txt"), base.join("b.txt"));
         std::fs::write(&a, "A").unwrap();
         std::fs::write(&b, "B").unwrap();
-        // обмін назвами — потрібні тимчасові назви
+        // swapping names — temporary names are needed
         let undo = execute(&[(a.clone(), b.clone()), (b.clone(), a.clone())]).unwrap();
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "B");
         execute(&undo).unwrap();
         assert_eq!(std::fs::read_to_string(&a).unwrap(), "A");
 
-        let mut br = BatchRename::new(vec![a.clone(), b.clone()]);
-        br.template = "Фото_[C]".into();
+        let names = |br: &BatchRename| br.plan().iter().map(|(_, t)| fname(t)).collect::<Vec<_>>();
+        // “*” → “Argentina_[#]”, numbering from 0001
+        let mut br = BatchRename::new(vec![a.clone(), b.clone()], None, Vec::new());
+        br.p.new = "Argentina_[#]".into();
+        br.p.num_on = true;
+        br.p.num_from = "0001".into();
         br.compute();
-        let plan = br.plan();
-        assert_eq!(plan[0].1.file_name().unwrap(), "Фото_01.txt");
-        assert_eq!(plan[1].1.file_name().unwrap(), "Фото_02.txt");
-        br.template = "[N]".into();
-        br.find = "A".into();
-        br.replace = "x".into();
+        assert_eq!(names(&br), ["Argentina_0001.txt", "Argentina_0002.txt"]);
+        // a cleared checkbox — the file is not renamed and takes no number
+        br.off.insert(a.clone());
         br.compute();
-        assert_eq!(br.plan()[0].1.file_name().unwrap(), "x.txt");
+        assert_eq!(names(&br), ["Argentina_0001.txt"]);
+        br.off.clear();
+        // a pattern with ? and *: parts of the old name
+        br.p = Preset { old: "?.txt".into(), new: "файл-*".into(), ignore_ext: false, ..Preset::default() };
+        br.compute();
+        assert_eq!(names(&br), ["файл-a", "файл-b"]);
+        // find and replace; case-sensitive — not found
+        br.p = Preset { mode: 1, old: "A".into(), new: "x".into(), ..Preset::default() };
+        br.compute();
+        assert_eq!(names(&br), ["x.txt"]);
+        br.p.case_sensitive = true;
+        br.compute();
+        assert!(names(&br).is_empty());
+        // a regular expression with \1 and the case
+        br.p = Preset { mode: 2, old: "^(.)$".into(), new: "\\1\\1".into(), cap_on: true, cap: 0, ..Preset::default() };
+        br.compute();
+        assert_eq!(names(&br), ["AA.txt", "BB.txt"]);
+        // equal new names: an error or “ (2)”
+        br.p = Preset { new: "same".into(), ..Preset::default() };
+        br.compute();
+        assert!(br.rows.iter().any(|r| r.new.is_err()));
+        br.p.auto_number = true;
+        br.compute();
+        assert_eq!(names(&br), ["same.txt", "same (2).txt"]);
+        // “Apply” without closing, then “Undo”
+        let undo = execute(&br.plan()).unwrap();
+        br.applied(undo.clone());
+        assert!(base.join("same (2).txt").exists());
+        execute(&undo).unwrap();
+        br.undone();
+        assert!(a.exists() && b.exists());
+        assert_eq!(br.files, vec![a.clone(), b.clone()]);
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn helpers() {
+        assert_eq!(parse_from("0001"), (1, 4));
+        assert_eq!(parse_from("7"), (7, 1));
+        assert_eq!(regex_repl("a\\1b\\12"), "a${1}b${12}");
+        assert_eq!(wild_to_regex("*.j?g"), "(.*)\\.j(.)g");
     }
 }

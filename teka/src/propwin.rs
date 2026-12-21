@@ -1,6 +1,6 @@
-//! Власне вікно «Властивості» (0.41): назва, тип, розміри, дати, атрибути, програма, що
-//! відкриває файл, зняття позначки «з інтернету», SHA-256. Повільне (розмір теки, мініатюра,
-//! властивості Windows, хеш) рахується у фонових потоках. Стандартне вікно Windows — кнопкою.
+//! Teka's own “Properties” window (0.41): name, type, sizes, dates, attributes, the program that opens the file,
+//! removing the “from the internet” mark, SHA-256. Slow things (folder size, thumbnail, Windows properties, hash)
+//! are worked out in background threads. The standard Windows window — with a button.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -15,7 +15,7 @@ pub enum PropOut {
     Close,
     Rename(PathBuf, String),
     Reveal(PathBuf),
-    /// Встановити / зняти біти атрибутів (через чергу операцій — зі скасуванням).
+    /// Set / clear attribute bits (through the operation queue — with undo).
     Attrs(PathBuf, u32, u32),
     Status(String),
 }
@@ -26,19 +26,57 @@ struct Slow {
     dims: Option<String>,
     app: Option<String>,
     thumb: Option<(usize, usize, Vec<u8>, bool)>,
-    /// Тека: розмір, файлів, тек, чи ще рахується.
+    /// Folder: size, files, folders, whether it is still being counted.
     total: u64,
     files: usize,
     dirs: usize,
     counting: bool,
     hash: Option<Result<String, String>>,
     hashing: bool,
+    /// Drive (0.46.4): name, type, file system, space.
+    drive: Option<crate::win::DriveInfo>,
+    /// A shortcut, symbolic link or junction (0.46.12): what it points to.
+    link: Option<(LinkKind, crate::win::ShortcutInfo)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum LinkKind {
+    Shortcut,
+    Symlink,
+    Junction,
+}
+
+/// A symbolic link or junction: the type and target (without the prefix `\\?\`).
+fn reparse_link(path: &Path) -> Option<(LinkKind, crate::win::ShortcutInfo)> {
+    use std::os::windows::fs::MetadataExt;
+    let md = std::fs::symlink_metadata(path).ok()?;
+    if md.file_attributes() & 0x400 == 0 {
+        return None;
+    }
+    let t = std::fs::read_link(path).ok()?;
+    let t = t.to_string_lossy();
+    let t = t.strip_prefix(r"\\?\UNC\").map(|r| format!(r"\\{r}")).unwrap_or_else(|| t.strip_prefix(r"\\?\").unwrap_or(&t).to_string());
+    // std takes junctions for symbolic links too — the type comes from the tag (dwReserved0 in FindFirstFileW)
+    let kind = unsafe {
+        use windows_sys::Win32::Storage::FileSystem::{FindClose, FindFirstFileW, WIN32_FIND_DATAW};
+        let mut fd: WIN32_FIND_DATAW = std::mem::zeroed();
+        let h = FindFirstFileW(crate::win::wide(path).as_ptr(), &mut fd);
+        if h == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+            LinkKind::Symlink
+        } else {
+            FindClose(h);
+            if fd.dwReserved0 == 0xA000_0003 { LinkKind::Junction } else { LinkKind::Symlink }
+        }
+    };
+    Some((kind, crate::win::ShortcutInfo { target: t, is_path: true, ..Default::default() }))
 }
 
 pub struct PropWin {
     path: PathBuf,
     name: String,
     is_dir: bool,
+    /// A drive root: instead of the folder size and dates — the space on the drive and Windows tools.
+    drive: bool,
     type_name: String,
     size: u64,
     created: String,
@@ -50,6 +88,14 @@ pub struct PropWin {
     cancel: Arc<AtomicBool>,
     thumb: Option<egui::TextureHandle>,
     first: bool,
+    /// “Default apps” was opened: 1 — waiting for Teka to lose the focus, 2 — to get it back; then read the program
+    /// name again.
+    app_changing: u8,
+    /// A .lnk shortcut: the “Opens with” row is not shown.
+    is_lnk: bool,
+    /// Height of the cards' content in the previous frame: [left, right] of the first row, then of the second. Cards
+    /// of one row stretch to the taller one — the borders and titles on the left and right are on the same level.
+    card_h: [f32; 4],
 }
 
 impl Drop for PropWin {
@@ -61,7 +107,7 @@ impl Drop for PropWin {
 const RO: u32 = 0x1;
 const HIDDEN: u32 = 0x2;
 
-/// «46 864» — число з пробілами між трійками цифр.
+/// “46 864” — a number with spaces between groups of three digits.
 pub fn grouped(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
@@ -74,7 +120,7 @@ pub fn grouped(n: u64) -> String {
     out
 }
 
-/// «45,8 КБ (46 864 байти)».
+/// “45,8 КБ (46 864 байти)”.
 pub fn size_text(b: u64) -> String {
     if b < 1024 {
         return plural(b as usize, crate::i18n::t("байт"), crate::i18n::t("байти"), crate::i18n::t("байтів"));
@@ -94,7 +140,7 @@ fn zone_stream(p: &Path) -> PathBuf {
     PathBuf::from(format!("{}:Zone.Identifier", p.display()))
 }
 
-/// Чи позначено файл як завантажений з інтернету (потік NTFS `Zone.Identifier`).
+/// Whether a file is marked as downloaded from the internet (the NTFS stream `Zone.Identifier`).
 pub fn is_blocked(p: &Path) -> bool {
     std::fs::File::open(zone_stream(p)).is_ok()
 }
@@ -103,7 +149,7 @@ pub fn unblock(p: &Path) -> Result<(), String> {
     std::fs::remove_file(zone_stream(p)).map_err(|e| crate::tr!("Не вдалося зняти позначку: {}", crate::model::io_err(&e)))
 }
 
-/// Назва програми, якою Windows відкриває такі файли.
+/// Name of the program Windows opens such files with.
 fn assoc_app(path: &Path) -> Option<String> {
     use windows::core::{PCWSTR, PWSTR};
     use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_INIT_DEFAULTTOSTAR, ASSOCSTR_FRIENDLYAPPNAME};
@@ -165,13 +211,25 @@ impl PropWin {
         use std::os::windows::fs::MetadataExt;
         let md = std::fs::metadata(&path).ok();
         let is_dir = md.as_ref().is_some_and(|m| m.is_dir());
+        let drive = path.parent().is_none();
         let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-        let slow = Arc::new(Mutex::new(Slow { counting: is_dir, ..Default::default() }));
+        let is_lnk = !is_dir && ext == "lnk";
+        let slow = Arc::new(Mutex::new(Slow { counting: is_dir && !drive, link: if drive { None } else { reparse_link(&path) }, ..Default::default() }));
         let cancel = Arc::new(AtomicBool::new(false));
         {
             let (path, slow, cancel, ctx) = (path.clone(), slow.clone(), cancel.clone(), ctx.clone());
             std::thread::spawn(move || {
                 crate::win::com_init();
+                if drive {
+                    let root = path.to_string_lossy().to_uppercase();
+                    slow.lock().unwrap().drive = crate::win::drives_known().into_iter().find(|d| d.root.to_string_lossy().to_uppercase() == root);
+                }
+                if is_lnk {
+                    if let Some(info) = crate::win::read_shortcut(&path) {
+                        slow.lock().unwrap().link = Some((LinkKind::Shortcut, info));
+                        ctx.request_repaint();
+                    }
+                }
                 if !is_dir {
                     let on_disk = crate::win::size_on_disk(&path);
                     let app = assoc_app(&path);
@@ -185,7 +243,7 @@ impl PropWin {
                 let th = crate::win::thumbnail(&path, 192);
                 slow.lock().unwrap().thumb = th;
                 ctx.request_repaint();
-                if is_dir {
+                if is_dir && !drive {
                     let mut tick = 0;
                     walk(&path, &slow, &cancel, &ctx, &mut tick);
                     slow.lock().unwrap().counting = false;
@@ -203,11 +261,15 @@ impl PropWin {
             attrs: md.as_ref().map_or(0, |m| m.file_attributes()),
             blocked: !is_dir && is_blocked(&path),
             is_dir,
+            drive,
             path,
             slow,
             cancel,
             thumb: None,
             first: true,
+            app_changing: 0,
+            is_lnk,
+            card_h: [0.0; 4],
         }
     }
 
@@ -224,7 +286,7 @@ impl PropWin {
         });
     }
 
-    /// Вікно. `text_focus` — щоб поле назви не втрачало фокус наприкінці кадру.
+    /// The window. `text_focus` — so that the name field does not lose the focus at the end of the frame.
     pub fn ui(&mut self, ctx: &egui::Context, text_focus: &mut bool) -> Option<PropOut> {
         let pl = crate::theme::pal();
         let mut out = None;
@@ -233,11 +295,28 @@ impl PropWin {
             let img = if premul { egui::ColorImage::from_rgba_premultiplied([w, h], &px) } else { egui::ColorImage::from_rgba_unmultiplied([w, h], &px) };
             self.thumb = Some(ctx.load_texture("prop-thumb", img, egui::TextureOptions::LINEAR));
         }
-        let (on_disk, dims, app, total, files, dirs, counting, hash, hashing) = {
+        let focused = ctx.input(|i| i.focused);
+        if self.app_changing == 1 && !focused {
+            self.app_changing = 2;
+        }
+        if self.app_changing == 2 && focused {
+            self.app_changing = 0;
+            let (path, slow, ctx) = (self.path.clone(), self.slow.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                crate::win::com_init();
+                slow.lock().unwrap().app = assoc_app(&path);
+                ctx.request_repaint();
+            });
+        }
+        let (on_disk, dims, app, total, files, dirs, counting, hash, hashing, drive_info, link) = {
             let s = self.slow.lock().unwrap();
-            (s.on_disk, s.dims.clone(), s.app.clone(), s.total, s.files, s.dirs, s.counting, s.hash.clone(), s.hashing)
+            (s.on_disk, s.dims.clone(), s.app.clone(), s.total, s.files, s.dirs, s.counting, s.hash.clone(), s.hashing, s.drive.clone(), s.link.clone())
         };
-        let card = |ui: &mut egui::Ui, icon: &'static str, title: &str, id: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
+        // the least height of the card in cell i is the height of the taller one of the pair in the previous frame
+        let ch = self.card_h;
+        let mins = [0, 1, 2, 3].map(|i: usize| ch[i].max(ch[i ^ 1]));
+        let mut nat = [0.0f32; 4];
+        let card = |ui: &mut egui::Ui, icon: &'static str, title: &str, id: &str, min_h: f32, body: &mut dyn FnMut(&mut egui::Ui)| -> f32 {
             ui.horizontal(|ui| {
                 if let Some(t) = crate::menuicons::icon(ui.ctx(), icon, Tone::Text) {
                     ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(15.0, 15.0))).tint(pl.dim));
@@ -246,21 +325,26 @@ impl PropWin {
             });
             egui::Frame::new().fill(pl.list_bg).stroke(egui::Stroke::new(1.0, pl.line)).corner_radius(6).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                egui::Grid::new(id).num_columns(2).spacing(vec2(16.0, 11.0)).min_col_width(118.0).show(ui, |ui| body(ui));
-            });
+                let h = egui::Grid::new(id).num_columns(2).spacing(vec2(16.0, 11.0)).min_col_width(118.0).show(ui, |ui| body(ui)).response.rect.height();
+                // set_min_height counts from the cursor after the content — stretch from the top of the card
+                let top = ui.min_rect().top();
+                ui.expand_to_include_y(top + min_h);
+                h
+            })
+            .inner
         };
         let row = |ui: &mut egui::Ui, k: &str, v: &str| {
             ui.label(RichText::new(k).color(pl.dim));
             ui.add(egui::Label::new(v).truncate()).on_hover_text(v);
             ui.end_row();
         };
-        let title = crate::tr!("Властивості — {}", self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        let title = crate::tr!("Властивості — {}", self.path.file_name().map_or_else(|| self.path.to_string_lossy().trim_end_matches('\\').to_string(), |n| n.to_string_lossy().into_owned()));
         egui::Window::new(title).id(egui::Id::unique("prop-win")).collapsible(false).resizable(false).default_pos(ctx.content_rect().center() - vec2(360.0, 270.0)).open(&mut open).show(ctx, |ui| {
             ui.set_width(720.0);
             ui.spacing_mut().button_padding = vec2(9.0, 4.0);
-            // кнопки з тонкою рамкою: на тлі вікна звичайні кнопки «Теки» зливаються з ним
+            // buttons with a thin frame: on the window background Teka's ordinary buttons merge with it
             ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
-            // шапка: мініатюра, назва, тип і кнопки
+            // the header: thumbnail, name, type and buttons
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::hover());
                 ui.painter().rect_filled(r, 6, pl.list_bg);
@@ -270,8 +354,34 @@ impl PropWin {
                     let ir = egui::Rect::from_center_size(r.center(), sz * k);
                     ui.painter().image(t.id(), ir, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
                 }
+                let btn = |ui: &mut egui::Ui, icon: &'static str, text: &str| match crate::menuicons::icon(ui.ctx(), icon, Tone::Text) {
+                    Some(t) => ui.add(egui::Button::image_and_text(egui::Image::new(egui::load::SizedTexture::new(t, vec2(15.0, 15.0))), text)),
+                    None => ui.button(text),
+                };
                 ui.vertical(|ui| {
                     ui.add_space(2.0);
+                    if self.drive {
+                        let name = drive_info.as_ref().map_or_else(|| self.path.to_string_lossy().into_owned(), |d| d.name.clone());
+                        ui.add(egui::Label::new(RichText::new(name).size(16.0)).truncate());
+                        let mut sub = vec![drive_info.as_ref().map_or_else(|| crate::i18n::t("Диск").to_string(), |d| d.kind.type_name().to_string())];
+                        if let Some(d) = drive_info.as_ref().filter(|d| d.total > 0) {
+                            sub.push(crate::tr!("вільно {} з {}", fmt_size(d.free), fmt_size(d.total)));
+                        }
+                        ui.label(RichText::new(sub.join(" · ")).color(pl.dim));
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            if btn(ui, "folder-open", crate::i18n::t("Відкрити")).clicked() {
+                                if let Err(e) = crate::win::open(&self.path) {
+                                    out = Some(PropOut::Status(e));
+                                }
+                            }
+                            if btn(ui, "copy", crate::i18n::t("Копіювати шлях")).clicked() {
+                                ui.ctx().copy_text(self.path.to_string_lossy().into_owned());
+                                out = Some(PropOut::Status(crate::i18n::t("Шлях скопійовано").into()));
+                            }
+                        });
+                        return;
+                    }
                     let e = ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(f32::INFINITY).font(egui::FontId::proportional(16.0)).margin(vec2(8.0, 6.0)));
                     if e.has_focus() {
                         *text_focus = true;
@@ -296,17 +406,14 @@ impl PropWin {
                     ui.label(RichText::new(sub.join(" · ")).color(pl.dim));
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        let btn = |ui: &mut egui::Ui, icon: &'static str, text: &str| match crate::menuicons::icon(ui.ctx(), icon, Tone::Text) {
-                            Some(t) => ui.add(egui::Button::image_and_text(egui::Image::new(egui::load::SizedTexture::new(t, vec2(15.0, 15.0))), text)),
-                            None => ui.button(text),
-                        };
                         if btn(ui, "folder-open", crate::i18n::t("Відкрити")).clicked() {
                             if let Err(e) = crate::win::open(&self.path) {
                                 out = Some(PropOut::Status(e));
                             }
                         }
+                        // the Windows window for choosing a program (the default program is there too, 0.46.8)
                         if !self.is_dir && btn(ui, "app-window", crate::i18n::t("Відкрити за допомогою…")).clicked() {
-                            crate::win::run_verb("openas", &self.path.to_string_lossy(), "", self.path.parent());
+                            crate::win::choose_default_app(self.path.clone());
                         }
                         if btn(ui, "copy", crate::i18n::t("Копіювати шлях")).clicked() {
                             ui.ctx().copy_text(self.path.to_string_lossy().into_owned());
@@ -319,9 +426,59 @@ impl PropWin {
                 });
             });
             ui.add_space(8.0);
+            if self.drive {
+                ui.columns(2, |c| {
+                    let ui = &mut c[0];
+                    nat[0] = card(ui, "hard-drive", crate::i18n::t("Місце на диску"), "prop-space", mins[0], &mut |ui| match &drive_info {
+                        Some(d) if d.total > 0 => {
+                            let used = d.total.saturating_sub(d.free);
+                            let k = used as f32 / d.total as f32;
+                            // short; the exact number of bytes is in the tooltip (a long line pushed the card onto
+                            // its neighbour)
+                            for (k, v) in [(crate::i18n::t("Зайнято"), used), (crate::i18n::t("Вільно"), d.free), (crate::i18n::t("Ємність"), d.total)] {
+                                ui.label(RichText::new(k).color(pl.dim));
+                                ui.label(fmt_size(v)).on_hover_text(size_text(v));
+                                ui.end_row();
+                            }
+                            ui.label(RichText::new(format!("{:.0}%", k * 100.0)).color(pl.dim));
+                            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().clamp(60.0, 180.0), 12.0), egui::Sense::hover());
+                            ui.painter().rect_filled(r, 4, pl.line);
+                            let fill = if k > 0.9 { pl.error } else { pl.accent };
+                            ui.painter().rect_filled(egui::Rect::from_min_size(r.min, vec2(r.width() * k, r.height())), 4, fill);
+                            ui.end_row();
+                        }
+                        Some(_) => {
+                            ui.label(RichText::new(crate::i18n::t("Диск недоступний")).color(pl.dim));
+                            ui.end_row();
+                        }
+                        None => {
+                            ui.spinner();
+                            ui.end_row();
+                        }
+                    });
+                    let ui = &mut c[1];
+                    nat[1] = card(ui, "info", crate::i18n::t("Загальне"), "prop-drive", mins[1], &mut |ui| {
+                        let d = drive_info.as_ref();
+                        row(ui, crate::i18n::t("Тип"), d.map_or("…", |d| d.kind.type_name()));
+                        row(ui, crate::i18n::t("Файлова система"), d.map(|d| d.fs.as_str()).filter(|f| !f.is_empty()).unwrap_or("—"));
+                        row(ui, crate::i18n::t("Шлях"), &self.path.to_string_lossy());
+                    });
+                    ui.add_space(8.0);
+                    card(ui, "wrench", crate::i18n::t("Інструменти Windows"), "prop-tools", 0.0, &mut |ui| {
+                        let letter = self.path.to_string_lossy().chars().next().unwrap_or('C');
+                        if ui.button(crate::i18n::t("Очищення диска")).on_hover_text(crate::i18n::t("Видалити тимчасові та непотрібні файли Windows на цьому диску")).clicked() {
+                            crate::win::run_verb("open", "cleanmgr.exe", &format!("/d {letter}"), None);
+                        }
+                        if ui.button(crate::i18n::t("Оптимізація")).on_hover_text(crate::i18n::t("Дефрагментація (HDD) або TRIM (SSD) — «Оптимізація дисків» Windows")).clicked() {
+                            crate::win::run_verb("open", "dfrgui.exe", "", None);
+                        }
+                        ui.end_row();
+                    });
+                });
+            } else {
             ui.columns(2, |c| {
                 let ui = &mut c[0];
-                card(ui, "info", crate::i18n::t("Загальне"), "prop-general", &mut |ui| {
+                nat[0] = card(ui, "info", crate::i18n::t("Загальне"), "prop-general", mins[0], &mut |ui| {
                     let loc = self.path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
                     ui.label(RichText::new(crate::i18n::t("Розташування")).color(pl.dim));
                     if ui.add(egui::Label::new(RichText::new(&loc).color(pl.accent)).truncate().sense(egui::Sense::click())).on_hover_text(&loc).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -339,11 +496,15 @@ impl PropWin {
                         if let Some(d) = &dims {
                             row(ui, crate::i18n::t("Розміри"), d);
                         }
+                        if !self.is_lnk {
                         ui.label(RichText::new(crate::i18n::t("Відкривається в")).color(pl.dim));
                         ui.horizontal(|ui| {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button(crate::i18n::t("Змінити…")).clicked() {
-                                    crate::win::run_verb("openas", &self.path.to_string_lossy(), "", self.path.parent());
+                                // Windows 11 does not let programs set the default program (the choosing window has
+                                // only “Just once”), hence “Settings → Default apps”
+                                if ui.button(crate::i18n::t("Змінити…")).on_hover_text(crate::i18n::t("Параметри Windows → Програми за замовчуванням: уведіть розширення файлу (напр. .jpg) і виберіть програму")).clicked() {
+                                    crate::win::run_verb("open", "ms-settings:defaultapps", "", None);
+                                    self.app_changing = 1;
                                 }
                                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                     let a = app.clone().unwrap_or_else(|| "—".into());
@@ -352,16 +513,59 @@ impl PropWin {
                             });
                         });
                         ui.end_row();
+                        }
                     }
                 });
+                if let Some((kind, l)) = &link {
+                    ui.add_space(8.0);
+                    let head = match kind {
+                        LinkKind::Shortcut => crate::i18n::t("Ярлик"),
+                        LinkKind::Symlink => crate::i18n::t("Символьне посилання"),
+                        LinkKind::Junction => crate::i18n::t("З'єднання (junction)"),
+                    };
+                    nat[2] = card(ui, "link", head, "prop-link", mins[2], &mut |ui| {
+                        let tp = PathBuf::from(&l.target);
+                        let found = l.is_path && std::fs::symlink_metadata(&tp).is_ok();
+                        ui.label(RichText::new(crate::i18n::t("Об'єкт")).color(pl.dim));
+                        if l.target.is_empty() {
+                            ui.label("—");
+                        } else if found {
+                            if ui.add(egui::Label::new(RichText::new(&l.target).color(pl.accent)).truncate().sense(egui::Sense::click())).on_hover_text(crate::tr!("{}\n\nКлацніть, щоб показати в теці", l.target)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                out = Some(PropOut::Reveal(tp.clone()));
+                            }
+                        } else if l.is_path {
+                            let t = crate::tr!("{} (не знайдено)", l.target);
+                            ui.add(egui::Label::new(RichText::new(&t).color(pl.error)).truncate()).on_hover_text(&t);
+                        } else {
+                            ui.add(egui::Label::new(&l.target).truncate()).on_hover_text(&l.target);
+                        }
+                        ui.end_row();
+                        if !l.args.is_empty() {
+                            row(ui, crate::i18n::t("Аргументи"), &l.args);
+                        }
+                        if !l.dir.is_empty() {
+                            row(ui, crate::i18n::t("Робоча тека"), &l.dir);
+                        }
+                        if !l.comment.is_empty() {
+                            row(ui, crate::i18n::t("Примітка"), &l.comment);
+                        }
+                        if found {
+                            ui.label("");
+                            if ui.button(crate::i18n::t("Показати об'єкт у теці")).clicked() {
+                                out = Some(PropOut::Reveal(tp.clone()));
+                            }
+                            ui.end_row();
+                        }
+                    });
+                }
                 let ui = &mut c[1];
-                card(ui, "clock", crate::i18n::t("Час"), "prop-time", &mut |ui| {
+                nat[1] = card(ui, "clock", crate::i18n::t("Час"), "prop-time", mins[1], &mut |ui| {
                     row(ui, crate::i18n::t("Створено"), &self.created);
                     row(ui, crate::i18n::t("Змінено"), &self.modified);
                     row(ui, crate::i18n::t("Відкрито"), &self.accessed);
                 });
                 ui.add_space(8.0);
-                card(ui, "sliders-horizontal", crate::i18n::t("Атрибути й безпека"), "prop-attrs", &mut |ui| {
+                nat[3] = card(ui, "sliders-horizontal", crate::i18n::t("Атрибути й безпека"), "prop-attrs", mins[3], &mut |ui| {
                     for (bit, label) in [(RO, crate::i18n::t("Лише читання")), (HIDDEN, crate::i18n::t("Прихований"))] {
                         let mut on = self.attrs & bit != 0;
                         if ui.checkbox(&mut on, label).changed() {
@@ -409,6 +613,7 @@ impl PropWin {
                     }
                 });
             });
+            }
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 if ui.button(crate::i18n::t("Властивості Windows…")).clicked() {
@@ -422,6 +627,10 @@ impl PropWin {
             });
         });
         self.first = false;
+        if nat != self.card_h {
+            self.card_h = nat;
+            ctx.request_repaint();
+        }
         if !open || (!*text_focus && ctx.input(|i| i.key_pressed(egui::Key::Escape))) {
             return Some(PropOut::Close);
         }
@@ -448,7 +657,7 @@ mod tests {
         let p = std::env::temp_dir().join(format!("teka-prop-test-{}.txt", std::process::id()));
         std::fs::write(&p, b"abc").unwrap();
         assert!(!is_blocked(&p));
-        // позначка «з інтернету» — потік NTFS; на іншій файловій системі цю частину пропускаємо
+        // the “from the internet” mark is an NTFS stream; on another file system skip this part
         if std::fs::write(zone_stream(&p), b"[ZoneTransfer]\r\nZoneId=3\r\n").is_ok() {
             assert!(is_blocked(&p));
             unblock(&p).unwrap();

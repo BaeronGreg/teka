@@ -1,5 +1,5 @@
-//! Вміст теки: таблиця «Деталі» (стовпці, групи, перейменування на місці) і сітка «Мініатюри»;
-//! спільна обробка кліків, перетягування й контекстних меню.
+//! Content of a folder: the “Details” table (columns, groups, renaming in place) and the “Thumbnails” grid; shared
+//! handling of clicks, dragging and context menus.
 
 use std::path::{Path, PathBuf};
 
@@ -24,13 +24,97 @@ struct Ev {
     dbl: Option<usize>,
     drag_start: Option<usize>,
     drop_dir: Option<PathBuf>,
-    /// Ручне сортування: кинуто перед / після цього елемента (індекс у view, після?).
+    /// Manual sorting: dropped before / after this item (index in view, after?).
     reorder: Option<(usize, bool)>,
-    /// Вкладка в режимі ручного сортування.
+    /// A tab in the manual sorting mode.
     manual: bool,
+    /// Start of a rubber-band selection (the screen point of the press) — this frame.
+    lasso_press: Option<egui::Pos2>,
 }
 
-/// Індекс у `view` для кожного рядка (None — заголовок групи).
+// ---------------------------------------------------------------- rubber-band selection
+
+/// Rubber-band selection: the start is in content coordinates (it does not shift while scrolling).
+#[derive(Clone)]
+pub(crate) struct Lasso {
+    pub(crate) start: egui::Pos2,
+    /// The selection before the start (for Ctrl/Shift).
+    pub(crate) base: Vec<PathBuf>,
+    /// 0 — replace the selection, 1 — Ctrl (toggle), 2 — Shift (add).
+    pub(crate) mode: u8,
+}
+
+fn lasso_id(pi: usize) -> Id {
+    Id::unique(("lasso", pi))
+}
+
+/// Starts/leads the rubber band; returns (the rectangle in content coordinates, the pointer on the screen).
+pub(crate) fn lasso_track(ctx: &egui::Context, pi: usize, press: Option<egui::Pos2>, tab: &Tab, to_content: impl Fn(egui::Pos2) -> egui::Pos2) -> Option<(Lasso, Rect, egui::Pos2)> {
+    let id = lasso_id(pi);
+    if let Some(p) = press {
+        let m = ctx.input(|i| i.modifiers);
+        let mode = if m.ctrl { 1 } else if m.shift { 2 } else { 0 };
+        let base = if mode == 0 { Vec::new() } else { tab.selected.iter().cloned().collect() };
+        ctx.data_mut(|d| d.insert_temp(id, Lasso { start: to_content(p), base, mode }));
+    }
+    let l: Lasso = ctx.data(|d| d.get_temp(id))?;
+    let (down, pos) = ctx.input(|i| (i.pointer.primary_down(), i.pointer.latest_pos()));
+    if !down {
+        ctx.data_mut(|d| d.remove::<Lasso>(id));
+    }
+    let pos = pos?;
+    let r = Rect::from_two_pos(l.start, to_content(pos));
+    ctx.request_repaint();
+    Some((l, r, pos))
+}
+
+/// The selection from the items under the rubber band (`hits` — indices in `view` in order).
+fn lasso_apply(tab: &mut Tab, l: &Lasso, hits: &[usize], down: bool) {
+    tab.selected.clear();
+    tab.selected.extend(l.base.iter().cloned());
+    for &vi in hits {
+        let p = tab.entries[tab.view[vi]].path.clone();
+        if l.mode == 1 && tab.selected.contains(&p) {
+            tab.selected.remove(&p);
+        } else {
+            tab.selected.insert(p);
+        }
+    }
+    let (first, last) = (hits.first(), hits.last());
+    let (a, c) = if down { (first, last) } else { (last, first) };
+    if let (Some(&a), Some(&c)) = (a, c) {
+        tab.anchor = Some(tab.entries[tab.view[a]].path.clone());
+        tab.cursor = Some(tab.entries[tab.view[c]].path.clone());
+    }
+}
+
+/// The rubber band's rectangle on the screen.
+pub(crate) fn lasso_paint(ctx: &egui::Context, pi: usize, screen: Rect, clip: Rect) {
+    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique(("lasso-paint", pi)))).with_clip_rect(clip);
+    p.rect_filled(screen, CornerRadius::same(2), accent().gamma_multiply(0.16));
+    p.rect_stroke(screen, CornerRadius::same(2), Stroke::new(1.0_f32, accent()), StrokeKind::Inside);
+}
+
+/// The pointer is near the top/bottom edge of the list during a rubber band — scroll.
+fn lasso_scroll(ui: &mut Ui, pi: usize) {
+    if !ui.ctx().data(|d| d.get_temp::<Lasso>(lasso_id(pi)).is_some()) {
+        return;
+    }
+    let Some(p) = ui.ctx().pointer_latest_pos() else { return };
+    let c = ui.clip_rect();
+    let d = if p.y < c.top() + 12.0 {
+        (c.top() + 12.0 - p.y).min(80.0)
+    } else if p.y > c.bottom() - 12.0 {
+        -(p.y - c.bottom() + 12.0).min(80.0)
+    } else {
+        0.0
+    };
+    if d != 0.0 {
+        ui.scroll_with_delta(vec2(0.0, d * 0.4));
+    }
+}
+
+/// Index in `view` for each row (None — a group caption).
 fn row_view_index(rows: &[Row]) -> Vec<Option<usize>> {
     let mut vi = 0;
     rows.iter()
@@ -44,29 +128,45 @@ fn row_view_index(rows: &[Row]) -> Vec<Option<usize>> {
         .collect()
 }
 
+/// Scroll to the cursor when the list is there. While the folder is being read in the background the request waits:
+/// otherwise “Show in folder” from a browser selected the file in a big folder but did not scroll to it (0.46.2).
+fn scroll_target<T>(tab: &mut Tab, row: Option<T>) -> Option<T> {
+    let waiting = tab.error.as_deref().is_some_and(|e| e == crate::pane::READING || e == crate::ftp::LOADING) || !tab.loaded;
+    if row.is_some() || !waiting {
+        tab.scroll_to_cursor = false;
+    }
+    row
+}
+
 fn cursor_row(tab: &Tab) -> Option<usize> {
     let c = tab.cursor.as_ref()?;
     tab.rows.iter().position(|r| matches!(r, Row::Item(i) if &tab.entries[*i].path == c))
 }
 
-/// `search` — вкладка результатів пошуку: без скидання файлів у неї, з пунктом «Відкрити теку з файлом».
-pub fn list_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, search: bool) {
-    let bg = ui.interact(ui.max_rect(), Id::unique(("bg", pi)), Sense::click());
+/// `search` — a tab with search results: files are not dropped into it, with the item “Open the folder with the
+/// file”.
+/// `drop_to` — where to drop files in a virtual pane (a folder on a server); without it dropping is off.
+pub fn list_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, search: bool, drop_to: Option<&Path>) {
+    // an empty spot: a click clears the selection, a drag is a rubber-band selection
+    let bg = ui.interact(ui.max_rect(), Id::unique(("bg", pi)), Sense::click_and_drag());
     let mut ev = Ev { manual: tab.fmt.sort == SortKey::Manual && !search, ..Default::default() };
+    if bg.drag_started() {
+        ev.lasso_press = ui.input(|i| i.pointer.press_origin());
+    }
     match tab.fmt.view {
         ViewMode::Details => details(ui, pi, tab, cx, &mut ev),
         ViewMode::Thumbs | ViewMode::List | ViewMode::Tiles => thumbs_grid(ui, pi, tab, cx, &mut ev),
     }
-    finish(ui, pi, tab, cx, dir, ev, bg, search);
+    finish(ui, pi, tab, cx, dir, ev, bg, search, drop_to);
 }
 
-// ---------------------------------------------------------------- Деталі
+// ---------------------------------------------------------------- Details
 
 fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
     let ctx = ui.ctx().clone();
     let dragging = DragAndDrop::has_payload_of_type::<DragFiles>(&ctx);
     let row_vi = row_view_index(&tab.rows);
-    let scroll = if std::mem::take(&mut tab.scroll_to_cursor) { cursor_row(tab) } else { None };
+    let scroll = if tab.scroll_to_cursor { scroll_target(tab, cursor_row(tab)) } else { None };
     let fmt = tab.fmt.clone();
     let cols = fmt.cols.clone();
     let mut rename = tab.rename.take();
@@ -79,26 +179,40 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
     let virt = tab.loc.is_virtual();
     let checkboxes = cx.checkboxes;
     let thumb_col = fmt.thumb_col;
-    // висота рядка з мініатюрою: ~3/8 розміру мініатюр (48 для типових 128)
-    // Ctrl+коліщатко — масштаб тексту й рядків
+    // height of a row with a thumbnail: ~3/8 of the thumbnail size (48 for the default 128); Ctrl+wheel — scale of
+    // the text and rows
     let scale = fmt.row_scale.clamp(0.7, 2.5);
     if ui.rect_contains_pointer(ui.max_rect()) {
         let z = ui.input(|i| i.zoom_delta());
         if (z - 1.0).abs() > 0.01 {
-            // крок — не більше 10% за поворот коліщатка
+            // a step is no more than 10% per turn of the wheel
             cx.actions.push(Action::RowScale(pi, (scale * z.clamp(0.9, 1.1)).clamp(0.7, 2.5)));
         }
     }
-    // «Налаштування → Шрифт списку»: розмір відносно звичайного
+    // “Settings → List font”: the size relative to the normal one
     let scale = scale * (cx.list_font as f32 / 100.0).clamp(0.6, 2.0);
     let ico = if fmt.big_icons { 32.0 } else { 16.0 } * scale.max(1.0);
     let base_h = (if fmt.big_icons { 36.0 } else { 22.0 }) * scale;
     let row_h = if thumb_col { (fmt.thumb * 0.375).clamp(32.0, 96.0).max(base_h) } else { base_h };
     let extra = checkboxes as usize + thumb_col as usize;
     let mut checks: Vec<PathBuf> = Vec::new();
-    // перетягування межі в заголовку: (стовпець, зміна ширини, відпущено)
+    // the rubber band: the top of each row in the table's content and the shift “screen − content” (from any visible
+    // row)
+    let heights: Vec<f32> = tab.rows.iter().map(|r| if matches!(r, Row::Group { .. }) { 26.0 } else { row_h }).collect();
+    // the table puts a gap `item_spacing.y` between rows; without it the rubber band “slid” onto the rows below by a
+    // few pixels for every row (0.46.2)
+    let gap = ui.spacing().item_spacing.y;
+    let mut row_top = Vec::with_capacity(heights.len());
+    let mut acc = 0.0_f32;
+    for h in &heights {
+        row_top.push(acc);
+        acc += h + gap;
+    }
+    let mut y_off: Option<f32> = None;
+    let mut body_clip = Rect::NOTHING;
+    // dragging a border in the header: (column, change of the width, released)
     let mut resize: Option<(SortKey, f32, bool)> = None;
-    // подвійний клік по межі: ширина за вмістом
+    // double click on a border: the width by the content
     let mut autofit: Option<SortKey> = None;
     let mut name_w = 0.0_f32;
 
@@ -116,15 +230,33 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                 }
             }
         }
-        // вузька панель: стовпці не стискаються нижче мінімуму — прокрутка вбік, а не вихід за межі панелі
-        ScrollArea::horizontal().auto_shrink([false; 2]).show(ui, |ui| {
-        // без смуг і без вертикальних ліній між стовпцями (межа видна лише при наведенні)
+        // a narrow pane: the columns do not shrink below the minimum — sideways scrolling instead of going beyond
+        // the pane. The bar appears only when the columns are really wider than the pane. While the window is being
+        // resized egui compares the content of the previous frame with the new width, and the bar flickered for a
+        // frame even when everything fits; so we decide ourselves by the calculated width, with a margin of a few
+        // pixels.
+        let overflow = {
+            let extra_w = if checkboxes { 30.0 } else { 0.0 } + if thumb_col { row_h + 14.0 } else { 0.0 };
+            let avail = ui.available_width() - ui.spacing().scroll.allocated_width();
+            let nw = fmt.name_width(avail, &cols, extra_w);
+            let others: f32 = cols.iter().filter(|k| **k != SortKey::Name).map(|k| fmt.width_of(*k)).sum();
+            let need = nw + others + extra_w + ui.spacing().item_spacing.x * (cols.len() + extra) as f32;
+            need > avail + 4.0
+        };
+        let mut sa = ScrollArea::horizontal().auto_shrink([false; 2]);
+        if !overflow {
+            sa = sa.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).horizontal_scroll_offset(0.0);
+        }
+        sa.show(ui, |ui| {
+        // without stripes and without vertical lines between the columns (a border is visible only on hover)
         ui.visuals_mut().widgets.noninteractive.bg_stroke = egui::Stroke::NONE;
         let extra_w = if checkboxes { 30.0 } else { 0.0 } + if thumb_col { row_h + 14.0 } else { 0.0 };
-        name_w = fmt.name_width(ui.available_width(), &cols, extra_w);
+        // room for the table's vertical scrollbar (since 0.46.3 it takes 8 px) — otherwise a row was 8 px wider than
+        // the pane, and a horizontal scrollbar always appeared (0.46.7)
+        name_w = fmt.name_width(ui.available_width() - ui.spacing().scroll.allocated_width(), &cols, extra_w);
         let mut tb = TableBuilder::new(ui)
             .striped(false)
-            // ширину змінюють лише в заголовку, без ліній на всю висоту
+            // the width is changed only in the header, without lines over the whole height
             .resizable(false)
             .sense(Sense::click_and_drag())
             .cell_layout(Layout::left_to_right(Align::Center))
@@ -135,7 +267,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
         if thumb_col {
             tb = tb.column(Column::exact(row_h + 6.0));
         }
-        // кожен стовпець — своєї ширини: межа змінює лише свій стовпець, решта праворуч зсувається
+        // every column has its own width: a border changes only its own column, the rest shift to the right
         for k in &cols {
             tb = tb.column(Column::exact(if *k == SortKey::Name { name_w } else { fmt.width_of(*k) }).clip(true));
         }
@@ -150,26 +282,23 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                 h.col(|ui| header_cell(ui, pi, *k, &fmt, cx, &mut resize, &mut autofit, header_menu));
             }
         })
-        .body(|body| {
-            // рядки груп — низькі навіть у режимі зі стовпцем мініатюр
-            let heights: Vec<f32> = tab.rows.iter().map(|r| if matches!(r, Row::Group { .. }) { 26.0 } else { row_h }).collect();
-            body.heterogeneous_rows(heights.into_iter(), |mut row| {
+        .body(|mut body| {
+            body_clip = body.ui_mut().clip_rect();
+            lasso_scroll(body.ui_mut(), pi);
+            // group rows are low even in the mode with the thumbnail column
+            body.heterogeneous_rows(heights.clone().into_iter(), |mut row| {
                 let ri = row.index();
                 match &tab.rows[ri] {
                     Row::Group { label, count, open } => {
-                        let txt = format!("{} {label}  ({count})", if *open { "⏷" } else { "⏵" });
-                        // підпис групи — на всю ширину рядка, а не лише в першому (можливо, вузькому) стовпці
+                        row.set_hovered(false); // `paint_group` does the highlighting
+                        // the group caption takes the whole width of the row, not only the first (possibly narrow)
+                        // column
                         row.col(|ui| {
                             let cell = ui.max_rect();
                             let clip = Rect::from_x_y_ranges(cell.left()..=pane_clip.right(), cell.y_range()).intersect(pane_clip);
                             let font = egui::TextStyle::Body.resolve(ui.style());
-                            ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(clip).text(
-                                egui::pos2(cell.left() + 4.0, cell.center().y),
-                                egui::Align2::LEFT_CENTER,
-                                txt,
-                                font,
-                                accent(),
-                            );
+                            let band = Rect::from_x_y_ranges(cell.left()..=(clip.right() - 6.0), cell.y_range());
+                            paint_group(&ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(clip), band, *open, label, *count, font);
                         });
                         for _ in 1..cols.len() + extra {
                             row.col(|_| {});
@@ -184,6 +313,10 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                         row.set_selected(tab.selected.contains(&e.path));
                         let ic = cx.icons.for_entry_sized(&ctx, e, fmt.big_icons || scale > 1.4);
                         let mut cb_rect = Rect::NOTHING;
+                        // the right edge of the name's text: dragging from the right of it is a rubber band, not
+                        // moving files
+                        let mut text_right = f32::INFINITY;
+                        let mut icon_r: Option<Rect> = None;
                         if checkboxes {
                             let on = tab.selected.contains(&e.path);
                             row.col(|ui| {
@@ -195,7 +328,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                 if on {
                                     let c = r.center();
                                     let pts = vec![pos2(c.x - 4.0, c.y), pos2(c.x - 1.0, c.y + 3.0), pos2(c.x + 4.5, c.y - 3.5)];
-                                    ui.painter().add(egui::Shape::line(pts, Stroke::new(2.0_f32, Color32::WHITE)));
+                                    ui.painter().add(egui::Shape::line(pts, Stroke::new(2.0_f32, crate::theme::on_accent())));
                                 }
                             });
                         }
@@ -242,6 +375,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                 if let Some(id) = ic {
                                     ui.painter().image(id, ir, crate::app::uv(), Color32::WHITE);
                                 }
+                                icon_r = Some(ir);
                                 if let Some(c) = crate::tools::label_color(e.label).filter(|_| cx.label_style != 0) {
                                     let (r, _) = ui.allocate_exact_size(egui::vec2(9.0, 9.0), Sense::hover());
                                     ui.painter().circle_filled(r.center(), 4.0, c);
@@ -261,6 +395,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                         if out.response.has_focus() {
                                             *cx.text_focus = true;
                                         }
+                                        text_right = ui.max_rect().right();
                                         if out.response.lost_focus() {
                                             rename_done = Some(!ui.input(|i| i.key_pressed(Key::Escape)));
                                         }
@@ -271,16 +406,20 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                         if e.hidden() {
                                             t = t.color(hidden());
                                         }
-                                        // мітка — кольором назви
+                                        // the label — as the colour of the name
                                         if let Some(c) = crate::tools::label_color(e.label).filter(|_| cx.label_style != 1) {
                                             t = t.color(c);
                                         }
-                                        ui.add(Label::new(t).selectable(false).truncate());
+                                        text_right = ui.add(Label::new(t).selectable(false).truncate()).rect.right();
                                     }
                                 }
                             });
                         }
                         let r = row.response();
+                        if y_off.is_none() {
+                            y_off = Some(r.rect.top() - row_top[ri]);
+                        }
+                        let lasso_here = !dragging && r.drag_started() && ui_press_x(&ctx).is_some_and(|x| x > text_right + 8.0);
                         let on_box = checkboxes && r.interact_pointer_pos().or(r.hover_pos()).is_some_and(|p| cb_rect.contains(p));
                         if on_box {
                             if r.clicked() || r.double_clicked() {
@@ -288,6 +427,37 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                             }
                         } else {
                             item_events(&r, vi, e, ev, dragging, &ctx);
+                            // a click on the icon: expand a folder in place (in virtual ones — open it), open a file
+                            if cx.icon_click && !dragging && rename.as_ref().is_none_or(|rn| rn.path != e.path) {
+                                if let Some(ir) = icon_r.map(|ir| ir.expand(2.0)) {
+                                    let on = r.hover_pos().or(r.interact_pointer_pos()).is_some_and(|p| ir.contains(p));
+                                    if on && r.hovered() {
+                                        ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("icon-hl"))).rect_stroke(ir, 3.0, Stroke::new(1.0_f32, dim()), StrokeKind::Inside);
+                                    }
+                                    if on && ctx.input(|i| i.modifiers.is_none()) {
+                                        if r.double_clicked() {
+                                            // the first click has already expanded the folder or opened the file —
+                                            // the second one adds nothing
+                                            if !(e.is_dir && !virt) {
+                                                ev.dbl = None;
+                                            }
+                                        } else if r.clicked() {
+                                            if e.is_dir && !virt {
+                                                cx.actions.push(Action::ToggleExpand(pi, e.path.clone()));
+                                            } else {
+                                                ev.dbl = Some(vi);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if lasso_here {
+                            ev.drag_start = None;
+                            ev.lasso_press = ctx.input(|i| i.pointer.press_origin());
+                        }
+                        if !dragging {
+                            hover_size(&r, e, cx);
                         }
                         if cx.info_tips && !dragging {
                             info_tip(&r, e, cx);
@@ -302,6 +472,18 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
         });
     });
 
+    // rubber-band selection: rows that cross the band by height (a row takes the whole width)
+    if let Some(off) = y_off {
+        if let Some((l, r, pos)) = lasso_track(&ctx, pi, ev.lasso_press.take(), tab, |p| pos2(p.x, p.y - off)) {
+            let hits: Vec<usize> = (0..tab.rows.len())
+                .filter(|&ri| row_top[ri] < r.max.y && row_top[ri] + heights[ri] > r.min.y)
+                .filter_map(|ri| row_vi[ri])
+                .collect();
+            lasso_apply(tab, &l, &hits, pos.y - off >= l.start.y);
+            let screen = Rect::from_two_pos(pos2(l.start.x, l.start.y + off), pos);
+            lasso_paint(&ctx, pi, screen, body_clip);
+        }
+    }
     if let Some(k) = autofit {
         {
             let font = egui::TextStyle::Body.resolve(ui.style());
@@ -309,7 +491,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
             let painter = ui.painter();
             let measure = |t: String, f: &FontId| painter.layout_no_wrap(t, f.clone(), Color32::WHITE).size().x;
             let mut w = measure(format!("{}  ⏶", k.title()), &font);
-            // у «Назві» ще значок (і відступ дерева)
+            // “Name” also has the icon (and the tree indent)
             let lead = if k == SortKey::Name { ico + 34.0 } else { 0.0 };
             for &i in tab.view.iter().take(3000) {
                 let t = cell_text(k, &tab.entries[i], cx.sizes, root.as_deref());
@@ -323,7 +505,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
         }
     }
     if let Some((k, d, done)) = resize {
-        // «Назва» тримає свою теперішню ширину: межа іншого стовпця зсуває лише стовпці праворуч
+        // “Name” keeps its current width: the border of another column shifts only the columns to the right
         let cur = if k == SortKey::Name { name_w } else { tab.fmt.width_of(k) };
         tab.fmt.set_width(SortKey::Name, name_w);
         tab.fmt.set_width(k, cur + d);
@@ -349,7 +531,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
     }
 }
 
-/// Виділити назву без розширення в щойно відкритому полі.
+/// Select the name without the extension in the field just opened.
 fn select_stem(ui: &Ui, out: &egui::text_edit::TextEditOutput, text: &str, is_dir: bool) {
     let stem = if is_dir { None } else { text.rfind('.').filter(|&i| i > 0).map(|i| text[..i].chars().count()) }
         .unwrap_or_else(|| text.chars().count());
@@ -361,13 +543,13 @@ fn select_stem(ui: &Ui, out: &egui::text_edit::TextEditOutput, text: &str, is_di
     st.store(ui.ctx(), out.response.id);
 }
 
-/// Стовпець, який перетягують за заголовок.
+/// The column being dragged by its header.
 struct DragCol {
     pane: usize,
     key: SortKey,
 }
 
-/// Клітинка заголовка (спільна для тек і «Цей ПК»); `menu` — меню правого кліку.
+/// A header cell (shared by folders and “This PC”); `menu` — the right-click menu.
 pub(crate) fn header_cell(
     ui: &mut Ui,
     pi: usize,
@@ -378,7 +560,9 @@ pub(crate) fn header_cell(
     autofit: &mut Option<SortKey>,
     menu: fn(&mut Ui, usize, &FolderFormat, &mut Vec<Action>),
 ) {
-    let on = fmt.sort == k;
+    // default sorting (by name, ascending) — without an arrow and highlight; the arrow appears only when the order
+    // was changed
+    let on = fmt.sort == k && !(k == SortKey::Name && fmt.asc);
     let arrow = if on {
         if fmt.asc {
             "  ⏶"
@@ -390,14 +574,14 @@ pub(crate) fn header_cell(
     };
     let txt = RichText::new(format!("{}{arrow}", k.title())).color(if on { accent() } else { dim() });
     let mr = ui.max_rect();
-    // уся клітинка заголовка (крім межі) — клік сортує, правий клік — меню
+    // the whole header cell (except the border) — a click sorts, a right click opens the menu
     let cell_r = Rect::from_x_y_ranges(mr.left()..=(mr.right() - 5.0), mr.y_range());
     let r = ui.interact(cell_r, ui.make_persistent_id(("col-head", pi, k)), Sense::click_and_drag());
     let ctx = ui.ctx().clone();
     if r.hovered() {
         ui.painter().rect_filled(cell_r, 2.0, crate::theme::pal().hover);
     }
-    // перетягнути заголовок — змінити порядок стовпців («Назва» лишається першою)
+    // drag a header — change the order of the columns (“Name” stays the first)
     if k != SortKey::Name && r.dragged() && ctx.input(|i| i.pointer.is_decidedly_dragging()) && !DragAndDrop::has_any_payload(&ctx) {
         DragAndDrop::set_payload(&ctx, DragCol { pane: pi, key: k });
     }
@@ -416,10 +600,14 @@ pub(crate) fn header_cell(
             }
         }
     }
+    if k == SortKey::Name {
+        // on the same level as the file icons (in a row there is 2 + 12 before the icon)
+        ui.add_space(14.0);
+    }
     ui.add(Label::new(txt).selectable(false));
     let r = r.on_hover_text(crate::i18n::t("Клік — сортувати; правий клік — стовпці, сортування, групування"));
-    // тонкий роздільник лише в заголовку
-    // межа стовпця: тягнути — змінити ширину (лише тут, у заголовку)
+    // a thin separator only in the header; the border of a column: drag it to change the width (only here, in the
+    // header)
     let handle = Rect::from_x_y_ranges((mr.right() - 5.0)..=(mr.right() + 3.0), mr.y_range());
     let h = ui.interact(handle, ui.make_persistent_id(("col-resize", pi, k)), Sense::click_and_drag());
     if h.double_clicked() {
@@ -440,7 +628,7 @@ pub(crate) fn header_cell(
     r.context_menu(|ui| menu(ui, pi, fmt, cx.actions));
 }
 
-/// Меню заголовка стовпців: швидкі стовпці, «Стовпці ▸» за категоріями, сортування, групування, формат.
+/// The menu of the column header: quick columns, “Columns ▸” by categories, sorting, grouping, format.
 pub fn header_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) {
     ui.add_enabled(false, Button::new(crate::i18n::t("✓  Назва")));
     for k in [SortKey::Size, SortKey::Type, SortKey::Attrs, SortKey::Modified, SortKey::Created, SortKey::Prop(0)] {
@@ -450,7 +638,7 @@ pub fn header_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Actio
     columns_menus(ui, pi, fmt, a);
 }
 
-/// «Стовпці ▸», «Сортувати за ▸», «Групувати за ▸», «Формат теки…».
+/// “Columns ▸”, “Sort by ▸”, “Group by ▸”, “Folder format…”.
 pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) {
     crate::menuicons::submenu(ui, crate::i18n::t("Стовпці"), |ui| {
         for (ci, cat) in crate::columns::CATS.iter().enumerate() {
@@ -565,11 +753,17 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
     });
     ui.separator();
     mi(ui, a, crate::i18n::t("Формат теки…"), "", Action::EditFormat(pi));
+    // tie the sorting, columns and widths to this folder (0.46.7) — the list and changes: “Settings → Folder
+    // formats”
+    ui.separator();
+    mi(ui, a, crate::i18n::t("Зберегти формат для цієї теки"), "", Action::FormatSave(pi, false));
+    mi(ui, a, crate::i18n::t("Зберегти формат для теки й підтек"), "", Action::FormatSave(pi, true));
+    mi(ui, a, crate::i18n::t("Забути збережений формат"), "", Action::FormatForget(pi));
 }
 
-/// Текст клітинки (як його показує `cell`) — для підгонки ширини.
-/// Друк списку (0.27): HTML-сторінка зі стовпцями вкладки, що сама відкриває діалог друку браузера
-/// (там же — «Зберегти як PDF»). `only` — лише ці файли (виділені), порожньо — усі видимі.
+/// Text of a cell (as `cell` shows it) — for fitting the width.
+/// Printing the list (0.27): an HTML page with the tab's columns that opens the browser's print dialog itself (“Save
+/// as PDF” is there too). `only` — only these files (the selected ones), empty — all visible ones.
 pub fn print_html(tab: &crate::pane::Tab, sizes: &DirSizes, only: &std::collections::HashSet<std::path::PathBuf>) -> (String, usize) {
     let root = match &tab.loc {
         Loc::Search(s, _) => Some(s.root.clone()),
@@ -632,7 +826,7 @@ fn cell_text(k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) -> St
         SortKey::Ext => e.ext.clone(),
         SortKey::Attrs => attrs_str(e.attrs),
         SortKey::Label => crate::tools::label_color(e.label).map(|_| format!("● {}", crate::tools::label_name(e.label))).unwrap_or_default(),
-        // три пробіли на початку — місце під значок (для автоширини стовпця)
+        // three spaces at the start — room for the icon (for the automatic column width)
         SortKey::Status if e.status > 0 => format!("     {}", crate::tools::status_name(e.status)),
         SortKey::Status | SortKey::DriveFree | SortKey::DriveUsed | SortKey::FileSys => String::new(),
         SortKey::Location => {
@@ -646,14 +840,14 @@ fn cell_text(k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) -> St
         SortKey::NameNoExt => crate::model::stem(&e.name, e.is_dir).to_string(),
         SortKey::FullPath => e.path.to_string_lossy().into_owned(),
         SortKey::Age => crate::model::age_str(e.modified),
-        SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount => e.extra_val(k).map(|v| v.text.clone()).unwrap_or_default(),
+        SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::DeletedFrom | SortKey::Deleted => e.extra_val(k).map(|v| v.text.clone()).unwrap_or_default(),
         SortKey::Manual => String::new(),
         SortKey::Custom(id) => crate::evalcol::value(id, e).text(),
     }
 }
 
-/// `root` — тека пошуку: стовпець «Тека» тоді показує шлях відносно неї.
-fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) {
+/// `root` — the search folder: the “Folder” column then shows the path relative to it.
+pub(crate) fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) {
     let dim = |ui: &mut Ui, s: String| {
         ui.add(Label::new(RichText::new(s).color(dim())).selectable(false).truncate());
     };
@@ -680,7 +874,7 @@ fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path
                 ui.add(Label::new(RichText::new(crate::model::age_str(e.modified)).color(crate::app::dim())).selectable(false));
             });
         }
-        SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::Custom(_) => {
+        SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::Custom(_) | SortKey::DeletedFrom | SortKey::Deleted => {
             let t = match k {
                 SortKey::Custom(id) => crate::evalcol::value(id, e).text(),
                 _ => e.extra_val(k).map(|v| v.text.clone()).unwrap_or_default(),
@@ -731,7 +925,7 @@ fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path
     }
 }
 
-/// Меню вигляду: стовпці, групування, сортування, режим. Використовується в заголовку таблиці й у меню «Вигляд».
+/// The view menu: columns, grouping, sorting, mode. Used in the table header and in the “View” menu.
 pub fn view_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) {
     mi(ui, a, &check(fmt.view == ViewMode::Details, crate::i18n::t("Деталі")), "Ctrl+1", Action::SetView(pi, ViewMode::Details));
     mi(ui, a, &check(fmt.view == ViewMode::Thumbs, crate::i18n::t("Мініатюри")), "Ctrl+2", Action::SetView(pi, ViewMode::Thumbs));
@@ -751,7 +945,7 @@ pub fn view_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>
     columns_menus(ui, pi, fmt, a);
 }
 
-// ---------------------------------------------------------------- Мініатюри
+// ---------------------------------------------------------------- Thumbnails
 
 enum Line {
     Head(usize),
@@ -779,7 +973,7 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
     let ppp = ctx.pixels_per_point();
     let px = (((ts * ppp) / 32.0).ceil() * 32.0) as u32;
 
-    // Ctrl+коліщатко — розмір мініатюр
+    // Ctrl+wheel — thumbnail size
     if mode == ViewMode::Thumbs && ui.rect_contains_pointer(ui.max_rect()) {
         let z = ui.input(|i| i.zoom_delta());
         if (z - 1.0).abs() > 0.01 {
@@ -816,8 +1010,9 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
         y += h;
     }
     let total = y + 8.0;
-    let scroll_line = if std::mem::take(&mut tab.scroll_to_cursor) {
-        cursor_row(tab).and_then(|cr| lines.iter().position(|l| matches!(l, Line::Tiles(v) if v.contains(&cr))))
+    let scroll_line = if tab.scroll_to_cursor {
+        let row = cursor_row(tab);
+        scroll_target(tab, row).and_then(|cr| lines.iter().position(|l| matches!(l, Line::Tiles(v) if v.contains(&cr))))
     } else {
         None
     };
@@ -826,6 +1021,7 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
         ui.set_min_height(total);
         ui.set_min_width(avail);
         let origin = ui.min_rect().min;
+        lasso_scroll(ui, pi);
         if let Some(li) = scroll_line {
             ui.scroll_to_rect(Rect::from_min_size(origin + vec2(0.0, ys[li]), vec2(10.0, heights[li])), None);
         }
@@ -840,14 +1036,7 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                     let Row::Group { label, count, open } = &tab.rows[*ri] else { continue };
                     let rect = Rect::from_min_size(origin + vec2(4.0, y), vec2(avail - 8.0, h));
                     let r = ui.interact(rect, Id::unique(("grp", tab.uid, label)), Sense::click());
-                    let g = painter.text(
-                        rect.left_center(),
-                        egui::Align2::LEFT_CENTER,
-                        format!("{} {label}  ({count})", if *open { "⏷" } else { "⏵" }),
-                        FontId::proportional(14.0),
-                        accent(),
-                    );
-                    painter.hline((g.right() + 10.0)..=rect.right(), rect.center().y, Stroke::new(1.0_f32, accent().gamma_multiply(0.5)));
+                    paint_group(&painter, rect, *open, label, *count, FontId::proportional(14.0));
                     if r.clicked() {
                         cx.actions.push(Action::ToggleGroup(pi, label.clone()));
                     }
@@ -866,7 +1055,7 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                             painter.rect_filled(rect, CornerRadius::same(4), crate::theme::pal().hover);
                         }
                         if mode != ViewMode::Thumbs {
-                            // список / плитки: значок ліворуч, текст праворуч
+                            // list / tiles: the icon on the left, the text on the right
                             let isz = if mode == ViewMode::Tiles { 48.0 } else { 16.0 };
                             let ir = Rect::from_min_size(pos2(rect.left() + 4.0, rect.center().y - isz / 2.0), vec2(isz, isz));
                             let thumb = if mode == ViewMode::Tiles && !e.is_dir { cx.thumbs.get(&e.path, 64, mtime_key(e.modified)) } else { None };
@@ -938,6 +1127,9 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                             painter.circle_filled(rect.left_top() + egui::vec2(10.0, 10.0), 5.0, c);
                         }
                         item_events(&r, vi, e, ev, dragging, &ctx);
+                        if !dragging {
+                            hover_size(&r, e, cx);
+                        }
                         if cx.info_tips && !dragging {
                             info_tip(&r, e, cx);
                         }
@@ -948,12 +1140,75 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                 }
             }
         }
+        // rubber-band selection: tiles that cross the band
+        let to_c = |p: egui::Pos2| p - origin.to_vec2();
+        if let Some((l, r, pos)) = lasso_track(&ctx, pi, ev.lasso_press.take(), tab, to_c) {
+            let mut hits = Vec::new();
+            for (li, line) in lines.iter().enumerate() {
+                let Line::Tiles(items) = line else { continue };
+                if ys[li] > r.max.y || ys[li] + heights[li] < r.min.y {
+                    continue;
+                }
+                for (ci, ri) in items.iter().enumerate() {
+                    let t = Rect::from_min_size(pos2(ci as f32 * tile.x, ys[li]), tile).shrink(3.0);
+                    if t.intersects(r) {
+                        if let Some(vi) = row_vi[*ri] {
+                            hits.push(vi);
+                        }
+                    }
+                }
+            }
+            lasso_apply(tab, &l, &hits, to_c(pos).y >= l.start.y);
+            lasso_paint(&ctx, pi, Rect::from_two_pos(l.start + origin.to_vec2(), pos), ui.clip_rect());
+        }
     });
 }
 
-// ---------------------------------------------------------------- спільне
+// ---------------------------------------------------------------- shared
 
-/// Підказка при наведенні: назва, тип, розмір, дати, атрибути, мініатюра фото.
+/// How long to keep the pointer on a folder for its size to start being counted.
+const HOVER_SIZE_DELAY: f64 = 0.7;
+
+/// The folder under the pointer, since when it is there and in which pass it was last seen.
+type HoverAt = (std::path::PathBuf, f64, u64);
+
+fn hover_id() -> egui::Id {
+    egui::Id::unique("hover-size")
+}
+
+/// Start the hover countdown again (the user moved elsewhere, but the pointer stayed over the same folder).
+pub fn restart_hover(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<HoverAt>(hover_id()));
+}
+
+/// The pointer rested on a folder — count its size in the background (0.45). A size already counted is refreshed
+/// when the pointer comes back to the folder: the old number is visible until the new one is ready (0.46.1).
+pub(crate) fn hover_size(r: &Response, e: &crate::model::Entry, cx: &mut Cx) {
+    if !cx.hover_size || !e.is_dir || !r.hovered() {
+        return;
+    }
+    let id = hover_id();
+    let now = r.ctx.input(|i| i.time);
+    // the folder is under the pointer frame after frame; a gap means the pointer was moved away, the countdown
+    // starts again
+    let pass = r.ctx.cumulative_pass_nr();
+    let (path, since, seen): HoverAt = r.ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+    let same = path == e.path && pass.saturating_sub(seen) <= 1;
+    r.ctx.data_mut(|d| d.insert_temp(id, (e.path.clone(), if same { since } else { now }, pass)));
+    if !same {
+        r.ctx.request_repaint_after(std::time::Duration::from_secs_f64(HOVER_SIZE_DELAY));
+    } else if now - since >= HOVER_SIZE_DELAY {
+        // once per hover: infinity means “already done”
+        r.ctx.data_mut(|d| d.insert_temp(id, (e.path.clone(), f64::INFINITY, pass)));
+        if !cx.sizes.is_wanted(&e.path) && cx.sizes.older(&e.path, std::time::Duration::from_secs(3)) {
+            cx.actions.push(Action::HoverSize(e.path.clone()));
+        }
+    } else if since.is_finite() {
+        r.ctx.request_repaint_after(std::time::Duration::from_secs_f64(HOVER_SIZE_DELAY - (now - since)));
+    }
+}
+
+/// The hover tooltip: name, type, size, dates, attributes, a photo thumbnail.
 fn info_tip(r: &Response, e: &crate::model::Entry, cx: &mut Cx) {
     if !r.hovered() {
         return;
@@ -987,7 +1242,7 @@ fn info_tip(r: &Response, e: &crate::model::Entry, cx: &mut Cx) {
         if !a.is_empty() {
             row(ui, crate::i18n::t("Атрибути:"), a);
         }
-        // свої рядки з «Типів файлів»
+        // own lines from “File types”
         if let Some(t) = crate::filetypes::tip_for(cx.file_types, e) {
             ui.separator();
             ui.label(t);
@@ -995,8 +1250,13 @@ fn info_tip(r: &Response, e: &crate::model::Entry, cx: &mut Cx) {
     });
 }
 
+/// The screen x coordinate of the mouse press that started the drag.
+fn ui_press_x(ctx: &egui::Context) -> Option<f32> {
+    ctx.input(|i| i.pointer.press_origin()).map(|p| p.x)
+}
+
 fn item_events(r: &Response, vi: usize, e: &Entry, ev: &mut Ev, dragging: bool, ctx: &egui::Context) {
-    // ручне сортування: файл під курсором — місце вставки (риска зверху чи знизу рядка)
+    // manual sorting: the file under the pointer is the place of insertion (a line above or below the row)
     if ev.manual && dragging && r.contains_pointer() && !ctx.input(|i| i.modifiers.shift) {
         let after = ctx.pointer_hover_pos().is_some_and(|p| p.y > r.rect.center().y);
         let y = if after { r.rect.bottom() } else { r.rect.top() };
@@ -1035,16 +1295,16 @@ fn item_events(r: &Response, vi: usize, e: &Entry, ev: &mut Ev, dragging: bool, 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev, bg: Response, search: bool) {
+fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev, bg: Response, search: bool, drop_to: Option<&Path>) {
     let ctx = ui.ctx().clone();
     let mods = ctx.input(|i| i.modifiers);
     if let Some((vi, secondary)) = ev.click {
-        // повільний подвійний клік (як у Провіднику): клік по вже єдиному вибраному файлу
+        // a slow double click (as in Explorer): a click on the file that is already the only selected one
         let path = tab.entries[tab.view[vi]].path.clone();
         let was_sole = tab.selected.len() == 1 && tab.selected.contains(&path) && tab.cursor.as_ref() == Some(&path);
         tab.slow_rename = (cx.slow_rename && !cx.power && !secondary && was_sole && mods.is_none() && cx.active == pi && tab.rename.is_none() && !tab.loc.is_virtual())
             .then(|| (path, std::time::Instant::now()));
-        // режим Power: звичайний клік додає/знімає виділення, як Ctrl+клік
+        // Power mode: a plain click adds to/removes from the selection, like Ctrl+click
         let mods = if cx.power && !mods.shift && !mods.ctrl { Modifiers { ctrl: true, ..mods } } else { mods };
         click_select(tab, vi, mods, secondary);
     }
@@ -1072,36 +1332,42 @@ fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev
         if !tab.selected.contains(&path) {
             click_select(tab, vi, Modifiers::NONE, false);
         }
-        DragAndDrop::set_payload(&ctx, DragFiles { from: pi, paths: tab.selection() });
+        let right = ctx.input(|i| if i.pointer.secondary_down() { i.pointer.press_origin() } else { None });
+        DragAndDrop::set_payload(&ctx, DragFiles { from: pi, paths: tab.selection(), right });
     }
     let dragging = DragAndDrop::has_payload_of_type::<DragFiles>(&ctx);
-    // «пружинна» тека: затримати файли над текою — вона відкривається
+    // a spring folder: hold files over a folder — it opens
     if dragging && !ctx.input(|i| i.pointer.any_released()) {
         if let Some(d) = &ev.drop_dir {
             if crate::app::spring_hover(&ctx, crate::app::spring_key(("list", pi, d))) {
-                cx.actions.push(Action::Navigate(pi, Loc::Dir(d.clone())));
+                // a folder on a server is not local: open it as with a double click
+                cx.actions.push(if crate::ftp::is_ftp_path(d) { Action::Open(pi, d.clone(), true) } else { Action::Navigate(pi, Loc::Dir(d.clone())) });
             }
         }
     }
-    if !search && dragging && ctx.input(|i| i.pointer.any_released()) && ui.rect_contains_pointer(ui.max_rect()) {
+    // the pane of an FTP/SFTP/WebDAV server is virtual, but files can be dropped into it (uploading)
+    let drop_root = if search { drop_to } else { Some(dir) };
+    if let Some(root) = drop_root.filter(|_| dragging && ctx.input(|i| i.pointer.any_released()) && ui.rect_contains_pointer(ui.max_rect())) {
         if let Some(pl) = DragAndDrop::take_payload::<DragFiles>(&ctx) {
-            // ручне сортування в тій самій вкладці — змінити порядок, а не копіювати
-            if let (true, Some((vi, after))) = (pl.from == pi, ev.reorder) {
+            // manual sorting in the same tab — change the order instead of copying
+            if let (true, Some((vi, after))) = (pl.from == pi && pl.right.is_none(), ev.reorder) {
                 let target = tab.entries[tab.view[vi]].name.clone();
                 let names: Vec<String> = pl.paths.iter().filter(|p| p.parent() == Some(dir)).filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
                 tab.manual_move(&names, &target, after);
                 cx.actions.push(Action::SaveManualOrder(dir.to_path_buf(), tab.manual.clone()));
                 return;
             }
-            let target = ev.drop_dir.clone().unwrap_or_else(|| dir.to_path_buf());
-            if !pl.paths.contains(&target) && (pl.from != pi || ev.drop_dir.is_some()) {
-                cx.actions.push(Action::Transfer { paths: pl.paths.clone(), dest: target, mv: mods.shift });
+            let target = ev.drop_dir.clone().unwrap_or_else(|| root.to_path_buf());
+            // the right button works inside the same folder too (a copy, a shortcut), but not after a shaky click
+            let moved = pl.right.zip(ctx.pointer_interact_pos()).is_some_and(|(a, b)| a.distance(b) > 16.0);
+            if !pl.paths.contains(&target) && (pl.from != pi || ev.drop_dir.is_some() || moved) {
+                cx.actions.extend(pl.drop_into(&target, mods.shift));
             }
         }
     }
     if bg.clicked() {
         tab.selected.clear();
-        // і курсор: інакше невидимий «поточний» елемент лишався ціллю Del, F2 і кнопок панелі інструментів
+        // the cursor too: otherwise an invisible “current” item stayed the target of Del, F2 and the toolbar buttons
         tab.cursor = None;
     }
     if bg.secondary_clicked() {
@@ -1137,7 +1403,7 @@ pub fn click_select(tab: &mut Tab, vi: usize, m: Modifiers, secondary: bool) {
     tab.cursor = Some(path);
 }
 
-/// Підменю «Мітка», «Колекція», «Інструменти» для вибраних файлів.
+/// The submenus “Label”, “Collection”, “Tools” for the selected files.
 pub fn file_tools_menu(ui: &mut Ui, a: &mut Vec<Action>, colls: &[String], in_coll: bool, e: Option<&Entry>) {
     crate::menuicons::submenu(ui, crate::i18n::t("Мітка"), |ui| {
         for (i, (n, c)) in crate::tools::labels().iter().enumerate() {
@@ -1184,4 +1450,17 @@ pub fn file_tools_menu(ui: &mut Ui, a: &mut Vec<Action>, colls: &[String], in_co
             }
         }
     });
+}
+
+/// A group caption (0.44.4): a light strip over the whole width of the row instead of a thin line; the arrow and the
+/// name in the accent colour, the number dimmer. Shared by “Details”, tiles and “This PC”.
+pub fn paint_group(p: &egui::Painter, rect: Rect, open: bool, label: &str, count: usize, font: FontId) {
+    let band = rect.shrink2(vec2(0.0, 2.5));
+    // under the pointer the strip itself gets brighter: the grey background of the table row looked like a frame
+    // around it (0.47.1)
+    let hover = p.ctx().rect_contains_pointer(p.layer_id(), band.intersect(p.clip_rect()));
+    p.rect_filled(band, 5.0, accent().gamma_multiply(if hover { 0.24 } else { 0.12 }));
+    let y = band.center().y;
+    let g = p.text(egui::pos2(band.left() + 8.0, y), egui::Align2::LEFT_CENTER, format!("{} {label}", if open { "⏷" } else { "⏵" }), font.clone(), accent());
+    p.text(egui::pos2(g.right() + 8.0, y), egui::Align2::LEFT_CENTER, count.to_string(), font, crate::app::dim());
 }

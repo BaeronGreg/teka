@@ -1,5 +1,5 @@
-//! Інструменти й система: пошук, синхронізація, дублікати, колекції, налаштування, власні кнопки, FTP, термінал, вихід.
-//! Обробник для `App::apply` (0.32): повертає дію назад, якщо вона не з цієї теми.
+//! Tools and the system: search, synchronization, duplicates, collections, settings, custom buttons, FTP, terminal,
+//! exit. A handler for `App::apply` (0.32): returns the action back if it is not about this topic.
 
 use super::*;
 
@@ -16,12 +16,12 @@ impl App {
             }
             Action::ShowDialog(d) => self.dialog = Some(d),
             Action::Exit => {
-                crate::background::request_quit(); // у фоновому режимі «Вихід» справді закриває
+                crate::background::request_quit(); // in background mode “Exit” really closes Teka
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             Action::PrintList => {
                 let t = self.tab(p);
-                // кілька виділених — лише їх, інакше весь видимий список
+                // several selected — only those, otherwise the whole visible list
                 let only = if t.selected.len() > 1 { t.selected.clone() } else { Default::default() };
                 let (html, n) = crate::list::print_html(t, &self.sizes, &only);
                 let path = std::env::temp_dir().join("teka-print.html");
@@ -55,7 +55,7 @@ impl App {
                         self.apply(a, ctx);
                     }
                 } else if let Some(k) = id.strip_prefix("m:") {
-                    // пункт вбудованого меню: дію віддасть наступна побудова меню
+                    // an item of a built-in menu: the next build of the menu will give the action
                     menubar::request_item(k);
                     ctx.request_repaint();
                 } else if let Some(l) = id.strip_prefix("c:") {
@@ -71,7 +71,7 @@ impl App {
                 self.find.tab = 0;
                 self.find.focus = self.find_open;
                 if self.find_open {
-                    // щоразу, коли панель відкривають, «Шукати в» знову йде за активною панеллю
+                    // every time the panel is opened, “Search in” follows the active pane again
                     self.find.relink();
                 }
             }
@@ -102,7 +102,7 @@ impl App {
                     Loc::Dir(d) => d.clone(),
                     Loc::Search(s, _) => s.root.clone(),
                     Loc::Archive(z, _) => z.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("C:\\")),
-                    Loc::ThisPc | Loc::Collection(_) | Loc::Ftp(..) => self.tab(p).cursor.clone().filter(|c| !crate::ftp::is_ftp_path(c)).unwrap_or_else(|| PathBuf::from("C:\\")),
+                    Loc::ThisPc | Loc::Collection(_) | Loc::Ftp(..) | Loc::Recycle | Loc::Network(_) => self.tab(p).cursor.clone().filter(|c| !crate::ftp::is_ftp_path(c)).unwrap_or_else(|| PathBuf::from("C:\\")),
                 };
                 self.dupes = Some(DupWin::new(root, self.show_hidden));
             }
@@ -213,6 +213,7 @@ impl App {
                     toolbar_size: self.toolbar_size,
                     nav: self.nav.clone(),
                     folder_sizes: self.folder_sizes,
+                    saved_formats: self.formats.saved.clone(),
                 }))
             }
             Action::RunCustomOn(i, path) => {
@@ -222,7 +223,7 @@ impl App {
                     self.run_rhai(&c.label, &c.program);
                 } else if crate::script::is_script(&c.program) {
                     match crate::script::parse(&c.program) {
-                        // вузол — як елемент @foreach: {item}, @rename… діють на нього
+                        // the node is like an item of @foreach: {item}, @rename… act on it
                         Ok(steps) => {
                             let mut v = vec![crate::script::Step::Item(path)];
                             v.extend(steps);
@@ -257,7 +258,8 @@ impl App {
             }
             Action::OpenDupesAt(root) => self.dupes = Some(DupWin::new(root, self.show_hidden)),
             Action::ViewImage(i, path) => {
-                // фото — серед фото теки; документ чи текст — серед усього, що вміє показати переглядач
+                // a photo — among the photos of the folder; a document or text — among everything the viewer can
+                // show
                 let img = crate::imaging::is_image(&path);
                 let mut files: Vec<PathBuf> = self
                     .tab(i)
@@ -265,11 +267,11 @@ impl App {
                     .filter(|e| !e.is_dir && if img { crate::imaging::is_image(&e.path) } else { crate::docview::viewable(&e.path) })
                     .map(|e| e.path.clone())
                     .collect();
-                // будь-який інший файл (двійковий — у hex) показується сам
+                // any other file (a binary one — in hex) is shown alone
                 if !files.contains(&path) {
                     files = vec![path.clone()];
                 }
-                // кожен файл — у своєму вікні; якщо він уже відкритий, показати те вікно
+                // every file has a window of its own; if it is already open, show that window
                 match self.imgviews.iter().find(|v| v.shows(&path)) {
                     Some(v) => v.focus(),
                     None => {
@@ -298,7 +300,26 @@ impl App {
                     save: false,
                     book: true,
                     first: true,
+                    edit: None,
                 })
+            }
+            Action::EditServer(i) => {
+                if let Some(site) = self.ftp_sites.get(i) {
+                    let f = crate::ftp::host_field(&site.url);
+                    let proto = crate::ftp::SCHEMES.iter().position(|(sc, _)| site.url.to_ascii_lowercase().starts_with(&format!("{sc}://"))).unwrap_or(0) as u8;
+                    self.dialog = Some(Dialog::FtpConnect {
+                        proto,
+                        host: f.host,
+                        port: f.port.unwrap_or_default(),
+                        user: f.user.unwrap_or_default(),
+                        pass: String::new(),
+                        path: f.path.unwrap_or_else(|| "/".into()),
+                        save: false,
+                        book: true,
+                        first: true,
+                        edit: Some(i),
+                    })
+                }
             }
             Action::AddressBook => self.dialog = Some(Dialog::AddressBook),
             Action::AddToAddressBook => {
@@ -340,6 +361,8 @@ impl App {
             Action::OpenShell(target) => {
                 win::run_verb("open", "explorer.exe", &target, None);
             }
+            Action::OpenWithApp(path, id) => win::open_with_app(path, id),
+            Action::ChooseDefault(path) => win::choose_default_app(path),
             Action::Slideshow => {
                 let t = self.tab(p);
                 let imgs: Vec<PathBuf> = t.view_paths().filter(|e| !e.is_dir && crate::imaging::is_image(&e.path)).map(|e| e.path.clone()).collect();

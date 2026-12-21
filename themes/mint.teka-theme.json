@@ -1,0 +1,9 @@
+{
+  "name": "Mint",
+  "base": "light",
+  "accent": "#28a078",
+  "colors": {
+    "list_bg": "#e8f8f0",
+    "text": "#143228"
+  }
+}

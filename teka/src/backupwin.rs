@@ -1,6 +1,6 @@
-//! Вікно «Резервні копії налаштувань» (0.44): бічна панель з чотирма розділами —
-//! «Зберегти», «Відновити», «На флешку», «Скинути». Логіка — у `backups.rs`; вікно лише збирає
-//! вибір і віддає `BackupOut`, а записує налаштування `App` (спершу `save_config`).
+//! The “Settings backups” window (0.44): a side panel with four sections — “Save”, “Restore”, “To USB stick”,
+//! “Reset”. The logic is in `backups.rs`; the window only collects the choices and gives a `BackupOut`, and `App`
+//! writes the settings (`save_config` first).
 
 use crate::backups::{self, Info, GROUPS};
 use crate::i18n::t;
@@ -11,15 +11,15 @@ use std::sync::{Arc, Mutex};
 
 pub enum BackupOut {
     Close,
-    /// Зберегти копію: назва, опис, групи.
+    /// Save a backup: name, description, groups.
     Save { name: String, note: String, groups: Vec<&'static str> },
-    /// Відновити з файла (потім перезапуск).
+    /// Restore from a file (then a restart).
     Restore { path: PathBuf, groups: Vec<&'static str>, replace: bool },
-    /// Скинути все, крім цих груп (потім перезапуск).
+    /// Reset everything except these groups (then a restart).
     Reset(Vec<&'static str>),
-    /// Портативна копія в цю теку (диск) з цими групами.
+    /// A portable copy into this folder (drive) with these groups.
     Portable(PathBuf, Vec<&'static str>),
-    /// Змінено теку копій ("" — типова).
+    /// The backup folder was changed ("" — the default one).
     SetDir(String),
 }
 
@@ -42,7 +42,7 @@ pub struct BackupWin {
     done: Option<Result<PathBuf, String>>,
     keep_g: Vec<bool>,
     confirm: bool,
-    /// Повідомлення під кнопками (успіх або помилка).
+    /// The message under the buttons (success or an error).
     pub msg: Option<(String, bool)>,
 }
 
@@ -57,7 +57,8 @@ fn dir_text(own: &str) -> String {
     if own.trim().is_empty() { crate::settings::default_backup_dir().display().to_string() } else { own.trim().to_string() }
 }
 
-/// Флешки, картки пам'яті й USB-диски (і ті, що Windows показує як звичайні диски), крім системного.
+/// USB sticks, memory cards and USB drives (including those Windows shows as ordinary drives), except the system
+/// one.
 fn removable() -> Vec<crate::win::DriveInfo> {
     use crate::win::DriveKind;
     let sys = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).to_uppercase();
@@ -88,7 +89,7 @@ impl BackupWin {
             replace: false,
             target: drives.first().map(|d| d.root.clone()),
             drives,
-            // вкладки — шляхи цього ПК, на іншому вони здебільшого не потрібні
+            // tabs are paths of this PC, on another one they are mostly not needed
             usb_g: GROUPS.iter().map(|g| g.key != "tabs").collect(),
             job: None,
             done: None,
@@ -104,7 +105,7 @@ impl BackupWin {
         self.sel = path.and_then(|p| self.list.iter().position(|i| i.path == p));
     }
 
-    /// Почати портативну копію у фоні (налаштування `App` уже записав).
+    /// Start a portable copy in the background (`App` has already written the settings).
     pub fn start_portable(&mut self, dest: PathBuf, groups: Vec<&'static str>) {
         let job: Job = Arc::new(Mutex::new(None));
         let j = job.clone();
@@ -141,7 +142,7 @@ impl BackupWin {
                 ui.spacing_mut().button_padding = vec2(9.0, 4.0);
                 ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
                 ui.horizontal_top(|ui| {
-                    // бічна панель розділів
+                    // the side panel of sections
                     ui.vertical(|ui| {
                         ui.set_width(132.0);
                         for (i, (icon, label, tone)) in PAGES.iter().enumerate() {
@@ -172,7 +173,7 @@ impl BackupWin {
                             ui.add_space(4.0);
                         }
                     });
-                    // межа між бічною панеллю й сторінкою
+                    // the border between the side panel and the page
                     let x = ui.cursor().left() + 4.0;
                     let top = ui.min_rect().top();
                     ui.add_space(14.0);
@@ -206,7 +207,7 @@ impl BackupWin {
         ui.add_space(2.0);
     }
 
-    /// Поле теки копій з «Огляд…» і «Відкрити»; зміна — `SetDir`.
+    /// The backup folder field with “Browse…” and “Open”; a change gives `SetDir`.
     fn dir_row(&mut self, ui: &mut egui::Ui, out: &mut Option<BackupOut>, tf: &mut bool) {
         ui.label(t("Тека копій:"));
         ui.horizontal(|ui| {
@@ -285,7 +286,7 @@ impl BackupWin {
         Self::heading(ui, "Звідки відновити");
         self.dir_row(ui, out, tf);
         ui.add_space(4.0);
-        // список копій: назва (опис), дата
+        // the list of backups: name (description), date
         let w = ui.available_width();
         egui::Frame::new().fill(pl.list_bg).stroke(egui::Stroke::new(1.0, pl.line)).corner_radius(4).inner_margin(2).show(ui, |ui| {
             ui.set_width(w - 4.0);

@@ -1,5 +1,5 @@
-//! Типи файлів (0.27): своя програма на подвійний клік і свої рядки підказки
-//! для розширень. Зберігаються в `NavPrefs::file_types`, редагуються в «Налаштування → Список файлів → Типи файлів».
+//! File types (0.27): an own program for the double click and own tooltip lines for extensions. Stored in
+//! `NavPrefs::file_types`, edited in “Settings → File list → File types”.
 
 use std::path::Path;
 
@@ -10,20 +10,20 @@ use crate::model::Entry;
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 #[serde(default)]
 pub struct FileType {
-    /// Назва для себе («Фото RAW»).
+    /// A name for yourself (“RAW photos”).
     pub name: String,
-    /// Розширення через «;» або пробіл: «jpg; png», «*.psd», «.txt».
+    /// Extensions separated by “;” or a space: “jpg; png”, “*.psd”, “.txt”.
     pub exts: String,
-    /// Програма для подвійного кліку (порожньо — як звичайно).
+    /// The program for the double click (empty — as usual).
     pub program: String,
-    /// Аргументи з {path} {name} {dir} (порожньо — «{path}»).
+    /// Arguments with {path} {name} {dir} (empty — “{path}”).
     pub args: String,
-    /// Додаткові рядки підказки з {name} {ext} {size} {modified} {created} {type} {dir} {path}.
+    /// Additional tooltip lines with {name} {ext} {size} {modified} {created} {type} {dir} {path}.
     pub tip: String,
 }
 
 impl FileType {
-    /// Розширення малими, без «*.» і «.».
+    /// Extensions in lowercase, without “*.” and “.”.
     pub fn ext_list(&self) -> Vec<String> {
         self.exts
             .split([';', ',', ' '])
@@ -38,12 +38,12 @@ impl FileType {
     }
 }
 
-/// Тип із власною програмою для цього файлу (перший у списку).
+/// The type with an own program for this file (the first one in the list).
 pub fn for_open<'a>(types: &'a [FileType], path: &Path) -> Option<&'a FileType> {
     types.iter().find(|t| !t.program.trim().is_empty() && t.matches(path))
 }
 
-/// Власні рядки підказки для файлу (з усіх типів, що підходять).
+/// Own tooltip lines for a file (from all matching types).
 pub fn tip_for(types: &[FileType], e: &Entry) -> Option<String> {
     if e.is_dir {
         return None;
@@ -52,7 +52,7 @@ pub fn tip_for(types: &[FileType], e: &Entry) -> Option<String> {
     (!v.is_empty()).then(|| v.join("\n"))
 }
 
-/// Підставити значення файлу в шаблон підказки.
+/// Put the file's values into a tooltip template.
 pub fn expand_tip(tip: &str, e: &Entry) -> String {
     let ext = e.path.extension().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let dir = e.path.parent().map(|p| p.display().to_string()).unwrap_or_default();
@@ -67,7 +67,7 @@ pub fn expand_tip(tip: &str, e: &Entry) -> String {
         .replace("{path}", &e.path.display().to_string())
 }
 
-/// Відкрити файл програмою типу.
+/// Open a file with the program of its type.
 pub fn open_with(t: &FileType, path: &Path) -> Result<(), String> {
     let args = if t.args.trim().is_empty() { "{path}".to_string() } else { t.args.clone() };
     let c = crate::system::CustomCmd { label: t.name.clone(), program: t.program.trim().to_string(), args, ..Default::default() };
@@ -89,11 +89,11 @@ mod tests {
         assert!(!t.matches(Path::new(r"C:\a\jpg")));
         let none = FileType { exts: "jpg".into(), ..Default::default() };
         let types = vec![none.clone(), t.clone()];
-        assert_eq!(for_open(&types, Path::new("x.jpg")).map(|x| x.name.as_str()), Some("Фото")); // без програми — пропускається
+        assert_eq!(for_open(&types, Path::new("x.jpg")).map(|x| x.name.as_str()), Some("Фото")); // without a program — skipped
         assert!(for_open(&types, Path::new("x.txt")).is_none());
         let e = Entry {
             name: "Фото.jpg".into(),
-            wname: Vec::new(),
+            skey: Vec::new(),
             path: PathBuf::from(r"C:\a\Фото.jpg"),
             is_dir: false,
             size: 2048,

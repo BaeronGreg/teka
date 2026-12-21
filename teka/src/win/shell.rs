@@ -1,0 +1,212 @@
+//! Sorting names, environment variables, known folders, launching and opening files, properties, terminal.
+
+use super::*;
+
+// ---------------------------------------------------------------- miscellaneous
+
+/// The script a name starts with: 0 — digits and signs, 1 — Latin, 2 — Cyrillic, 3 — the rest.
+pub(super) fn script_of(c: u16) -> u8 {
+    match c {
+        0x41..=0x5A | 0x61..=0x7A | 0xC0..=0xD6 | 0xD8..=0xF6 | 0xF8..=0x24F | 0x1E00..=0x1EFF => 1,
+        0x400..=0x52F => 2,
+        0..=0x2FF | 0x2000..=0x2BFF | 0x3000..=0x303F => 0,
+        _ => 3,
+    }
+}
+
+/// Sort key of a name: comparing keys byte by byte gives the same order as `cmp_logical` (the script of the first
+/// letter, then — as in Explorer: without case, numbers as numbers), but the key is worked out once per file —
+/// sorting 40 thousand names takes a few ms instead of 140 ms (0.46.2).
+pub fn sort_key(name: &str) -> Vec<u8> {
+    use windows_sys::Win32::Globalization::LCMapStringEx;
+    const SORTKEY: u32 = 0x400;
+    const DIGITS_AS_NUMBERS: u32 = 0x8;
+    const IGNORE_CASE: u32 = 0x10;
+    let w: Vec<u16> = name.encode_utf16().collect();
+    let flags = SORTKEY | DIGITS_AS_NUMBERS | IGNORE_CASE;
+    let mut out = vec![script_of(w.first().copied().unwrap_or(0))];
+    unsafe {
+        let n = LCMapStringEx(null(), flags, w.as_ptr(), w.len() as i32, null_mut(), 0, null(), null(), 0);
+        if n <= 0 {
+            return Vec::new(); // then — an ordinary comparison (`model::name_cmp`)
+        }
+        let at = out.len();
+        out.resize(at + n as usize, 0);
+        LCMapStringEx(null(), flags, w.as_ptr(), w.len() as i32, out[at..].as_mut_ptr() as *mut u16, n, null(), null(), 0);
+    }
+    out
+}
+
+/// Order of names: digits and signs, then Latin, then Cyrillic — with any Windows language (0.45); inside — as in
+/// Explorer (“file2” before “file10”, ignoring case).
+pub fn cmp_logical(a: &[u16], b: &[u16]) -> Ordering {
+    let s = |w: &[u16]| script_of(w.first().copied().unwrap_or(0));
+    let o = s(a).cmp(&s(b));
+    if o != Ordering::Equal {
+        return o;
+    }
+    unsafe { StrCmpLogicalW(a.as_ptr(), b.as_ptr()) }.cmp(&0)
+}
+
+pub fn expand_env(s: &str) -> String {
+    if !s.contains('%') {
+        return s.to_string();
+    }
+    unsafe {
+        let w = wide(s);
+        let mut buf = vec![0u16; 4096];
+        let n = ExpandEnvironmentStringsW(w.as_ptr(), buf.as_mut_ptr(), buf.len() as u32);
+        if n == 0 || n as usize > buf.len() {
+            s.to_string()
+        } else {
+            from_wide(&buf)
+        }
+    }
+}
+
+pub mod folders {
+    pub use windows_sys::Win32::UI::Shell::{
+        FOLDERID_Desktop as DESKTOP, FOLDERID_Documents as DOCUMENTS, FOLDERID_Downloads as DOWNLOADS,
+        FOLDERID_Music as MUSIC, FOLDERID_Pictures as PICTURES, FOLDERID_Profile as PROFILE,
+        FOLDERID_Videos as VIDEOS,
+    };
+}
+
+pub fn known_folder(id: &GUID) -> Option<PathBuf> {
+    unsafe {
+        let mut p: *mut u16 = null_mut();
+        let hr = SHGetKnownFolderPath(id, 0, null_mut(), &mut p);
+        if hr < 0 || p.is_null() {
+            return None;
+        }
+        let mut n = 0;
+        while *p.add(n) != 0 {
+            n += 1;
+        }
+        let s = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+        CoTaskMemFree(p as *const c_void);
+        Some(PathBuf::from(s))
+    }
+}
+
+/// Launch a file/program with a shell verb (“open”, “runas”…). true — succeeded.
+pub fn run_verb(verb: &str, file: &str, params: &str, dir: Option<&Path>) -> bool {
+    shell_execute(verb, file, (!params.is_empty()).then_some(params), dir) > 32
+}
+
+/// The same as `run_verb`, but with an owner window (the UAC window appears above it).
+pub fn run_verb_owned(verb: &str, file: &str, params: &str, owner: *mut c_void) -> bool {
+    let (v, f, p) = (wide(verb), wide(file), wide(params));
+    unsafe { ShellExecuteW(owner as _, v.as_ptr(), f.as_ptr(), p.as_ptr(), null(), SW_SHOWNORMAL) as isize > 32 }
+}
+
+/// Open an address in the default browser. `egui`'s `open_url` does nothing in Teka: eframe is built without opening
+/// links (0.46.7). In the background — so that the window does not wait for the browser to start.
+pub fn open_url(url: &str) {
+    let url = url.to_string();
+    std::thread::spawn(move || {
+        com_init();
+        shell_execute("open", &url, None, None);
+    });
+}
+
+pub(super) fn shell_execute(verb: &str, file: &str, params: Option<&str>, dir: Option<&Path>) -> isize {
+    let v = wide(verb);
+    let f = wide(file);
+    let p = params.map(wide);
+    let d = dir.map(wide);
+    unsafe {
+        ShellExecuteW(
+            null_mut(),
+            v.as_ptr(),
+            f.as_ptr(),
+            p.as_ref().map_or(null(), |x| x.as_ptr()),
+            d.as_ref().map_or(null(), |x| x.as_ptr()),
+            SW_SHOWNORMAL,
+        ) as isize
+    }
+}
+
+/// Open a file with the default program (or the “Open with” dialog).
+pub fn open(path: &Path) -> Result<(), String> {
+    let s = path.to_string_lossy();
+    let r = shell_execute("open", &s, None, path.parent());
+    if r > 32 {
+        return Ok(());
+    }
+    // there is no program for this type — the Windows choice of a program
+    if r == 31 {
+        // a window with the “Always” button: the chosen program becomes the default for this type (0.46.8)
+        choose_default_app(path.to_path_buf());
+        return Ok(());
+    }
+    Err(crate::tr!("Не вдалося відкрити «{}» (код {r})", s, r))
+}
+
+/// Could not open in the background — for the status bar (`take_open_errors`).
+pub(super) static OPEN_ERRORS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub fn push_open_error(e: String) {
+    OPEN_ERRORS.lock().unwrap().push(e);
+    wake();
+}
+
+pub fn take_open_errors() -> Vec<String> {
+    std::mem::take(&mut *OPEN_ERRORS.lock().unwrap())
+}
+
+/// Open a file with the chosen program in the background; if it no longer exists — with the default program.
+pub fn open_with_bg(program: PathBuf, file: PathBuf) {
+    std::thread::spawn(move || {
+        com_init();
+        if run_verb("open", &program.to_string_lossy(), &format!("\"{}\"", file.display()), file.parent()) {
+            return;
+        }
+        let mut e = OPEN_ERRORS.lock().unwrap();
+        e.push(crate::tr!("Не вдалося запустити «{}» — перевірте «Налаштування → Видалення й архіви»", program.display()));
+        drop(e);
+        let _ = open(&file);
+        wake();
+    });
+}
+
+/// `open` in the background (0.44.19): while Windows starts the program, the antivirus checks it and the drive wakes
+/// up, the window does not wait. `path` is worked out in the background too (e.g. the file is first extracted from
+/// an archive).
+pub fn open_bg(path: impl FnOnce() -> Result<PathBuf, String> + Send + 'static) {
+    std::thread::spawn(move || {
+        com_init();
+        if let Err(e) = path().and_then(|p| open(&p)) {
+            OPEN_ERRORS.lock().unwrap().push(e);
+            wake();
+            return;
+        }
+        // some programs get the file after they have started — the thread that opened them has to live a little
+        // longer
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    });
+}
+
+pub fn properties(path: &Path) {
+    let verb = wide("properties");
+    let file = wide(path);
+    unsafe {
+        let mut sei: SHELLEXECUTEINFOW = zeroed();
+        sei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+        sei.fMask = SEE_MASK_INVOKEIDLIST;
+        sei.lpVerb = verb.as_ptr();
+        sei.lpFile = file.as_ptr();
+        sei.nShow = SW_SHOWNORMAL;
+        ShellExecuteExW(&mut sei);
+    }
+}
+
+pub fn open_terminal(dir: &Path) {
+    let mut d = dir.to_string_lossy().into_owned();
+    if d.ends_with('\\') {
+        d.push('.');
+    }
+    if shell_execute("open", "wt.exe", Some(&format!("-d \"{d}\"")), Some(dir)) <= 32 {
+        shell_execute("open", "powershell.exe", Some("-NoExit"), Some(dir));
+    }
+}

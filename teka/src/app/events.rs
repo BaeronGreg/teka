@@ -1,18 +1,18 @@
-//! Сценарії подій Rhai: запуск «Теки», вхід у теку активної панелі (0.31), зміна виділення (після
-//! паузи 0,4 с) і завершення файлової операції (0.32), зміна активної вкладки й нові файли в показаній
-//! теці (0.33). Тексти — `NavPrefs::ev_*`, вмикає `events_on`.
+//! Rhai event scripts: Teka's start, entering a folder of the active pane (0.31), a change of the selection (after a
+//! 0.4 s pause) and the end of a file operation (0.32), a change of the active tab and new files in the shown folder
+//! (0.33). The texts are `NavPrefs::ev_*`, `events_on` turns them on.
 
 use super::*;
 
 impl App {
-    /// Перевірити події цього кадру (викликається з `window_body` після дій і перед сценаріями).
+    /// Check this frame's events (called from `window_body` after the actions and before the scripts).
     pub(super) fn fire_events(&mut self, ctx: &egui::Context) {
         if !self.nav.events_on {
             self.ev_ops.clear();
             self.ev_new.clear();
             return;
         }
-        // завершені операції — по одній за кадр, коли черга сценарію вільна
+        // finished operations — one per frame, when the script queue is free
         if self.ev_started && self.script.is_empty() && !self.ev_ops.is_empty() {
             let (title, err, secs) = self.ev_ops.remove(0);
             if !self.nav.ev_op.trim().is_empty() {
@@ -24,7 +24,7 @@ impl App {
         }
         self.select_event(ctx);
         if !self.ev_started {
-            // чекаємо, поки завантажаться панелі, щоб `files()` бачив вміст
+            // wait until the panes are loaded, so that `files()` sees the content
             if self.visible_panes().into_iter().any(|p| !self.tab(p).loaded) {
                 return;
             }
@@ -42,7 +42,7 @@ impl App {
         let p = self.active;
         let key = (self.cur_win(), p);
         let Some(dir) = self.cur_dir(p) else { return };
-        // поки вкладка вантажиться, теку не запам'ятовувати — інакше подія загубиться
+        // while the tab is loading, do not remember the folder — otherwise the event would be lost
         if !self.tab(p).loaded || !self.script.is_empty() {
             return;
         }
@@ -50,7 +50,7 @@ impl App {
         if !self.ev_prev.contains_key(&key) || changed {
             self.ev_prev.insert(key, dir.clone());
         }
-        // друга панель — лише запам'ятати
+        // the other pane — only remember
         if let Some(o) = self.cur_dir(1 - p) {
             self.ev_prev.insert((self.cur_win(), 1 - p), o);
         }
@@ -64,7 +64,7 @@ impl App {
         self.run_rhai_event("enter", crate::i18n::t("Подія «Вхід у теку»"), &src, Vec::new());
     }
 
-    /// Захист від сценарію, що сам викликає свою подію щоразу: не більше 5 спрацювань за 2 с.
+    /// Protection from a script that causes its own event every time: no more than 5 runs in 2 s.
     fn ev_guard(&mut self, name: &str) -> bool {
         let now = std::time::Instant::now();
         self.ev_times.retain(|t| now.duration_since(*t).as_secs_f32() < 2.0);
@@ -76,17 +76,17 @@ impl App {
         true
     }
 
-    /// Подія «вкладка» (0.33): активною стала інша вкладка (і під час перемикання панелі).
+    /// The “tab” event (0.33): another tab became active (also when switching panes).
     fn tab_event(&mut self) -> bool {
         let p = self.active;
         let key = (self.cur_win(), self.tab(p).uid);
         let prev = self.ev_tab.replace(key);
-        // перший кадр або інше вікно — лише запам'ятати
+        // the first frame or another window — only remember
         if prev.is_none_or(|(w, uid)| w != key.0 || uid == key.1) || self.nav.ev_tab.trim().is_empty() {
             return false;
         }
         if !self.tab(p).loaded || !self.ev_guard(crate::i18n::t("Вкладка")) {
-            // вкладка ще вантажиться — спробувати в наступному кадрі
+            // the tab is still loading — try in the next frame
             if !self.tab(p).loaded {
                 self.ev_tab = prev;
             }
@@ -103,7 +103,7 @@ impl App {
         true
     }
 
-    /// Подія «нові файли» (0.33): після перечитування теки (зміни на диску) в ній є шляхи, яких не було.
+    /// The “new files” event (0.33): after re-reading a folder (a change on disk) it has paths that were not there.
     fn new_files_event(&mut self) -> bool {
         if self.ev_new.is_empty() {
             return false;
@@ -112,7 +112,7 @@ impl App {
             self.ev_new.clear();
             return false;
         }
-        // шукаємо завантажену вкладку з цією текою в будь-якому вікні
+        // look for a loaded tab with this folder in any window
         let mut found: Option<(usize, Vec<PathBuf>)> = None;
         'outer: for (i, (d, old)) in self.ev_new.iter().enumerate() {
             for pane in all_panes!(self) {
@@ -148,7 +148,7 @@ impl App {
         self.run_rhai_with(label, &src, event, data);
     }
 
-    /// Подія «виділення змінилося»: спрацьовує, коли виділення не змінюється 0,4 с (не на кожну стрілку).
+    /// The “selection changed” event: runs when the selection has not changed for 0.4 s (not on every arrow key).
     fn select_event(&mut self, ctx: &egui::Context) {
         if self.nav.ev_select.trim().is_empty() || !self.ev_started {
             return;
@@ -164,7 +164,7 @@ impl App {
         match &mut self.ev_sel {
             Some((k, _, _)) if *k == key => {}
             slot => {
-                // перший кадр (або інша панель) — лише запам'ятати
+                // the first frame (or the other pane) — only remember
                 let fresh = slot.as_ref().is_some_and(|(k, _, _)| k.0 == key.0 && k.1 == key.1);
                 *slot = Some((key, now, !fresh));
                 ctx.request_repaint_after(std::time::Duration::from_millis(450));

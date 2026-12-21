@@ -1,5 +1,4 @@
-# «Тека» збирається набором MSVC (потрібні Visual Studio Build Tools: C++ і Windows SDK).
-# Інші проєкти в E:\Claude лишаються на типовому портативному наборі GNU.
+# Teka is built with the MSVC toolchain (needs Visual Studio Build Tools: C++ and the Windows SDK).
 [toolchain]
 channel = "stable-x86_64-pc-windows-msvc"
 profile = "minimal"

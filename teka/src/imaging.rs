@@ -1,7 +1,6 @@
-//! Декодування зображень через WIC (Windows Imaging Component): JPEG, PNG, GIF, BMP, TIFF, ICO,
-//! WebP/HEIC/RAW — якщо в Windows є відповідні кодеки. Джерело — файл або байти в пам'яті
-//! (так відкриваються фото всередині архівів без розпакування на диск).
-//! Потік, що викликає, має мати ініціалізований COM (`win::com_init`).
+//! Decoding images through WIC (Windows Imaging Component): JPEG, PNG, GIF, BMP, TIFF, ICO, WebP/HEIC/RAW — if
+//! Windows has the codecs. The source is a file or bytes in memory (this is how photos inside archives are opened
+//! without extracting to disk). The calling thread must have COM initialised (`win::com_init`).
 
 use std::path::Path;
 
@@ -10,11 +9,11 @@ use windows::Win32::Foundation::GENERIC_READ;
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 
-/// Розширення, які «Тека» відкриває у власному переглядачі.
+/// Extensions Teka opens in its own viewer.
 pub const IMAGE_EXT: &[&str] = &[
     "jpg", "jpeg", "jpe", "jfif", "png", "gif", "bmp", "dib", "tif", "tiff", "ico", "webp", "heic", "heif", "avif", "jxr", "wdp", "dds",
     "cr2", "nef", "arw", "dng", "orf", "rw2", "svg", "svgz",
-    // власні декодери (decoders.rs, 0.30)
+    // our own decoders (decoders.rs, 0.30)
     "psd", "psb", "tga", "icb", "vda", "vst",
 ];
 
@@ -22,16 +21,16 @@ pub fn is_image(p: &Path) -> bool {
     p.extension().is_some_and(|e| IMAGE_EXT.iter().any(|x| e.eq_ignore_ascii_case(x))) || crate::decoders::ext_for(p).is_some()
 }
 
-/// Декодоване зображення: RGBA (не премультиплікований), розміри після повороту за EXIF.
+/// A decoded image: RGBA (not premultiplied), dimensions after the EXIF rotation.
 pub struct Image {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
-    /// Розміри оригіналу (до зменшення).
+    /// Dimensions of the original (before downscaling).
     pub orig: (u32, u32),
-    /// Кількість кадрів (GIF/TIFF).
+    /// Number of frames (GIF/TIFF).
     pub frames: u32,
-    /// Анімація GIF: повні кадри RGBA (розміру width×height) і затримки, мс. Порожньо — статичне.
+    /// GIF animation: full RGBA frames (of the size width×height) and delays, ms. Empty — a still image.
     pub anim: Vec<(Vec<u8>, u32)>,
 }
 
@@ -47,7 +46,7 @@ fn err(e: windows::core::Error) -> String {
     }
 }
 
-/// Поворот за EXIF (тег 274): значення → перетворення WIC.
+/// EXIF rotation (tag 274): value → WIC transform.
 fn orientation(frame: &IWICBitmapFrameDecode) -> WICBitmapTransformOptions {
     use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PROPVARIANT};
     unsafe {
@@ -74,7 +73,46 @@ fn orientation(frame: &IWICBitmapFrameDecode) -> WICBitmapTransformOptions {
     }
 }
 
-/// Спільна частина: перший кадр → (поворот) → (зменшення до `max`) → RGBA.
+/// The frame's colour profile (ICC: Display P3, Adobe RGB, CMYK…) → sRGB (0.46.22). Without this the pixels were
+/// shown “as they are”, and wide-gamut photos (iPhone, cameras in Adobe RGB) had inaccurate colours. None — there is
+/// no profile, it is sRGB or the conversion failed (then the pixels stay as before).
+unsafe fn to_srgb(f: &IWICImagingFactory, frame: &IWICBitmapFrameDecode, src: &IWICBitmapSource) -> Option<IWICBitmapSource> {
+    unsafe {
+        let mut n = 0u32;
+        frame.GetColorContexts(&mut [], &mut n).ok()?;
+        if n == 0 {
+            return None;
+        }
+        let mut ctx: Vec<Option<IWICColorContext>> = Vec::new();
+        for _ in 0..n.min(8) {
+            ctx.push(Some(f.CreateColorContext().ok()?));
+        }
+        frame.GetColorContexts(&mut ctx, &mut n).ok()?;
+        let c = ctx.into_iter().flatten().find(|c| c.GetType().ok() == Some(WICColorContextProfile))?;
+        // WIC treats asking for the size with an empty buffer as an error but returns the size
+        let mut len = 0u32;
+        let _ = c.GetProfileBytes(&mut [], &mut len);
+        if len > 0 {
+            let mut b = vec![0u8; len as usize];
+            if c.GetProfileBytes(&mut b, &mut len).is_ok() && is_srgb_profile(&b) {
+                return None;
+            }
+        }
+        let dst = f.CreateColorContext().ok()?;
+        dst.InitializeFromExifColorSpace(1).ok()?; // 1 — sRGB
+        let t = f.CreateColorTransformer().ok()?;
+        t.Initialize(src, &c, &dst, &GUID_WICPixelFormat32bppBGRA).ok()?;
+        t.cast().ok()
+    }
+}
+
+/// A profile that describes sRGB (the name in the description tag): nothing to convert.
+fn is_srgb_profile(b: &[u8]) -> bool {
+    let has = |pat: &[u8]| b.windows(pat.len()).any(|w| w == pat);
+    has(b"sRGB") || has(&[0, b's', 0, b'R', 0, b'G', 0, b'B'])
+}
+
+/// The shared part: the first frame → (rotation) → (downscaling to `max`) → RGBA.
 fn read(f: &IWICImagingFactory, dec: IWICBitmapDecoder, max: Option<u32>) -> Result<Image, String> {
     unsafe {
         let frames = dec.GetFrameCount().unwrap_or(1);
@@ -83,7 +121,7 @@ fn read(f: &IWICImagingFactory, dec: IWICBitmapDecoder, max: Option<u32>) -> Res
         frame.GetSize(&mut w, &mut h).map_err(err)?;
         let orig_wh = (w, h);
         let mut src: IWICBitmapSource = frame.cast().map_err(err)?;
-        // зменшення до повороту (масштаб не залежить від орієнтації)
+        // downscaling before the rotation (the scale does not depend on the orientation)
         let limit = max.unwrap_or(8192);
         if w > limit || h > limit {
             let k = limit as f64 / w.max(h) as f64;
@@ -93,9 +131,18 @@ fn read(f: &IWICImagingFactory, dec: IWICBitmapDecoder, max: Option<u32>) -> Res
             src = sc.cast().map_err(err)?;
             (w, h) = (nw, nh);
         }
+        // colours from the photo's profile → sRGB (before the rotation: the conversion is per pixel)
+        if let Some(c) = to_srgb(f, &frame, &src) {
+            src = c;
+        }
         let rot = orientation(&frame);
         let mut orig = orig_wh;
         if rot != WICBitmapTransformRotate0 {
+            // First unpack the frame into memory: a 90° rotation right over the JPEG decoder unpacks a source column
+            // for every row of the result, that is almost the whole file — a 5184×3456 photo with an EXIF rotation
+            // took minutes to “open”, and the viewer seemed hung (0.46.8)
+            let mem = f.CreateBitmapFromSource(&src, WICBitmapCacheOnLoad).map_err(err)?;
+            src = mem.cast().map_err(err)?;
             let fr = f.CreateBitmapFlipRotator().map_err(err)?;
             fr.Initialize(&src, rot).map_err(err)?;
             src = fr.cast().map_err(err)?;
@@ -113,9 +160,9 @@ fn read(f: &IWICImagingFactory, dec: IWICBitmapDecoder, max: Option<u32>) -> Res
     }
 }
 
-/// Зображення з файлу. `max` — найбільша сторона (для мініатюр), None — до 8192.
+/// An image from a file. `max` — the greatest side (for thumbnails), None — up to 8192.
 pub fn decode_file(path: &Path, max: Option<u32>) -> Result<Image, String> {
-    // зовнішній декодер читає файл сам (відео можуть бути великими)
+    // an external decoder reads the file itself (videos may be big)
     if let Some(d) = crate::decoders::ext_for(path) {
         return crate::decoders::run_ext(&d, path, max);
     }
@@ -131,7 +178,7 @@ pub fn decode_file(path: &Path, max: Option<u32>) -> Result<Image, String> {
     }
 }
 
-/// Зображення з байтів (напр. файл усередині архіву).
+/// An image from bytes (e.g. a file inside an archive).
 pub fn decode_bytes(data: &[u8], max: Option<u32>) -> Result<Image, String> {
     let f = factory().map_err(err)?;
     unsafe {
@@ -150,7 +197,7 @@ fn is_gif(p: &Path) -> bool {
     p.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif"))
 }
 
-/// Байти з урахуванням типу (SVG — resvg, GIF у повному розмірі — з анімацією, решта — WIC).
+/// Bytes with regard to the type (SVG — resvg, a full-size GIF — with animation, the rest — WIC).
 pub fn decode_for(path: &Path, data: &[u8], max: Option<u32>) -> Result<Image, String> {
     if is_svg(path) {
         return decode_svg(data, max.unwrap_or(2048));
@@ -169,7 +216,7 @@ pub fn decode_for(path: &Path, data: &[u8], max: Option<u32>) -> Result<Image, S
     decode_bytes(data, max)
 }
 
-/// SVG через resvg; найбільша сторона — `max` (менші малюнки збільшуються до 512).
+/// SVG through resvg; the greatest side is `max` (smaller drawings are enlarged to 512).
 pub fn decode_svg(data: &[u8], max: u32) -> Result<Image, String> {
     use resvg::{tiny_skia, usvg};
     use std::sync::{Arc, OnceLock};
@@ -190,7 +237,7 @@ pub fn decode_svg(data: &[u8], max: u32) -> Result<Image, String> {
     let (w, h) = (((sw * k).round() as u32).max(1), ((sh * k).round() as u32).max(1));
     let mut pm = tiny_skia::Pixmap::new(w, h).ok_or(crate::i18n::t("SVG: завеликий розмір"))?;
     resvg::render(&tree, tiny_skia::Transform::from_scale(k, k), &mut pm.as_mut());
-    // tiny-skia — премультипліковані кольори; переводимо у звичайні
+    // tiny-skia gives premultiplied colours; convert them to ordinary ones
     let mut rgba = pm.take();
     for p in rgba.chunks_exact_mut(4) {
         let a = p[3] as u32;
@@ -203,7 +250,7 @@ pub fn decode_svg(data: &[u8], max: u32) -> Result<Image, String> {
     Ok(Image { width: w, height: h, rgba, orig: (sw.round() as u32, sh.round() as u32), frames: 1, anim: Vec::new() })
 }
 
-/// Число з метаданих WIC (UI1/UI2/UI4).
+/// A number from WIC metadata (UI1/UI2/UI4).
 fn meta_u32(r: &IWICMetadataQueryReader, name: &str) -> Option<u32> {
     use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToUInt32, PROPVARIANT};
     let w: Vec<u16> = name.encode_utf16().chain([0]).collect();
@@ -216,8 +263,8 @@ fn meta_u32(r: &IWICMetadataQueryReader, name: &str) -> Option<u32> {
     }
 }
 
-/// Анімований GIF: складає кадри на полотні (зсуви, прозорість, способи очищення).
-/// None — один кадр або не GIF. Обмеження: 600 кадрів і ~400 МБ.
+/// An animated GIF: composes the frames on a canvas (offsets, transparency, disposal methods). None — a single frame
+/// or not a GIF. Limits: 600 frames and ~400 MB.
 fn decode_gif_anim(data: &[u8]) -> Option<Image> {
     let f = factory().ok()?;
     unsafe {
@@ -246,7 +293,7 @@ fn decode_gif_anim(data: &[u8]) -> Option<Image> {
             let get = |k: &str| fm.as_ref().and_then(|m| meta_u32(m, k)).unwrap_or(0);
             let (left, top) = (get("/imgdesc/Left"), get("/imgdesc/Top"));
             let delay = match get("/grctlext/Delay") * 10 {
-                d if d < 20 => 100, // як у браузерах
+                d if d < 20 => 100, // as in browsers
                 d => d,
             };
             let disposal = get("/grctlext/Disposal");
@@ -293,28 +340,28 @@ fn decode_gif_anim(data: &[u8]) -> Option<Image> {
     }
 }
 
-/// Параметри перетворення зображень.
+/// Parameters of converting images.
 #[derive(Clone)]
 pub struct ConvOpts {
     /// 0 — JPEG, 1 — PNG, 2 — BMP, 3 — TIFF.
     pub fmt: u8,
-    /// Якість JPEG, 1–100.
+    /// JPEG quality, 1–100.
     pub quality: u32,
-    /// Найбільша сторона, пікселі (0 — без зміни).
+    /// The greatest side, pixels (0 — unchanged).
     pub max_side: u32,
-    /// Масштаб, % (100 — без зміни); застосовується, якщо `max_side` = 0.
+    /// Scale, % (100 — unchanged); used if `max_side` = 0.
     pub percent: u32,
-    /// Додатковий поворот на 90° (0–3) після автоповороту за EXIF.
+    /// An additional rotation by 90° (0–3) after the automatic EXIF rotation.
     pub rotate: u8,
-    /// Тека для результатів (None — поруч з оригіналом).
+    /// Folder for the results (None — next to the original).
     pub dest: Option<std::path::PathBuf>,
-    /// Додаток до назви, напр. «-small».
+    /// An addition to the name, e.g. “-small”.
     pub suffix: String,
 }
 
 pub const CONV_EXT: [&str; 4] = ["jpg", "png", "bmp", "tif"];
 
-/// Перетворити одне зображення; повертає шлях результату.
+/// Convert one image; returns the path of the result.
 pub fn convert(src: &Path, o: &ConvOpts) -> Result<std::path::PathBuf, String> {
     use windows::Win32::Foundation::GENERIC_READ;
     use windows::Win32::System::Com::StructuredStorage::PROPBAG2;
@@ -338,7 +385,7 @@ pub fn convert(src: &Path, o: &ConvOpts) -> Result<std::path::PathBuf, String> {
         let (mut sw, mut sh) = (0u32, 0u32);
         frame.GetSize(&mut sw, &mut sh).map_err(err)?;
         let mut srcb: IWICBitmapSource = frame.cast().map_err(err)?;
-        // розмір
+        // size
         let k = if o.max_side > 0 && sw.max(sh) > o.max_side {
             o.max_side as f64 / sw.max(sh) as f64
         } else if o.max_side == 0 && o.percent > 0 && o.percent != 100 {
@@ -352,7 +399,7 @@ pub fn convert(src: &Path, o: &ConvOpts) -> Result<std::path::PathBuf, String> {
             sc.Initialize(&srcb, nw, nh, WICBitmapInterpolationModeFant).map_err(err)?;
             srcb = sc.cast().map_err(err)?;
         }
-        // поворот: EXIF + додатковий
+        // rotation: EXIF + the additional one
         let exif = orientation(&frame);
         let extra = [WICBitmapTransformRotate0, WICBitmapTransformRotate90, WICBitmapTransformRotate180, WICBitmapTransformRotate270][(o.rotate % 4) as usize];
         for t in [exif, extra] {
@@ -362,13 +409,13 @@ pub fn convert(src: &Path, o: &ConvOpts) -> Result<std::path::PathBuf, String> {
                 srcb = fr.cast().map_err(err)?;
             }
         }
-        // формат пікселів для кодувальника
+        // pixel format for the encoder
         let pf = if o.fmt == 1 || o.fmt == 3 { GUID_WICPixelFormat32bppBGRA } else { GUID_WICPixelFormat24bppBGR };
         let conv = f.CreateFormatConverter().map_err(err)?;
         conv.Initialize(&srcb, &pf, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).map_err(err)?;
         let (mut w2, mut h2) = (0u32, 0u32);
         conv.GetSize(&mut w2, &mut h2).map_err(err)?;
-        // кодування
+        // encoding
         let container = [GUID_ContainerFormatJpeg, GUID_ContainerFormatPng, GUID_ContainerFormatBmp, GUID_ContainerFormatTiff][o.fmt.min(3) as usize];
         let enc = f.CreateEncoder(&container, std::ptr::null()).map_err(err)?;
         let stream = f.CreateStream().map_err(err)?;
@@ -406,8 +453,8 @@ pub fn convert(src: &Path, o: &ConvOpts) -> Result<std::path::PathBuf, String> {
     Ok(out)
 }
 
-/// Повернути (на 90°·`rot` за годинниковою), віддзеркалити й обрізати RGBA так само, як показує переглядач.
-/// `crop` — (x, y, ширина, висота) у пікселях уже поверненого зображення. Повертає (ширина, висота, RGBA).
+/// Rotate (by 90°·`rot` clockwise), mirror and crop RGBA in the same way as the viewer shows it.
+/// `crop` — (x, y, width, height) in pixels of the already rotated image. Returns (width, height, RGBA).
 pub fn transform_crop(w: u32, h: u32, rgba: &[u8], rot: u8, flip_h: bool, flip_v: bool, crop: Option<(u32, u32, u32, u32)>) -> (u32, u32, Vec<u8>) {
     let (dw, dh) = if rot % 2 == 1 { (h, w) } else { (w, h) };
     let (cx, cy, cw, ch) = match crop {
@@ -417,7 +464,7 @@ pub fn transform_crop(w: u32, h: u32, rgba: &[u8], rot: u8, flip_h: bool, flip_v
         }
         None => (0, 0, dw, dh),
     };
-    // кути показаного зображення TL, TR, BR, BL → координати текстури (як у `ImgView::canvas`)
+    // corners of the shown image TL, TR, BR, BL → texture coordinates (as in `ImgView::canvas`)
     let mut uv = [(0.0f32, 0.0f32), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
     for u in &mut uv {
         if flip_h {
@@ -447,7 +494,7 @@ pub fn transform_crop(w: u32, h: u32, rgba: &[u8], rot: u8, flip_h: bool, flip_v
     (cw, ch, out)
 }
 
-/// Формат кодувальника за розширенням (0 — JPEG, 1 — PNG, 2 — BMP, 3 — TIFF); None — не підтримується для запису.
+/// Encoder format by the extension (0 — JPEG, 1 — PNG, 2 — BMP, 3 — TIFF); None — writing is not supported.
 pub fn save_fmt(ext: &str) -> Option<u8> {
     match ext.to_lowercase().as_str() {
         "jpg" | "jpeg" | "jpe" | "jfif" => Some(0),
@@ -458,7 +505,7 @@ pub fn save_fmt(ext: &str) -> Option<u8> {
     }
 }
 
-/// Записати RGBA у файл (формат — за розширенням `out`, JPEG з якістю 92).
+/// Write RGBA into a file (the format follows the extension of `out`, JPEG with quality 92).
 pub fn save_rgba(w: u32, h: u32, rgba: &[u8], out: &Path) -> Result<(), String> {
     use windows::Win32::System::Com::StructuredStorage::PROPBAG2;
     use windows::Win32::System::Variant::{VARIANT, VT_R4};
@@ -520,23 +567,111 @@ impl WideZ for std::ffi::OsStr {
 mod tests {
     use super::*;
 
+    /// The simplest ICC v2 profile (RGB, a monitor): the primaries of sRGB but a linear curve (gamma 1.0).
+    fn linear_icc() -> Vec<u8> {
+        fn s15(v: f64) -> [u8; 4] {
+            ((v * 65536.0).round() as i32).to_be_bytes()
+        }
+        fn xyz(x: f64, y: f64, z: f64) -> Vec<u8> {
+            [b"XYZ ".as_slice(), &[0; 4], &s15(x), &s15(y), &s15(z)].concat()
+        }
+        let mut desc = [b"desc".as_slice(), &[0; 4], &12u32.to_be_bytes(), b"Linear test\0"].concat();
+        desc.extend_from_slice(&[0; 4 + 4 + 2 + 1 + 67]);
+        let curv = [b"curv".as_slice(), &[0; 4], &0u32.to_be_bytes()].concat(); // 0 points — a straight line
+        let text = [b"text".as_slice(), &[0; 4], b"none\0"].concat();
+        let tags: Vec<(&[u8; 4], Vec<u8>)> = vec![
+            (b"desc", desc),
+            (b"wtpt", xyz(0.9642, 1.0, 0.8249)),
+            (b"rXYZ", xyz(0.4361, 0.2225, 0.0139)),
+            (b"gXYZ", xyz(0.3851, 0.7169, 0.0971)),
+            (b"bXYZ", xyz(0.1431, 0.0606, 0.7141)),
+            (b"rTRC", curv.clone()),
+            (b"gTRC", curv.clone()),
+            (b"bTRC", curv),
+            (b"cprt", text),
+        ];
+        let mut off = 128 + 4 + 12 * tags.len();
+        let (mut table, mut data) = (Vec::new(), Vec::new());
+        table.extend_from_slice(&(tags.len() as u32).to_be_bytes());
+        for (sig, body) in &tags {
+            table.extend_from_slice(*sig);
+            table.extend_from_slice(&(off as u32).to_be_bytes());
+            table.extend_from_slice(&(body.len() as u32).to_be_bytes());
+            let mut b = body.clone();
+            while b.len() % 4 != 0 {
+                b.push(0);
+            }
+            off += b.len();
+            data.extend(b);
+        }
+        let total = 128 + table.len() + data.len();
+        let mut h = vec![0u8; 128];
+        h[0..4].copy_from_slice(&(total as u32).to_be_bytes());
+        h[8..12].copy_from_slice(&0x0210_0000u32.to_be_bytes());
+        h[12..16].copy_from_slice(b"mntr");
+        h[16..20].copy_from_slice(b"RGB ");
+        h[20..24].copy_from_slice(b"XYZ ");
+        h[36..40].copy_from_slice(b"acsp");
+        h[68..72].copy_from_slice(&s15(0.9642));
+        h[72..76].copy_from_slice(&s15(1.0));
+        h[76..80].copy_from_slice(&s15(0.8249));
+        [h, table, data].concat()
+    }
+
+    #[test]
+    fn icc_profile_to_srgb() {
+        // grey 128 in a linear profile is a lighter grey in sRGB (≈ 188); without a profile it stays 128
+        crate::win::com_init();
+        let f = factory().unwrap();
+        let p = std::env::temp_dir().join("teka-icc-test.png");
+        let (w, h) = (4u32, 4u32);
+        let px = vec![128u8; (w * h * 3) as usize];
+        unsafe {
+            let enc = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null()).unwrap();
+            let stream = f.CreateStream().unwrap();
+            let ow: Vec<u16> = p.as_os_str().encode_wide_z();
+            stream.InitializeFromFilename(PCWSTR(ow.as_ptr()), 0x4000_0000).unwrap();
+            enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
+            let mut fe: Option<IWICBitmapFrameEncode> = None;
+            let mut bag = None;
+            enc.CreateNewFrame(&mut fe, &mut bag).unwrap();
+            let fe = fe.unwrap();
+            fe.Initialize(bag.as_ref()).unwrap();
+            fe.SetSize(w, h).unwrap();
+            let mut pf = GUID_WICPixelFormat24bppBGR;
+            fe.SetPixelFormat(&mut pf).unwrap();
+            let c = f.CreateColorContext().unwrap();
+            c.InitializeFromMemory(&linear_icc()).unwrap();
+            fe.SetColorContexts(&[Some(c)]).unwrap();
+            fe.WritePixels(h, w * 3, &px).unwrap();
+            fe.Commit().unwrap();
+            enc.Commit().unwrap();
+        }
+        let img = decode_file(&p, None).unwrap();
+        let v = img.rgba[0];
+        let _ = std::fs::remove_file(&p);
+        assert!((180..=196).contains(&v), "сірий після перетворення: {v}");
+        assert!(is_srgb_profile(b"..desc....sRGB IEC61966-2.1"));
+        assert!(!is_srgb_profile(b"..desc....Display P3"));
+    }
+
     #[test]
     fn transform_and_crop() {
-        // 2×1: червоний, зелений
+        // 2×1: red, green
         let px = [255u8, 0, 0, 255, 0, 255, 0, 255];
         let (w, h, v) = transform_crop(2, 1, &px, 0, false, false, None);
         assert_eq!((w, h, v.as_slice()), (2, 1, &px[..]));
-        // поворот праворуч: 1×2, зверху червоний
+        // rotation to the right: 1×2, red on top
         let (w, h, v) = transform_crop(2, 1, &px, 1, false, false, None);
         assert_eq!((w, h), (1, 2));
         assert_eq!(&v[..4], &px[..4]);
-        // віддзеркалення: спершу зелений
+        // mirroring: green first
         let (_, _, v) = transform_crop(2, 1, &px, 0, true, false, None);
         assert_eq!(&v[..4], &px[4..]);
-        // обрізка: лише другий піксель
+        // cropping: only the second pixel
         let (w, h, v) = transform_crop(2, 1, &px, 0, false, false, Some((1, 0, 5, 5)));
         assert_eq!((w, h, &v[..]), (1, 1, &px[4..]));
-        // запис і читання PNG
+        // writing and reading a PNG
         crate::win::com_init();
         let p = std::env::temp_dir().join("teka-crop-test.png");
         save_rgba(2, 1, &px, &p).unwrap();
@@ -556,14 +691,14 @@ mod tests {
         let b = decode_bytes(&std::fs::read(p).unwrap(), Some(256)).unwrap();
         assert!(b.width.max(b.height) == 256 && b.orig == a.orig, "{}x{} {:?}", b.width, b.height, b.orig);
         assert!(decode_bytes(b"not an image", None).is_err());
-        // перетворення: JPEG → PNG, зменшення до 200 і поворот на 90°
+        // conversion: JPEG → PNG, downscaling to 200 and a 90° rotation
         let dir = std::env::temp_dir().join(format!("teka-conv-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let o = ConvOpts { fmt: 1, quality: 80, max_side: 200, percent: 100, rotate: 1, dest: Some(dir.clone()), suffix: "-mini".into() };
         let out = convert(p, &o).unwrap();
         let c = decode_file(&out, None).unwrap();
         assert_eq!(c.width.max(c.height), 200);
-        assert!(c.height > c.width, "{}x{}", c.width, c.height); // альбомне стало портретним
+        assert!(c.height > c.width, "{}x{}", c.width, c.height); // landscape became portrait
         let j = convert(p, &ConvOpts { fmt: 0, max_side: 0, percent: 50, rotate: 0, suffix: String::new(), ..o }).unwrap();
         assert_eq!(decode_file(&j, None).unwrap().width, a.width / 2);
         std::fs::remove_dir_all(&dir).unwrap();
