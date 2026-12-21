@@ -632,10 +632,11 @@ impl SettingsWin {
             0 => {
                 head(ui, crate::i18n::t("Тема оформлення"));
                 ui.horizontal(|ui| {
-                    radio(ui, &mut self.s.theme.kind, ThemeKind::Dark, crate::i18n::t("Темна"));
-                    radio(ui, &mut self.s.theme.kind, ThemeKind::Light, crate::i18n::t("Світла"));
-                    radio(ui, &mut self.s.theme.kind, ThemeKind::System, crate::i18n::t("Як у Windows"));
-                    radio(ui, &mut self.s.theme.kind, ThemeKind::Oled, crate::i18n::t("Чорна (OLED)"));
+                    ui.spacing_mut().item_spacing.x = 14.0;
+                    look::theme_radio(ui, &mut self.s.theme.kind, ThemeKind::Dark, crate::i18n::t("Темна"));
+                    look::theme_radio(ui, &mut self.s.theme.kind, ThemeKind::Light, crate::i18n::t("Світла"));
+                    look::theme_radio(ui, &mut self.s.theme.kind, ThemeKind::System, crate::i18n::t("Як у Windows"));
+                    look::theme_radio(ui, &mut self.s.theme.kind, ThemeKind::Oled, crate::i18n::t("Чорна (OLED)"));
                 });
                 head(ui, crate::i18n::t("Колір акценту"));
                 ui.horizontal_wrapped(|ui| {

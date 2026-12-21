@@ -107,7 +107,7 @@ Menu, button and setting names below are given as they appear in the English int
 ## Version history (what's new)
 
 ### What's new in 0.48.1
-- **Black (OLED) theme**: Settings → Interface → Themes and accent → “Black (OLED)”. File lists, the folder tree and the photo viewer background are pure black, panels and borders only slightly lighter.
+- **Black (OLED) theme**: Settings → Interface → Themes and accent → “Black (OLED)”. File lists, the folder tree and the photo viewer background are pure black, panels and borders only slightly lighter. The theme choices now show each theme's own colour in their circles.
 - **The folder tree no longer slows down on big folders.** When a folder with thousands of subfolders is expanded (for example `AppData\Local\Temp`), the tree only processes the rows in view; before, every mouse move redrew the window slowly (6 times slower with 2000 subfolders).
 - **How often to make the automatic settings backup**: Settings → System → Reset and backup → “Automatic backup”: every day, every 3 days, every week, every 2 weeks, every month or only before updates. A running Teka now checks every hour too, so a Teka that stays in the tray for weeks still makes its backups.
 - **No more identical backups**: an automatic backup (also the one before an update) is skipped when the settings have not changed since the last one.

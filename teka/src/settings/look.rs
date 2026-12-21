@@ -136,6 +136,62 @@ fn marked(ui: &mut Ui, on: bool, text: &str, add: impl FnOnce(&mut Ui, RichText)
     r
 }
 
+/// Вибір теми: кружечок зафарбований кольором самої теми (темна — темно-сірий, світла — білий,
+/// як у Windows — навпіл, чорна — чорний); вибрана тема — товстий обідок кольору акценту.
+pub fn theme_radio(ui: &mut Ui, cur: &mut crate::theme::ThemeKind, val: crate::theme::ThemeKind, text: &str) -> Response {
+    use crate::theme::ThemeKind;
+    let pl = crate::theme::pal();
+    let on = *cur == val;
+    let hit = seen(text);
+    let galley = egui::WidgetText::from(RichText::new(text).color(if hit { pl.accent } else { pl.text })).into_galley(ui, None, f32::INFINITY, egui::TextStyle::Body);
+    let d = ui.spacing().icon_width + 2.0;
+    let gap = ui.spacing().icon_spacing + 2.0;
+    let size = egui::vec2(d + gap + galley.size().x, d.max(galley.size().y));
+    let (rect, mut r) = ui.allocate_exact_size(size, egui::Sense::click());
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, text));
+    if r.clicked() && !on {
+        *cur = val;
+        r.mark_changed();
+    }
+    let c = egui::pos2(rect.left() + d / 2.0, rect.center().y);
+    let rad = d / 2.0 - 1.0;
+    let dark = Color32::from_gray(40);
+    let light = Color32::from_gray(245);
+    let p = ui.painter();
+    match val {
+        ThemeKind::Dark => {
+            p.circle_filled(c, rad, dark);
+        }
+        ThemeKind::Light => {
+            p.circle_filled(c, rad, light);
+        }
+        ThemeKind::Oled => {
+            p.circle_filled(c, rad, Color32::BLACK);
+        }
+        ThemeKind::System => {
+            // ліва половина темна, права світла
+            p.circle_filled(c, rad, dark);
+            let pts: Vec<egui::Pos2> = (0..=24)
+                .map(|i| {
+                    let a = -std::f32::consts::FRAC_PI_2 + std::f32::consts::PI * i as f32 / 24.0;
+                    egui::pos2(c.x + rad * a.cos(), c.y + rad * a.sin())
+                })
+                .collect();
+            p.add(egui::Shape::convex_polygon(pts, light, Stroke::NONE));
+        }
+    }
+    let ring = if on {
+        Stroke::new(2.5_f32, pl.accent)
+    } else if r.hovered() {
+        Stroke::new(1.5_f32, pl.accent)
+    } else {
+        Stroke::new(1.0_f32, pl.hidden)
+    };
+    p.circle_stroke(c, rad, ring);
+    p.galley(egui::pos2(rect.left() + d + gap, rect.center().y - galley.size().y / 2.0), galley, pl.text);
+    r
+}
+
 pub fn check(ui: &mut Ui, on: &mut bool, text: impl AsRef<str>) -> Response {
     marked(ui, *on, text.as_ref(), |ui, t| ui.checkbox(on, t))
 }
