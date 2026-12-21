@@ -573,6 +573,21 @@ mod tests {
         }
     }
 
+    /// The ready-made themes in `themes/` must import with their colours.
+    #[test]
+    fn preset_themes_import() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../themes");
+        let mut n = 0;
+        for e in std::fs::read_dir(&dir).unwrap().flatten() {
+            if e.file_name().to_string_lossy().ends_with(".teka-theme.json") {
+                let (t, acc) = from_file(&std::fs::read_to_string(e.path()).unwrap()).expect("theme file");
+                assert!(acc.is_some() && t.colors.contains_key("list_bg") && t.colors.contains_key("text"), "{}", t.name);
+                n += 1;
+            }
+        }
+        assert!(n >= 5);
+    }
+
     #[test]
     fn theme_file_round_trip() {
         let mut t = Theme { kind: ThemeKind::Custom, accent: [10, 20, 30], ..Default::default() };

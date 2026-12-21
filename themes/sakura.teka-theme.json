@@ -1,0 +1,9 @@
+{
+  "name": "Sakura",
+  "base": "dark",
+  "accent": "#ec60aa",
+  "colors": {
+    "list_bg": "#2a1626",
+    "text": "#fce4f2"
+  }
+}

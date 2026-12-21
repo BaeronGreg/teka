@@ -1,0 +1,9 @@
+{
+  "name": "Neon",
+  "base": "black",
+  "accent": "#5adcff",
+  "colors": {
+    "list_bg": "#0a081e",
+    "text": "#e1ebff"
+  }
+}
