@@ -10,6 +10,7 @@ Ready-made custom themes for Teka 0.49.1 or newer, with background pictures. The
 | Sunset | dark | `sunset.png` (mountains at sunset) |
 | Lilac | dark | — |
 | Mint | light | — |
+| Lavender | light | — |
 
 ## Install
 
