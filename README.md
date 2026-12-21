@@ -21,7 +21,7 @@ A native app written in Rust. One file, free and open source, no account.
 
 [![Teka video tour](docs/teka-demo.webp)](docs/teka-demo.mp4)
 
-<sub>Video tour: two panes and folder sizes, the photo viewer, archives, copying, tab stacks, themes. [Full-quality MP4](docs/teka-demo.mp4)</sub>
+<sub>36-second tour: two panes and folder sizes, the photo viewer, archives, copying, a theme from one colour, ready-made themes. [Full-quality MP4](docs/teka-demo.mp4)</sub>
 
 </div>
 
