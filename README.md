@@ -34,12 +34,14 @@ The portable `Teka.exe` keeps its settings in `teka.json` next to it; the instal
 ## Features at a glance
 - Two panes with tabs, a folder tree, This PC with drive groups and usage bars.
 - Columns: Windows properties, checksums, custom columns with expressions; grouping by any column and manual sorting; thumbnails, tiles, list.
-- Search in the bottom panel (AND/OR conditions, a filter library, an optional built-in file index for instant name search), folder synchronization, duplicate finder (MD5, including inside archives).
+- Search in the bottom panel (AND/OR conditions, a filter library, instant name search through a running Everything or an optional built-in index), folder synchronization, duplicate finder (MD5, including inside archives).
 - Color labels, status icons, collections, batch rename, attributes and dates, links, splitting and joining files.
 - An operation queue with its own copy engine (pause, replace dialog with thumbnails), a log with Ctrl+Z undo and CSV export.
 - Archives as folders (ZIP, RAR, 7z, TAR — no other programs needed), FTP, SFTP and WebDAV (Nextcloud, NAS; Basic/Digest/NTLM sign-in, files over 4 GB), Google Drive, OneDrive and Dropbox (sign-in in the browser; needs your own client ID).
 - A viewer for photos (zoom, rotate, crop, slideshow, several windows), documents (Windows preview handlers), text, Markdown and hex; PSD and TGA thumbnails, external decoders (ImageMagick, ffmpeg…).
-- Its own Properties window, the full Windows context menu plus Teka items, dark and light themes, remappable keys.
+- Its own Properties window, the full Windows context menu plus Teka items, remappable keys.
+- Dark, light and black (OLED) themes and a theme editor: start from one colour, add background photos, share themes as files.
+- Dragging with the right mouse button asks what to do; network drives can be mapped and disconnected; optional two-level tab stacks.
 - Scripts: simple `@commands` and the Rhai language, event scripts (startup, entering a folder, selection, tab, new files, finished operation).
 - Customizable menus and toolbars: hide, reorder and move built-in menu items, custom buttons, toolbars and menus; several windows (Ctrl+N).
 - Windows integration (all optional): replace File Explorer for folders and Win+E, background mode with a tray icon, start with Windows, double-click on the desktop.

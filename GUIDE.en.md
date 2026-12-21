@@ -28,6 +28,7 @@ Not sure where something is? **Right-click** a file, a folder, a tab or a column
 | Go back, forward, up | **Alt+←**, **Alt+→**, **Backspace** |
 | Open, close, reopen a tab | **Ctrl+T**, **Ctrl+W**, **Ctrl+Shift+T** |
 | Pin a tab, give it a name or a color | Right-click the tab |
+| Stack tabs in two levels, a “✕” on every tab, “+” after the last one | Settings… → Interface → Animations and layout |
 | One pane or two | **F6** |
 | Panes one above the other | **Ctrl+F6** |
 | Browse both panes together | **Ctrl+Alt+L** or Panes ▾ → Link panes |
@@ -50,6 +51,10 @@ Not sure where something is? **Right-click** a file, a folder, a tab or a column
 | See the size of a folder | Keep the pointer on it or press **Space**; for all — the ruler button or Folder ▾ → Folder sizes |
 | See all files of the subfolders in one list | **Ctrl+Shift+E** |
 | Expand a folder inside the list | **→**, collapse — **←** |
+| Expand folders by clicking their icon; expand drives in This PC; percentages on the bars | Settings… → File list → Display |
+| Change the look: dark, light, black (OLED) | Settings… → Interface → Themes and accent |
+| Make my own theme | The same page → Custom: start from one colour, change any colour, put a photo under the panes |
+| Get a ready-made theme | Pictures and files are in [themes/](themes/README.md); then Custom → Import from file… |
 
 ## Search and selection
 
@@ -58,7 +63,7 @@ Not sure where something is? **Right-click** a file, a folder, a tab or a column
 | Quickly find a file in this folder | Start typing its name — the cursor jumps to it |
 | Keep only what I need in the list | **Ctrl+Shift+L** and some text or `*.pdf`; **Enter** also searches subfolders |
 | Search by text, date, size, in several folders or in archives | **Ctrl+F** |
-| Search by name instantly | Turn on the index: Settings… → Startup and navigation → File index for search |
+| Search by name instantly | Start Everything (voidtools) — Teka uses its index by itself; or turn on Teka's own index: Settings… → Startup and navigation → File index for search |
 | Save search conditions | Search panel → Presets ▾ |
 | Select or deselect by pattern | **+**, **−** |
 | Select by size, date, attributes | **Ctrl+Shift+A** |
@@ -70,6 +75,8 @@ Not sure where something is? **Right-click** a file, a folder, a tab or a column
 |---|---|
 | Copy, cut, paste | **Ctrl+C**, **Ctrl+X**, **Ctrl+V** — works together with File Explorer |
 | Copy to the other pane | The Copy button, or drag; with **Shift** — move |
+| Choose what to do when dropping files | Drag with the **right** mouse button: copy, move, create shortcuts, archiver items |
+| Drag files to another program | Drag them out of the window, or hold them and press **Alt+Tab** |
 | Rename | **F2** |
 | Rename many files | Select them and press **Shift+F2** |
 | Delete to the Recycle Bin, permanently | **Del**, **Shift+Del** |
@@ -77,6 +84,7 @@ Not sure where something is? **Right-click** a file, a folder, a tab or a column
 | Undo the last action | **Ctrl+Z** |
 | See what is running and what was done | **Ctrl+Shift+J** |
 | Choose what happens when a file already exists | Settings… → File operations → Copying |
+| Be asked before copying or moving | Settings… → File operations → Deleting and archives |
 | Make two folders the same | **Ctrl+Shift+S** |
 | Find duplicate files | **Ctrl+Shift+D** |
 | Change dates and attributes, create a link, split a file | Right-click → Tools |
@@ -117,9 +125,10 @@ Teka reads ZIP, RAR, 7z and TAR itself. ISO and rare formats need the free 7-Zip
 | Google Drive, OneDrive, Dropbox | First the client ID: Settings… → Startup and navigation → Cloud storage. Then **Ctrl+Q** |
 | Saved servers | **Ctrl+Shift+Q** or Servers in the tree |
 | Computers of the home network | Network in the tree, or `\\computer` in the path bar |
-| Network drives | Servers in the tree |
+| Network drives | This PC, in the tree and in the pane |
+| Map or disconnect a network drive | Servers → Map network drive… ; right-click a shared folder → “Map as a drive…” |
 
-If a drive is marked “offline”, that computer is turned off or asleep. When it is back, the folder opens by itself.
+If a network drive is marked “not connected”, open it: Teka connects it with the sign-in saved in Windows, or shows why it cannot. If the server wants a password, press “Sign in to the server…”.
 
 ## Labels and collections
 
@@ -138,11 +147,11 @@ Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at 
 
 | Group | Page | What is there |
 |---|---|---|
-| **Interface** | Themes and accent | Dark or light theme, color |
+| **Interface** | Themes and accent | Dark, light, black (OLED) or your own theme, colors, background photos, import and export |
 | | Language and scale | Language, size of the whole interface |
 | | List font | Text size, monospaced font |
-| | Animations and layout | Animations, panes one above the other, tabs at the top |
-| **File list** | Display | Checkboxes, tooltips, drive buttons, compact menu, hiding files by pattern |
+| | Animations and layout | Animations, compatible window output, panes one above the other, tabs at the top, tab stacks |
+| **File list** | Display | Checkboxes, tooltips, drive buttons, clicks on icons, This PC, compact menu, hiding files by pattern |
 | | Folder sizes | Calculate sizes automatically or under the pointer |
 | | Folder formats | Own sorting, columns and widths for particular folders; what a folder without its own format uses |
 | | File types | Your own program and tooltip for extensions |
@@ -150,12 +159,12 @@ Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at 
 | | Custom columns | Columns calculated by a formula |
 | | Labels, Label definitions | How labels look; their names and colors |
 | **Startup and navigation** | Home, startup, tabs | What opens at startup and in a new tab, update check |
-| | Folder tree | Whether the tree follows the active pane |
+| | Folder tree | Whether the tree follows the active pane; order, visibility and state of its sections |
 | | Folder aliases | Short names: `/work` instead of a long path |
-| | File index for search | Instant search by name |
+| | File index for search | Instant search by name: Everything or Teka's own index |
 | | Cloud storage | Client IDs of Google Drive, OneDrive, Dropbox |
-| **File operations** | Copying | What to do when a file already exists |
-| | Deleting and archives | Ask before deleting; what opens archives |
+| **File operations** | Copying | What to do when a file already exists, the progress window, several files at once |
+| | Deleting and archives | Ask before deleting, copying or moving; what opens archives |
 | **Viewer** | Photos and documents | What opens in Teka and what in a Windows program |
 | | External decoders | Thumbnails for rare formats |
 | **Toolbars** | Toolbar buttons | Size, order, which buttons to show |
@@ -164,7 +173,7 @@ Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at 
 | | Keys | All keyboard shortcuts |
 | | Events (Rhai scripts) | Actions that run by themselves |
 | **System** | Windows and background mode | Replacing File Explorer, Win+E, starting with Windows, tray icon, administrator rights |
-| | Reset and backup | Save, move, restore or reset the settings |
+| | Reset and backup | Save, move, restore or reset the settings; how often to back them up |
 
 ## Buttons, menus, scripts
 
@@ -196,6 +205,7 @@ The full list with your changes: **Help → Keyboard shortcuts**.
 |---|---|
 | A pane shows “Reading…” for a long time | The drive is spinning up or answers slowly. You can keep using Teka |
 | The window froze or the program closed | **Help → Crash log** shows what happened. The log is not sent anywhere |
+| The window flickers or blinks | Settings… → Interface → Animations and layout → “Compatible window output”, then restart Teka |
 | The window closed but Teka is running | Background mode is on: the icon near the clock, right-click → “Exit Teka” |
 | No access to a folder | The **Admin** button on the toolbar |
 | Folders open in File Explorer | Settings… → System → Windows and background mode → Replace File Explorer |
