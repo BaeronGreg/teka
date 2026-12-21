@@ -2849,8 +2849,8 @@ uk: Інтерфейс
 pl: Interfejs
 uk: Анімації й розташування
 pl: Animacje i układ
-uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні
-pl: animacja czas trwania jeden nad drugim pionowo karty góra dół pasek stos stosy dwa poziomy
+uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні закрити хрестик плюс нова мерехтіння миготіння gdi opengl nvidia g-sync вивід вікна
+pl: animacja czas trwania jeden nad drugim pionowo karty góra dół pasek stos stosy dwa poziomy migotanie gdi opengl nvidia g-sync wyświetlanie okna
 uk: Скидання й резервна копія
 pl: Reset i kopia zapasowa
 uk: скинути заводські типові резервна копія експорт імпорт відновити
@@ -4706,3 +4706,11 @@ uk: Everything зараз не запущено — пошук іде як зв�
 pl: Everything nie działa: wyszukiwanie przebiega jak zwykle. Teka niczego nie uruchamia ani nie instaluje.
 uk: Власний індекс «Теки»
 pl: Własny indeks Teki
+uk: Сумісний вивід вікна (якщо вікно мерехтить чи блимає)
+pl: Zgodne wyświetlanie okna (jeśli okno migocze)
+uk: Готовий кадр виводиться як у звичайних програмах Windows, в обхід налаштувань драйвера відеокарти (G-SYNC, вертикальна синхронізація, накладки). Діє після перезапуску «Теки».
+pl: Gotowa klatka jest wyświetlana jak w zwykłych programach Windows, z pominięciem ustawień sterownika karty graficznej (G-SYNC, synchronizacja pionowa, nakładki). Działa po ponownym uruchomieniu Teki.
+uk: Щоб зміна подіяла, натисніть «Застосувати» і перезапустіть «Теку».
+pl: Naciśnij „Zastosuj” i uruchom Tekę ponownie, aby zmiana zadziałała.
+uk: Вивід вікна
+pl: Wyświetlanie okna

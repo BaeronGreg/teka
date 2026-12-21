@@ -32,7 +32,7 @@ Everything from the original plan (columns, filters, synchronization, duplicates
 
 | What | Difficulty | Note |
 |---|---|---|
-| **“Compatible window output”** — the finished frame goes to the window through GDI instead of the OpenGL driver (a setting, off by default) | H | A user reported the window flickering while the mouse moves (RTX 4060, 165 Hz). An assumption, not confirmed yet: the driver turns on G-SYNC for the window. First a test build: measure the load (4K included) and check the flicker on that user's PC; also check the ghosting while resizing. Needs our own change in `eframe` (frame output — `glow_integration.rs`) |
+| ✅ 0.49.4 **“Compatible window output”** — the finished frame goes to the window through GDI instead of the OpenGL driver (a setting, off by default) | H | A user reported the window flickering while the mouse moves (RTX 4060, 165 Hz). An assumption, not confirmed yet: the driver turns on G-SYNC for the window. First a test build: measure the load (4K included) and check the flicker on that user's PC; also check the ghosting while resizing. Needs our own change in `eframe` (frame output — `glow_integration.rs`) |
 | ✅ 0.48.1 **Black (OLED) theme** — issue #10 | E | ✅ 0.49 editor for custom themes (`Pal` colors, saving to a file); 0.49.1 panel background photos; 0.49.2 theme from one colour |
 | ✅ 0.49.3 **Right-button dragging with a menu; Alt+Tab while dragging** — issues #12, #11 | M | `shellmenu::drop_menu`, `App::drag_out` |
 | ✅ 0.49.3 **Everything without es.exe** (issue #10) — names from the index of a running Everything | M | `everything.rs`, `search::take_candidates` |

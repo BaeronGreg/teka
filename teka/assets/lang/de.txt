@@ -2849,8 +2849,8 @@ uk: Інтерфейс
 de: Oberfläche
 uk: Анімації й розташування
 de: Animationen und Layout
-uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні
-de: Animation Dauer übereinander vertikal Tabs oben unten Leiste Stapel zwei Ebenen
+uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні закрити хрестик плюс нова мерехтіння миготіння gdi opengl nvidia g-sync вивід вікна
+de: Animation Dauer übereinander vertikal Tabs oben unten Leiste Stapel zwei Ebenen flackern flimmern gdi opengl nvidia g-sync fensterausgabe
 uk: Скидання й резервна копія
 de: Zurücksetzen und Sicherung
 uk: скинути заводські типові резервна копія експорт імпорт відновити
@@ -4706,3 +4706,11 @@ uk: Everything зараз не запущено — пошук іде як зв�
 de: Everything läuft nicht: Die Suche arbeitet wie gewohnt. Teka startet und installiert nichts.
 uk: Власний індекс «Теки»
 de: Eigener Index von Teka
+uk: Сумісний вивід вікна (якщо вікно мерехтить чи блимає)
+de: Kompatible Fensterausgabe (wenn das Fenster flackert)
+uk: Готовий кадр виводиться як у звичайних програмах Windows, в обхід налаштувань драйвера відеокарти (G-SYNC, вертикальна синхронізація, накладки). Діє після перезапуску «Теки».
+de: Das fertige Bild wird wie in gewöhnlichen Windows-Programmen angezeigt, ohne die Einstellungen des Grafiktreibers (G-SYNC, vertikale Synchronisation, Overlays). Gilt nach einem Neustart von Teka.
+uk: Щоб зміна подіяла, натисніть «Застосувати» і перезапустіть «Теку».
+de: Klicken Sie auf „Übernehmen“ und starten Sie Teka neu, damit die Änderung wirkt.
+uk: Вивід вікна
+de: Fensterausgabe

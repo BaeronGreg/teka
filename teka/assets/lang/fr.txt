@@ -2849,8 +2849,8 @@ uk: Інтерфейс
 fr: Interface
 uk: Анімації й розташування
 fr: Animations et disposition
-uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні
-fr: animation durée l’un au-dessus de l’autre vertical onglets haut bas barre pile piles deux niveaux
+uk: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні закрити хрестик плюс нова мерехтіння миготіння gdi opengl nvidia g-sync вивід вікна
+fr: animation durée l’un au-dessus de l’autre vertical onglets haut bas barre pile piles deux niveaux scintillement clignotement gdi opengl nvidia g-sync affichage
 uk: Скидання й резервна копія
 fr: Réinitialisation et sauvegarde
 uk: скинути заводські типові резервна копія експорт імпорт відновити
@@ -4706,3 +4706,11 @@ uk: Everything зараз не запущено — пошук іде як зв�
 fr: Everything n'est pas lancé : la recherche fonctionne comme d'habitude. Teka ne lance et n'installe rien.
 uk: Власний індекс «Теки»
 fr: Index propre à Teka
+uk: Сумісний вивід вікна (якщо вікно мерехтить чи блимає)
+fr: Affichage compatible de la fenêtre (si elle scintille)
+uk: Готовий кадр виводиться як у звичайних програмах Windows, в обхід налаштувань драйвера відеокарти (G-SYNC, вертикальна синхронізація, накладки). Діє після перезапуску «Теки».
+fr: L'image terminée s'affiche comme dans les programmes Windows ordinaires, sans passer par les réglages du pilote graphique (G-SYNC, synchronisation verticale, superpositions). Prend effet après le redémarrage de Teka.
+uk: Щоб зміна подіяла, натисніть «Застосувати» і перезапустіть «Теку».
+fr: Appuyez sur « Appliquer » et redémarrez Teka pour que la modification prenne effet.
+uk: Вивід вікна
+fr: Affichage de la fenêtre

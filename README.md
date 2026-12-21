@@ -78,6 +78,8 @@ Ready-made files are in **Releases** (built automatically by GitHub Actions for 
 
 Requires Windows 10 1903 or later (x64). Release files are built by GitHub Actions from this repository.
 
+**The window flickers or blinks?** Turn on Settings → Interface → Animations and layout → “Compatible window output” and restart Teka. It bypasses graphics driver settings such as G-SYNC and forced vertical sync.
+
 ## Building from source
 1. [Rust](https://rustup.rs) (the **MSVC** toolchain; the version is set by `teka/rust-toolchain.toml`).
 2. Visual Studio Build Tools 2022 with the “C++” and “Windows SDK” components.

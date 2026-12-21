@@ -1,6 +1,6 @@
 [package]
 name = "teka"
-version = "0.49.3"
+version = "0.49.4"
 edition = "2021"
 description = "Тека — двопанельний файловий менеджер українською"
 
@@ -80,3 +80,5 @@ strip = true
 # ITaskbarList і зависав під час автозапуску (0.46.29) — див. vendor/winit/TEKA-PATCH.md
 [patch.crates-io]
 winit = { path = "vendor/winit" }
+# a hook in place of SwapBuffers (`src/present.rs`) — see vendor/eframe/TEKA-PATCH.md
+eframe = { path = "vendor/eframe" }

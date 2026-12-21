@@ -73,6 +73,7 @@ poll_ops (готові завдання черги → журнал, перез�
 | `teka/src/system.rs` | ~296 | Один примірник (named pipe), `main_window`, `bring_to_front`, `Hotkey` (Ctrl+Alt+E), заміна Провідника (HKCU), адміністратор, `CustomCmd` + `expand_args`/`run_custom` + тест |
 | `teka/src/ctxmenu.rs` | ~480 | Пункти «Теки» для правого кліку: `MI` (пункт/роздільник/підменю), `MenuTarget`, побудовники для вибраного, фону, диска, дерева, «Вигляд»; налаштування пунктів (0.32): `KINDS`, `customize`, `catalog` |
 | `teka/src/everything.rs` | ~300 | Клієнт запущеного Everything (IPC «query 2» через `WM_COPYDATA`): `running`, `query`, `search` (сторінками); перевірка решти умов — `search.rs` `run_everything`/`take_candidates` |
+| `teka/src/present.rs` | ~170 | «Сумісний вивід вікна» (`NavPrefs::gdi_output`): кадр OpenGL читається в пам'ять і виводиться через GDI замість `SwapBuffers` (`eframe::PRESENT_HOOK`, латка `vendor/eframe`); вмикається до створення вікна |
 | `teka/src/shellmenu.rs` | ~250 | Справжнє меню Windows (IContextMenu/2/3 з crate `windows`): для файлів і для фону теки; перехоплення «Видалити»/«Перейменувати» |
 | `teka/src/jobs.rs` | ~330 | Черга операцій (один фоновий потік), журнал, `Undo` (Recycle, MoveBack, Rename, Attrs, Meta), вкладка «Журнал» нижньої панелі (`body`), CSV (`teka-journal.csv`), `copy_job`/`move_job` + тест |
 | `teka/src/tools.rs` | ~537 | Мітки (`LABELS`), діалог атрибутів і дат, посилання (ярлик/жорстке/символьне/junction), розбиття/об'єднання, зведення типів, експорт CSV/TSV + тест |

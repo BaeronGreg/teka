@@ -106,6 +106,9 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.49.4
+- **If the window flickers or blinks**: a new option, Settings → Interface → Animations and layout → “Compatible window output”. The finished frame is shown as in ordinary Windows programs, bypassing graphics driver settings such as G-SYNC, forced vertical sync and overlays. Off by default; takes effect after restarting Teka. If the window flickers for you, please try it and tell us whether it helped.
+
 ### What's new in 0.49.3
 - **Everything integration without extra tools**: when Everything (voidtools, 1.4 or 1.5) is running, quick search takes file names from its index, and in the search panel you can tick “Indexed search (Everything)”. `es.exe` is no longer needed. Size, date, text and exclusions are still checked by Teka; folders that Everything does not index are searched as usual. Turn it off in Settings → Startup and navigation → File index for search.
 - **Search through Teka's own index is faster with many results**: files are checked folder by folder instead of one by one.

@@ -41,6 +41,7 @@ mod menuicons;
 mod model;
 mod pane;
 mod panel;
+mod present;
 mod preview;
 mod propwin;
 mod rename;
@@ -164,6 +165,9 @@ fn main() -> eframe::Result<()> {
     }
     let cfg = config::Config::load();
     i18n::set(&cfg.nav.lang); // до створення вікна: його заголовок — теж мовою інтерфейсу
+    if cfg.nav.gdi_output || cfg!(debug_assertions) && std::env::var_os("TEKA_GDI").is_some() {
+        present::enable();
+    }
     let (w, h, max) = cfg.window.unwrap_or((1400.0, 860.0, false));
     let viewport = egui::ViewportBuilder::default()
         .with_title(i18n::app_name())

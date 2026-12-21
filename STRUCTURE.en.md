@@ -75,6 +75,7 @@ Background work — separate threads (`sizes.rs`, `thumbs.rs`, search, synchroni
 | `teka/src/system.rs` | ~600 | Single instance (named pipe), `main_window`, `bring_to_front`, `Hotkey` (Ctrl+Alt+E), Explorer replacement (HKCU), administrator, `restart`, `CustomCmd` + `expand_args`/`run_custom` + tests |
 | `teka/src/ctxmenu.rs` | ~500 | Teka's right-click items: `MI` (item/separator/submenu/icon), `MenuTarget`, builders for the selection, background, drive, tree, View; item customization (0.32): `KINDS`, `customize`, `catalog` |
 | `teka/src/everything.rs` | ~300 | Client of a running Everything (IPC “query 2” over `WM_COPYDATA`): `running`, `query`, `search` (in pages); the other conditions — `search.rs` `run_everything`/`take_candidates` |
+| `teka/src/present.rs` | ~170 | “Compatible window output” (`NavPrefs::gdi_output`): the OpenGL frame is read into memory and shown through GDI instead of `SwapBuffers` (`eframe::PRESENT_HOOK`, patched `vendor/eframe`); turned on before the window is created |
 | `teka/src/shellmenu.rs` | ~350 | The real Windows menu (IContextMenu/2/3 through crate `windows`): for files and the folder background; intercepting Delete/Rename; warming up (`warm_up/warm_ui/warm_types`) |
 | `teka/src/shellwin.rs` | ~600 | “Show in folder” (0.42): Teka's folders registered in IShellWindows — see “Added in 0.38” (0.42 notes) |
 | `teka/src/i18n.rs` | ~250 | Interface languages (0.42): `LANGS`, `t`, `tr!`, `fmt`, `plural_word`, `system_lang`, `decimal_comma` + tests |
