@@ -2,15 +2,25 @@
 
 Ready-made custom themes for Teka 0.49.1 or newer, with background pictures. The pictures are original artwork made for Teka, free to use under the repository's MIT licence.
 
-| Theme | Base | Background picture |
-|---|---|---|
-| Sakura | dark | `sakura.png` (pink dusk with cherry blossoms) |
-| Neon | black (OLED) | `night.png` (night city) |
-| Synthwave | dark | `night.png` (night city) |
-| Sunset | dark | `sunset.png` (mountains at sunset) |
-| Lilac | dark | — |
-| Mint | light | — |
-| Lavender | light | — |
+Click a picture to enlarge it. The file name under it is the theme to import; the picture after “+” is its background.
+
+<table>
+<tr>
+<td width="50%" align="center"><a href="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/sakura.webp"><img src="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/sakura.webp" alt="Sakura theme"></a><br><b>Sakura</b> — dark / темна<br><a href="https://github.com/BaeronGreg/teka/blob/main/themes/sakura.teka-theme.json">sakura.teka-theme.json</a> + <a href="https://github.com/BaeronGreg/teka/blob/main/themes/sakura.png">sakura.png</a></td>
+<td width="50%" align="center"><a href="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/neon.webp"><img src="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/neon.webp" alt="Neon theme"></a><br><b>Neon</b> — black (OLED) / чорна (OLED)<br><a href="https://github.com/BaeronGreg/teka/blob/main/themes/neon.teka-theme.json">neon.teka-theme.json</a> + <a href="https://github.com/BaeronGreg/teka/blob/main/themes/night.png">night.png</a></td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/synthwave.webp"><img src="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/synthwave.webp" alt="Synthwave theme"></a><br><b>Synthwave</b> — dark / темна<br><a href="https://github.com/BaeronGreg/teka/blob/main/themes/synthwave.teka-theme.json">synthwave.teka-theme.json</a> + <a href="https://github.com/BaeronGreg/teka/blob/main/themes/night.png">night.png</a></td>
+<td width="50%" align="center"><a href="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/sunset.webp"><img src="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/sunset.webp" alt="Sunset theme"></a><br><b>Sunset</b> — dark / темна<br><a href="https://github.com/BaeronGreg/teka/blob/main/themes/sunset.teka-theme.json">sunset.teka-theme.json</a> + <a href="https://github.com/BaeronGreg/teka/blob/main/themes/sunset.png">sunset.png</a></td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/lilac.webp"><img src="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/lilac.webp" alt="Lilac theme"></a><br><b>Lilac</b> — dark / темна<br><a href="https://github.com/BaeronGreg/teka/blob/main/themes/lilac.teka-theme.json">lilac.teka-theme.json</a></td>
+<td width="50%" align="center"><a href="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/mint.webp"><img src="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/mint.webp" alt="Mint theme"></a><br><b>Mint</b> — light / світла<br><a href="https://github.com/BaeronGreg/teka/blob/main/themes/mint.teka-theme.json">mint.teka-theme.json</a></td>
+</tr>
+<tr>
+<td width="50%" align="center"><a href="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/lavender.webp"><img src="https://raw.githubusercontent.com/BaeronGreg/teka/main/docs/themes/lavender.webp" alt="Lavender theme"></a><br><b>Lavender</b> — light / світла<br><a href="https://github.com/BaeronGreg/teka/blob/main/themes/lavender.teka-theme.json">lavender.teka-theme.json</a></td>
+</tr>
+</table>
 
 ## Install
 
@@ -26,6 +36,8 @@ Any colour can be changed afterwards; colours you do not change follow the file 
 # Теми для «Теки»
 
 Готові власні теми для «Теки» 0.49.1 і новіших, з фоновими картинками. Картинки — оригінальні, зроблені для «Теки», їх можна використовувати вільно на умовах ліцензії MIT репозиторію.
+
+Зображення всіх тем — [на початку сторінки](#teka-themes): клацніть, щоб збільшити. Під кожним — файл теми, а після «+» — її фонова картинка.
 
 ## Встановлення
 
