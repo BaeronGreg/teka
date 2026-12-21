@@ -230,10 +230,10 @@ impl AttrDlg {
             ui.add_enabled(self.created.0, TextEdit::singleline(&mut self.created.1).desired_width(160.0));
             ui.end_row();
         });
-        ui.label(RichText::new(crate::i18n::t("Формат: дд.мм.рррр гг:хх")).small().color(Color32::from_gray(140)));
+        ui.label(RichText::new(crate::i18n::t("Формат: дд.мм.рррр гг:хх")).small().color(crate::theme::pal().dim));
         ui.checkbox(&mut self.recursive, crate::i18n::t("Також для вмісту вибраних тек"));
         if let Some(e) = &self.err {
-            ui.colored_label(Color32::from_rgb(240, 110, 110), e);
+            ui.colored_label(crate::theme::pal().error, e);
         }
         ui.separator();
         let mut out = None;
@@ -410,10 +410,10 @@ impl SplitDlg {
         });
         let part = self.size.trim().replace(',', ".").parse::<f64>().ok().map(|v| (v * UNITS[self.unit].1 as f64) as u64);
         if let Some(p) = part.filter(|p| *p > 0) {
-            ui.label(RichText::new(crate::tr!("Буде частин: {}  (.001, .002, …)", total.div_ceil(p))).color(Color32::from_gray(160)));
+            ui.label(RichText::new(crate::tr!("Буде частин: {}  (.001, .002, …)", total.div_ceil(p))).color(crate::theme::pal().dim));
         }
         if let Some(e) = &self.err {
-            ui.colored_label(Color32::from_rgb(240, 110, 110), e);
+            ui.colored_label(crate::theme::pal().error, e);
         }
         ui.separator();
         let mut out = None;
@@ -516,7 +516,7 @@ pub fn summary_ui(ui: &mut Ui, rows: &[(String, usize, u64)]) -> Option<String> 
     egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
         egui::Grid::new("types").num_columns(4).striped(true).spacing([16.0, 3.0]).show(ui, |ui| {
             for h in [crate::i18n::t("Тип"), crate::i18n::t("Кількість"), crate::i18n::t("Розмір"), ""] {
-                ui.label(RichText::new(h).color(Color32::from_gray(160)));
+                ui.label(RichText::new(h).color(crate::theme::pal().dim));
             }
             ui.end_row();
             for (t, n, s) in rows {

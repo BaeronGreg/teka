@@ -10,7 +10,7 @@ use eframe::egui::{
     Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui,
 };
 
-use crate::app::{check, mi, nav_btn, Action, accent, BAR_BLUE, BAR_RED, dim};
+use crate::app::{check, mi, nav_btn, Action, accent, BAR_RED, dim};
 use crate::format::FolderFormat;
 use egui_extras::{Column, TableBuilder};
 use crate::icons::Icons;
@@ -213,7 +213,7 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
     });
 
     if is_active && cx.dual {
-        ui.painter().hline(rect.x_range(), rect.top() + 1.0, Stroke::new(2.0_f32, accent()));
+        ui.painter().hline(rect.x_range(), rect.top() + 1.0, Stroke::new(2.0_f32, crate::theme::active_mark()));
     }
 }
 
@@ -304,17 +304,19 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
     let h = 26.0;
     // рядок шляху активної панелі залитий кольором акценту, текст білий
     let active = cx.active == pi && tab.path_edit.is_none();
-    let a = pl.accent;
-    let dark = |c: u8| (c as f32 * 0.62) as u8;
-    let fill = if active { Color32::from_rgb(dark(a.r()), dark(a.g()), dark(a.b())) } else { pl.list_bg };
-    let txt = if active { Color32::WHITE } else { pl.text };
-    let sep = if active { Color32::from_white_alpha(190) } else { dim() };
-    let ghost_c = if active { Color32::from_white_alpha(120) } else { pl.hidden };
-    let hov_fill = if active { Color32::from_white_alpha(38) } else { pl.hover };
-    let hov_line = if active { Color32::from_white_alpha(110) } else { pl.line };
+    let fill = if active { pl.path_active } else { pl.list_bg };
+    // на світлому полі (власна тема) — чорний текст і темні напівпрозорі відтінки
+    let f = pl.path_active;
+    let light = (f.r() as u32 * 299 + f.g() as u32 * 587 + f.b() as u32 * 114) / 1000 > 150;
+    let ink = |a: u8| if light { Color32::from_black_alpha(a) } else { Color32::from_white_alpha(a) };
+    let txt = if active { if light { Color32::BLACK } else { Color32::WHITE } } else { pl.text };
+    let sep = if active { ink(190) } else { dim() };
+    let ghost_c = if active { ink(120) } else { pl.hidden };
+    let hov_fill = if active { ink(38) } else { pl.hover };
+    let hov_line = if active { ink(110) } else { pl.line };
     let frame = Frame::default()
         .fill(fill)
-        .stroke(Stroke::new(1.0_f32, if tab.path_edit.is_some() || active { pl.accent } else { pl.line }))
+        .stroke(Stroke::new(1.0_f32, if tab.path_edit.is_some() { pl.accent } else if active { crate::theme::active_mark() } else { pl.line }))
         .corner_radius(CornerRadius::same(3))
         .inner_margin(Margin::symmetric(4, 0));
     frame.show(ui, |ui| {
@@ -1520,7 +1522,7 @@ fn used_bar(ui: &mut Ui, used: f32, anim: f32, pct: bool) {
     p.rect_filled(br, CornerRadius::ZERO, crate::theme::pal().bar_bg);
     let mut fr = br.shrink(1.0);
     fr.set_width(fr.width() * used.clamp(0.0, 1.0) * anim);
-    p.rect_filled(fr, CornerRadius::ZERO, if used >= 0.88 { BAR_RED } else { BAR_BLUE });
+    p.rect_filled(fr, CornerRadius::ZERO, if used >= 0.88 { BAR_RED } else { crate::theme::pal().bar_fill });
     p.rect_stroke(br, CornerRadius::ZERO, Stroke::new(1.0_f32, crate::theme::pal().bar_border), StrokeKind::Inside);
     if pct && br.width() >= 44.0 {
         // число з тінню: читається і над синім/червоним, і над порожнім тлом (у світлій темі теж)

@@ -58,7 +58,6 @@ use crate::win::{self, folders, DriveInfo, FileOp};
 pub fn accent() -> Color32 {
     crate::theme::pal().accent
 }
-pub const BAR_BLUE: Color32 = Color32::from_rgb(30, 144, 255);
 pub const BAR_RED: Color32 = Color32::from_rgb(235, 85, 85);
 /// Шрифти й базовий стиль «Теки» для окремих вікон поза `App` (установник).
 pub fn base_style(ctx: &egui::Context) {

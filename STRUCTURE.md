@@ -55,7 +55,7 @@ poll_ops (готові завдання черги → журнал, перез�
 | `teka/src/ftp.rs` | ~470 | FTP через WinINet і диспетчер для `sftp://` (`Site.sftp`): `parse` адрес, `list`, `download`, `upload`, `delete`, `mkdir`, `rename`, паролі (пам'ять + Диспетчер облікових даних) + тести (`live` — вручну з `--ignored`) |
 | `teka/src/keys.rs` | ~150 | Перепризначувані клавіші: `COMMANDS` (id, підпис, типово), `combo`, `normalize`, `table`, `binding`, `display` + тест |
 | `teka/src/script.rs` | ~150 | Сценарії власних кнопок («@go», «@copyto»…): `Step`, `parse`, `is_script` + тест |
-| `teka/src/theme.rs` | ~167 | Теми: `Theme`, `ThemeKind` (темна, світла, як у Windows, чорна `Oled` — `is_oled()`, 0.48.1), `ACCENTS`, палітра `Pal` (**`pal()` — усі кольори інтерфейсу**), `apply` |
+| `teka/src/theme.rs` | ~167 | Теми: `Theme`, `ThemeKind` (темна, світла, як у Windows, чорна `Oled`, власна `Custom` — `CustomTheme` з основою й зміненими кольорами за ключами `KEYS`, 0.49; `is_own()` — чорна чи власна; `palette_of` — незмінені поверхні (`SURFACES`) зсуваються на різницю між основою й новим тлом списку, `dim`/`hidden` — за текстом; файл теми `to_file`/`from_file`; збережені теми — `Theme::saved`), `ACCENTS`, палітра `Pal` (**`pal()` — усі кольори інтерфейсу**), `apply` |
 | `teka/src/settings.rs` | ~850 | Вікно «Налаштування»: `TOOLBAR` (id кнопок), `Settings`, `SettingsWin` (`ui` — сторінки 0–5), `SettingsOut` (+ `Export`, `Import`), автоматичні копії — `auto_backup` (період `NavPrefs::backup_days`, однакові не повторює), `set_auto_backup` + щогодинний потік `start_auto_backup`; `CATS` (група, сторінка, слова, номер); сторінки 6–16 — `more_pages`; `reset_page`, `Settings::defaults`, `export_backup/import_backup/backup_dir` + тести | Резервні копії (0.43): `BACKUP_DIR` = «Backups» (стала назва; стару теку перейменовує `backup_dir`), `export_named`, `export_to` (+ `SettingsOut::ExportAs`), `auto_backup(keep, force)` — під час запуску (`init.rs`, раз на 20 год) і перед оновленням (`app/update.rs`), зайві автоматичні — `win::recycle_quiet`.
 | `teka/src/settings/basic.rs` | ~170 | `keys_page` (**Клавіші**, захоплення поєднання), `nav_page` (Запуск і навігація), `backup_page` (17 — скидання й резервна копія) |
 | `teka/src/libarc.rs` | ~430 | RAR/7z/TAR/CAB через `archiveint.dll` (libarchive Windows): `supports`, `items`, `read`, `extract` — в окремому процесі `--arc` (`serve`) |
@@ -90,7 +90,7 @@ poll_ops (готові завдання черги → журнал, перез�
 
 | Файл | Що там |
 |---|---|
-| `app.rs` (~350) | Список модулів `app/`, кольори (`accent()`, `dim()`, `hidden()`, `BAR_BLUE/RED`), **`struct App` і поля** (карта стану); `status`, `visible_panes`, `tab`, `tab_mut`, `cur_dir`, `sel`, `items`; `impl eframe::App` → `ui` (опитування за кадр → `window_body`) |
+| `app.rs` (~350) | Список модулів `app/`, кольори (`accent()`, `dim()`, `hidden()`, `BAR_RED`; заповнення смуги диска — `Pal::bar_fill`), **`struct App` і поля** (карта стану); `status`, `visible_panes`, `tab`, `tab_mut`, `cur_dir`, `sel`, `items`; `impl eframe::App` → `ui` (опитування за кадр → `window_body`) |
 | `app/action.rs` (~265) | `enum Action` (**усі дії**), `enum Dialog`, `ConvForm`, `SelCond`, `DragFiles` (реекспорт `pub use action::*`) |
 | `app/init.rs` (~300) | `App::new` (**запуск: налаштування → поля**), `apply_background`, `finish_welcome`, `save_config` (**поля → teka.json**) |
 | `app/helpers.rs` (~180) | `request_sizes`, `apply_sizes`, `change_fmt` (**будь-яка зміна сортування/стовпців/груп/вигляду**), `rename_one`, `select_pattern`, `sync_watches`, `sync_linked` |
@@ -169,7 +169,7 @@ poll_ops (готові завдання черги → журнал, перез�
 | Новий тип панелі | варіант `Loc` (`pane.rs`: `title/parent/full/to_config`) → гілки в `panel::pane_ui`, `path_bar`, `crumb_menu`, `tabs_bar`, `status_line` → `Tab::load`; приклад — `Loc::Search` |
 | Нове інструмент-вікно (як синхронізація/дублікати) | модуль з `XxxWin::ui(ctx) -> Option<XxxOut>` + поле `Option<XxxWin>` в `App` + обробка в `update` + блок у `handle_keys` і зняття фокусу |
 | Пункт правого кліку | `ctxmenu.rs` (відповідний `*_items`); правий клік у list.rs/panel.rs/tree.rs лише кладе `Action::ContextMenu(pane, MenuTarget)`; обробка — гілка `ContextMenu` в `app/act_files.rs` (після побудови — `ctxmenu::customize`). Новий пункт з'явиться на сторінці налаштувань сам (`catalog`), якщо він є хоча б в одному зразку виділення |
-| Колір / нову тему | `theme.rs` (`Pal` + `palette`), використання — `crate::theme::pal().поле` |
+| Колір / нову тему | `theme.rs` (`Pal` + `base`; новий колір — поле `Pal`, усі гілки `base`, `KEYS` (лише дописувати), `get_mut`; редактор — `SettingsWin::custom_theme_ui`), використання — `crate::theme::pal().поле` |
 | Кнопку панелі інструментів | `settings::TOOLBAR` (id+підпис) і масив `buttons`/`toggles` в `App::toolbar` |
 | Нове налаштування у вікні «Налаштування» | поле `settings::Settings` + сторінка в `SettingsWin::ui` + поле `Config` + обробка `SettingsOut::Changed` в `App::update` |
 | Аргумент командного рядка | `main.rs` (до `win::init`), шляхи → `App::new(…, startup)` → `poll_inbox` |

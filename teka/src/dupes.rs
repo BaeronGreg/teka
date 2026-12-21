@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use eframe::egui::{self, Align, Color32, Layout, RichText, TextEdit};
+use eframe::egui::{self, Align, Layout, RichText, TextEdit};
 use egui_extras::{Column, TableBuilder};
 
 use crate::model::{fmt_size, fmt_time, plural, ATTR_DIRECTORY, ATTR_HIDDEN, ATTR_SYSTEM};
@@ -522,7 +522,7 @@ impl DupWin {
                     ui.label(crate::tr!("Груп: {} · файлів: {} · можна звільнити: {}", self.groups.len(), files, fmt_size(wasted)));
                 }
                 if let Some(e) = &err {
-                    ui.colored_label(Color32::from_rgb(240, 110, 110), e);
+                    ui.colored_label(crate::theme::pal().error, e);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button(crate::i18n::t("Закрити")).clicked() {
@@ -534,7 +534,7 @@ impl DupWin {
                         let txt = crate::tr!("🗑 Позначені в Кошик ({}, {})", marked.len(), fmt_size(msize));
                         let r = ui.add_enabled(!marked.is_empty() && !all_in_group && !busy, crate::menuicons::gbutton(ui, &txt));
                         if all_in_group {
-                            crate::menuicons::glabel(ui, crate::i18n::t("⚠ у якійсь групі позначено всі файли"), Some(Color32::from_rgb(240, 200, 120)), |t| RichText::new(t));
+                            crate::menuicons::glabel(ui, crate::i18n::t("⚠ у якійсь групі позначено всі файли"), Some(crate::theme::pal().status), |t| RichText::new(t));
                         }
                         if r.clicked() {
                             let slot: Arc<Mutex<Option<Result<usize, String>>>> = Arc::default();
@@ -579,7 +579,7 @@ impl DupWin {
             .header(22.0, |mut h| {
                 for t in ["", crate::i18n::t("Файл"), crate::i18n::t("Розмір"), crate::i18n::t("Змінено")] {
                     h.col(|ui| {
-                        ui.label(RichText::new(t).color(Color32::from_gray(160)));
+                        ui.label(RichText::new(t).color(crate::theme::pal().dim));
                     });
                 }
             })
@@ -607,7 +607,7 @@ impl DupWin {
                             });
                             row.col(|ui| {
                                 let shown = f.path.strip_prefix(&root).map(|p| format!(".\\{}", p.display())).unwrap_or_else(|_| f.path.display().to_string());
-                                let c = if f.marked { Color32::from_rgb(240, 130, 130) } else { ui.visuals().text_color() };
+                                let c = if f.marked { crate::theme::pal().error } else { ui.visuals().text_color() };
                                 let r = ui.add(egui::Label::new(RichText::new(shown).color(c)).truncate().sense(egui::Sense::click()));
                                 if r.double_clicked() {
                                     let _ = crate::win::open(&f.path);
@@ -631,7 +631,7 @@ impl DupWin {
                                 ui.label(fmt_size(f.size));
                             });
                             row.col(|ui| {
-                                ui.label(RichText::new(fmt_time(f.mtime)).color(Color32::from_gray(170)));
+                                ui.label(RichText::new(fmt_time(f.mtime)).color(crate::theme::pal().dim));
                             });
                         }
                     }

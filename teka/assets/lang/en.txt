@@ -4518,3 +4518,125 @@ uk: Автоматичні копії — файли «teka-auto-…»; робл
 en: Automatic backups are “teka-auto-…” files; one is also made before an update, but only when the settings have changed. Older ones beyond the set number go to the Recycle Bin. Manual backups are never deleted.
 uk: Чорна (OLED)
 en: Black (OLED)
+
+uk: Власна
+en: Custom
+
+uk: Власна тема
+en: Custom theme
+
+uk: Почати з теми:
+en: Start from theme:
+
+uk: Скинути всі кольори до цієї теми
+en: Reset all colours to this theme
+
+uk: Кольори застосовуються кнопкою «Застосувати» чи «OK». Змінені кольори позначено ●; правий клік по кольору повертає колір основи.
+en: Colours take effect with “Apply” or “OK”. Changed colours are marked ●; right-click a colour to return it to the base theme’s.
+
+
+
+uk: Тема «Теки»
+en: Teka theme
+
+uk: Зберегти тему
+en: Save theme
+
+uk: Відкрити тему
+en: Open theme
+
+uk: Не вдалося зберегти: {}
+en: Could not save: {}
+
+uk: Збережено: {}
+en: Saved: {}
+
+uk: Відкрито: {}
+en: Opened: {}
+
+uk: Це не файл теми «Теки».
+en: This is not a Teka theme file.
+
+uk: Тло списку файлів
+en: File list background
+
+uk: Смуги рядків і групи
+en: Row stripes and groups
+
+uk: Тло дерева тек
+en: Folder tree background
+
+uk: Тло вікна
+en: Window background
+
+uk: Панель інструментів
+en: Toolbar
+
+uk: Смуга вкладок
+en: Tab strip
+
+uk: Рядок шляху
+en: Path bar
+
+uk: Рядок шляху активної панелі
+en: Active pane path bar
+
+uk: Тло діалогів і меню
+en: Dialog and menu background
+
+uk: Тло полів введення
+en: Input field background
+
+uk: Кнопки
+en: Buttons
+
+uk: Прапорці, перемикачі, повзунки
+en: Check boxes, radio buttons, sliders
+
+uk: Підсвітка під курсором
+en: Hover highlight
+
+uk: Лінії й межі
+en: Lines and borders
+
+uk: Другорядний текст
+en: Secondary text
+
+uk: Смуга заповнення диска
+en: Drive usage bar
+
+uk: Помилки
+en: Errors
+
+uk: Попередження
+en: Warnings
+
+uk: Заголовок вікна
+en: Window title bar
+
+uk: Збережені:
+en: Saved:
+
+uk: Без назви
+en: Untitled
+
+uk: Прибрати зі збережених
+en: Remove from saved
+
+uk: Додати до збережених (тема з такою ж назвою замінюється)
+en: Add to saved themes (a theme with the same name is replaced)
+
+uk: Тему збережено. Вона лишиться в списку, навіть якщо змінити кольори далі.
+en: Theme saved. It stays in the list even if you keep changing the colours.
+
+uk: Експортувати у файл…
+en: Export to file…
+
+uk: Імпортувати з файлу…
+en: Import from file…
+
+uk: Поле шляху активної панелі
+en: Active pane path field
+
+uk: Заповнення диска
+en: Drive usage fill

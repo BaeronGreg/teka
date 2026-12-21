@@ -4518,3 +4518,125 @@ uk: Автоматичні копії — файли «teka-auto-…»; робл
 fr: Les sauvegardes automatiques sont des fichiers « teka-auto-… » ; une est aussi créée avant une mise à jour, mais seulement si les paramètres ont changé. Les plus anciennes au-delà du nombre choisi vont à la Corbeille. Les sauvegardes manuelles ne sont jamais supprimées.
 uk: Чорна (OLED)
 fr: Noir (OLED)
+
+uk: Власна
+fr: Personnalisé
+
+uk: Власна тема
+fr: Thème personnalisé
+
+uk: Почати з теми:
+fr: Partir du thème :
+
+uk: Скинути всі кольори до цієї теми
+fr: Réinitialiser toutes les couleurs sur ce thème
+
+uk: Кольори застосовуються кнопкою «Застосувати» чи «OK». Змінені кольори позначено ●; правий клік по кольору повертає колір основи.
+fr: Les couleurs s’appliquent avec « Appliquer » ou « OK ». Les couleurs modifiées sont marquées ● ; un clic droit sur une couleur rétablit celle du thème de base.
+
+
+
+uk: Тема «Теки»
+fr: Thème Teka
+
+uk: Зберегти тему
+fr: Enregistrer le thème
+
+uk: Відкрити тему
+fr: Ouvrir un thème
+
+uk: Не вдалося зберегти: {}
+fr: Échec de l’enregistrement : {}
+
+uk: Збережено: {}
+fr: Enregistré : {}
+
+uk: Відкрито: {}
+fr: Ouvert : {}
+
+uk: Це не файл теми «Теки».
+fr: Ce n’est pas un fichier de thème Teka.
+
+uk: Тло списку файлів
+fr: Fond de la liste de fichiers
+
+uk: Смуги рядків і групи
+fr: Bandes de lignes et groupes
+
+uk: Тло дерева тек
+fr: Fond de l’arborescence
+
+uk: Тло вікна
+fr: Fond de la fenêtre
+
+uk: Панель інструментів
+fr: Barre d’outils
+
+uk: Смуга вкладок
+fr: Barre d’onglets
+
+uk: Рядок шляху
+fr: Barre de chemin
+
+uk: Рядок шляху активної панелі
+fr: Barre de chemin du volet actif
+
+uk: Тло діалогів і меню
+fr: Fond des dialogues et menus
+
+uk: Тло полів введення
+fr: Fond des champs de saisie
+
+uk: Кнопки
+fr: Boutons
+
+uk: Прапорці, перемикачі, повзунки
+fr: Cases à cocher, boutons radio, curseurs
+
+uk: Підсвітка під курсором
+fr: Surbrillance au survol
+
+uk: Лінії й межі
+fr: Lignes et bordures
+
+uk: Другорядний текст
+fr: Texte secondaire
+
+uk: Смуга заповнення диска
+fr: Barre d’occupation du lecteur
+
+uk: Помилки
+fr: Erreurs
+
+uk: Попередження
+fr: Avertissements
+
+uk: Заголовок вікна
+fr: Barre de titre de la fenêtre
+
+uk: Збережені:
+fr: Enregistrés :
+
+uk: Без назви
+fr: Sans nom
+
+uk: Прибрати зі збережених
+fr: Retirer des enregistrés
+
+uk: Додати до збережених (тема з такою ж назвою замінюється)
+fr: Ajouter aux thèmes enregistrés (un thème du même nom est remplacé)
+
+uk: Тему збережено. Вона лишиться в списку, навіть якщо змінити кольори далі.
+fr: Thème enregistré. Il reste dans la liste même si vous continuez à modifier les couleurs.
+
+uk: Експортувати у файл…
+fr: Exporter vers un fichier…
+
+uk: Імпортувати з файлу…
+fr: Importer depuis un fichier…
+
+uk: Поле шляху активної панелі
+fr: Champ de chemin du volet actif
+
+uk: Заповнення диска
+fr: Remplissage du lecteur

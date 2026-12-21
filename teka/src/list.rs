@@ -323,7 +323,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                 if on {
                                     let c = r.center();
                                     let pts = vec![pos2(c.x - 4.0, c.y), pos2(c.x - 1.0, c.y + 3.0), pos2(c.x + 4.5, c.y - 3.5)];
-                                    ui.painter().add(egui::Shape::line(pts, Stroke::new(2.0_f32, Color32::WHITE)));
+                                    ui.painter().add(egui::Shape::line(pts, Stroke::new(2.0_f32, crate::theme::on_accent())));
                                 }
                             });
                         }

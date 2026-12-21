@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Instant, SystemTime};
 
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 
 use crate::win::{self, FileOp};
 
@@ -384,7 +384,7 @@ impl Jobs {
                     if e.undo.is_some() && !e.undone && ui.add(crate::menuicons::gbutton(ui, crate::i18n::t("↶ Скасувати")).small()).clicked() {
                         out = Some(JobsOut::Undo(i));
                     }
-                    let red = Color32::from_rgb(230, 100, 100);
+                    let red = crate::theme::pal().error;
                     let (g, gc, t) = match &e.ok {
                         Ok(()) if e.undone => ("↶", pal.dim, RichText::new(e.title.clone()).color(pal.dim)),
                         Ok(()) => ("✔", ui.visuals().text_color(), RichText::new(e.title.clone())),

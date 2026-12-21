@@ -59,8 +59,9 @@ pub struct PreviewHost {
 /// Кольори підкладки (COLORREF: 0x00BBGGRR): тло переглядача й текст теми.
 fn host_colors() -> (u32, u32) {
     let rgb = |c: eframe::egui::Color32| c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16;
-    if crate::theme::is_oled() {
-        (rgb(eframe::egui::Color32::BLACK), rgb(eframe::egui::Color32::from_gray(220)))
+    if crate::theme::is_own() {
+        let p = crate::theme::pal();
+        (rgb(p.list_bg), rgb(p.text))
     } else if crate::theme::is_dark() {
         (rgb(eframe::egui::Color32::from_gray(24)), rgb(eframe::egui::Color32::from_gray(220)))
     } else {
@@ -76,8 +77,10 @@ unsafe extern "system" fn host_proc(h: HWND, m: u32, wp: windows::Win32::Foundat
 fn host_class() -> Vec<u16> {
     use std::sync::Mutex;
     static DONE: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    let name = if crate::theme::is_oled() {
-        "TekaPreviewHostOled"
+    // чорна й власна теми — клас на кожен колір тла (пензель класу сталий)
+    let own = format!("TekaPreviewHost{:06x}", host_colors().0);
+    let name = if crate::theme::is_own() {
+        own.as_str()
     } else if crate::theme::is_dark() {
         "TekaPreviewHostDark"
     } else {

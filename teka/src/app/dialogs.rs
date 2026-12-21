@@ -151,7 +151,7 @@ impl App {
                                     ui.horizontal(|ui| {
                                         ui.label(RichText::new(text).size(14.0));
                                         if let Some(m) = mark {
-                                            ui.label(RichText::new(m).small().strong().color(Color32::WHITE).background_color(pl.accent));
+                                            ui.label(RichText::new(m).small().strong().color(crate::theme::on_accent()).background_color(pl.accent));
                                         }
                                     });
                                 };
@@ -260,7 +260,7 @@ impl App {
                 if ui.button(crate::i18n::t("Ні")).clicked() {
                     answer = Some(false);
                 }
-                let yes = egui::Button::new(RichText::new(crate::i18n::t("Так")).color(Color32::WHITE).strong()).fill(if *danger { pl.error } else { pl.accent });
+                let yes = egui::Button::new(RichText::new(crate::i18n::t("Так")).color(if *danger { Color32::WHITE } else { crate::theme::on_accent() }).strong()).fill(if *danger { pl.error } else { pl.accent });
                 if ui.add(yes).clicked() {
                     answer = Some(true);
                 }
@@ -882,7 +882,7 @@ impl App {
                     }
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.48.1" } else { "Teka 0.48.1" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.49" } else { "Teka 0.49" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));

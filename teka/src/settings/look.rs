@@ -121,10 +121,10 @@ fn marked(ui: &mut Ui, on: bool, text: &str, add: impl FnOnce(&mut Ui, RichText)
         if on {
             v.bg_fill = pl.accent;
             v.bg_stroke = Stroke::new(1.0_f32, pl.accent);
-            v.fg_stroke = Stroke::new(2.0_f32, Color32::WHITE);
+            v.fg_stroke = Stroke::new(2.0_f32, crate::theme::on_accent());
         } else {
             // у чорній темі тло списків — чорне, і порожній кружечок зливався б з вікном
-            v.bg_fill = if crate::theme::is_oled() { pl.bar_bg } else { pl.list_bg };
+            v.bg_fill = if crate::theme::is_own() { pl.control } else { pl.list_bg };
             v.bg_stroke = Stroke::new(1.0_f32, pl.hidden);
         }
     }
@@ -138,7 +138,7 @@ fn marked(ui: &mut Ui, on: bool, text: &str, add: impl FnOnce(&mut Ui, RichText)
 
 /// Вибір теми: кружечок зафарбований кольором самої теми (темна — темно-сірий, світла — білий,
 /// як у Windows — навпіл, чорна — чорний); вибрана тема — товстий обідок кольору акценту.
-pub fn theme_radio(ui: &mut Ui, cur: &mut crate::theme::ThemeKind, val: crate::theme::ThemeKind, text: &str) -> Response {
+pub fn theme_radio(ui: &mut Ui, cur: &mut crate::theme::ThemeKind, val: crate::theme::ThemeKind, text: &str, fill: Color32) -> Response {
     use crate::theme::ThemeKind;
     let pl = crate::theme::pal();
     let on = *cur == val;
@@ -159,15 +159,6 @@ pub fn theme_radio(ui: &mut Ui, cur: &mut crate::theme::ThemeKind, val: crate::t
     let light = Color32::from_gray(245);
     let p = ui.painter();
     match val {
-        ThemeKind::Dark => {
-            p.circle_filled(c, rad, dark);
-        }
-        ThemeKind::Light => {
-            p.circle_filled(c, rad, light);
-        }
-        ThemeKind::Oled => {
-            p.circle_filled(c, rad, Color32::BLACK);
-        }
         ThemeKind::System => {
             // ліва половина темна, права світла
             p.circle_filled(c, rad, dark);
@@ -178,6 +169,9 @@ pub fn theme_radio(ui: &mut Ui, cur: &mut crate::theme::ThemeKind, val: crate::t
                 })
                 .collect();
             p.add(egui::Shape::convex_polygon(pts, light, Stroke::NONE));
+        }
+        _ => {
+            p.circle_filled(c, rad, fill);
         }
     }
     let ring = if on {

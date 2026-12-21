@@ -672,7 +672,7 @@ impl SyncWin {
             .header(22.0, |mut h| {
                 for t in [crate::i18n::t("Шлях"), crate::i18n::t("Ліворуч"), crate::i18n::t("Дія"), crate::i18n::t("Праворуч")] {
                     h.col(|ui| {
-                        ui.label(RichText::new(t).color(Color32::from_gray(160)));
+                        ui.label(RichText::new(t).color(crate::theme::pal().dim));
                     });
                 }
             })
@@ -682,8 +682,8 @@ impl SyncWin {
                     let (icon, color) = match it.kind {
                         DiffKind::OnlyLeft => ("➕", Color32::from_rgb(120, 190, 255)),
                         DiffKind::OnlyRight => ("➕", Color32::from_rgb(200, 150, 255)),
-                        DiffKind::LeftNewer | DiffKind::RightNewer => ("✎", Color32::from_rgb(240, 200, 120)),
-                        DiffKind::Conflict => ("⚠", Color32::from_rgb(240, 110, 110)),
+                        DiffKind::LeftNewer | DiffKind::RightNewer => ("✎", crate::theme::pal().status),
+                        DiffKind::Conflict => ("⚠", crate::theme::pal().error),
                     };
                     let is_dir = it.left.as_ref().or(it.right.as_ref()).is_some_and(|m| m.is_dir);
                     let rel = format!("{}{}", it.rel.display(), if is_dir { "\\" } else { "" });
@@ -702,10 +702,10 @@ impl SyncWin {
                         ui.add(egui::Label::new(RichText::new(rel).color(color)).truncate()).on_hover_text(tip);
                     });
                     let side = |m: &Option<Meta>, newer: bool| match m {
-                        None => RichText::new("—").color(Color32::from_gray(110)),
+                        None => RichText::new("—").color(crate::theme::pal().hidden),
                         Some(m) => {
                             let s = if m.is_dir { fmt_time(m.mtime) } else { format!("{}  {}", fmt_size(m.size), fmt_time(m.mtime)) };
-                            if newer { RichText::new(s).strong() } else { RichText::new(s).color(Color32::from_gray(170)) }
+                            if newer { RichText::new(s).strong() } else { RichText::new(s).color(crate::theme::pal().dim) }
                         }
                     };
                     let (ln, rn) = (it.kind == DiffKind::LeftNewer, it.kind == DiffKind::RightNewer);
@@ -714,11 +714,11 @@ impl SyncWin {
                     });
                     row.col(|ui| {
                         let (txt, c) = match it.action {
-                            SyncAction::Skip => (crate::i18n::t("пропустити"), Color32::from_gray(140)),
+                            SyncAction::Skip => (crate::i18n::t("пропустити"), crate::theme::pal().dim),
                             SyncAction::ToRight => ("  ───▶  ", Color32::from_rgb(110, 210, 130)),
                             SyncAction::ToLeft => ("  ◀───  ", Color32::from_rgb(110, 210, 130)),
-                            SyncAction::DeleteRight => (crate::i18n::t("🗑 праворуч"), Color32::from_rgb(240, 110, 110)),
-                            SyncAction::DeleteLeft => (crate::i18n::t("🗑 ліворуч"), Color32::from_rgb(240, 110, 110)),
+                            SyncAction::DeleteRight => (crate::i18n::t("🗑 праворуч"), crate::theme::pal().error),
+                            SyncAction::DeleteLeft => (crate::i18n::t("🗑 ліворуч"), crate::theme::pal().error),
                         };
                         let r = ui.add(crate::menuicons::gbutton_c(ui, txt, Some(c)).min_size(egui::vec2(100.0, 18.0)));
                         if r.clicked() {

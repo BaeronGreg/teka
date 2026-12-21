@@ -4518,3 +4518,125 @@ uk: Автоматичні копії — файли «teka-auto-…»; робл
 es: Las copias automáticas son archivos «teka-auto-…»; también se crea una antes de actualizar, pero solo si la configuración ha cambiado. Las más antiguas que superen el número indicado van a la Papelera. Las copias manuales nunca se eliminan.
 uk: Чорна (OLED)
 es: Negro (OLED)
+
+uk: Власна
+es: Personalizado
+
+uk: Власна тема
+es: Tema personalizado
+
+uk: Почати з теми:
+es: Partir del tema:
+
+uk: Скинути всі кольори до цієї теми
+es: Restablecer todos los colores a este tema
+
+uk: Кольори застосовуються кнопкою «Застосувати» чи «OK». Змінені кольори позначено ●; правий клік по кольору повертає колір основи.
+es: Los colores se aplican con «Aplicar» u «OK». Los colores cambiados se marcan con ●; clic derecho en un color lo devuelve al del tema base.
+
+
+
+uk: Тема «Теки»
+es: Tema de Teka
+
+uk: Зберегти тему
+es: Guardar tema
+
+uk: Відкрити тему
+es: Abrir tema
+
+uk: Не вдалося зберегти: {}
+es: No se pudo guardar: {}
+
+uk: Збережено: {}
+es: Guardado: {}
+
+uk: Відкрито: {}
+es: Abierto: {}
+
+uk: Це не файл теми «Теки».
+es: Esto no es un archivo de tema de Teka.
+
+uk: Тло списку файлів
+es: Fondo de la lista de archivos
+
+uk: Смуги рядків і групи
+es: Franjas de filas y grupos
+
+uk: Тло дерева тек
+es: Fondo del árbol de carpetas
+
+uk: Тло вікна
+es: Fondo de la ventana
+
+uk: Панель інструментів
+es: Barra de herramientas
+
+uk: Смуга вкладок
+es: Barra de pestañas
+
+uk: Рядок шляху
+es: Barra de ruta
+
+uk: Рядок шляху активної панелі
+es: Barra de ruta del panel activo
+
+uk: Тло діалогів і меню
+es: Fondo de diálogos y menús
+
+uk: Тло полів введення
+es: Fondo de los campos de texto
+
+uk: Кнопки
+es: Botones
+
+uk: Прапорці, перемикачі, повзунки
+es: Casillas, botones de opción, controles deslizantes
+
+uk: Підсвітка під курсором
+es: Resaltado bajo el cursor
+
+uk: Лінії й межі
+es: Líneas y bordes
+
+uk: Другорядний текст
+es: Texto secundario
+
+uk: Смуга заповнення диска
+es: Barra de uso de la unidad
+
+uk: Помилки
+es: Errores
+
+uk: Попередження
+es: Advertencias
+
+uk: Заголовок вікна
+es: Barra de título de la ventana
+
+uk: Збережені:
+es: Guardados:
+
+uk: Без назви
+es: Sin nombre
+
+uk: Прибрати зі збережених
+es: Quitar de guardados
+
+uk: Додати до збережених (тема з такою ж назвою замінюється)
+es: Añadir a guardados (un tema con el mismo nombre se reemplaza)
+
+uk: Тему збережено. Вона лишиться в списку, навіть якщо змінити кольори далі.
+es: Tema guardado. Seguirá en la lista aunque sigas cambiando los colores.
+
+uk: Експортувати у файл…
+es: Exportar a archivo…
+
+uk: Імпортувати з файлу…
+es: Importar desde archivo…
+
+uk: Поле шляху активної панелі
+es: Campo de ruta del panel activo
+
+uk: Заповнення диска
+es: Relleno de uso de la unidad

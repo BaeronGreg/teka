@@ -2,6 +2,9 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.49
+- **Custom theme** (Settings → Interface → Themes and accent → “Custom”): start from the dark, light or black theme and change any of 24 colours — file list, folder tree, window title bar (Windows 11), active path field, drive usage bars, panels, path bar, dialogs, buttons, selection, text, errors and more. “Save theme” keeps it in the list of saved themes (with its accent colour) — switch between them with one click. “Export to file…” writes a small JSON file with all colours, “Import from file…” loads one and adds it to the saved themes, so themes can be shared. Change only the file list background and all panels, dialogs, menus and buttons take on its tint; change the text colour and secondary text follows. The “Active pane path field” colour also sets the line above the active pane and the field border, so the active pane can be marked without the accent colour. A right-click on a colour returns it to the base theme's. Grey, error and warning text in the sync, duplicate finder and tool windows now follows the theme too, and text on accent-coloured buttons turns black on a light accent.
+
 ### What's new in 0.48.1
 - **Black (OLED) theme**: Settings → Interface → Themes and accent → “Black (OLED)”. File lists, the folder tree and the photo viewer background are pure black, panels and borders only slightly lighter. The theme choices now show each theme's own colour in their circles.
 - **The folder tree no longer slows down on big folders.** When a folder with thousands of subfolders is expanded (for example `AppData\Local\Temp`), the tree only processes the rows in view; before, every mouse move redrew the window slowly (6 times slower with 2000 subfolders).

@@ -4518,3 +4518,125 @@ uk: Автоматичні копії — файли «teka-auto-…»; робл
 pl: Kopie automatyczne to pliki „teka-auto-…”; jedna powstaje też przed aktualizacją, ale tylko gdy ustawienia się zmieniły. Starsze ponad wskazaną liczbę trafiają do Kosza. Kopie ręczne nigdy nie są usuwane.
 uk: Чорна (OLED)
 pl: Czarny (OLED)
+
+uk: Власна
+pl: Własny
+
+uk: Власна тема
+pl: Własny motyw
+
+uk: Почати з теми:
+pl: Zacznij od motywu:
+
+uk: Скинути всі кольори до цієї теми
+pl: Przywróć wszystkie kolory tego motywu
+
+uk: Кольори застосовуються кнопкою «Застосувати» чи «OK». Змінені кольори позначено ●; правий клік по кольору повертає колір основи.
+pl: Kolory działają po „Zastosuj” lub „OK”. Zmienione kolory są oznaczone ●; prawy klik na kolorze przywraca kolor motywu bazowego.
+
+
+
+uk: Тема «Теки»
+pl: Motyw Teka
+
+uk: Зберегти тему
+pl: Zapisz motyw
+
+uk: Відкрити тему
+pl: Otwórz motyw
+
+uk: Не вдалося зберегти: {}
+pl: Nie udało się zapisać: {}
+
+uk: Збережено: {}
+pl: Zapisano: {}
+
+uk: Відкрито: {}
+pl: Otwarto: {}
+
+uk: Це не файл теми «Теки».
+pl: To nie jest plik motywu Teka.
+
+uk: Тло списку файлів
+pl: Tło listy plików
+
+uk: Смуги рядків і групи
+pl: Paski wierszy i grupy
+
+uk: Тло дерева тек
+pl: Tło drzewa folderów
+
+uk: Тло вікна
+pl: Tło okna
+
+uk: Панель інструментів
+pl: Pasek narzędzi
+
+uk: Смуга вкладок
+pl: Pasek kart
+
+uk: Рядок шляху
+pl: Pasek ścieżki
+
+uk: Рядок шляху активної панелі
+pl: Pasek ścieżki aktywnego panelu
+
+uk: Тло діалогів і меню
+pl: Tło okien dialogowych i menu
+
+uk: Тло полів введення
+pl: Tło pól tekstowych
+
+uk: Кнопки
+pl: Przyciski
+
+uk: Прапорці, перемикачі, повзунки
+pl: Pola wyboru, przełączniki, suwaki
+
+uk: Підсвітка під курсором
+pl: Podświetlenie pod kursorem
+
+uk: Лінії й межі
+pl: Linie i obramowania
+
+uk: Другорядний текст
+pl: Tekst drugorzędny
+
+uk: Смуга заповнення диска
+pl: Pasek zajętości dysku
+
+uk: Помилки
+pl: Błędy
+
+uk: Попередження
+pl: Ostrzeżenia
+
+uk: Заголовок вікна
+pl: Pasek tytułu okna
+
+uk: Збережені:
+pl: Zapisane:
+
+uk: Без назви
+pl: Bez nazwy
+
+uk: Прибрати зі збережених
+pl: Usuń z zapisanych
+
+uk: Додати до збережених (тема з такою ж назвою замінюється)
+pl: Dodaj do zapisanych (motyw o tej samej nazwie zostanie zastąpiony)
+
+uk: Тему збережено. Вона лишиться в списку, навіть якщо змінити кольори далі.
+pl: Motyw zapisany. Zostanie na liście, nawet jeśli dalej zmienisz kolory.
+
+uk: Експортувати у файл…
+pl: Eksportuj do pliku…
+
+uk: Імпортувати з файлу…
+pl: Importuj z pliku…
+
+uk: Поле шляху активної панелі
+pl: Pole ścieżki aktywnego panelu
+
+uk: Заповнення диска
+pl: Wypełnienie dysku

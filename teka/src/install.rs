@@ -499,7 +499,7 @@ impl eframe::App for Setup {
                                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                                 }
                                 let label = if self.old.is_some() { crate::i18n::t("Оновити") } else { crate::i18n::t("Встановити") };
-                                let b = egui::Button::new(RichText::new(label).color(egui::Color32::WHITE).strong()).fill(pl.accent);
+                                let b = egui::Button::new(RichText::new(label).color(crate::theme::on_accent()).strong()).fill(pl.accent);
                                 if ui.add(b).clicked() {
                                     self.install();
                                 }
@@ -520,7 +520,7 @@ impl eframe::App for Setup {
                     ui.checkbox(&mut self.launch, crate::i18n::t("Запустити «Теку» зараз"));
                     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let b = egui::Button::new(RichText::new(crate::i18n::t("Готово")).color(egui::Color32::WHITE).strong()).fill(pl.accent);
+                            let b = egui::Button::new(RichText::new(crate::i18n::t("Готово")).color(crate::theme::on_accent()).strong()).fill(pl.accent);
                             if ui.add(b).clicked() {
                                 if self.launch {
                                     let _ = std::process::Command::new(&exe).spawn();

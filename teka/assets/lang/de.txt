@@ -4518,3 +4518,125 @@ uk: Автоматичні копії — файли «teka-auto-…»; робл
 de: Automatische Sicherungen sind „teka-auto-…“-Dateien; vor einem Update wird ebenfalls eine erstellt, aber nur wenn sich die Einstellungen geändert haben. Ältere über die festgelegte Anzahl hinaus kommen in den Papierkorb. Manuelle Sicherungen werden nie gelöscht.
 uk: Чорна (OLED)
 de: Schwarz (OLED)
+
+uk: Власна
+de: Benutzerdefiniert
+
+uk: Власна тема
+de: Eigenes Design
+
+uk: Почати з теми:
+de: Ausgehend von:
+
+uk: Скинути всі кольори до цієї теми
+de: Alle Farben auf dieses Design zurücksetzen
+
+uk: Кольори застосовуються кнопкою «Застосувати» чи «OK». Змінені кольори позначено ●; правий клік по кольору повертає колір основи.
+de: Farben werden mit „Übernehmen“ oder „OK“ wirksam. Geänderte Farben sind mit ● markiert; Rechtsklick auf eine Farbe stellt die des Grunddesigns wieder her.
+
+
+
+uk: Тема «Теки»
+de: Teka-Design
+
+uk: Зберегти тему
+de: Design speichern
+
+uk: Відкрити тему
+de: Design öffnen
+
+uk: Не вдалося зберегти: {}
+de: Speichern fehlgeschlagen: {}
+
+uk: Збережено: {}
+de: Gespeichert: {}
+
+uk: Відкрито: {}
+de: Geöffnet: {}
+
+uk: Це не файл теми «Теки».
+de: Dies ist keine Teka-Designdatei.
+
+uk: Тло списку файлів
+de: Hintergrund der Dateiliste
+
+uk: Смуги рядків і групи
+de: Zeilenstreifen und Gruppen
+
+uk: Тло дерева тек
+de: Hintergrund des Ordnerbaums
+
+uk: Тло вікна
+de: Fensterhintergrund
+
+uk: Панель інструментів
+de: Symbolleiste
+
+uk: Смуга вкладок
+de: Registerleiste
+
+uk: Рядок шляху
+de: Pfadleiste
+
+uk: Рядок шляху активної панелі
+de: Pfadleiste des aktiven Bereichs
+
+uk: Тло діалогів і меню
+de: Hintergrund von Dialogen und Menüs
+
+uk: Тло полів введення
+de: Hintergrund von Eingabefeldern
+
+uk: Кнопки
+de: Schaltflächen
+
+uk: Прапорці, перемикачі, повзунки
+de: Kontrollkästchen, Optionsfelder, Schieberegler
+
+uk: Підсвітка під курсором
+de: Hervorhebung unter dem Zeiger
+
+uk: Лінії й межі
+de: Linien und Rahmen
+
+uk: Другорядний текст
+de: Nebentext
+
+uk: Смуга заповнення диска
+de: Belegungsbalken des Laufwerks
+
+uk: Помилки
+de: Fehler
+
+uk: Попередження
+de: Warnungen
+
+uk: Заголовок вікна
+de: Titelleiste des Fensters
+
+uk: Збережені:
+de: Gespeichert:
+
+uk: Без назви
+de: Ohne Namen
+
+uk: Прибрати зі збережених
+de: Aus den gespeicherten entfernen
+
+uk: Додати до збережених (тема з такою ж назвою замінюється)
+de: Zu den gespeicherten hinzufügen (ein Design mit gleichem Namen wird ersetzt)
+
+uk: Тему збережено. Вона лишиться в списку, навіть якщо змінити кольори далі.
+de: Design gespeichert. Es bleibt in der Liste, auch wenn Sie die Farben weiter ändern.
+
+uk: Експортувати у файл…
+de: In Datei exportieren…
+
+uk: Імпортувати з файлу…
+de: Aus Datei importieren…
+
+uk: Поле шляху активної панелі
+de: Pfadfeld des aktiven Bereichs
+
+uk: Заповнення диска
+de: Belegung des Laufwerks

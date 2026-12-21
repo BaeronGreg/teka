@@ -276,8 +276,19 @@ pub fn set_dark_menus(dark: bool) {
 pub fn set_dark_titlebar(hwnd: *mut c_void, dark: bool) {
     use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
     let v: i32 = dark as i32;
+    // колір заголовка (Windows 11, атрибути 35 і 36): у чорній і власній темах — з палітри,
+    // в інших — системний (0xFFFFFFFF). Windows 10 ці атрибути пропускає.
+    let (cap, txt) = if crate::theme::is_own() {
+        let p = crate::theme::pal();
+        let c = |c: eframe::egui::Color32| c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16;
+        (c(p.title), c(p.text))
+    } else {
+        (0xFFFF_FFFF, 0xFFFF_FFFF)
+    };
     unsafe {
         DwmSetWindowAttribute(hwnd as _, 20, &v as *const i32 as *const c_void, 4);
+        DwmSetWindowAttribute(hwnd as _, 35, &cap as *const u32 as *const c_void, 4);
+        DwmSetWindowAttribute(hwnd as _, 36, &txt as *const u32 as *const c_void, 4);
     }
 }
 

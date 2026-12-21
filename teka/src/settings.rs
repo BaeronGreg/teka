@@ -236,6 +236,8 @@ pub struct SettingsWin {
     pub close_after: bool,
     /// Нова тека для індексу файлів (поле введення).
     index_new: String,
+    /// Повідомлення про збереження чи відкриття файлу теми.
+    theme_msg: String,
 }
 
 /// Сторінки налаштувань, згруповані за темами: (група, назва, слова для пошуку, номер сторінки).
@@ -298,6 +300,7 @@ impl SettingsWin {
             open_groups: Default::default(),
             last_page: u8::MAX,
             archivers: crate::archive::archivers(),
+            theme_msg: String::new(),
             close_after: false,
             index_new: String::new(),
         }
@@ -483,7 +486,7 @@ impl SettingsWin {
                         if ui.add(egui::Button::new(crate::i18n::t("Скасувати")).min_size(size)).clicked() {
                             out = Some(SettingsOut::Close);
                         }
-                        if ui.add(egui::Button::new(RichText::new("OK").color(Color32::WHITE).strong()).fill(pl.accent).min_size(size)).clicked() {
+                        if ui.add(egui::Button::new(RichText::new("OK").color(crate::theme::on_accent()).strong()).fill(pl.accent).min_size(size)).clicked() {
                             self.close_after = true;
                             out = Some(if dirty { SettingsOut::Changed(self.s.clone()) } else { SettingsOut::Close });
                         }
@@ -626,6 +629,125 @@ impl SettingsWin {
         self.s = saved;
     }
 
+    /// Редактор власної теми: основа, кольори (кнопки вибору кольору), файли тем.
+    fn custom_theme_ui(&mut self, ui: &mut egui::Ui) {
+        use crate::theme::{custom_base, palette_of, CustomTheme, KEYS};
+        head(ui, crate::i18n::t("Власна тема"));
+        // збережені теми: клацання — взяти тему, ✕ — прибрати зі списку
+        if !self.s.theme.saved.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::i18n::t("Збережені:"));
+                let mut take = None;
+                let mut del = None;
+                for (i, c) in self.s.theme.saved.iter().enumerate() {
+                    let on = c.name == self.s.theme.custom.name && c.colors == self.s.theme.custom.colors && c.base == self.s.theme.custom.base;
+                    let name = if c.name.trim().is_empty() { crate::i18n::t("Без назви").to_string() } else { c.name.clone() };
+                    if ui.selectable_label(on, name).clicked() {
+                        take = Some(i);
+                    }
+                    if ui.small_button("✕").on_hover_text(crate::i18n::t("Прибрати зі збережених")).clicked() {
+                        del = Some(i);
+                    }
+                    ui.add_space(6.0);
+                }
+                if let Some(i) = take {
+                    let c = self.s.theme.saved[i].clone();
+                    if let Some(a) = c.accent {
+                        self.s.theme.accent = a;
+                    }
+                    self.s.theme.custom = CustomTheme { accent: None, ..c };
+                }
+                if let Some(i) = del {
+                    self.s.theme.saved.remove(i);
+                }
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label(crate::i18n::t("Назва:"));
+            ui.add(egui::TextEdit::singleline(&mut self.s.theme.custom.name).desired_width(200.0));
+            if ui.button(crate::i18n::t("Зберегти тему")).on_hover_text(crate::i18n::t("Додати до збережених (тема з такою ж назвою замінюється)")).clicked() {
+                let name = self.s.theme.custom.name.trim().to_string();
+                let c = CustomTheme { name: name.clone(), accent: Some(self.s.theme.accent), ..self.s.theme.custom.clone() };
+                match self.s.theme.saved.iter_mut().find(|x| x.name.trim() == name) {
+                    Some(x) => *x = c,
+                    None => self.s.theme.saved.push(c),
+                }
+                self.theme_msg = crate::i18n::t("Тему збережено. Вона лишиться в списку, навіть якщо змінити кольори далі.").to_string();
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(crate::i18n::t("Почати з теми:"));
+            for (k, n) in [(ThemeKind::Dark, "Темна"), (ThemeKind::Light, "Світла"), (ThemeKind::Oled, "Чорна (OLED)")] {
+                let on = custom_base(self.s.theme.custom.base) == k && self.s.theme.custom.colors.is_empty();
+                if ui.selectable_label(on, crate::i18n::t(n)).on_hover_text(crate::i18n::t("Скинути всі кольори до цієї теми")).clicked() {
+                    self.s.theme.custom.base = k;
+                    self.s.theme.custom.colors.clear();
+                }
+            }
+        });
+        note(ui, crate::i18n::t("Кольори застосовуються кнопкою «Застосувати» чи «OK». Змінені кольори позначено ●; правий клік по кольору повертає колір основи."));
+        let p = palette_of(&self.s.theme);
+        egui::Grid::new("custom_theme").num_columns(4).spacing([18.0, 6.0]).show(ui, |ui| {
+            for (i, (k, n)) in KEYS.iter().enumerate() {
+                let Some(c) = p.get(k) else { continue };
+                let mut a = [c.r(), c.g(), c.b()];
+                let changed = self.s.theme.custom.colors.contains_key(*k);
+                ui.horizontal(|ui| {
+                    let r = ui.color_edit_button_srgb(&mut a);
+                    if r.changed() {
+                        self.s.theme.custom.colors.insert(k.to_string(), a);
+                    }
+                    if r.secondary_clicked() {
+                        self.s.theme.custom.colors.remove(*k);
+                    }
+                    let t = if changed { format!("● {}", crate::i18n::t(n)) } else { crate::i18n::t(n).to_string() };
+                    ui.label(t);
+                });
+                if i % 2 == 1 {
+                    ui.end_row();
+                }
+            }
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if ui.button(crate::i18n::t("Експортувати у файл…")).clicked() {
+                let name = if self.s.theme.custom.name.trim().is_empty() { "theme".to_string() } else { self.s.theme.custom.name.trim().to_string() };
+                let flt = [(crate::i18n::t("Тема «Теки»"), "*.json")];
+                if let Some(p) = crate::win::save_file_dialog(crate::i18n::t("Зберегти тему"), &format!("{name}.json"), None, &flt, "json") {
+                    if let Err(e) = std::fs::write(&p, crate::theme::to_file(&self.s.theme)) {
+                        self.theme_msg = crate::tr!("Не вдалося зберегти: {}", crate::model::io_err(&e));
+                    } else {
+                        self.theme_msg = crate::tr!("Збережено: {}", p.display());
+                    }
+                }
+            }
+            if ui.button(crate::i18n::t("Імпортувати з файлу…")).clicked() {
+                let flt = [(crate::i18n::t("Тема «Теки»"), "*.json")];
+                if let Some(p) = crate::win::open_file_dialog(crate::i18n::t("Відкрити тему"), None, &flt) {
+                    match std::fs::read_to_string(&p).ok().and_then(|s| crate::theme::from_file(&s)) {
+                        Some((c, accent)) => {
+                            // імпортована тема одразу йде й у збережені
+                            let saved = CustomTheme { accent: accent.or(Some(self.s.theme.accent)), ..c.clone() };
+                            match self.s.theme.saved.iter_mut().find(|x| x.name.trim() == c.name.trim()) {
+                                Some(x) => *x = saved,
+                                None => self.s.theme.saved.push(saved),
+                            }
+                            self.s.theme.custom = c;
+                            if let Some(a) = accent {
+                                self.s.theme.accent = a;
+                            }
+                            self.theme_msg = crate::tr!("Відкрито: {}", p.display());
+                        }
+                        None => self.theme_msg = crate::i18n::t("Це не файл теми «Теки».").to_string(),
+                    }
+                }
+            }
+        });
+        if !self.theme_msg.is_empty() {
+            note(ui, &self.theme_msg);
+        }
+    }
+
     /// Вміст сторінки `self.page`.
     fn page_ui(&mut self, ui: &mut egui::Ui, out: &mut Option<SettingsOut>) {
         match self.page {
@@ -633,11 +755,15 @@ impl SettingsWin {
                 head(ui, crate::i18n::t("Тема оформлення"));
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 14.0;
-                    look::theme_radio(ui, &mut self.s.theme.kind, ThemeKind::Dark, crate::i18n::t("Темна"));
-                    look::theme_radio(ui, &mut self.s.theme.kind, ThemeKind::Light, crate::i18n::t("Світла"));
-                    look::theme_radio(ui, &mut self.s.theme.kind, ThemeKind::System, crate::i18n::t("Як у Windows"));
-                    look::theme_radio(ui, &mut self.s.theme.kind, ThemeKind::Oled, crate::i18n::t("Чорна (OLED)"));
+                    let fill = |k: ThemeKind, t: &crate::theme::Theme| crate::theme::palette_of(&crate::theme::Theme { kind: k, ..t.clone() }).list_bg;
+                    for (k, n) in [(ThemeKind::Dark, "Темна"), (ThemeKind::Light, "Світла"), (ThemeKind::System, "Як у Windows"), (ThemeKind::Oled, "Чорна (OLED)"), (ThemeKind::Custom, "Власна")] {
+                        let f = fill(k, &self.s.theme);
+                        look::theme_radio(ui, &mut self.s.theme.kind, k, crate::i18n::t(n), f);
+                    }
                 });
+                if self.s.theme.kind == ThemeKind::Custom {
+                    self.custom_theme_ui(ui);
+                }
                 head(ui, crate::i18n::t("Колір акценту"));
                 ui.horizontal_wrapped(|ui| {
                     for (n, c) in ACCENTS {

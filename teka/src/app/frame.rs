@@ -426,12 +426,12 @@ impl App {
             let t = if n > 99 { "99+".to_string() } else { n.to_string() };
             let w = (t.len() as f32 * 6.5 + 8.0).max(18.0);
             painter.rect_filled(egui::Rect::from_center_size(c, vec2(w, 18.0)), 9.0, crate::app::accent());
-            painter.text(c, egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(11.5), Color32::WHITE);
+            painter.text(c, egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(11.5), crate::theme::on_accent());
         }
         // дія — біля курсора
         let c = r.right_bottom() - vec2(1.0, 1.0);
         painter.circle(c, 8.0, pal.accent, egui::Stroke::new(1.5, pal.list_bg));
-        painter.text(c, egui::Align2::CENTER_CENTER, if shift { "→" } else { "+" }, egui::FontId::proportional(12.0), Color32::WHITE);
+        painter.text(c, egui::Align2::CENTER_CENTER, if shift { "→" } else { "+" }, egui::FontId::proportional(12.0), crate::theme::on_accent());
     }
 
     /// Усе, що належить одному вікну: клавіші, меню, панелі, діалоги, дії (0.28 — і для другого вікна).

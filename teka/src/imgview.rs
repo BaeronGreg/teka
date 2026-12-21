@@ -511,7 +511,8 @@ impl ImgView {
             let fill = match self.bg {
                 1 => Color32::BLACK,
                 2 => Color32::WHITE,
-                _ if self.full || crate::theme::is_oled() => Color32::BLACK,
+                _ if self.full => Color32::BLACK,
+                _ if crate::theme::is_own() => crate::theme::pal().list_bg,
                 _ => Color32::from_gray(24),
             };
             egui::CentralPanel::default().frame(egui::Frame::default().fill(fill)).show(ui, |ui| self.canvas(ui));
