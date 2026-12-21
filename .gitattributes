@@ -5,3 +5,9 @@
 *.7z binary
 *.rar binary
 *.tgz binary
+*.webp binary
+*.mp4 binary
+*.jpg binary
+*.zip binary
+# copies of other projects with small changes: not counted in the language statistics
+teka/vendor/** linguist-vendored
