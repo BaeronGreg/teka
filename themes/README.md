@@ -6,6 +6,7 @@ Ready-made custom themes for Teka 0.49.1 or newer, with background pictures. The
 |---|---|---|
 | Sakura | dark | `sakura.png` (pink dusk with cherry blossoms) |
 | Neon | black (OLED) | `night.png` (night city) |
+| Synthwave | dark | `night.png` (night city) |
 | Sunset | dark | `sunset.png` (mountains at sunset) |
 | Lilac | dark | — |
 | Mint | light | — |

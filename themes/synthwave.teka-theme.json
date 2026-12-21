@@ -1,0 +1,12 @@
+{
+  "name": "Synthwave",
+  "base": "dark",
+  "accent": "#e639e6",
+  "colors": {
+    "list_bg": "#2e142e",
+    "text": "#fce8fc",
+    "toolbar": "#2e1938",
+    "tabs": "#251029",
+    "selection": "#802d72"
+  }
+}
