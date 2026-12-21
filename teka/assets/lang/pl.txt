@@ -4498,3 +4498,23 @@ uk:    Відключити все одно
 pl:    Odłącz mimo to   
 uk:    Відключити   
 pl:    Odłącz   
+uk: Автоматична копія
+pl: Automatyczna kopia
+uk: щодня
+pl: codziennie
+uk: раз на 3 дні
+pl: co 3 dni
+uk: щотижня
+pl: co tydzień
+uk: раз на 2 тижні
+pl: co 2 tygodnie
+uk: щомісяця
+pl: co miesiąc
+uk: лише перед оновленням
+pl: tylko przed aktualizacją
+uk: раз на {} дн.
+pl: co {} dni
+uk: Автоматичні копії — файли «teka-auto-…»; робляться й перед оновленням, але лише коли налаштування змінилися. Старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються.
+pl: Kopie automatyczne to pliki „teka-auto-…”; jedna powstaje też przed aktualizacją, ale tylko gdy ustawienia się zmieniły. Starsze ponad wskazaną liczbę trafiają do Kosza. Kopie ręczne nigdy nie są usuwane.
+uk: Чорна (OLED)
+pl: Czarny (OLED)

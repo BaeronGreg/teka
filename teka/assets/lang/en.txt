@@ -4498,3 +4498,23 @@ uk:    Відключити все одно
 en:    Disconnect anyway   
 uk:    Відключити   
 en:    Disconnect   
+uk: Автоматична копія
+en: Automatic backup
+uk: щодня
+en: every day
+uk: раз на 3 дні
+en: every 3 days
+uk: щотижня
+en: every week
+uk: раз на 2 тижні
+en: every 2 weeks
+uk: щомісяця
+en: every month
+uk: лише перед оновленням
+en: only before updates
+uk: раз на {} дн.
+en: every {} days
+uk: Автоматичні копії — файли «teka-auto-…»; робляться й перед оновленням, але лише коли налаштування змінилися. Старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються.
+en: Automatic backups are “teka-auto-…” files; one is also made before an update, but only when the settings have changed. Older ones beyond the set number go to the Recycle Bin. Manual backups are never deleted.
+uk: Чорна (OLED)
+en: Black (OLED)

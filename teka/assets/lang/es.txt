@@ -4498,3 +4498,23 @@ uk:    Відключити все одно
 es:    Desconectar de todos modos   
 uk:    Відключити   
 es:    Desconectar   
+uk: Автоматична копія
+es: Copia automática
+uk: щодня
+es: cada día
+uk: раз на 3 дні
+es: cada 3 días
+uk: щотижня
+es: cada semana
+uk: раз на 2 тижні
+es: cada 2 semanas
+uk: щомісяця
+es: cada mes
+uk: лише перед оновленням
+es: solo antes de actualizar
+uk: раз на {} дн.
+es: cada {} días
+uk: Автоматичні копії — файли «teka-auto-…»; робляться й перед оновленням, але лише коли налаштування змінилися. Старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються.
+es: Las copias automáticas son archivos «teka-auto-…»; también se crea una antes de actualizar, pero solo si la configuración ha cambiado. Las más antiguas que superen el número indicado van a la Papelera. Las copias manuales nunca se eliminan.
+uk: Чорна (OLED)
+es: Negro (OLED)

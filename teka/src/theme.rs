@@ -12,6 +12,8 @@ pub enum ThemeKind {
     Light,
     /// Як налаштовано в Windows (Параметри → Персоналізація → Кольори).
     System,
+    /// Чорна тема для OLED-екранів (0.48.1): тло списків і панелей — чистий чорний.
+    Oled,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -64,16 +66,36 @@ pub struct Pal {
 static PAL: RwLock<Option<Pal>> = RwLock::new(None);
 
 pub fn pal() -> Pal {
-    PAL.read().ok().and_then(|p| *p).unwrap_or_else(|| palette(true, [58, 150, 221]))
+    PAL.read().ok().and_then(|p| *p).unwrap_or_else(|| palette(true, false, [58, 150, 221]))
 }
 
-fn palette(dark: bool, a: [u8; 3]) -> Pal {
+fn palette(dark: bool, oled: bool, a: [u8; 3]) -> Pal {
     let accent = Color32::from_rgb(a[0], a[1], a[2]);
     let mix = |c: Color32, base: u8, k: f32| {
         let m = |x: u8| (base as f32 * (1.0 - k) + x as f32 * k) as u8;
         Color32::from_rgb(m(c.r()), m(c.g()), m(c.b()))
     };
-    if dark {
+    if oled {
+        // чорне тло; межі й наведення — ледь світліші, щоб частини вікна не зливалися
+        Pal {
+            accent,
+            list_bg: Color32::BLACK,
+            head: Color32::from_gray(12),
+            head_active: mix(accent, 10, 0.22),
+            toolbar: Color32::from_gray(10),
+            side: Color32::BLACK,
+            tabs: Color32::from_gray(6),
+            text: Color32::from_gray(225),
+            dim: Color32::from_gray(150),
+            hidden: Color32::from_gray(100),
+            hover: Color32::from_gray(26),
+            line: Color32::from_gray(40),
+            bar_bg: Color32::from_gray(45),
+            bar_border: Color32::from_gray(80),
+            error: Color32::from_rgb(240, 110, 110),
+            status: Color32::from_rgb(240, 200, 120),
+        }
+    } else if dark {
         Pal {
             accent,
             list_bg: Color32::from_gray(32),
@@ -135,13 +157,22 @@ pub fn is_dark() -> bool {
     DARK.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+static OLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Чи зараз чорна тема (OLED).
+pub fn is_oled() -> bool {
+    OLED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn apply(ctx: &egui::Context, t: &Theme) {
     let dark = match t.kind {
-        ThemeKind::Dark => true,
+        ThemeKind::Dark | ThemeKind::Oled => true,
         ThemeKind::Light => false,
         ThemeKind::System => system_dark(),
     };
-    let p = palette(dark, t.accent);
+    let oled = t.kind == ThemeKind::Oled;
+    OLED.store(oled, std::sync::atomic::Ordering::Relaxed);
+    let p = palette(dark, oled, t.accent);
     // меню Windows і заголовок вікна — у тон теми
     crate::win::set_dark_menus(dark);
     DARK.store(dark, std::sync::atomic::Ordering::Relaxed);
@@ -158,7 +189,29 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
     } else {
         Color32::from_rgb(200 + p.accent.r() / 5, 210 + p.accent.g() / 6, 225 + p.accent.b() / 10)
     };
-    if dark {
+    if oled {
+        v.panel_fill = Color32::from_gray(8);
+        v.window_fill = Color32::from_gray(14);
+        v.extreme_bg_color = Color32::BLACK;
+        v.faint_bg_color = Color32::from_gray(8);
+        v.window_stroke.color = Color32::from_gray(50);
+        v.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
+        let w = &mut v.widgets;
+        w.noninteractive.bg_fill = Color32::from_gray(8);
+        w.noninteractive.weak_bg_fill = Color32::from_gray(8);
+        w.noninteractive.bg_stroke.color = Color32::from_gray(40);
+        // bg_fill — кружечки, прапорці, повзунки: світліші за тло, щоб їх було видно на чорному;
+        // weak_bg_fill — кнопки
+        w.inactive.bg_fill = Color32::from_gray(60);
+        w.inactive.weak_bg_fill = Color32::from_gray(20);
+        w.inactive.bg_stroke.color = Color32::from_gray(90);
+        w.hovered.bg_fill = Color32::from_gray(75);
+        w.hovered.weak_bg_fill = Color32::from_gray(30);
+        w.active.bg_fill = Color32::from_gray(90);
+        w.active.weak_bg_fill = Color32::from_gray(40);
+        w.open.bg_fill = Color32::from_gray(45);
+        w.open.weak_bg_fill = Color32::from_gray(20);
+    } else if dark {
         v.panel_fill = Color32::from_gray(43);
         v.window_fill = Color32::from_gray(48);
         v.extreme_bg_color = Color32::from_gray(28);

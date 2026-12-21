@@ -680,6 +680,7 @@ impl App {
                         }
                     }
                     crate::copier::set_prefs(s.nav.copy_conflict, s.nav.copy_clear_ro, s.nav.copy_unbuffered, s.nav.copy_threads);
+                    crate::settings::set_auto_backup(s.nav.backup_auto, s.nav.backup_days, s.nav.backup_keep);
                     if s.nav.index_on != self.nav.index_on || s.nav.index_roots != self.nav.index_roots || s.nav.index_refresh != self.nav.index_refresh {
                         crate::findex::apply_prefs(s.nav.index_on, &s.nav.index_roots, s.nav.index_refresh);
                     }

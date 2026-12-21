@@ -4498,3 +4498,23 @@ uk:    Відключити все одно
 fr:    Déconnecter quand même   
 uk:    Відключити   
 fr:    Déconnecter   
+uk: Автоматична копія
+fr: Sauvegarde automatique
+uk: щодня
+fr: chaque jour
+uk: раз на 3 дні
+fr: tous les 3 jours
+uk: щотижня
+fr: chaque semaine
+uk: раз на 2 тижні
+fr: toutes les 2 semaines
+uk: щомісяця
+fr: chaque mois
+uk: лише перед оновленням
+fr: seulement avant les mises à jour
+uk: раз на {} дн.
+fr: tous les {} jours
+uk: Автоматичні копії — файли «teka-auto-…»; робляться й перед оновленням, але лише коли налаштування змінилися. Старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються.
+fr: Les sauvegardes automatiques sont des fichiers « teka-auto-… » ; une est aussi créée avant une mise à jour, mais seulement si les paramètres ont changé. Les plus anciennes au-delà du nombre choisi vont à la Corbeille. Les sauvegardes manuelles ne sont jamais supprimées.
+uk: Чорна (OLED)
+fr: Noir (OLED)

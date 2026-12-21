@@ -2,6 +2,12 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.48.1
+- **Black (OLED) theme**: Settings → Interface → Themes and accent → “Black (OLED)”. File lists, the folder tree and the photo viewer background are pure black, panels and borders only slightly lighter.
+- **The folder tree no longer slows down on big folders.** When a folder with thousands of subfolders is expanded (for example `AppData\Local\Temp`), the tree only processes the rows in view; before, every mouse move redrew the window slowly (6 times slower with 2000 subfolders).
+- **How often to make the automatic settings backup**: Settings → System → Reset and backup → “Automatic backup”: every day, every 3 days, every week, every 2 weeks, every month or only before updates. A running Teka now checks every hour too, so a Teka that stays in the tray for weeks still makes its backups.
+- **No more identical backups**: an automatic backup (also the one before an update) is skipped when the settings have not changed since the last one, so older backups are no longer pushed into the Recycle Bin by copies of the same settings.
+
 ### What's new in 0.48
 - **Map and disconnect network drives from Teka.** “Servers → Map network drive…”: choose the letter, type the address (`\\server\folder`, `smb://…` and `/` work too) or find it with “Browse…”, and choose whether to reconnect when signing in to Windows and whether to sign in as a different user. Windows itself asks for the password. “Disconnect network drive…” shows your network drives with check boxes; if files on a drive are open, Teka says so before disconnecting it. The first command is also in the right-click menu of This PC and Network in the folder tree. Both can be put on your own toolbar or given a key.
 - **“Map as a drive…”** in the right-click menu of a shared folder of a computer in Network: the address is already filled in.

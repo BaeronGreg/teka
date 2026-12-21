@@ -146,9 +146,30 @@ fn export_named(prefix: &str) -> Result<std::path::PathBuf, String> {
     Ok(to)
 }
 
-/// Автоматична копія: якщо `force` або останній автоматичній копії понад 20 годин. Потім лишає
-/// `keep` найновіших автоматичних копій, старіші — у Кошик. Ручні копії не чіпає.
-pub fn auto_backup(keep: usize, force: bool) -> Result<Option<std::path::PathBuf>, String> {
+/// Налаштування автоматичних копій: увімкнено, раз на скільки днів (0 — лише перед оновленням), скільки тримати.
+static AUTO: std::sync::Mutex<(bool, u32, u32)> = std::sync::Mutex::new((false, 1, 10));
+
+pub fn set_auto_backup(on: bool, days: u32, keep: u32) {
+    *AUTO.lock().unwrap() = (on, days, keep);
+}
+
+/// Фоновий потік: перевірка під час запуску й далі щогодини — «Тека», що працює тижнями
+/// у фоновому режимі, теж робить копії вчасно.
+pub fn start_auto_backup() {
+    std::thread::spawn(|| loop {
+        let (on, days, keep) = *AUTO.lock().unwrap();
+        if on && days > 0 {
+            let _ = auto_backup(keep as usize, days, false);
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3600));
+    });
+}
+
+/// Автоматична копія: якщо `force` або останній автоматичній копії не менше `days` днів (з запасом 4 години,
+/// щоб щоденна копія не «з'їжджала» на годину щодня). Копію не робить, якщо налаштування не змінилися
+/// від останньої автоматичної копії — інакше нові однакові копії витісняли б старі в Кошик.
+/// Потім лишає `keep` найновіших автоматичних копій, старіші — у Кошик. Ручні копії не чіпає.
+pub fn auto_backup(keep: usize, days: u32, force: bool) -> Result<Option<std::path::PathBuf>, String> {
     if !crate::config::path().is_file() {
         return Ok(None);
     }
@@ -163,8 +184,11 @@ pub fn auto_backup(keep: usize, force: bool) -> Result<Option<std::path::PathBuf
         v.sort_by(|a, b| b.0.cmp(&a.0));
         v
     };
-    let fresh = autos().first().is_some_and(|(t, _)| t.elapsed().is_ok_and(|d| d.as_secs() < 20 * 3600));
-    let made = if force || !fresh { Some(export_named(AUTO_PREFIX)?) } else { None };
+    let last = autos().into_iter().next();
+    let due = days.max(1) as u64 * 24 * 3600 - 4 * 3600;
+    let fresh = last.as_ref().is_some_and(|(t, _)| t.elapsed().is_ok_and(|d| d.as_secs() < due));
+    let same = last.as_ref().is_some_and(|(_, p)| std::fs::read(p).ok() == std::fs::read(crate::config::path()).ok());
+    let made = if (force || !fresh) && !same { Some(export_named(AUTO_PREFIX)?) } else { None };
     let old: Vec<std::path::PathBuf> = autos().into_iter().skip(keep.max(1)).map(|x| x.1).collect();
     if !old.is_empty() {
         let _ = crate::win::recycle_quiet(&old);
@@ -611,6 +635,7 @@ impl SettingsWin {
                     radio(ui, &mut self.s.theme.kind, ThemeKind::Dark, crate::i18n::t("Темна"));
                     radio(ui, &mut self.s.theme.kind, ThemeKind::Light, crate::i18n::t("Світла"));
                     radio(ui, &mut self.s.theme.kind, ThemeKind::System, crate::i18n::t("Як у Windows"));
+                    radio(ui, &mut self.s.theme.kind, ThemeKind::Oled, crate::i18n::t("Чорна (OLED)"));
                 });
                 head(ui, crate::i18n::t("Колір акценту"));
                 ui.horizontal_wrapped(|ui| {

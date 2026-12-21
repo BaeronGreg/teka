@@ -106,12 +106,22 @@ impl SettingsWin {
         {
             let n = &mut self.s.nav;
             ui.horizontal(|ui| {
-                check(ui, &mut n.backup_auto, crate::i18n::t("Автоматична копія раз на день і перед оновленням"));
+                check(ui, &mut n.backup_auto, crate::i18n::t("Автоматична копія"));
+                const DAYS: [(u32, &str); 6] =
+                    [(1, "щодня"), (3, "раз на 3 дні"), (7, "щотижня"), (14, "раз на 2 тижні"), (30, "щомісяця"), (0, "лише перед оновленням")];
+                let cur = DAYS.iter().find(|d| d.0 == n.backup_days).map_or_else(|| crate::tr!("раз на {} дн.", n.backup_days), |d| crate::i18n::t(d.1).to_string());
+                ui.add_enabled_ui(n.backup_auto, |ui| {
+                    egui::ComboBox::from_id_salt("backup_days").selected_text(cur).show_ui(ui, |ui| {
+                        for (d, s) in DAYS {
+                            ui.selectable_value(&mut n.backup_days, d, crate::i18n::t(s));
+                        }
+                    });
+                });
                 ui.label(crate::i18n::t("тримати"));
                 ui.add(egui::DragValue::new(&mut n.backup_keep).range(1..=100));
                 ui.label(crate::i18n::t("останніх"));
             });
-            note(ui, crate::i18n::t("Автоматичні копії — файли «teka-auto-…»; старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються."));
+            note(ui, crate::i18n::t("Автоматичні копії — файли «teka-auto-…»; робляться й перед оновленням, але лише коли налаштування змінилися. Старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються."));
             note(ui, &crate::tr!("Тека копій: {}", backup_dir().display()));
         }
         out

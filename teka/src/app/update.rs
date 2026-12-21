@@ -90,7 +90,7 @@ impl App {
                 self.save_config();
                 crate::config::flush();
                 if self.nav.backup_auto {
-                    let _ = crate::settings::auto_backup(self.nav.backup_keep as usize, true);
+                    let _ = crate::settings::auto_backup(self.nav.backup_keep as usize, 0, true);
                 }
                 crate::update::apply_async(r);
             }

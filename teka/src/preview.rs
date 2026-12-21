@@ -59,7 +59,9 @@ pub struct PreviewHost {
 /// Кольори підкладки (COLORREF: 0x00BBGGRR): тло переглядача й текст теми.
 fn host_colors() -> (u32, u32) {
     let rgb = |c: eframe::egui::Color32| c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16;
-    if crate::theme::is_dark() {
+    if crate::theme::is_oled() {
+        (rgb(eframe::egui::Color32::BLACK), rgb(eframe::egui::Color32::from_gray(220)))
+    } else if crate::theme::is_dark() {
         (rgb(eframe::egui::Color32::from_gray(24)), rgb(eframe::egui::Color32::from_gray(220)))
     } else {
         (rgb(eframe::egui::Color32::WHITE), rgb(eframe::egui::Color32::from_gray(20)))
@@ -74,7 +76,13 @@ unsafe extern "system" fn host_proc(h: HWND, m: u32, wp: windows::Win32::Foundat
 fn host_class() -> Vec<u16> {
     use std::sync::Mutex;
     static DONE: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    let name = if crate::theme::is_dark() { "TekaPreviewHostDark" } else { "TekaPreviewHostLight" };
+    let name = if crate::theme::is_oled() {
+        "TekaPreviewHostOled"
+    } else if crate::theme::is_dark() {
+        "TekaPreviewHostDark"
+    } else {
+        "TekaPreviewHostLight"
+    };
     let wide = w(name);
     let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
     if !done.iter().any(|n| n == name) {

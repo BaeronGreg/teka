@@ -70,7 +70,10 @@ pub fn layout_libs_first() -> Vec<TreeSection> {
 
 #[derive(Default)]
 pub struct Tree {
-    cache: HashMap<PathBuf, Vec<(String, PathBuf)>>,
+    /// Підтеки (спільний список: тека на тисячі підтек не копіюється щокадру).
+    cache: HashMap<PathBuf, std::sync::Arc<Vec<(String, PathBuf)>>>,
+    /// Висота рядка теки (з останнього намальованого згорнутого вузла); 0 — ще невідома.
+    row_h: f32,
     /// Теки, що змінилися: показуються старі підтеки, поки фоновий потік читає нові.
     stale: std::collections::HashSet<PathBuf>,
     /// Теки дисків, що засинають: ще читаються вперше.
@@ -180,15 +183,15 @@ impl Tree {
     fn poll_fresh(&mut self) {
         for (p, v) in std::mem::take(&mut *self.fresh.lock().unwrap()) {
             if self.reading.remove(&p) || self.cache.contains_key(&p) {
-                self.cache.insert(p, v);
+                self.cache.insert(p, std::sync::Arc::new(v));
             }
         }
     }
 
     /// `None` — тека ще читається.
-    fn subdirs(&mut self, p: &Path, hidden: bool) -> Option<Vec<(String, PathBuf)>> {
+    fn subdirs(&mut self, p: &Path, hidden: bool) -> Option<std::sync::Arc<Vec<(String, PathBuf)>>> {
         if crate::win::is_net_path(p) {
-            return crate::model::list_subdirs_bg(p, hidden);
+            return crate::model::list_subdirs_bg(p, hidden).map(std::sync::Arc::new);
         }
         let first = !self.cache.contains_key(p) && crate::win::is_slow_path(p);
         if first && !self.reading.insert(p.to_path_buf()) {
@@ -206,7 +209,7 @@ impl Tree {
                 return None;
             }
         }
-        Some(self.cache.entry(p.to_path_buf()).or_insert_with(|| list_subdirs(p, hidden)).clone())
+        Some(self.cache.entry(p.to_path_buf()).or_insert_with(|| std::sync::Arc::new(list_subdirs(p, hidden))).clone())
     }
 
     /// Клавіші, коли дерево у фокусі: ↑/↓ — курсор, →/+ — розгорнути, ←/− — згорнути (← на згорнутому — до батька),
@@ -625,7 +628,8 @@ impl Tree {
                 if subs.as_ref().is_none_or(|s| s.is_empty()) {
                     ui.weak(crate::i18n::t(if subs.is_none() { crate::pane::loading(path) } else { "(порожньо)" }));
                 }
-                let mut subs = subs.unwrap_or_default();
+                let subs = subs.unwrap_or_default();
+                let mut extra = None;
                 // шлях до теки панелі йде через приховану теку (AppData…) — показувати її, поки панель там
                 // (лише на час розгортання не годиться: тека зникала, гілка коротшала, прокрутка злітала)
                 let on_path = self.in_drives && self.cur_lc.as_ref().is_some_and(|c| c.starts_with(&path_lc) && *c != path_lc);
@@ -634,15 +638,43 @@ impl Tree {
                         let child = path.join(next);
                         let child_lc = lc(&child);
                         if !subs.iter().any(|(_, p)| lc(p) == child_lc) {
-                            subs.push((next.as_os_str().to_string_lossy().into_owned(), child));
+                            extra = Some((next.as_os_str().to_string_lossy().into_owned(), child));
                         }
                     }
                 }
                 let ctx = ui.ctx().clone();
-                for (n, p) in subs {
-                    let ic = cx.icons.for_dir(&ctx, &p);
-                    let n = crate::icons::shown_name(&p, None, &n).into_owned();
-                    self.node(ui, cx, &p, &n, ic, false, false);
+                // на шляху до теки панелі чи до теки, яку треба показати, — ці підтеки малювати завжди
+                let depth = path.components().count();
+                let next_lc = |p: &Option<PathBuf>| {
+                    p.as_ref().filter(|r| r.starts_with(&path_lc)).and_then(|r| r.components().nth(depth)).map(|c| c.as_os_str().to_owned())
+                };
+                let keep: Vec<String> = [next_lc(&self.reveal_lc), next_lc(&self.cur_lc)].into_iter().flatten().map(|k| k.to_string_lossy().into_owned()).collect();
+                let spacing = ui.spacing().item_spacing.y;
+                for (n, p) in subs.iter().chain(extra.iter()) {
+                    // за межами видимої частини — лише місце потрібної висоти (тека на тисячі підтек
+                    // інакше коштувала ≈ 80 мс на кадр). Розгорнуті й потрібні вузли малюються повністю.
+                    let id = ui.make_persistent_id(("tree", p.as_path(), false));
+                    if self.row_h > 0.0 && !ui.is_rect_visible(egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width().max(1.0), self.row_h))) {
+                        let special = self.expand_all.as_deref().is_some_and(|a| p.starts_with(a))
+                            || self.expand_next.as_deref() == Some(p.as_path())
+                            || (!keep.is_empty() && keep.iter().any(|k| n.to_lowercase() == *k))
+                            || CollapsingState::load(&ctx, id).is_some_and(|s| s.is_open() || s.openness(&ctx) > 0.0);
+                        if !special {
+                            let (r, _) = ui.allocate_exact_size(egui::vec2(1.0, self.row_h), Sense::hover());
+                            self.visible.push((p.clone(), id));
+                            if self.focus && self.sel.as_deref() == Some(p.as_path()) {
+                                self.scroll_req = Some((r, None));
+                            }
+                            continue;
+                        }
+                    }
+                    let ic = cx.icons.for_dir(&ctx, p);
+                    let n = crate::icons::shown_name(p, None, n).into_owned();
+                    let y0 = ui.cursor().min.y;
+                    self.node(ui, cx, p, &n, ic, false, false);
+                    if !CollapsingState::load(&ctx, id).is_some_and(|s| s.is_open() || s.openness(&ctx) > 0.0) {
+                        self.row_h = (ui.cursor().min.y - y0 - spacing).max(1.0);
+                    }
                 }
             });
         if spring {

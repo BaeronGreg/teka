@@ -400,6 +400,8 @@ impl eframe::App for App {
         let ctx = &root.ctx().clone();
         // наприкінці кадру (і за раннього виходу) — посилання цього кадру відкрити самим
         let _links = OpenLinks(ctx.clone());
+        #[cfg(debug_assertions)]
+        let _frame_log = FrameLog::new(ctx);
         if win::take_drives_changed() {
             self.drives = win::drives_known();
             // комп'ютер знову в мережі — відкрити теки, які не вдалося прочитати
@@ -562,6 +564,41 @@ impl eframe::App for App {
 
 /// Посилання (`Hyperlink`, `open_url`) eframe без відкривання посилань лише складає в чергу кадру —
 /// «Тека» відкриває їх сама (0.46.7).
+/// Лише debug: `TEKA_FRAMES=<файл>` — малювати кадри безперервно й раз на 2 с дописувати у файл
+/// кількість кадрів, середній і найдовший час `App::ui` (заміри плавності, напр. дерева на великих теках).
+#[cfg(debug_assertions)]
+struct FrameLog(std::time::Instant, egui::Context);
+
+#[cfg(debug_assertions)]
+impl FrameLog {
+    fn new(ctx: &egui::Context) -> Self {
+        FrameLog(std::time::Instant::now(), ctx.clone())
+    }
+}
+
+#[cfg(debug_assertions)]
+impl Drop for FrameLog {
+    fn drop(&mut self) {
+        use std::sync::Mutex;
+        static ACC: Mutex<(u32, f64, f64, Option<std::time::Instant>)> = Mutex::new((0, 0.0, 0.0, None));
+        let Some(file) = std::env::var_os("TEKA_FRAMES") else { return };
+        let ms = self.0.elapsed().as_secs_f64() * 1000.0;
+        self.1.request_repaint();
+        let mut a = ACC.lock().unwrap();
+        a.0 += 1;
+        a.1 += ms;
+        a.2 = a.2.max(ms);
+        let start = *a.3.get_or_insert(self.0);
+        if start.elapsed().as_secs_f64() >= 2.0 {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+                let _ = writeln!(f, "frames {} avg {:.2} ms max {:.2} ms", a.0, a.1 / a.0 as f64, a.2);
+            }
+            *a = (0, 0.0, 0.0, Some(std::time::Instant::now()));
+        }
+    }
+}
+
 struct OpenLinks(egui::Context);
 
 impl Drop for OpenLinks {

@@ -123,7 +123,8 @@ fn marked(ui: &mut Ui, on: bool, text: &str, add: impl FnOnce(&mut Ui, RichText)
             v.bg_stroke = Stroke::new(1.0_f32, pl.accent);
             v.fg_stroke = Stroke::new(2.0_f32, Color32::WHITE);
         } else {
-            v.bg_fill = pl.list_bg;
+            // у чорній темі тло списків — чорне, і порожній кружечок зливався б з вікном
+            v.bg_fill = if crate::theme::is_oled() { pl.bar_bg } else { pl.list_bg };
             v.bg_stroke = Stroke::new(1.0_f32, pl.hidden);
         }
     }

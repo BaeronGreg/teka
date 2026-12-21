@@ -4498,3 +4498,23 @@ uk:    Відключити все одно
 de:    Trotzdem trennen   
 uk:    Відключити   
 de:    Trennen   
+uk: Автоматична копія
+de: Automatische Sicherung
+uk: щодня
+de: täglich
+uk: раз на 3 дні
+de: alle 3 Tage
+uk: щотижня
+de: wöchentlich
+uk: раз на 2 тижні
+de: alle 2 Wochen
+uk: щомісяця
+de: monatlich
+uk: лише перед оновленням
+de: nur vor Updates
+uk: раз на {} дн.
+de: alle {} Tage
+uk: Автоматичні копії — файли «teka-auto-…»; робляться й перед оновленням, але лише коли налаштування змінилися. Старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються.
+de: Automatische Sicherungen sind „teka-auto-…“-Dateien; vor einem Update wird ebenfalls eine erstellt, aber nur wenn sich die Einstellungen geändert haben. Ältere über die festgelegte Anzahl hinaus kommen in den Papierkorb. Manuelle Sicherungen werden nie gelöscht.
+uk: Чорна (OLED)
+de: Schwarz (OLED)

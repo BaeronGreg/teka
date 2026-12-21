@@ -71,10 +71,8 @@ impl App {
         crate::evalcol::set_cols(&cfg.nav.custom_cols);
         crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
         crate::settings::set_backup_dir(&cfg.nav.backup_dir);
-        if cfg.nav.backup_auto {
-            let keep = cfg.nav.backup_keep as usize;
-            std::thread::spawn(move || crate::settings::auto_backup(keep, false));
-        }
+        crate::settings::set_auto_backup(cfg.nav.backup_auto, cfg.nav.backup_days, cfg.nav.backup_keep);
+        crate::settings::start_auto_backup();
         crate::decoders::set_ext(&cfg.nav.ext_decoders);
         crate::cloud::set_ids(crate::cloud::ids_of(&cfg.nav));
         crate::cloud::set_store(Some(crate::config::path().with_file_name("teka-cloud.dat")));
@@ -285,6 +283,7 @@ impl App {
         crate::evalcol::set_cols(&cfg.nav.custom_cols);
         crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
         crate::settings::set_backup_dir(&cfg.nav.backup_dir);
+        crate::settings::set_auto_backup(cfg.nav.backup_auto, cfg.nav.backup_days, cfg.nav.backup_keep);
         crate::decoders::set_ext(&cfg.nav.ext_decoders);
         crate::cloud::set_ids(crate::cloud::ids_of(&cfg.nav));
         if cfg.hotkey != self.hotkey_on {
