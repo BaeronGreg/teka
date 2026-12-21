@@ -42,7 +42,19 @@ impl App {
                 // of deep nodes that are hardly visible — so sideways scrolling has no bar (Shift+wheel), and the
                 // panel does not grow (0.46.7)
                 ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
-                ScrollArea::horizontal().id_salt("tree-h").auto_shrink([false, true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+                // a deep folder: the tree moves sideways so that its name is in view (`tree::side_shift`)
+                let width = ui.available_width();
+                let shift = ui.ctx().animate_value_with_time(egui::Id::unique("tree-shift"), self.tree.shift, 0.15);
+                let mut area = ScrollArea::horizontal().id_salt("tree-h").auto_shrink([false, true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+                if shift != self.tree.shift_shown {
+                    self.tree.shift_shown = shift;
+                    area = area.horizontal_scroll_offset(shift);
+                }
+                area.show(ui, |ui| {
+                    // the names are cut at the right edge of the shifted view; the full width at once, or egui takes
+                    // the offset for an overscroll and springs back
+                    ui.set_width(width + shift.max(self.tree.shift));
+                    let left = ui.max_rect().left();
                     let favs = self.favorites.clone();
                     let colls: Vec<String> = self.collections.iter().map(|c| c.name.clone()).collect();
                     let sites = self.ftp_sites.clone();
@@ -66,6 +78,13 @@ impl App {
                         layout: &self.nav.tree_layout,
                     };
                     self.tree.ui(ui, &mut cx);
+                    if let Some((r, align)) = &self.tree.scroll_req {
+                        let x = r.left() - left;
+                        // the keyboard cursor moves the view only when its name is out of it
+                        if align.is_some() || x < self.tree.shift || x + 60.0 > self.tree.shift + width {
+                            self.tree.shift = crate::tree::side_shift(x, width);
+                        }
+                    }
                 });
                 // scrolling to a node — here, in the vertical area (see `Tree::scroll_req`)
                 if let Some((r, align)) = self.tree.scroll_req.take() {

@@ -175,6 +175,26 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Прибрати з обраного", "star-off", Red),
     ("Нова колекція з вибраних", "folder-plus", Yellow),
     ("Прибрати з колекції", "star-off", Red),
+    // folder formats, tab groups and stacks (0.49.5)
+    ("Зберегти формат для цієї теки", "save", Blue),
+    ("Зберегти формат для теки й підтек", "save", Blue),
+    ("Забути збережений формат", "rotate-ccw", Text),
+    ("Запам'ятати формат для цієї теки", "save", Blue),
+    ("Запам'ятати для теки й підтек", "save", Blue),
+    ("Зробити типовим для всіх тек", "circle-check", Green),
+    ("Скинути до типового", "rotate-ccw", Text),
+    ("Розміри тек", "ruler", Purple),
+    ("Без мітки", "circle-x", Text),
+    ("Без значка", "circle-x", Text),
+    ("Зберегти вкладки панелі як групу", "save", Blue),
+    ("Відкрити (замість вкладок панелі)", "folder-open", Yellow),
+    ("Додати до вкладок панелі", "square-plus", Green),
+    ("Видалити групу", "trash-2", Red),
+    ("Відкрити батьківську теку у вкладці", "arrow-up", Green),
+    ("Додати до стосу", "layers", Blue),
+    ("Прибрати зі стосу", "copy-minus", Text),
+    ("Розібрати стос", "split", Text),
+    ("Колір фону", "palette", Purple),
 ];
 
 thread_local! {

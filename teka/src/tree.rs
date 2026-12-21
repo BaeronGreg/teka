@@ -83,8 +83,14 @@ pub struct Tree {
     pub focus: bool,
     /// The node under the keyboard cursor.
     sel: Option<PathBuf>,
-    /// Visible folder nodes in display order (previous frame): (path, id of the expansion state).
-    visible: Vec<(PathBuf, egui::Id)>,
+    /// Folder nodes in display order (previous frame).
+    visible: Shown,
+    /// Expanded folders: a node outside the view is drawn only if it is here or needed for another reason.
+    open: std::collections::HashSet<PathBuf>,
+    /// How far the tree is scrolled sideways so that the name of a deep folder is in view (see `side_shift`).
+    pub shift: f32,
+    /// The sideways offset already given to the scroll area (`frame.rs`).
+    pub shift_shown: f32,
     /// Expand in the next frame (for “*”: all visible descendants).
     expand_all: Option<PathBuf>,
     /// A spring node: expand in the next frame.
@@ -168,6 +174,78 @@ fn drive_label(d: &crate::win::DriveInfo) -> String {
     }
 }
 
+/// Folder nodes in display order. Rows outside the view are kept as ranges of their parent's list, so a folder with
+/// thousands of subfolders costs nothing per row.
+#[derive(Default)]
+struct Shown(Vec<Rows>);
+
+enum Rows {
+    /// A drawn node: path, id of the expansion state.
+    Node(PathBuf, egui::Id),
+    /// Collapsed subfolders that were only given room: the parent's list, the range, the id their ids are made from.
+    Range(std::sync::Arc<Vec<(String, PathBuf)>>, std::ops::Range<usize>, egui::Id),
+}
+
+fn node_id(scope: egui::Id, path: &Path, fav: bool) -> egui::Id {
+    scope.with(("tree", path, fav))
+}
+
+impl Shown {
+    fn len(&self) -> usize {
+        self.0.iter().map(|r| if let Rows::Range(_, r, _) = r { r.len() } else { 1 }).sum()
+    }
+
+    fn get(&self, mut i: usize) -> Option<(PathBuf, egui::Id)> {
+        for r in &self.0 {
+            match r {
+                Rows::Node(p, id) if i == 0 => return Some((p.clone(), *id)),
+                Rows::Range(l, r, scope) if i < r.len() => {
+                    let p = &l[r.start + i].1;
+                    return Some((p.clone(), node_id(*scope, p, false)));
+                }
+                Rows::Node(..) => i -= 1,
+                Rows::Range(_, r, _) => i -= r.len(),
+            }
+        }
+        None
+    }
+
+    fn position(&self, path: &Path) -> Option<usize> {
+        let mut at = 0;
+        for r in &self.0 {
+            match r {
+                Rows::Node(p, _) => {
+                    if p == path {
+                        return Some(at);
+                    }
+                    at += 1;
+                }
+                Rows::Range(l, r, _) => {
+                    if l[r.start].1.parent() == path.parent() {
+                        if let Some(k) = l[r.clone()].iter().position(|x| x.1 == path) {
+                            return Some(at + k);
+                        }
+                    }
+                    at += r.len();
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Is `name` the same as `lower` (already lowercase), ignoring case? Without allocating: called for every subfolder.
+fn same_name(name: &str, lower: &str) -> bool {
+    name.chars().flat_map(char::to_lowercase).eq(lower.chars())
+}
+
+/// Offset that brings the start of a name at `x` (from the left edge of the tree's content) into a view of `width`;
+/// 0 — it is visible without scrolling.
+pub fn side_shift(x: f32, width: f32) -> f32 {
+    const NAME: f32 = 130.0;
+    if x + NAME.min(width * 0.6) <= width { 0.0 } else { (x - width * 0.3).max(0.0) }
+}
+
 impl Tree {
     pub fn clear(&mut self) {
         self.cache.clear();
@@ -218,15 +296,15 @@ impl Tree {
     ///   Returns Some if the key was handled.
     pub fn key(&mut self, ctx: &egui::Context, key: egui::Key, current: Option<&Path>) -> Option<Option<TreeKey>> {
         use egui::Key as K;
-        if self.visible.is_empty() {
+        if self.visible.0.is_empty() {
             return None;
         }
         let idx = self
             .sel
             .as_ref()
             .or(current.map(|c| c.to_path_buf()).as_ref())
-            .and_then(|s| self.visible.iter().position(|(p, _)| p == s));
-        let cur = idx.map(|i| self.visible[i].clone());
+            .and_then(|s| self.visible.position(s));
+        let cur = idx.and_then(|i| self.visible.get(i));
         let set_open = |id: egui::Id, open: bool| {
             let mut st = CollapsingState::load_with_default_open(ctx, id, false);
             st.set_open(open);
@@ -241,14 +319,14 @@ impl Tree {
                     (Some(i), K::ArrowDown) => (i + 1).min(n - 1),
                     (Some(i), _) => i.saturating_sub(1),
                 };
-                self.sel = Some(self.visible[i].0.clone());
+                self.sel = self.visible.get(i).map(|v| v.0);
             }
             K::ArrowRight | K::Plus | K::Equals => {
                 let (p, id) = cur?;
                 if key == K::ArrowRight && is_open(id) {
                     // already expanded — to the first subfolder
-                    if let Some(i) = idx.filter(|&i| i + 1 < self.visible.len() && self.visible[i + 1].0.starts_with(&p)) {
-                        self.sel = Some(self.visible[i + 1].0.clone());
+                    if let Some((next, _)) = idx.and_then(|i| self.visible.get(i + 1)).filter(|n| n.0.starts_with(&p)) {
+                        self.sel = Some(next);
                     }
                 } else {
                     set_open(id, true);
@@ -261,7 +339,7 @@ impl Tree {
                     set_open(id, false);
                     self.sel = Some(p);
                 } else if key == K::ArrowLeft {
-                    if let Some(par) = p.parent().filter(|par| self.visible.iter().any(|(x, _)| x == par)) {
+                    if let Some(par) = p.parent().filter(|par| self.visible.position(par).is_some()) {
                         self.sel = Some(par.to_path_buf());
                     }
                 }
@@ -278,7 +356,7 @@ impl Tree {
     /// “*” — expand everything under the cursor's node.
     pub fn star(&mut self, ctx: &egui::Context, current: Option<&Path>) {
         let s = self.sel.clone().or(current.map(Path::to_path_buf));
-        if let Some((p, id)) = s.and_then(|s| self.visible.iter().find(|(p, _)| *p == s).cloned()) {
+        if let Some((p, id)) = s.and_then(|s| self.visible.position(&s)).and_then(|i| self.visible.get(i)) {
             let mut st = CollapsingState::load_with_default_open(ctx, id, false);
             st.set_open(true);
             st.store(ctx);
@@ -296,7 +374,9 @@ impl Tree {
 
     /// Collapse all nodes except the path to `keep`.
     pub fn collapse_except(&mut self, ctx: &egui::Context, keep: Option<&Path>) {
-        for (p, id) in &self.visible {
+        // ranges hold only collapsed nodes
+        for r in &self.visible.0 {
+            let Rows::Node(p, id) = r else { continue };
             if keep.is_some_and(|k| k.starts_with(p)) {
                 continue;
             }
@@ -328,7 +408,7 @@ impl Tree {
         }
         self.was_pc = is_pc;
         // the previous frame's list of nodes is needed for the collapsing above — clear it only now
-        self.visible.clear();
+        self.visible.0.clear();
         self.poll_fresh();
         self.closing = std::mem::take(&mut self.collapse_all);
         let closing = self.closing;
@@ -530,7 +610,7 @@ impl Tree {
 
     #[allow(clippy::too_many_arguments)]
     fn node(&mut self, ui: &mut Ui, cx: &mut TreeCx, path: &Path, label: &str, ic: Option<TextureId>, fav: bool, open: bool) {
-        let id = ui.make_persistent_id(("tree", path, fav));
+        let id = node_id(ui.scope_id(), path, fav);
         let path_lc = lc(path);
         let cur = self.cur_lc.as_ref() == Some(&path_lc);
         let kbd = self.focus && self.sel.as_deref() == Some(path);
@@ -545,7 +625,7 @@ impl Tree {
             }
         }
         let scroll_here = reveal_end;
-        self.visible.push((path.to_path_buf(), id));
+        self.visible.0.push(Rows::Node(path.to_path_buf(), id));
         if self.closing {
             let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
             st.set_open(false);
@@ -640,13 +720,12 @@ impl Tree {
                 if on_path {
                     if let Some(next) = self.synced.as_deref().and_then(|r| r.components().nth(path.components().count())) {
                         let child = path.join(next);
-                        let child_lc = lc(&child);
-                        if !subs.iter().any(|(_, p)| lc(p) == child_lc) {
+                        let name_lc = next.as_os_str().to_string_lossy().to_lowercase();
+                        if !subs.iter().any(|(n, _)| same_name(n, &name_lc)) {
                             extra = Some((next.as_os_str().to_string_lossy().into_owned(), child));
                         }
                     }
                 }
-                let ctx = ui.ctx().clone();
                 // on the way to the pane's folder or to the folder to be shown — always draw these subfolders
                 let depth = path.components().count();
                 let next_lc = |p: &Option<PathBuf>| {
@@ -654,31 +733,44 @@ impl Tree {
                 };
                 let keep: Vec<String> = [next_lc(&self.reveal_lc), next_lc(&self.cur_lc)].into_iter().flatten().map(|k| k.to_string_lossy().into_owned()).collect();
                 let spacing = ui.spacing().item_spacing.y;
-                for (n, p) in subs.iter().chain(extra.iter()) {
-                    // outside the visible part — only a place of the right height (otherwise a folder with thousands
-                    // of subfolders cost ≈ 80 ms per frame). Expanded and needed nodes are drawn completely.
-                    let id = ui.make_persistent_id(("tree", p.as_path(), false));
-                    if self.row_h > 0.0 && !ui.is_rect_visible(egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width().max(1.0), self.row_h))) {
-                        let special = self.expand_all.as_deref().is_some_and(|a| p.starts_with(a))
-                            || self.expand_next.as_deref() == Some(p.as_path())
-                            || (!keep.is_empty() && keep.iter().any(|k| n.to_lowercase() == *k))
-                            || CollapsingState::load(&ctx, id).is_some_and(|s| s.is_open() || s.openness(&ctx) > 0.0);
-                        if !special {
-                            let (r, _) = ui.allocate_exact_size(egui::vec2(1.0, self.row_h), Sense::hover());
-                            self.visible.push((p.clone(), id));
-                            if self.focus && self.sel.as_deref() == Some(p.as_path()) {
-                                self.scroll_req = Some((r, None));
-                            }
+                // subfolders that are drawn even outside the view: expanded, on the way to a folder to be shown, under
+                // the keyboard cursor, about to be expanded
+                let every = self.expand_all.as_deref().is_some_and(|a| path.starts_with(a));
+                let named: Vec<String> = self
+                    .open
+                    .iter()
+                    .chain(&self.sel)
+                    .chain(&self.expand_next)
+                    .chain(&self.expand_all)
+                    .filter(|p| p.parent() == Some(path))
+                    .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .collect();
+                let drawn = |n: &str| every || named.iter().any(|x| x == n) || keep.iter().any(|k| same_name(n, k));
+                let mut next = 0; // the next subfolder to be drawn in any case
+                let mut i = 0;
+                while i < subs.len() {
+                    if next < i || i == 0 {
+                        next = subs[i..].iter().position(|(n, _)| drawn(n)).map_or(subs.len(), |k| i + k);
+                    }
+                    // rows outside the visible part get only room of the right height, all at once (0.48.1: one by
+                    // one; 3000 subfolders still took 3 ms per frame)
+                    if self.row_h > 0.0 && i < next {
+                        let (y, clip, pitch) = (ui.cursor().min.y, ui.clip_rect(), self.row_h + spacing);
+                        let above = ((clip.min.y - y) / pitch).floor().max(0.0) as usize;
+                        let n = if y >= clip.max.y { next - i } else { above.min(next - i) };
+                        if n > 0 {
+                            ui.allocate_exact_size(egui::vec2(1.0, n as f32 * pitch - spacing), Sense::hover());
+                            self.visible.0.push(Rows::Range(subs.clone(), i..i + n, ui.scope_id()));
+                            i += n;
                             continue;
                         }
                     }
-                    let ic = cx.icons.for_dir(&ctx, p);
-                    let n = crate::icons::shown_name(p, None, n).into_owned();
-                    let y0 = ui.cursor().min.y;
-                    self.node(ui, cx, p, &n, ic, false, false);
-                    if !CollapsingState::load(&ctx, id).is_some_and(|s| s.is_open() || s.openness(&ctx) > 0.0) {
-                        self.row_h = (ui.cursor().min.y - y0 - spacing).max(1.0);
-                    }
+                    let (n, p) = &subs[i];
+                    self.child(ui, cx, n, p, spacing);
+                    i += 1;
+                }
+                if let Some((n, p)) = &extra {
+                    self.child(ui, cx, n, p, spacing);
                 }
             });
         if spring {
@@ -690,7 +782,31 @@ impl Tree {
             st.toggle(ui);
             st.store(ui.ctx());
         }
+        if is_shown_open(ui.ctx(), id) {
+            if !self.open.contains(path) {
+                self.open.insert(path.to_path_buf());
+            }
+        } else {
+            self.open.remove(path);
+        }
     }
+
+    /// A subfolder: its node with the icon and the name as Windows shows it.
+    fn child(&mut self, ui: &mut Ui, cx: &mut TreeCx, name: &str, p: &Path, spacing: f32) {
+        let id = node_id(ui.scope_id(), p, false);
+        let ic = cx.icons.for_dir(ui.ctx(), p);
+        let n = crate::icons::shown_name(p, None, name).into_owned();
+        let y0 = ui.cursor().min.y;
+        self.node(ui, cx, p, &n, ic, false, false);
+        if !is_shown_open(ui.ctx(), id) {
+            self.row_h = (ui.cursor().min.y - y0 - spacing).max(1.0);
+        }
+    }
+}
+
+/// Is the node expanded, or still being collapsed by the animation?
+fn is_shown_open(ctx: &egui::Context, id: egui::Id) -> bool {
+    CollapsingState::load(ctx, id).is_some_and(|s| s.is_open() || s.openness(ctx) > 0.0)
 }
 
 /// A 16×16 icon at the start of the row `item` (vertically in the middle).
@@ -778,6 +894,40 @@ fn item(ui: &mut Ui, ic: Option<TextureId>, label: &str, current: bool) -> egui:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Rows kept as ranges answer exactly like a plain list of all nodes.
+    #[test]
+    fn shown_rows_like_a_list() {
+        let subs = std::sync::Arc::new((0..50).map(|i| (format!("d{i:02}"), PathBuf::from(format!("C:\\x\\d{i:02}")))).collect::<Vec<_>>());
+        let scope = egui::Id::unique("scope");
+        let id = |p: &str| node_id(scope, Path::new(p), false);
+        let s = Shown(vec![
+            Rows::Node("C:\\x".into(), id("C:\\x")),
+            Rows::Range(subs.clone(), 0..20, scope),
+            Rows::Node("C:\\x\\d20".into(), id("C:\\x\\d20")),
+            Rows::Node("C:\\x\\d20\\in".into(), id("C:\\x\\d20\\in")),
+            Rows::Range(subs.clone(), 21..50, scope),
+        ]);
+        let mut plain = vec!["C:\\x".to_string()];
+        plain.extend((0..50).map(|i| format!("C:\\x\\d{i:02}")));
+        plain.insert(22, "C:\\x\\d20\\in".into());
+        assert_eq!(s.len(), plain.len());
+        for (i, p) in plain.iter().enumerate() {
+            assert_eq!(s.get(i), Some((PathBuf::from(p), id(p))), "{i}");
+            assert_eq!(s.position(Path::new(p)), Some(i), "{p}");
+        }
+        assert_eq!(s.get(plain.len()), None);
+        assert_eq!(s.position(Path::new("C:\\x\\d99")), None);
+    }
+
+    #[test]
+    fn names_and_side_shift() {
+        assert!(same_name("AppData", "appdata") && same_name("ЇЖАК", "їжак"));
+        assert!(!same_name("AppData2", "appdata") && !same_name("App", "appdata"));
+        assert_eq!(side_shift(40.0, 240.0), 0.0);
+        let s = side_shift(300.0, 240.0);
+        assert!(s > 0.0 && s < 300.0 && 300.0 - s + 130.0 <= 240.0, "{s}");
+    }
 
     fn ids(l: &[TreeSection]) -> Vec<&str> {
         l.iter().map(|s| s.id.as_str()).collect()

@@ -16,22 +16,36 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::OnceLock;
 
-/// Languages: the code, the name in that language, the built-in translations (none for Ukrainian).
-pub const LANGS: &[(&str, &str, &str)] = &[
-    ("uk", "Українська", ""),
-    ("en", "English", include_str!("../assets/lang/en.txt")),
-    ("pl", "Polski", include_str!("../assets/lang/pl.txt")),
-    ("de", "Deutsch", include_str!("../assets/lang/de.txt")),
-    ("es", "Español", include_str!("../assets/lang/es.txt")),
-    ("fr", "Français", include_str!("../assets/lang/fr.txt")),
+macro_rules! packed {
+    ($code:literal) => {
+        include_bytes!(concat!(env!("OUT_DIR"), "/", $code, ".z"))
+    };
+}
+
+/// Languages: the code, the name in that language, the built-in translations (compressed by `build.rs`; none for
+/// Ukrainian).
+pub const LANGS: &[(&str, &str, &[u8])] = &[
+    ("uk", "Українська", &[]),
+    ("en", "English", packed!("en")),
+    ("pl", "Polski", packed!("pl")),
+    ("de", "Deutsch", packed!("de")),
+    ("es", "Español", packed!("es")),
+    ("fr", "Français", packed!("fr")),
 ];
 
 /// Number in `LANGS` (0 — Ukrainian).
 static CUR: AtomicU8 = AtomicU8::new(0);
-static TABLES: OnceLock<Vec<HashMap<String, &'static str>>> = OnceLock::new();
+static TABLES: [OnceLock<HashMap<String, &'static str>>; LANGS.len()] = [const { OnceLock::new() }; LANGS.len()];
 
-fn tables() -> &'static Vec<HashMap<String, &'static str>> {
-    TABLES.get_or_init(|| LANGS.iter().map(|l| parse(l.0, l.2)).collect())
+/// Translations of a language by its number in `LANGS`; only the languages in use are unpacked and parsed.
+fn table(i: usize) -> &'static HashMap<String, &'static str> {
+    TABLES[i].get_or_init(|| parse(LANGS[i].0, &unpack(LANGS[i].2)))
+}
+
+fn unpack(z: &[u8]) -> String {
+    let mut s = String::new();
+    let _ = std::io::Read::read_to_string(&mut flate2::read::DeflateDecoder::new(z), &mut s);
+    s
 }
 
 /// Parse a translation file. The translation is “leaked” into `&'static str` on purpose: the table lives until the
@@ -127,7 +141,7 @@ pub fn t(s: &str) -> &str {
     if i == 0 {
         return s;
     }
-    tables()[i].get(s).copied().unwrap_or(s)
+    table(i).get(s).copied().unwrap_or(s)
 }
 
 /// Fill a template with placeholders (as in `format!`) after the translation. The arguments go in the order in which
@@ -267,9 +281,9 @@ mod tests {
     /// Every language translates the same lines as English, with the same placeholders.
     #[test]
     fn languages_match_english() {
-        let en = parse("en", LANGS[1].2);
+        let en = parse("en", &unpack(LANGS[1].2));
         for l in &LANGS[2..] {
-            let m = parse(l.0, l.2);
+            let m = parse(l.0, &unpack(l.2));
             let mut bad: Vec<String> = en.keys().filter(|k| !m.contains_key(*k)).map(|k| format!("немає: {k}")).collect();
             // only real placeholders: in code examples (Rhai) curly braces are blocks
             let real = |s: &str| -> Vec<(String, String)> {
@@ -300,7 +314,7 @@ mod tests {
     /// Every string wrapped in `t("…")`/`tr!("…")` in the code has an English translation.
     #[test]
     fn english_is_complete() {
-        let en = parse("en", LANGS[1].2);
+        let en = parse("en", &unpack(LANGS[1].2));
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut missing = Vec::new();
         let mut stack = vec![src];
@@ -360,6 +374,28 @@ mod tests {
                 out.push(unescape(&s));
             }
         }
+        // menu helpers take the Ukrainian label as it is and translate it themselves
+        let re = regex::Regex::new(r#"\b(?:mi|mii|miie|msub|submenu|item)\(ui, [^"\n]*"((?:[^"\\]|\\.)*)""#).unwrap();
+        out.extend(re.captures_iter(text).map(|m| unescape(&m[1])).filter(|s| s.chars().any(|c| ('а'..='я').contains(&c))));
         out
+    }
+
+    /// Menu helpers look an icon up by the Ukrainian label: a label translated beforehand has no icon in any other
+    /// language (until 0.49.5 this was so in ≈ 80 places). The viewer's own `mi` is given the icon explicitly.
+    #[test]
+    fn menu_labels_are_keys() {
+        let re = regex::Regex::new(r#"(?:\bmi\(ui, (?:&mut )?a|\bmiie?\(ui|submenu\(ui|menuicons::item\(ui)[^"\n]*\bt\(""#).unwrap();
+        let mut stack = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+        while let Some(d) = stack.pop() {
+            for p in std::fs::read_dir(&d).unwrap().flatten().map(|e| e.path()) {
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.file_name().is_some_and(|n| n != "i18n.rs") {
+                    let text = std::fs::read_to_string(&p).unwrap();
+                    let bad: Vec<&str> = text.lines().filter(|l| re.is_match(l)).collect();
+                    assert!(bad.is_empty(), "{}: {bad:#?}", p.display());
+                }
+            }
+        }
     }
 }

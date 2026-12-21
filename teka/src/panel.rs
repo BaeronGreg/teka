@@ -640,18 +640,18 @@ pub struct DragTab {
 
 /// The “Tab groups” submenu: open (replace the pane's tabs) / add / delete, save the current ones.
 fn tab_groups_menu(ui: &mut Ui, pi: usize, groups: &[String], a: &mut Vec<Action>) {
-    crate::menuicons::submenu(ui, crate::i18n::t("Групи вкладок"), |ui| {
-        mi(ui, a, crate::i18n::t("Зберегти вкладки панелі як групу…"), "", Action::SaveTabGroup(pi));
+    crate::menuicons::submenu(ui, "Групи вкладок", |ui| {
+        mi(ui, a, "Зберегти вкладки панелі як групу…", "", Action::SaveTabGroup(pi));
         if !groups.is_empty() {
             ui.separator();
         }
         for g in groups {
             crate::menuicons::submenu(ui, g, |ui| {
-                mi(ui, a, crate::i18n::t("Відкрити (замість вкладок панелі)"), "", Action::OpenTabGroup(pi, g.clone(), true));
-                mi(ui, a, crate::i18n::t("Додати до вкладок панелі"), "", Action::OpenTabGroup(pi, g.clone(), false));
-                mi(ui, a, crate::i18n::t("Відкрити в іншій панелі"), "", Action::OpenTabGroup(1 - pi, g.clone(), true));
+                mi(ui, a, "Відкрити (замість вкладок панелі)", "", Action::OpenTabGroup(pi, g.clone(), true));
+                mi(ui, a, "Додати до вкладок панелі", "", Action::OpenTabGroup(pi, g.clone(), false));
+                mi(ui, a, "Відкрити в іншій панелі", "", Action::OpenTabGroup(1 - pi, g.clone(), true));
                 ui.separator();
-                mi(ui, a, crate::i18n::t("Видалити групу"), "", Action::DeleteTabGroup(g.clone()));
+                mi(ui, a, "Видалити групу", "", Action::DeleteTabGroup(g.clone()));
             });
         }
     });
@@ -884,22 +884,22 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
             }
             r.context_menu(|ui| {
                 let a = &mut *cx.actions;
-                mi(ui, a, crate::i18n::t("Нова вкладка"), "Ctrl+T", Action::NewTabDefault(pi));
-                mi(ui, a, crate::i18n::t("Дублювати вкладку"), "", Action::NewTab(pi, t.loc.clone()));
-                mi(ui, a, crate::i18n::t("Дублювати в іншій панелі"), "", Action::NewTab(1 - pi, t.loc.clone()));
+                mi(ui, a, "Нова вкладка", "Ctrl+T", Action::NewTabDefault(pi));
+                mi(ui, a, "Дублювати вкладку", "", Action::NewTab(pi, t.loc.clone()));
+                mi(ui, a, "Дублювати в іншій панелі", "", Action::NewTab(1 - pi, t.loc.clone()));
                 if let Some(par) = t.loc.parent() {
-                    mi(ui, a, crate::i18n::t("Відкрити батьківську теку у вкладці"), "", Action::NewTab(pi, par));
+                    mi(ui, a, "Відкрити батьківську теку у вкладці", "", Action::NewTab(pi, par));
                 }
                 ui.separator();
-                mi(ui, a, &crate::app::check(t.locked, crate::i18n::t("Закріпити вкладку 🔒")), "", Action::ToggleLockTab(pi, i));
-                mi(ui, a, crate::i18n::t("Перейменувати вкладку…"), "", Action::StartTabLabel(pi, i));
+                mi(ui, a, &crate::app::check(t.locked, "Закріпити вкладку 🔒"), "", Action::ToggleLockTab(pi, i));
+                mi(ui, a, "Перейменувати вкладку…", "", Action::StartTabLabel(pi, i));
                 if stacks && range.is_some() {
-                    mi(ui, a, crate::i18n::t("Прибрати зі стосу"), "", Action::UnstackTab(pi, i));
-                    mi(ui, a, crate::i18n::t("Розібрати стос"), "", Action::DissolveStack(pi, i));
+                    mi(ui, a, "Прибрати зі стосу", "", Action::UnstackTab(pi, i));
+                    mi(ui, a, "Розібрати стос", "", Action::DissolveStack(pi, i));
                 }
                 // without dragging: which tab (or stack) to put this one with
                 if stacks && n > 1 {
-                    crate::menuicons::submenu(ui, crate::i18n::t("Додати до стосу"), |ui| {
+                    crate::menuicons::submenu(ui, "Додати до стосу", |ui| {
                         let mut seen: Vec<u32> = Vec::new();
                         for (j, o) in pane.tabs.iter().enumerate() {
                             if span.contains(&j) || (o.stack != 0 && seen.contains(&o.stack)) {
@@ -920,7 +920,7 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                     });
                 }
                 tab_groups_menu(ui, pi, cx.tab_groups, a);
-                crate::menuicons::submenu(ui, crate::i18n::t("Колір вкладки"), |ui| {
+                crate::menuicons::submenu(ui, "Колір вкладки", |ui| {
                     for (k, (n, c)) in crate::tools::labels().iter().enumerate() {
                         let on = t.color == k as u8 + 1;
                         if ui.button(RichText::new(format!("{} ●  {n}", if on { "✓" } else { "  " })).color(*c)).clicked() {
@@ -936,17 +936,17 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 });
                 if n > 1 {
                     ui.separator();
-                    mi(ui, a, crate::i18n::t("Закрити вкладку"), "Ctrl+W", Action::CloseTab(pi, i));
-                    mi(ui, a, crate::i18n::t("Закрити інші вкладки"), "", Action::CloseOthers(pi, i));
+                    mi(ui, a, "Закрити вкладку", "Ctrl+W", Action::CloseTab(pi, i));
+                    mi(ui, a, "Закрити інші вкладки", "", Action::CloseOthers(pi, i));
                     if i > 0 {
-                        mi(ui, a, crate::i18n::t("Закрити вкладки ліворуч"), "", Action::CloseSide(pi, i, true));
+                        mi(ui, a, "Закрити вкладки ліворуч", "", Action::CloseSide(pi, i, true));
                     }
                     if i + 1 < n {
-                        mi(ui, a, crate::i18n::t("Закрити вкладки праворуч"), "", Action::CloseSide(pi, i, false));
+                        mi(ui, a, "Закрити вкладки праворуч", "", Action::CloseSide(pi, i, false));
                     }
                 }
                 ui.separator();
-                mi(ui, a, crate::i18n::t("Відновити закриту вкладку"), "Ctrl+Shift+T", Action::RestoreTab);
+                mi(ui, a, "Відновити закриту вкладку", "Ctrl+Shift+T", Action::RestoreTab);
             });
         }
         tabs_w = ui.min_rect().width();
@@ -1092,10 +1092,10 @@ fn stack_row(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                     }
                     r.context_menu(|ui| {
                         let a = &mut *cx.actions;
-                        mi(ui, a, crate::i18n::t("Прибрати зі стосу"), "", Action::UnstackTab(pi, j));
-                        mi(ui, a, crate::i18n::t("Розібрати стос"), "", Action::DissolveStack(pi, j));
+                        mi(ui, a, "Прибрати зі стосу", "", Action::UnstackTab(pi, j));
+                        mi(ui, a, "Розібрати стос", "", Action::DissolveStack(pi, j));
                         ui.separator();
-                        mi(ui, a, crate::i18n::t("Закрити вкладку"), "Ctrl+W", Action::CloseTab(pi, j));
+                        mi(ui, a, "Закрити вкладку", "Ctrl+W", Action::CloseTab(pi, j));
                     });
                 }
             });
@@ -1193,14 +1193,14 @@ fn drives_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) 
         mi(ui, a, &check(fmt.cols.contains(&k), k.title()), "", Action::ToggleCol(pi, k));
     }
     ui.separator();
-    crate::menuicons::submenu(ui, crate::i18n::t("Сортувати за"), |ui| {
+    crate::menuicons::submenu(ui, "Сортувати за", |ui| {
         for k in [SortKey::Name, SortKey::Size, SortKey::DriveFree, SortKey::DriveUsed, SortKey::FileSys] {
             mi(ui, a, &check(fmt.sort == k, k.title()), "", Action::Sort(pi, k));
         }
         ui.separator();
-        mi(ui, a, &check(!fmt.asc, crate::i18n::t("Зворотний порядок")), "", Action::ReverseSort(pi));
+        mi(ui, a, &check(!fmt.asc, "Зворотний порядок"), "", Action::ReverseSort(pi));
     });
-    mi(ui, a, crate::i18n::t("Типова ширина стовпців"), "", Action::SetColWidths(pi, Vec::new()));
+    mi(ui, a, "Типова ширина стовпців", "", Action::SetColWidths(pi, Vec::new()));
 }
 
 /// “This PC”: the same table and header as in folders (a click — sorting, a border — width, dragging — order, a

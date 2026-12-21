@@ -298,6 +298,32 @@ impl App {
     // ------------------------------------------------------------ background events
 }
 
+/// Debug: trace of the first frames and of every long one (`trace::step`).
+#[cfg(debug_assertions)]
+struct FrameSteps(u32, Instant);
+
+#[cfg(debug_assertions)]
+impl FrameSteps {
+    fn new() -> Self {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 40 {
+            crate::trace::step(&format!("frame {n} begins"));
+        }
+        FrameSteps(n, Instant::now())
+    }
+}
+
+#[cfg(debug_assertions)]
+impl Drop for FrameSteps {
+    fn drop(&mut self) {
+        let ms = self.1.elapsed().as_millis();
+        if self.0 < 40 || ms > 10 {
+            crate::trace::step(&format!("frame {} ends, {ms} ms", self.0));
+        }
+    }
+}
+
 impl eframe::App for App {
     /// Events of the text fields' context menu (`textmenu`) — go into the input of the next frame.
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
@@ -406,6 +432,8 @@ impl eframe::App for App {
         let _links = OpenLinks(ctx.clone());
         #[cfg(debug_assertions)]
         let _frame_log = FrameLog::new(ctx);
+        #[cfg(debug_assertions)]
+        let _steps = FrameSteps::new();
         if win::take_drives_changed() {
             self.drives = win::drives_known();
             // the computer is on the network again — open the folders that could not be read

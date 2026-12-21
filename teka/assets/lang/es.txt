@@ -691,8 +691,6 @@ uk: об'єктів
 es: elementos
 uk: Перемістити {what}
 es: Mover {what}
-uk: Копіювати {what}  (Shift — перемістити)
-es: Copiar {what}  (Mayús — mover)
 uk: Резервну копію збережено: {}
 es: Copia de seguridad de la configuración guardada: {}
 uk: Теки тепер відкриваються в «Теці»
@@ -907,26 +905,16 @@ uk: Властивості Windows…
 es: Propiedades de Windows…
 uk: Файл уже існує
 es: El archivo ya existe
-uk: Новий (звідки)
-es: Nuevo (origen)
-uk: Наявний (куди)
-es: Existente (destino)
 uk: {} ({} Б)
 es: {} ({} B)
 uk: Тека:
 es: Carpeta:
-uk: Застосувати до всіх наступних конфліктів (або Shift)
-es: Aplicar a todos los conflictos siguientes (o Mayús)
 uk: Замінити
 es: Reemplazar
 uk: Залишити новіший
 es: Conservar el más reciente
 uk: Замінити, лише якщо новий файл новіший
 es: Reemplazar solo si el archivo nuevo es más reciente
-uk: Перейменувати новий
-es: Cambiar nombre del nuevo
-uk: Нова копія отримає назву «… (2)»
-es: La nueva copia se llamará «… (2)»
 uk: Пропустити
 es: Omitir
 uk: Або нова назва:
@@ -1141,8 +1129,6 @@ uk: Шаблон (кілька — через «;»), напр. *.jpg;*.png аб
 es: Patrón (varios — separados por «;»), p. ej. *.jpg;*.png o informe*
 uk: Змінити клавіші: Налаштування → Клавіші
 es: Cambiar atajos: Configuración → Teclas
-uk: Тека 0.41
-es: Teka 0.41
 uk: Встановлена версія
 es: Versión instalada
 uk: Портативна версія
@@ -2673,60 +2659,32 @@ uk: Обробник не прийняв файл
 es: El controlador no aceptó el archivo
 uk: Не вдалося показати: {}
 es: No se pudo mostrar: {}
-uk: Без змін
-es: Sin cambios
-uk: нижній регістр
-es: minúsculas
-uk: ВЕРХНІЙ РЕГІСТР
-es: MAYÚSCULAS
 uk: Кожне Слово З Великої
 es: Cada Palabra En Mayúscula
 uk: Як у реченні
 es: Como en una oración
-uk: [N] назва без розширення · [E] розширення · [O] повна назва · [C] лічильник · [D] дата зміни · [T] час · [P] назва теки
-es: [N] nombre sin extensión · [E] extensión · [O] nombre completo · [C] contador · [D] fecha de modificación · [T] hora · [P] nombre de la carpeta
-uk: Помилка у виразі пошуку
-es: Error en la expresión de búsqueda
 uk: порожня назва
 es: nombre vacío
 uk: недопустимі символи
 es: caracteres no válidos
 uk: закінчується крапкою чи пробілом
 es: termina en punto o espacio
-uk: повтор назви
-es: nombre duplicado
-uk: такий файл уже є
-es: ya existe un archivo así
-uk: Шаблон назви:
-es: Patrón de nombre:
-uk: Зберегти розширення
-es: Conservar la extensión
 uk: Знайти:
 es: Buscar:
 uk: Замінити на:
 es: Reemplazar por:
-uk: у regex можна $1, $2…
-es: regex puede usar $1, $2…
 uk: Регулярний вираз
 es: Expresión regular
 uk: Враховувати регістр
 es: Coincidir mayúsculas y minúsculas
 uk: Регістр:
 es: Mayúsculas:
-uk: Лічильник [C]:
-es: Contador [C]:
 uk: крок
 es: paso
 uk: цифр
 es: dígitos
-uk: Було
-es: Antes
-uk: Стане
-es: Después
 uk: без змін
 es: sin cambios
-uk: Перейменувати ({renames})
-es: Cambiar nombre ({renames})
 uk: Помилок: {errors}
 es: Errores: {errors}
 uk: Не вдалося перейменувати «{}»: {} (виконано {n})
@@ -2761,8 +2719,6 @@ uk: Файл налаштувань пошкоджено: {e}
 es: El archivo de configuración está dañado: {e}
 uk: Не вдалося записати teka.json: {}
 es: No se pudo escribir teka.json: {}
-uk: Кольори й шрифти
-es: Colores y fuentes
 uk: Теми й акцент
 es: Temas y acento
 uk: тема темна світла акцент колір кольори
@@ -2803,8 +2759,6 @@ uk: Власні стовпці
 es: Columnas propias
 uk: власні стовпці вираз формула evaluator regex обчислення стовпець
 es: columnas propias expresión fórmula regex cálculo columna
-uk: Поведінка дерева
-es: Comportamiento del árbol
 uk: дерево розгортати шлях згортати цей пк значок клік гілка
 es: árbol expandir ruta contraer este equipo icono clic rama
 uk: Операції з файлами
@@ -2823,8 +2777,6 @@ uk: декодер плагін формат мініатюри imagemagick ffmp
 es: decodificador complemento formato miniaturas imagemagick ffmpeg inkscape heic vídeo
 uk: Фото й документи
 es: Fotos y documentos
-uk: переглядач фото зображення документи pdf markdown фон шахівка поверх накладка f10
-es: visor de fotos imágenes documentos pdf markdown fondo cuadros encima superposición f10
 uk: Запуск і навігація
 es: Inicio y navegación
 uk: Додому, запуск, вкладки
@@ -2977,16 +2929,8 @@ uk: Подвійний клік по порожньому місцю робоч�
 es: Hacer doble clic en un espacio vacío del escritorio abre Teka
 uk: Вийти з «Теки» у фоновому режимі — правий клік по значку в треї → «Вийти з «Теки»».
 es: Para salir de Teka en modo en segundo plano: clic derecho en el icono de la bandeja → «Salir de Teka».
-uk: Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і Win+E відкриватимуть «Теку».
-es: Hacer doble clic en una carpeta o unidad (en el escritorio, en el menú Inicio, etc.) y Win+E abrirán Teka.
 uk: Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було.
 es: Solo se cambia la configuración del usuario actual (HKCU); al desactivarlo se restaura todo.
-uk: ✔ Увімкнено
-es: ✔ Activado
-uk: Вимкнути (повернути Провідник)
-es: Desactivar (restaurar el Explorador de archivos)
-uk: Відкривати теки в «Теці» замість Провідника
-es: Abrir carpetas en Teka en lugar del Explorador de archivos
 uk: Права адміністратора
 es: Derechos de administrador
 uk: ✔ «Тека» запущена від імені адміністратора
@@ -3063,10 +3007,6 @@ uk: Видалення назавжди (Shift+Del) питає завжди.
 es: La eliminación permanente (Mayús+Supr) siempre pregunta.
 uk: Архіви
 es: Archivos comprimidos
-uk: Відкривати архіви (ZIP, 7z, RAR…) як теки
-es: Abrir archivos comprimidos (ZIP, 7z, RAR…) como carpetas
-uk: ZIP читається вбудовано; 7z, RAR, ISO та інші — через 7-Zip або NanaZip, якщо встановлено.
-es: ZIP se lee de forma nativa; 7z, RAR, ISO y otros, mediante 7-Zip o NanaZip si están instalados.
 uk: Фото
 es: Fotos
 uk: Відкривати фото у вбудованому переглядачі «Теки» (у архівах — завжди)
@@ -3179,34 +3119,12 @@ uk: Копія містить усі налаштування, вкладки, �
 es: Una copia de seguridad contiene toda la configuración, pestañas, formatos de carpeta, etiquetas, colecciones, filtros y tareas.
 uk: 💾 Зберегти резервну копію
 es: 💾 Guardar copia de seguridad
-uk: 📁 Відкрити теку копій
-es: 📁 Abrir la carpeta de copias de seguridad
-uk: Відновити з копії
-es: Restaurar desde una copia de seguridad
-uk: «Тека» перезапуститься з налаштуваннями з копії; поточні перед цим теж збережуться копією.
-es: Teka se reiniciará con la configuración de la copia de seguridad; antes, la actual se guarda como copia de seguridad.
-uk: Копій ще немає.
-es: Aún no hay copias de seguridad.
-uk: Відновити «{name}»?
-es: ¿Restaurar «{name}»?
 uk: Так, відновити
 es: Sí, restaurar
 uk: Відновити
 es: Restaurar
-uk: Інший файл:
-es: Otro archivo:
-uk: Заводські налаштування
-es: Valores de fábrica
-uk: Повертає тему, кнопки, клавіші, поведінку й вигляд до типових. Вкладки, мітки, колекції, фільтри й власні кнопки лишаються.
-es: Devuelve a los valores predeterminados el tema, los botones, las teclas, el comportamiento y el aspecto. Se mantienen las pestañas, etiquetas, colecciones, filtros y botones propios.
-uk: Скинути всі налаштування?
-es: ¿Restablecer toda la configuración?
 uk: Так, скинути
 es: Sí, restablecer
-uk: ↺ Скинути все до заводських
-es: ↺ Restablecer todo a los valores de fábrica
-uk: Діє після «Застосувати» або «OK»
-es: Se aplica tras «Aplicar» u «OK»
 uk: Своя програма на подвійний клік і свої рядки підказки для розширень. Розширення — через «;» (jpg; png). Аргументи: {path} {name} {dir} (порожньо — {path}).
 es: Un programa propio para el doble clic y líneas de sugerencia propias para extensiones. Extensiones separadas por «;» (jpg; png). Argumentos: {path} {name} {dir} (vacío — {path}).
 uk: Підказка: {name} {ext} {size} {modified} {created} {type} {dir} {path} — додається до звичайної підказки при наведенні.
@@ -3779,8 +3697,6 @@ uk: Замінювати для всіх тек і дисків (рекомен�
 es: Sustituir para todas las carpetas y unidades (recomendado)
 uk: Замінювати для всіх, крім вибраних тек:
 es: Sustituir para todas excepto las carpetas siguientes:
-uk: Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було. Особливі теки Windows (Кошик, Панель керування, Мережа) завжди відкриваються в Провіднику.
-es: Solo se cambia la configuración del usuario actual (HKCU); al desactivarlo se restaura todo. Las carpetas especiales de Windows (Papelera, Panel de control, Red) siempre se abren en el Explorador de archivos.
 uk: Не замінювати Провідник
 es: No sustituir el Explorador de archivos
 uk: Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку».
@@ -3791,24 +3707,14 @@ uk: Тека, яку відкривати в Провіднику
 es: Carpeta que se abrirá en el Explorador de archivos
 uk: Не вдалося перехопити Win+E: {}
 es: No se pudo interceptar Win+E: {}
-uk: 💾 Зберегти як…
-es: 💾 Guardar como…
-uk: Зберегти копію в будь-яке місце — напр. щоб перенести налаштування на інший ПК
-es: Guardar una copia en cualquier lugar — p. ej., para llevar la configuración a otro PC
-uk: Автоматична копія раз на день і перед оновленням
-es: Copia automática una vez al día y antes de actualizar
 uk: тримати
 es: conservar
 uk: останніх
 es: últimas
-uk: Автоматичні копії — файли «teka-auto-…»; старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються.
-es: Las copias automáticas son los archivos «teka-auto-…»; las más antiguas que superen este número van a la Papelera. Las copias manuales nunca se eliminan.
 uk: Відновити налаштування з копії
 es: Restaurar la configuración desde una copia
 uk: Налаштування «Теки» (*.json)
 es: Configuración de Teka (*.json)
-uk: Зберегти резервну копію налаштувань
-es: Guardar una copia de seguridad de la configuración
 uk: Вкладки, вікна й розкладки
 es: Pestañas, ventanas y diseños
 uk: Мітки, значки стану й колекції
@@ -3937,18 +3843,12 @@ uk: Журнал збоїв
 es: Registro de fallos
 uk: «Тека» минулого разу закрилася через помилку
 es: La última vez Teka se cerró por un error
-uk: Запис про збій збережено лише на цьому комп'ютері. Якщо хочете допомогти виправити помилку — скопіюйте звіт і додайте його до повідомлення на GitHub (перегляньте, чи немає в ньому нічого особистого).
-es: El registro del fallo se guarda solo en este equipo. Si quiere ayudar a corregir el error, copie el informe y añádalo a una incidencia en GitHub (compruebe que no contenga nada personal).
 uk: Збоїв не було.
 es: No hubo fallos.
-uk: Копіювати звіт
-es: Copiar informe
 uk: Звіт скопійовано
 es: Informe copiado
 uk: Повідомити на GitHub
 es: Informar en GitHub
-uk: Відкриває нове повідомлення про помилку на GitHub, уже з найновішим записом звіту — перегляньте його й надішліть. Увесь звіт також копіюється (Ctrl+V).
-es: Abre una nueva incidencia en GitHub con la entrada más reciente del informe ya incluida: revísela y envíela. El informe completo también se copia (Ctrl+V).
 uk: Звіт про збій
 es: Informe de fallo
 uk: Що ви робили перед цим?
@@ -4003,8 +3903,6 @@ uk: Новий отримає назву «{}»
 es: El nuevo se llamará «{}»
 uk: Новий — звідки копіюється
 es: Nuevo — origen de la copia
-uk: Усі вкладки
-es: Todas las pestañas
 uk: Клік — гортати вкладки праворуч, утримання — список усіх вкладок
 es: Clic: desplazar las pestañas a la derecha; mantener: lista de todas las pestañas
 uk: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок

@@ -56,6 +56,7 @@ fn net_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context) -> std
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, cfg: Config, startup: Vec<String>) -> Self {
+        crate::trace::step("App::new: window and OpenGL ready");
         // the entry of the previous run — before this run can make its own
         let crash_report = crate::crashlog::take_new().map(|s| (s, true));
         // the pipe comes first of all: while this start goes on, another launch must find this Teka instead of
@@ -63,7 +64,9 @@ impl App {
         let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(startup));
         crate::system::start_server(cc.egui_ctx.clone(), inbox.clone());
         win::set_drives_waker(cc.egui_ctx.clone());
+        crate::trace::step("pipe");
         setup_style(&cc.egui_ctx);
+        crate::trace::step("fonts read");
         crate::theme::apply(&cc.egui_ctx, &cfg.theme);
         crate::copier::set_ctx(cc.egui_ctx.clone());
         crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro, cfg.nav.copy_unbuffered, cfg.nav.copy_threads);
@@ -80,6 +83,7 @@ impl App {
         crate::cloud::set_store(Some(crate::config::path().with_file_name("teka-cloud.dat")));
         crate::cloud::set_waker(cc.egui_ctx.clone());
         // updating: clean up what is left of the previous update, check for a new version in the background
+        crate::trace::step("preferences");
         crate::update::cleanup();
         std::thread::spawn(|| crate::archive::clean_temp(false));
         crate::update::set_waker(cc.egui_ctx.clone());
@@ -87,12 +91,15 @@ impl App {
             crate::update::check();
         }
         // after an update or moving the exe, the Explorer replacement commands must lead here
+        crate::trace::step("update clean-up");
         crate::system::refresh_explorer_commands();
+        crate::trace::step("explorer commands");
         let hotkey = if cfg.hotkey { crate::system::Hotkey::start(cc.egui_ctx.clone()).ok() } else { None };
         crate::system::remember_main();
         win::watch_drives();
         crate::crashlog::watch_hangs();
         crate::shellmenu::warm_up(cc.egui_ctx.clone());
+        crate::trace::step("hotkey, watchers, menu warm-up started");
         let started_bg = std::env::args().any(|a| a == "--background");
         if cfg.nav.autostart {
             // update the path in the Run key (the exe may have been moved) without taking over the autostart of
@@ -103,6 +110,7 @@ impl App {
         let desk = cfg.nav.desktop_dbl.then(|| crate::background::DesktopHook::start(cc.egui_ctx.clone()).ok()).flatten();
         let welcome = (!cfg.welcomed).then(crate::background::Welcome::default);
 
+        crate::trace::step("autostart, tray, desktop hook");
         let known: Vec<(String, PathBuf)> = [
             (crate::i18n::t("Робочий стіл"), folders::DESKTOP),
             (crate::i18n::t("Документи"), folders::DOCUMENTS),
@@ -125,9 +133,11 @@ impl App {
         }
 
         let changed: Arc<Mutex<HashSet<PathBuf>>> = Arc::default();
+        crate::trace::step("known folders, tabs");
         let disk_watch = net_watcher(changed.clone(), cc.egui_ctx.clone());
         let net_watch = net_watcher(changed.clone(), cc.egui_ctx.clone());
 
+        crate::trace::step("folder watchers");
         App {
             panes,
             active: cfg.active.min(1),

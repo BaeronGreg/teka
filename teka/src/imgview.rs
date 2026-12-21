@@ -828,7 +828,7 @@ impl ImgView {
                     mi(ui, &mut cmd, if self.flip_h { "check" } else { "flip-horizontal" }, Tone::Green, crate::i18n::t("Віддзеркалити по горизонталі"), "H", true, Cmd::FlipH);
                     mi(ui, &mut cmd, if self.flip_v { "check" } else { "flip-vertical" }, Tone::Green, crate::i18n::t("Віддзеркалити по вертикалі"), "V", true, Cmd::FlipV);
                     ui.separator();
-                    crate::menuicons::submenu(ui, crate::i18n::t("Колір фону"), |ui| {
+                    crate::menuicons::submenu(ui, "Колір фону", |ui| {
                         for (i, n) in BG_NAMES.iter().enumerate() {
                             mi(ui, &mut cmd, on(self.bg as usize == i), Tone::Text, n, if i == 0 { crate::i18n::t("B — наступний") } else { "" }, true, Cmd::Bg(i as u8));
                         }

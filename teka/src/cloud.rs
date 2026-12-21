@@ -509,8 +509,8 @@ pub fn logout(base: &str) {
 }
 
 /// Whether a sign-in is saved for an account.
-#[allow(dead_code)]
-pub fn logged_in(base: &str) -> bool {
+#[cfg(test)]
+fn logged_in(base: &str) -> bool {
     TOKENS.lock().unwrap().as_ref().is_some_and(|m| m.contains_key(base)) || store_read().contains_key(base)
 }
 

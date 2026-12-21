@@ -411,12 +411,9 @@ impl App {
         let layouts: Vec<String> = self.layouts.iter().map(|l| l.name.clone()).collect();
         let sites = self.ftp_sites.clone();
         let thumbs = self.tab(p).fmt.view == ViewMode::Thumbs;
-        let ic = |s: &mut Self, id: i32| s.icons.stock(&ctx, id);
-        let (i_tab, i_close, i_exit) = (ic(self, si::FOLDER), ic(self, si::DELETE), ic(self, si::SOFTWARE));
-        let (i_world, i_book, i_find, i_sync, i_dup) = (ic(self, si::WORLD), ic(self, si::LINK), ic(self, si::FIND), ic(self, si::MIXEDFILES), ic(self, si::STACK));
-        let (i_log, i_img, i_net, i_ctl, i_shield) = (ic(self, si::INFO), ic(self, si::IMAGEFILES), ic(self, si::MYNETWORK), ic(self, si::SETTINGS), ic(self, si::SHIELD));
-        let i_rename = ic(self, si::RENAME);
-        let pc = ic(self, si::DESKTOPPC);
+        // items have icons of the menu set; only names of saved servers need one from Windows (≈ 1–9 ms on the first
+        // frame, so it is not asked for without need)
+        let i_world = if sites.is_empty() { None } else { self.icons.stock(&ctx, si::WORLD) };
         let secondary = self.in_secondary();
         let menu_edit = self.menu_edit;
         MENU_EDIT.set(menu_edit);
@@ -453,9 +450,9 @@ impl App {
                 MENU_STACK.set(vec![Grp::default()]);
                 MENU_DREW.set(false);
                 msub(ui, "Файл", |ui| {
-                    mii(ui, a, i_tab, "Нова вкладка", "Ctrl+T", Action::NewTab(p, loc.clone()));
-                    mii(ui, a, i_tab, "Відновити закриту вкладку", "Ctrl+Shift+T", Action::RestoreTab);
-                    mii(ui, a, i_close, "Закрити вкладку", "Ctrl+W", Action::CloseTab(p, cur_tab));
+                    mii(ui, a, None, "Нова вкладка", "Ctrl+T", Action::NewTab(p, loc.clone()));
+                    mii(ui, a, None, "Відновити закриту вкладку", "Ctrl+Shift+T", Action::RestoreTab);
+                    mii(ui, a, None, "Закрити вкладку", "Ctrl+W", Action::CloseTab(p, cur_tab));
                     msep(ui);
                     mii(ui, a, None, "Нове вікно", "Ctrl+N", Action::NewWindow);
                     if secondary {
@@ -467,11 +464,11 @@ impl App {
                     msep(ui);
                     mii(ui, a, None, "Друк списку файлів…", "Ctrl+P", Action::PrintList);
                     msep(ui);
-                    mii(ui, a, i_exit, "Вихід із «Теки»", "Alt+F4", Action::Exit);
+                    mii(ui, a, None, "Вихід із «Теки»", "Alt+F4", Action::Exit);
                 });
                 msub(ui, "Правка", |ui| {
                     mii(ui, a, None, "Скасувати дію", "Ctrl+Z", Action::UndoRename);
-                    mii(ui, a, i_log, "Журнал операцій…", "Ctrl+Shift+J", Action::ShowJobs);
+                    mii(ui, a, None, "Журнал операцій…", "Ctrl+Shift+J", Action::ShowJobs);
                     msep(ui);
                     mii(ui, a, None, "Вирізати", "Ctrl+X", Action::ClipCopy(true));
                     mii(ui, a, None, "Копіювати", "Ctrl+C", Action::ClipCopy(false));
@@ -523,12 +520,12 @@ impl App {
                         mii(ui, a, None, "Зняти виділення", "Esc", Action::ClearSelection);
                     });
                     msep(ui);
-                    mii(ui, a, i_rename, "Перейменувати", "F2", Action::StartRename);
-                    mii(ui, a, i_rename, "Пакетне перейменування…", "Shift+F2", Action::StartBatchRename);
+                    mii(ui, a, None, "Перейменувати", "F2", Action::StartRename);
+                    mii(ui, a, None, "Пакетне перейменування…", "Shift+F2", Action::StartBatchRename);
                 });
                 msub(ui, "Сервери", |ui| {
-                    mii(ui, a, i_world, "Підключитися…", "Ctrl+Q", Action::FtpConnect);
-                    mii(ui, a, i_book, "Адресна книга…", "Ctrl+Shift+Q", Action::AddressBook);
+                    mii(ui, a, None, "Підключитися…", "Ctrl+Q", Action::FtpConnect);
+                    mii(ui, a, None, "Адресна книга…", "Ctrl+Shift+Q", Action::AddressBook);
                     miie(ui, a, in_ftp, None, "Додати до адресної книги", "", Action::AddToAddressBook);
                     msep(ui);
                     mii(ui, a, None, "Підключити мережевий диск…", "", Action::NetMap(None));
@@ -561,7 +558,7 @@ impl App {
                     }
                 });
                 msub(ui, "Інструменти", |ui| {
-                    mii(ui, a, i_find, &check(self.find_open, "Панель пошуку"), "Ctrl+F", Action::OpenSearch);
+                    mii(ui, a, None, &check(self.find_open, "Панель пошуку"), "Ctrl+F", Action::OpenSearch);
                     let menu_custom: Vec<(usize, String, String)> = self.custom.iter().enumerate().filter(|(_, c)| c.in_menu).map(|(i, c)| (i, c.label.clone(), c.key.clone())).collect();
                     if !menu_custom.is_empty() {
                         msep(ui);
@@ -570,7 +567,7 @@ impl App {
                         }
                         msep(ui);
                     }
-                    mii(ui, a, i_sync, "Синхронізувати теки…", "Ctrl+Shift+S", Action::OpenSync);
+                    mii(ui, a, None, "Синхронізувати теки…", "Ctrl+Shift+S", Action::OpenSync);
                     mii(ui, a, None, "Бібліотека фільтрів…", "", Action::OpenFilters);
                     let tasks: Vec<String> = self.sync_tasks.iter().map(|t| t.name.clone()).collect();
                     if !tasks.is_empty() {
@@ -588,29 +585,29 @@ impl App {
                             }
                         });
                     }
-                    mii(ui, a, i_dup, "Знайти дублікати…", "Ctrl+Shift+D", Action::OpenDupes);
+                    mii(ui, a, None, "Знайти дублікати…", "Ctrl+Shift+D", Action::OpenDupes);
                     mii(ui, a, None, "Плоский вигляд (усі файли підтек)", "Ctrl+Shift+E", Action::ToggleFlat(p));
                     msep(ui);
-                    mii(ui, a, i_log, "Журнал операцій", "Ctrl+Shift+J", Action::ShowJobs);
+                    mii(ui, a, None, "Журнал операцій", "Ctrl+Shift+J", Action::ShowJobs);
                     msep(ui);
                     mflush(ui);
                     crate::list::file_tools_menu(ui, a, &colls, in_coll, None);
                     mii(ui, a, None, "Зведення типів файлів…", "", Action::TypeSummary);
                     msep(ui);
-                    mii(ui, a, i_img, "Слайд-шоу (переглядач фото)", "", Action::Slideshow);
-                    mii(ui, a, i_img, "Перетворити зображення…", "", Action::StartConvert);
+                    mii(ui, a, None, "Слайд-шоу (переглядач фото)", "", Action::Slideshow);
+                    mii(ui, a, None, "Перетворити зображення…", "", Action::StartConvert);
                     msep(ui);
-                    mii(ui, a, i_net, "Відкрити в Провіднику", "", Action::OpenInExplorer);
-                    mii(ui, a, i_ctl, "Панель керування", "", Action::ControlPanel);
+                    mii(ui, a, None, "Відкрити в Провіднику", "", Action::OpenInExplorer);
+                    mii(ui, a, None, "Панель керування", "", Action::ControlPanel);
                     msep(ui);
                     mii(ui, a, None, "Термінал тут", "", Action::Terminal);
                     mii(ui, a, None, "PowerShell тут", "", Action::ShellHere { ps: true, admin: false });
-                    mii(ui, a, i_shield, "PowerShell тут (адміністратор)", "", Action::ShellHere { ps: true, admin: true });
+                    mii(ui, a, None, "PowerShell тут (адміністратор)", "", Action::ShellHere { ps: true, admin: true });
                     mii(ui, a, None, "Командний рядок тут", "", Action::ShellHere { ps: false, admin: false });
-                    mii(ui, a, i_shield, "Командний рядок тут (адміністратор)", "", Action::ShellHere { ps: false, admin: true });
+                    mii(ui, a, None, "Командний рядок тут (адміністратор)", "", Action::ShellHere { ps: false, admin: true });
                 });
                 msub(ui, "Налаштування", |ui| {
-                    mii(ui, a, i_ctl, "Налаштування…", "Ctrl+,", Action::OpenSettings);
+                    mii(ui, a, None, "Налаштування…", "Ctrl+,", Action::OpenSettings);
                     mii(ui, a, None, "Резервні копії налаштувань…", "", Action::OpenBackups);
                     mii(ui, a, None, "Гарячі клавіші", "", Action::ShowDialog(Dialog::Hotkeys));
                     mii(ui, a, None, MENU_EDIT_LABEL, "", Action::ToggleMenuEdit);
@@ -630,7 +627,7 @@ impl App {
                         }
                     });
                     msep(ui);
-                    mii(ui, a, i_shield, "Перезапустити від імені адміністратора", "", Action::RestartAdmin);
+                    mii(ui, a, None, "Перезапустити від імені адміністратора", "", Action::RestartAdmin);
                     msep(ui);
                     mii(ui, a, None, "Про програму", "", Action::ShowDialog(Dialog::About));
                 });
@@ -818,7 +815,6 @@ impl App {
                     } else {
                         ui.menu_button(crate::i18n::t("Вигляд ▾"), |ui| m_view(ui, a));
                     }
-                    let _ = pc;
                 });
             });
         });

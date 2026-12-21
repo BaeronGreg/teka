@@ -64,6 +64,7 @@ mod sizes;
 mod theme;
 mod thumbs;
 mod tools;
+mod trace;
 mod tree;
 mod update;
 mod userbars;
@@ -165,6 +166,7 @@ fn main() -> eframe::Result<()> {
     if cfg!(debug_assertions) && std::env::var_os("TEKA_CRASH_TEST").is_some() {
         panic!("тестова паніка (TEKA_CRASH_TEST)");
     }
+    trace::step("main: before the settings");
     let cfg = config::Config::load();
     i18n::set(&cfg.nav.lang); // before the window is created: its title is in the interface language too
     if cfg.nav.gdi_output || cfg!(debug_assertions) && std::env::var_os("TEKA_GDI").is_some() {
@@ -182,6 +184,7 @@ fn main() -> eframe::Result<()> {
         .with_icon(egui::IconData { rgba: icons::app_icon(64), width: 64, height: 64 });
     // OpenGL (glow). The trial DirectX 12 (0.44.4) was removed in 0.44.6: the ghosting while resizing was there with
     // it too — a program profile in the NVIDIA panel removes it (see CLAUDE.md).
+    trace::step("main: settings loaded, creating the window");
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native(i18n::app_name(), options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, cfg, startup)))))
 }

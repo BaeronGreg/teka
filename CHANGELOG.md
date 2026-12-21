@@ -2,6 +2,13 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.49.5
+- **The folder tree is smooth on huge folders**: with 3,000 subfolders a frame takes 1.4 ms instead of 4.0, with several expanded branches of 1,000 folders — 1.7 ms instead of 5.7.
+- **The tree moves sideways to a deep folder**: before, on a very deep path the names were beyond the right edge and the tree looked empty.
+- **Menu icons in every language**: many menu items (toolbar menus, View, tabs, columns, labels) had icons only in Ukrainian. 19 more items got an icon.
+- **Smoother start**: about two seconds after the start the window stood still for 0.3 s; now this work goes in short parts and only while you are not using the mouse or keyboard. The first frame is ready sooner.
+- **Smaller program file**.
+
 ### What's new in 0.49.4
 - **If the window flickers or blinks**: a new option, Settings → Interface → Animations and layout → “Compatible window output”. The finished frame is shown as in ordinary Windows programs, bypassing graphics driver settings such as G-SYNC, forced vertical sync and overlays. Off by default; takes effect after restarting Teka. If the window flickers for you, please try it and tell us whether it helped.
 

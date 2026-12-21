@@ -637,30 +637,53 @@ pub fn warm_types<'a>(items: impl Iterator<Item = (&'a Path, bool)>) {
     }
 }
 
-/// 0 — not yet, 1 — the extensions are loaded in the background, 2 — the window thread is ready too.
+/// 0 — not yet, 1 — the extensions are loaded in the background, 2, 3 — parts of the window thread are ready,
+/// `WARM_DONE` — all of it.
+const WARM_DONE: u8 = 4;
 static WARM: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
-/// The second step of the warm-up — in the window thread (it has its own shell objects, another ≈ 0.4 s on the first
-/// showing). Done once in a quiet frame: no keys pressed and no mouse movement.
+/// The second step of the warm-up — in the window thread (it has its own shell objects, another ≈ 0.3 s on the first
+/// showing). The window stands still meanwhile, so the work goes in three parts (≈ 190, 100 and 20 ms), each only
+/// after `QUIET` without any input.
 pub fn warm_ui(ctx: &eframe::egui::Context) {
     use std::sync::atomic::Ordering::Relaxed;
-    if WARM.load(Relaxed) != 1 {
+    const QUIET: std::time::Duration = std::time::Duration::from_millis(1000);
+    thread_local!(static LAST_INPUT: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
+    let part = WARM.load(Relaxed);
+    if part == WARM_DONE {
         return;
     }
-    let idle = ctx.input(|i| i.events.is_empty() && !i.pointer.any_down() && i.pointer.velocity() == eframe::egui::Vec2::ZERO);
-    if !idle {
-        ctx.request_repaint_after(std::time::Duration::from_millis(400));
-        return;
-    }
-    WARM.store(2, Relaxed);
-    if let Ok(f) = std::env::current_exe() {
-        unsafe {
-            query_once(&[f.clone()], None);
-            if let Some(d) = f.parent() {
-                query_once(&[d.to_path_buf()], None);
-                query_once(&[], Some(d));
-            }
+    let busy = ctx.input(|i| !i.events.is_empty() || i.pointer.any_down() || i.pointer.velocity() != eframe::egui::Vec2::ZERO);
+    let quiet = LAST_INPUT.with(|l| {
+        if busy || l.get().is_none() {
+            l.set(Some(std::time::Instant::now()));
         }
+        l.get().map(|t| t.elapsed()).unwrap_or_default()
+    });
+    if part == 0 {
+        return;
+    }
+    if quiet < QUIET {
+        ctx.request_repaint_after(QUIET - quiet);
+        return;
+    }
+    WARM.store(part + 1, Relaxed);
+    if let Ok(f) = std::env::current_exe() {
+        let dir = f.parent().map(Path::to_path_buf);
+        unsafe {
+            match (part, dir) {
+                (1, _) => query_once(&[f], None),
+                (2, Some(d)) => query_once(&[d], None),
+                (_, Some(d)) => query_once(&[], Some(&d)),
+                _ => 0,
+            };
+        }
+    }
+    if part + 1 < WARM_DONE {
+        // a gap before the next part: input that came during this one is handled first and starts the quiet time anew
+        const GAP: std::time::Duration = std::time::Duration::from_millis(300);
+        LAST_INPUT.set(std::time::Instant::now().checked_sub(QUIET - GAP));
+        ctx.request_repaint_after(GAP);
     }
 }
 

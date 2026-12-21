@@ -640,7 +640,7 @@ pub fn header_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Actio
 
 /// “Columns ▸”, “Sort by ▸”, “Group by ▸”, “Folder format…”.
 pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) {
-    crate::menuicons::submenu(ui, crate::i18n::t("Стовпці"), |ui| {
+    crate::menuicons::submenu(ui, "Стовпці", |ui| {
         for (ci, cat) in crate::columns::CATS.iter().enumerate() {
             if ci == 4 {
                 ui.separator();
@@ -666,7 +666,7 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
             });
         }
     });
-    crate::menuicons::submenu(ui, crate::i18n::t("Сортувати за"), |ui| {
+    crate::menuicons::submenu(ui, "Сортувати за", |ui| {
         let mut keys = vec![SortKey::Name, SortKey::Size, SortKey::Modified, SortKey::Type];
         for k in fmt.cols.iter().chain(std::iter::once(&fmt.sort)) {
             if !keys.contains(k) {
@@ -690,9 +690,9 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
             ui.close();
         }
         ui.separator();
-        mi(ui, a, &check(!fmt.asc, crate::i18n::t("Зворотний порядок")), "", Action::ReverseSort(pi));
+        mi(ui, a, &check(!fmt.asc, "Зворотний порядок"), "", Action::ReverseSort(pi));
     });
-    crate::menuicons::submenu(ui, crate::i18n::t("Групувати за"), |ui| {
+    crate::menuicons::submenu(ui, "Групувати за", |ui| {
         let dot = |on: bool, n: &str| if on { format!("●  {n}") } else { format!("    {n}") };
         if ui.button(dot(fmt.group == GroupKey::None, crate::i18n::t("Без групування"))).clicked() {
             a.push(Action::SetGroup(pi, GroupKey::None));
@@ -752,13 +752,13 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
         }
     });
     ui.separator();
-    mi(ui, a, crate::i18n::t("Формат теки…"), "", Action::EditFormat(pi));
+    mi(ui, a, "Формат теки…", "", Action::EditFormat(pi));
     // tie the sorting, columns and widths to this folder (0.46.7) — the list and changes: “Settings → Folder
     // formats”
     ui.separator();
-    mi(ui, a, crate::i18n::t("Зберегти формат для цієї теки"), "", Action::FormatSave(pi, false));
-    mi(ui, a, crate::i18n::t("Зберегти формат для теки й підтек"), "", Action::FormatSave(pi, true));
-    mi(ui, a, crate::i18n::t("Забути збережений формат"), "", Action::FormatForget(pi));
+    mi(ui, a, "Зберегти формат для цієї теки", "", Action::FormatSave(pi, false));
+    mi(ui, a, "Зберегти формат для теки й підтек", "", Action::FormatSave(pi, true));
+    mi(ui, a, "Забути збережений формат", "", Action::FormatForget(pi));
 }
 
 /// Text of a cell (as `cell` shows it) — for fitting the width.
@@ -927,16 +927,16 @@ pub(crate) fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: O
 
 /// The view menu: columns, grouping, sorting, mode. Used in the table header and in the “View” menu.
 pub fn view_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) {
-    mi(ui, a, &check(fmt.view == ViewMode::Details, crate::i18n::t("Деталі")), "Ctrl+1", Action::SetView(pi, ViewMode::Details));
-    mi(ui, a, &check(fmt.view == ViewMode::Thumbs, crate::i18n::t("Мініатюри")), "Ctrl+2", Action::SetView(pi, ViewMode::Thumbs));
-    mi(ui, a, &check(fmt.view == ViewMode::List, crate::i18n::t("Список")), "Ctrl+3", Action::SetView(pi, ViewMode::List));
-    mi(ui, a, &check(fmt.view == ViewMode::Tiles, crate::i18n::t("Плитки")), "Ctrl+4", Action::SetView(pi, ViewMode::Tiles));
-    mi(ui, a, &check(fmt.thumb_col, crate::i18n::t("Стовпець мініатюр")), "", Action::ToggleThumbCol(pi));
-    mi(ui, a, &check(fmt.big_icons, crate::i18n::t("Великі значки в «Деталях»")), "", Action::ToggleBigIcons(pi));
+    mi(ui, a, &check(fmt.view == ViewMode::Details, "Деталі"), "Ctrl+1", Action::SetView(pi, ViewMode::Details));
+    mi(ui, a, &check(fmt.view == ViewMode::Thumbs, "Мініатюри"), "Ctrl+2", Action::SetView(pi, ViewMode::Thumbs));
+    mi(ui, a, &check(fmt.view == ViewMode::List, "Список"), "Ctrl+3", Action::SetView(pi, ViewMode::List));
+    mi(ui, a, &check(fmt.view == ViewMode::Tiles, "Плитки"), "Ctrl+4", Action::SetView(pi, ViewMode::Tiles));
+    mi(ui, a, &check(fmt.thumb_col, "Стовпець мініатюр"), "", Action::ToggleThumbCol(pi));
+    mi(ui, a, &check(fmt.big_icons, "Великі значки в «Деталях»"), "", Action::ToggleBigIcons(pi));
     if (fmt.row_scale - 1.0).abs() > 0.01 {
         mi(ui, a, &crate::tr!("Звичайний розмір тексту ({:.0}% → 100%)", fmt.row_scale * 100.0), "", Action::RowScale(pi, 1.0));
     }
-    crate::menuicons::submenu(ui, crate::i18n::t("Розмір мініатюр"), |ui| {
+    crate::menuicons::submenu(ui, "Розмір мініатюр", |ui| {
         for (s, n) in [(64.0, crate::i18n::t("Малі")), (96.0, crate::i18n::t("Середні")), (128.0, crate::i18n::t("Великі")), (192.0, crate::i18n::t("Дуже великі")), (256.0, crate::i18n::t("Величезні"))] {
             mi(ui, a, &check(fmt.thumb == s, n), "", Action::ThumbSize(pi, s));
         }
@@ -1405,7 +1405,7 @@ pub fn click_select(tab: &mut Tab, vi: usize, m: Modifiers, secondary: bool) {
 
 /// The submenus “Label”, “Collection”, “Tools” for the selected files.
 pub fn file_tools_menu(ui: &mut Ui, a: &mut Vec<Action>, colls: &[String], in_coll: bool, e: Option<&Entry>) {
-    crate::menuicons::submenu(ui, crate::i18n::t("Мітка"), |ui| {
+    crate::menuicons::submenu(ui, "Мітка", |ui| {
         for (i, (n, c)) in crate::tools::labels().iter().enumerate() {
             if ui.add(Button::new(RichText::new(format!("●  {n}")).color(*c))).clicked() {
                 a.push(Action::SetLabel(i as u8 + 1));
@@ -1413,9 +1413,9 @@ pub fn file_tools_menu(ui: &mut Ui, a: &mut Vec<Action>, colls: &[String], in_co
             }
         }
         ui.separator();
-        mi(ui, a, crate::i18n::t("Без мітки"), "", Action::SetLabel(0));
+        mi(ui, a, "Без мітки", "", Action::SetLabel(0));
     });
-    crate::menuicons::submenu(ui, crate::i18n::t("Значок стану"), |ui| {
+    crate::menuicons::submenu(ui, "Значок стану", |ui| {
         for (i, (g, n)) in crate::tools::STATUSES.iter().enumerate() {
             let tex = crate::menuicons::icon(ui.ctx(), g, crate::tools::STATUS_TONES[i]);
             if crate::menuicons::item(ui, true, tex, n, "").clicked() {
@@ -1424,29 +1424,29 @@ pub fn file_tools_menu(ui: &mut Ui, a: &mut Vec<Action>, colls: &[String], in_co
             }
         }
         ui.separator();
-        mi(ui, a, crate::i18n::t("Без значка"), "", Action::SetStatus(0));
+        mi(ui, a, "Без значка", "", Action::SetStatus(0));
     });
-    crate::menuicons::submenu(ui, crate::i18n::t("Колекція"), |ui| {
+    crate::menuicons::submenu(ui, "Колекція", |ui| {
         for n in colls {
             mi(ui, a, &crate::tr!("📚 Додати до «{n}»", n), "", Action::AddToCollection(n.clone()));
         }
-        mi(ui, a, crate::i18n::t("➕ Нова колекція з вибраних…"), "", Action::NewCollection(true));
+        mi(ui, a, "➕ Нова колекція з вибраних…", "", Action::NewCollection(true));
         if in_coll {
             ui.separator();
-            mi(ui, a, crate::i18n::t("Прибрати з колекції"), "Del", Action::RemoveFromCollection);
+            mi(ui, a, "Прибрати з колекції", "Del", Action::RemoveFromCollection);
         }
     });
-    crate::menuicons::submenu(ui, crate::i18n::t("Інструменти"), |ui| {
-        mi(ui, a, crate::i18n::t("Атрибути й дати…"), "", Action::OpenAttrs);
-        crate::menuicons::submenu(ui, crate::i18n::t("Створити посилання (в іншій панелі)"), |ui| {
+    crate::menuicons::submenu(ui, "Інструменти", |ui| {
+        mi(ui, a, "Атрибути й дати…", "", Action::OpenAttrs);
+        crate::menuicons::submenu(ui, "Створити посилання (в іншій панелі)", |ui| {
             for k in [crate::tools::LinkKind::Shortcut, crate::tools::LinkKind::Hard, crate::tools::LinkKind::Symbolic, crate::tools::LinkKind::Junction] {
                 mi(ui, a, k.title(), "", Action::MakeLink(k));
             }
         });
         if let Some(e) = e.filter(|e| !e.is_dir) {
-            mi(ui, a, crate::i18n::t("Розбити файл на частини…"), "", Action::StartSplit);
+            mi(ui, a, "Розбити файл на частини…", "", Action::StartSplit);
             if crate::tools::join_parts(&e.path).is_some() {
-                mi(ui, a, crate::i18n::t("Об'єднати частини"), "", Action::JoinParts);
+                mi(ui, a, "Об'єднати частини", "", Action::JoinParts);
             }
         }
     });
