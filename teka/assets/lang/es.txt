@@ -2465,8 +2465,6 @@ uk: Шаблон назви або шляху відносно теки пошу
 es: Patrón de nombre o ruta relativo a la carpeta de búsqueda
 uk: Індексований пошук (Everything)
 es: Búsqueda indexada (Everything)
-uk: Потрібні програма Everything (voidtools) і її командний рядок es.exe — у PATH, у теці Everything або поруч із Teka.exe
-es: Requiere Everything (voidtools) y su línea de comandos es.exe: en el PATH, en la carpeta de Everything o junto a Teka.exe
 uk: запит Everything
 es: Consulta de Everything
 uk: Індекс «Теки» будується: {root} — {c} елементів (поки що пошук іде обходом тек)
@@ -4682,3 +4680,29 @@ es: Tema a partir de un color:
 
 uk: Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.
 es: El color pasa a ser el acento, y el fondo, los paneles y el texto, tonos del mismo matiz. Después puede cambiar cualquier color.
+
+uk: Копіювати сюди
+es: Copiar aquí
+
+uk: Перемістити сюди
+es: Mover aquí
+
+uk: Створити ярлики тут
+es: Crear accesos directos aquí
+
+uk: Запустіть програму Everything (voidtools) — «Тека» братиме назви файлів з її індексу
+es: Inicie Everything (voidtools) y Teka tomará los nombres de archivo de su índice
+uk: Everything не відповідає
+es: Everything no responde
+uk: Everything не має цієї теки в індексі або не запущено
+es: Everything no está en ejecución o no tiene esta carpeta en su índice
+uk: Програма Everything
+es: El programa Everything
+uk: Брати назви з індексу Everything, коли ця програма запущена
+es: Tomar los nombres del índice de Everything cuando esté en ejecución
+uk: Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама.
+es: Everything está en ejecución: la búsqueda rápida toma los nombres de su índice. Teka comprueba el resto de las condiciones.
+uk: Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює.
+es: Everything no está en ejecución: la búsqueda funciona como siempre. Teka no inicia ni instala nada.
+uk: Власний індекс «Теки»
+es: Índice propio de Teka

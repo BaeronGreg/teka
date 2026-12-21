@@ -2,6 +2,14 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.49.3
+- **Everything integration without extra tools**: when Everything (voidtools, 1.4 or 1.5) is running, quick search takes file names from its index, and in the search panel you can tick “Indexed search (Everything)”. `es.exe` is no longer needed. Size, date, text and exclusions are still checked by Teka; folders that Everything does not index are searched as usual. Turn it off in Settings → Startup and navigation → File index for search.
+- **Search through Teka's own index is faster with many results**: files are checked folder by folder instead of one by one.
+- **Dragging with the right mouse button** asks what to do with the files: Copy here, Move here, Create shortcuts here, plus the items archivers add to this menu in Explorer (such as extracting an archive). It works between panes, onto folders, tabs and the folder tree, inside one folder, and for files dragged in from other programs. Before, the right button copied the files at once (issue #12).
+- **Alt+Tab while dragging files**: hold a file, switch to another window with Alt+Tab and drop it there. Before, the file was lost when the window changed (issue #11).
+- **The first drag after dragging files out of Teka** no longer gets lost: Teka did not notice that the button had been released outside its window.
+- **Dropping onto a window that lies on top of Teka** goes to that window. Before, Teka took the files itself.
+
 ### What's new in 0.49.2
 - **Theme from one colour**: in the custom theme editor pick a colour and press “Dark” or “Light” — the colour becomes the accent, and the background, panels and text become calm shades of the same hue. Change any colour afterwards.
 - **Any background colour stays readable**: if you change only the file list background, text switches to dark or light when it would lose contrast, and panels no longer run into pure white or black.

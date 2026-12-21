@@ -79,11 +79,12 @@ impl FileDropHandler {
     pub unsafe extern "system" fn DragEnter(
         this: *mut IDropTarget,
         pDataObj: *const IDataObject,
-        _grfKeyState: u32,
+        grfKeyState: u32,
         _pt: *const POINTL,
         pdwEffect: *mut u32,
     ) -> HRESULT {
         use crate::event::WindowEvent::HoveredFile;
+        crate::platform::windows::LAST_DRAG_KEY_STATE.store(grfKeyState, Ordering::Relaxed);
         let drop_handler = unsafe { Self::from_interface(this) };
         let hdrop = unsafe {
             Self::iterate_filenames(pDataObj, |filename| {

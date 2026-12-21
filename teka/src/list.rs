@@ -1324,7 +1324,8 @@ fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev
         if !tab.selected.contains(&path) {
             click_select(tab, vi, Modifiers::NONE, false);
         }
-        DragAndDrop::set_payload(&ctx, DragFiles { from: pi, paths: tab.selection() });
+        let right = ctx.input(|i| if i.pointer.secondary_down() { i.pointer.press_origin() } else { None });
+        DragAndDrop::set_payload(&ctx, DragFiles { from: pi, paths: tab.selection(), right });
     }
     let dragging = DragAndDrop::has_payload_of_type::<DragFiles>(&ctx);
     // «пружинна» тека: затримати файли над текою — вона відкривається
@@ -1341,7 +1342,7 @@ fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev
     if let Some(root) = drop_root.filter(|_| dragging && ctx.input(|i| i.pointer.any_released()) && ui.rect_contains_pointer(ui.max_rect())) {
         if let Some(pl) = DragAndDrop::take_payload::<DragFiles>(&ctx) {
             // ручне сортування в тій самій вкладці — змінити порядок, а не копіювати
-            if let (true, Some((vi, after))) = (pl.from == pi, ev.reorder) {
+            if let (true, Some((vi, after))) = (pl.from == pi && pl.right.is_none(), ev.reorder) {
                 let target = tab.entries[tab.view[vi]].name.clone();
                 let names: Vec<String> = pl.paths.iter().filter(|p| p.parent() == Some(dir)).filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect();
                 tab.manual_move(&names, &target, after);
@@ -1349,8 +1350,10 @@ fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev
                 return;
             }
             let target = ev.drop_dir.clone().unwrap_or_else(|| root.to_path_buf());
-            if !pl.paths.contains(&target) && (pl.from != pi || ev.drop_dir.is_some()) {
-                cx.actions.push(Action::Transfer { paths: pl.paths.clone(), dest: target, mv: mods.shift });
+            // the right button works inside the same folder too (a copy, a shortcut), but not after a shaky click
+            let moved = pl.right.zip(ctx.pointer_interact_pos()).is_some_and(|(a, b)| a.distance(b) > 16.0);
+            if !pl.paths.contains(&target) && (pl.from != pi || ev.drop_dir.is_some() || moved) {
+                cx.actions.extend(pl.drop_into(&target, mods.shift));
             }
         }
     }

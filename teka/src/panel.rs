@@ -871,7 +871,7 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                         if let Some(pl) = egui::DragAndDrop::take_payload::<crate::app::DragFiles>(&ctx) {
                             let mv = ctx.input(|i| i.modifiers.shift);
                             if !pl.paths.iter().any(|p| p == d) {
-                                cx.actions.push(Action::Transfer { paths: pl.paths.clone(), dest: d.clone(), mv });
+                                cx.actions.extend(pl.drop_into(d, mv));
                             }
                         }
                     }

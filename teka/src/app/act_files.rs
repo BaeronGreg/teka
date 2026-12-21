@@ -336,6 +336,29 @@ impl App {
                     self.dialog = Some(Dialog::Attrs(Box::new(AttrDlg::new(sel))));
                 }
             }
+            Action::DropMenu { paths, dest } => {
+                use crate::ctxmenu::item;
+                // archive entries and server files do not exist on disk: they can only be copied
+                let real = paths.iter().all(|f| f.exists()) && dest.is_dir();
+                let same = paths.iter().all(|f| f.parent() == Some(dest.as_path()));
+                let mut items = vec![item("Копіювати сюди", "", Action::Transfer { paths: paths.clone(), dest: dest.clone(), mv: false })];
+                if real && !same {
+                    items.push(item("Перемістити сюди", "", Action::Transfer { paths: paths.clone(), dest: dest.clone(), mv: true }));
+                }
+                if real {
+                    items.push(item("Створити ярлики тут", "", Action::ShortcutsIn { paths: paths.clone(), dest: dest.clone() }));
+                }
+                match crate::shellmenu::drop_menu(&paths, real.then_some(dest.as_path()), items) {
+                    Ok(crate::shellmenu::Picked::Teka(a)) => self.apply(a, ctx),
+                    Ok(crate::shellmenu::Picked::Invoked) => self.reload_all(),
+                    Ok(_) => {}
+                    Err(e) => self.status(e),
+                }
+            }
+            Action::ShortcutsIn { paths, dest } => {
+                let title = crate::tr!("Посилання ({}) у «{}»", plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів")), dest.display());
+                self.jobs.submit(title, move || crate::tools::make_links(LinkKind::Shortcut, paths, dest));
+            }
             Action::MakeLink(kind) => {
                 let sel = self.sel();
                 match (sel.is_empty(), self.target_dir()) {

@@ -2465,8 +2465,6 @@ uk: Шаблон назви або шляху відносно теки пошу
 pl: Wzorzec nazwy lub ścieżki względem folderu wyszukiwania
 uk: Індексований пошук (Everything)
 pl: Wyszukiwanie z indeksem (Everything)
-uk: Потрібні програма Everything (voidtools) і її командний рядок es.exe — у PATH, у теці Everything або поруч із Teka.exe
-pl: Wymaga Everything (voidtools) i jego wiersza poleceń es.exe — w PATH, w folderze Everything lub obok Teka.exe
 uk: запит Everything
 pl: Zapytanie Everything
 uk: Індекс «Теки» будується: {root} — {c} елементів (поки що пошук іде обходом тек)
@@ -4682,3 +4680,29 @@ pl: Motyw z jednego koloru:
 
 uk: Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.
 pl: Kolor staje się akcentem, a tło, panele i tekst — odcieniami tej samej barwy. Każdy kolor można potem zmienić.
+
+uk: Копіювати сюди
+pl: Kopiuj tutaj
+
+uk: Перемістити сюди
+pl: Przenieś tutaj
+
+uk: Створити ярлики тут
+pl: Utwórz skróty tutaj
+
+uk: Запустіть програму Everything (voidtools) — «Тека» братиме назви файлів з її індексу
+pl: Uruchom program Everything (voidtools), a Teka będzie brać nazwy plików z jego indeksu
+uk: Everything не відповідає
+pl: Everything nie odpowiada
+uk: Everything не має цієї теки в індексі або не запущено
+pl: Everything nie jest uruchomiony lub nie ma tego folderu w indeksie
+uk: Програма Everything
+pl: Program Everything
+uk: Брати назви з індексу Everything, коли ця програма запущена
+pl: Brać nazwy z indeksu Everything, gdy program jest uruchomiony
+uk: Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама.
+pl: Everything działa: szybkie wyszukiwanie bierze nazwy z jego indeksu. Pozostałe warunki Teka sprawdza sama.
+uk: Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює.
+pl: Everything nie działa: wyszukiwanie przebiega jak zwykle. Teka niczego nie uruchamia ani nie instaluje.
+uk: Власний індекс «Теки»
+pl: Własny indeks Teki

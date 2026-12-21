@@ -511,7 +511,7 @@ impl App {
                 spec.flat = false;
                 spec.kind = crate::search::Kind::Any;
                 spec.name = text;
-                spec.everything = crate::search::es_exe().is_some() && !crate::findex::enabled();
+                spec.everything = self.nav.use_everything && crate::everything::running();
                 spec.own_index = crate::findex::enabled();
                 self.quick_search.clear();
                 self.apply(Action::StartSearch(spec), ctx);

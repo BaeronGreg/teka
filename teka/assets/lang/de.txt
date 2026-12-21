@@ -2465,8 +2465,6 @@ uk: Шаблон назви або шляху відносно теки пошу
 de: Namens- oder Pfadmuster relativ zum Suchordner
 uk: Індексований пошук (Everything)
 de: Indizierte Suche (Everything)
-uk: Потрібні програма Everything (voidtools) і її командний рядок es.exe — у PATH, у теці Everything або поруч із Teka.exe
-de: Erfordert Everything (voidtools) und dessen Befehlszeile es.exe — im PATH, im Everything-Ordner oder neben Teka.exe
 uk: запит Everything
 de: Everything-Abfrage
 uk: Індекс «Теки» будується: {root} — {c} елементів (поки що пошук іде обходом тек)
@@ -4682,3 +4680,29 @@ de: Thema aus einer Farbe:
 
 uk: Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.
 de: Die Farbe wird zum Akzent, Hintergrund, Bereiche und Text werden zu Tönen desselben Farbtons. Jede Farbe lässt sich danach ändern.
+
+uk: Копіювати сюди
+de: Hierher kopieren
+
+uk: Перемістити сюди
+de: Hierher verschieben
+
+uk: Створити ярлики тут
+de: Verknüpfungen hier erstellen
+
+uk: Запустіть програму Everything (voidtools) — «Тека» братиме назви файлів з її індексу
+de: Starten Sie Everything (voidtools), dann nimmt Teka die Dateinamen aus dessen Index
+uk: Everything не відповідає
+de: Everything antwortet nicht
+uk: Everything не має цієї теки в індексі або не запущено
+de: Everything läuft nicht oder hat diesen Ordner nicht im Index
+uk: Програма Everything
+de: Das Programm Everything
+uk: Брати назви з індексу Everything, коли ця програма запущена
+de: Namen aus dem Everything-Index nehmen, wenn das Programm läuft
+uk: Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама.
+de: Everything läuft: Die Schnellsuche nimmt die Namen aus dessen Index. Die übrigen Bedingungen prüft Teka selbst.
+uk: Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює.
+de: Everything läuft nicht: Die Suche arbeitet wie gewohnt. Teka startet und installiert nichts.
+uk: Власний індекс «Теки»
+de: Eigener Index von Teka

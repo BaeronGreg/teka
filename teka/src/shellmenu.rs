@@ -442,6 +442,139 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
     }
 }
 
+/// Classes registered under `HKCR\<Directory|Folder|Drive>\shellex\DragDropHandlers` — the items archivers
+/// (7-Zip, WinRAR) add to the right-button drop menu of Explorer.
+fn drop_handlers(dest: &Path) -> Vec<windows::core::GUID> {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CLASSES_ROOT, KEY_READ, RRF_RT_REG_SZ};
+    let mut out: Vec<windows::core::GUID> = Vec::new();
+    for class in [if dest.parent().is_none() { "Drive" } else { "Directory" }, "Folder"] {
+        let base = format!(r"{class}\shellex\DragDropHandlers");
+        unsafe {
+            let mut h: HKEY = null_mut();
+            if RegOpenKeyExW(HKEY_CLASSES_ROOT, wide(&base).as_ptr(), 0, KEY_READ, &mut h) != 0 {
+                continue;
+            }
+            for i in 0.. {
+                let mut buf = [0u16; 256];
+                let mut n = buf.len() as u32;
+                if RegEnumKeyExW(h, i, buf.as_mut_ptr(), &mut n, null_mut(), null_mut(), null_mut(), null_mut()) != 0 {
+                    break;
+                }
+                let name = String::from_utf16_lossy(&buf[..n as usize]);
+                // the class is the default value, or the key name itself
+                let mut val = [0u16; 128];
+                let mut size = std::mem::size_of_val(&val) as u32;
+                RegGetValueW(h, wide(&name).as_ptr(), null(), RRF_RT_REG_SZ, null_mut(), val.as_mut_ptr().cast(), &mut size);
+                let val = String::from_utf16_lossy(&val[..val.iter().position(|&c| c == 0).unwrap_or(0)]);
+                if let Some(id) = parse_clsid(&val).or_else(|| parse_clsid(&name)).filter(|id| !out.contains(id)) {
+                    out.push(id);
+                }
+            }
+            RegCloseKey(h);
+        }
+    }
+    out
+}
+
+fn parse_clsid(s: &str) -> Option<windows::core::GUID> {
+    let s = s.trim();
+    if !s.starts_with('{') {
+        return None;
+    }
+    let w = wide(s);
+    unsafe { windows::Win32::System::Com::CLSIDFromString(PCWSTR(w.as_ptr())).ok() }
+}
+
+/// One handler's menu for these files dropped into `dest`.
+unsafe fn drop_handler(id: &windows::core::GUID, data: &windows::Win32::System::Com::IDataObject, dest: &Pidl) -> Option<IContextMenu> {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::System::Registry::HKEY;
+    use windows::Win32::UI::Shell::IShellExtInit;
+    let init: IShellExtInit = CoCreateInstance(id, None, CLSCTX_INPROC_SERVER).ok()?;
+    init.Initialize(Some(dest.0 as *const ITEMIDLIST), data, Some(HKEY::default())).ok()?;
+    init.cast().ok()
+}
+
+/// Command ids given to one drop handler.
+const DROP_BLOCK: u32 = 0x400;
+
+/// Add the handlers' items to `menu`; the ids of handler `k` start at `FIRST_ID + k * DROP_BLOCK`.
+unsafe fn add_drop_handlers(menu: *mut c_void, files: &[PathBuf], dest: &Path) -> Vec<IContextMenu> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetMenuItemCount;
+    let mut out: Vec<IContextMenu> = Vec::new();
+    let (Some(pidl), Some(data)) = (Pidl::new(dest), crate::dragout::data_object(files)) else { return out };
+    for id in drop_handlers(dest).iter().take(16) {
+        let Some(cm) = drop_handler(id, &data, &pidl) else { continue };
+        let first = FIRST_ID + out.len() as u32 * DROP_BLOCK;
+        let at = GetMenuItemCount(menu as _).max(0) as u32;
+        if cm.QueryContextMenu(HMENU(menu as _), at, first, first + DROP_BLOCK - 1, CMF_NORMAL).is_ok() {
+            out.push(cm);
+        }
+    }
+    out
+}
+
+/// Menu for files dropped with the right button: Teka's items (they go through the queue, with undo),
+/// then what archivers offer for this folder, then Cancel. `dest` is `None` when the shell cannot take part
+/// (files inside archives, servers).
+pub fn drop_menu(files: &[PathBuf], dest: Option<&Path>, items: Vec<MI>) -> Result<Picked, String> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, GetMenuItemCount, TrackPopupMenuEx};
+    const MF_SEPARATOR: u32 = 0x800;
+    unsafe {
+        let mut wnd = GetActiveWindow() as *mut c_void;
+        if wnd.is_null() {
+            // dropped from another program: without the foreground the menu would not close on a click elsewhere
+            wnd = crate::system::window_under_cursor();
+            crate::system::raise_window(wnd);
+        }
+        let menu = CreatePopupMenu();
+        let mut acts: Vec<Action> = Vec::new();
+        append(menu as _, items, &mut acts);
+        AppendMenuW(menu, MF_SEPARATOR, 0, null());
+        let before = GetMenuItemCount(menu);
+        let handlers = dest.map(|d| add_drop_handlers(menu as _, files, d)).unwrap_or_default();
+        if GetMenuItemCount(menu) > before {
+            AppendMenuW(menu, MF_SEPARATOR, 0, null());
+        }
+        // id 0x7FFF belongs to no handler and to no Teka item: choosing it does nothing
+        AppendMenuW(menu, 0, LAST_ID as usize, wide(crate::i18n::t("Скасувати")).as_ptr());
+        let mut pt = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+        GetCursorPos(&mut pt);
+        // TPM_RETURNCMD (0x100) | TPM_RIGHTBUTTON (0x2)
+        let cmd = TrackPopupMenuEx(menu, 0x100 | 0x2, pt.x, pt.y, wnd as _, null()) as u32;
+        let mut result = Ok(Picked::Nothing);
+        if cmd >= TEKA_ID {
+            let i = (cmd - TEKA_ID) as usize;
+            if i < acts.len() {
+                result = Ok(Picked::Teka(acts.swap_remove(i)));
+            }
+        } else if let Some(cm) = cmd.checked_sub(FIRST_ID).and_then(|c| handlers.get((c / DROP_BLOCK) as usize)) {
+            let id = ((cmd - FIRST_ID) % DROP_BLOCK) as usize;
+            let dir = dest.map(wide);
+            let info = CMINVOKECOMMANDINFOEX {
+                cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
+                // CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE
+                fMask: 0x4000 | 0x2000_0000,
+                hwnd: HWND(wnd),
+                lpVerb: PCSTR(id as *const u8),
+                nShow: 1,
+                lpVerbW: PCWSTR(id as *const u16),
+                lpDirectoryW: dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
+                ptInvoke: POINT { x: pt.x, y: pt.y },
+                ..Default::default()
+            };
+            result = match cm.InvokeCommand(&info as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO) {
+                // 0x800704C7 — cancelled by the user
+                Err(e) if e.code().0 != 0x8007_04C7_u32 as i32 => Err(format!("Команду меню не виконано (0x{:08X})", e.code().0 as u32)),
+                _ => Ok(Picked::Invoked),
+            };
+        }
+        DestroyMenu(menu);
+        result
+    }
+}
+
 /// Розігріти меню Windows у фоні. Перший показ меню оболонки після запуску триває близько
 /// секунди: Windows завантажує розширення меню всіх програм (архіватори, антивірус, хмари).
 /// Тут вони завантажуються заздалегідь у фоновому потоці, тож перший правий клік не чекає.
@@ -545,6 +678,37 @@ unsafe fn query_once(files: &[PathBuf], background: Option<&Path>) -> i32 {
 #[cfg(test)]
 mod timing {
     use super::*;
+
+    /// Archivers' drop handlers load and fill a menu without errors; which ones exist depends on the PC.
+    #[test]
+    fn drop_handlers_fill_menu() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, GetMenuItemCount, GetMenuStringW, MF_BYPOSITION};
+        crate::win::com_init();
+        // a ZIP: archivers and Windows' own “Compressed folders” offer to extract it
+        let dest = std::env::temp_dir();
+        let f = dest.join(format!("teka-drop-{}.zip", std::process::id()));
+        {
+            use std::io::Write;
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&f).unwrap());
+            z.start_file("a.txt", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b"a").unwrap();
+            z.finish().unwrap();
+        }
+        assert!(parse_clsid("{23170F69-40C1-278A-1000-000100020000}").is_some());
+        assert!(parse_clsid("7-Zip").is_none());
+        unsafe {
+            let menu = CreatePopupMenu();
+            let cms = add_drop_handlers(menu as _, &[f.clone()], &dest);
+            println!("classes {}, menus {}", drop_handlers(&dest).len(), cms.len());
+            for i in 0..GetMenuItemCount(menu) {
+                let mut t = [0u16; 128];
+                let n = GetMenuStringW(menu, i as u32, t.as_mut_ptr(), 128, MF_BYPOSITION) as usize;
+                println!("  {}", String::from_utf16_lossy(&t[..n]));
+            }
+            DestroyMenu(menu);
+        }
+        let _ = std::fs::remove_file(&f);
+    }
 
     /// «Властивості» в меню Windows мають назву «properties» — за нею відкривається вікно «Теки».
     #[test]

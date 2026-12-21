@@ -50,7 +50,7 @@ Menu, button and setting names below are given as they appear in the English int
 - On the right: several search folders, **In subfolders**, **In archives** (names of files inside ZIP, and with 7-Zip also 7z/RAR and others), **Without access prompts** (otherwise the status bar shows how many folders were skipped for lack of access), **Hidden and system**, **Exclude** (by default `$Recycle.Bin\*`, `System Volume Information\*`; a name pattern or a path relative to the search folder), **Indexed search** with Everything (+ your own Everything query), **Show results in**: the active pane / the other pane / a new tab / a collection, **Clear previous results** (otherwise — a new tab or adding to the collection).
 - **Refine** — search only among what the active tab shows now (results, a folder, a collection). **Presets ▾** — save/load/delete a set of conditions; **Reset** — clear the conditions (folders, exclusions and history stay). Conditions and presets are kept between launches.
 - While searching, the panel header shows a counter, a progress indicator and “Stop”.
-- If **Everything** (voidtools) and its command-line tool **es.exe** are installed (in PATH, in the Everything folder or next to Teka.exe), an “Indexed search (Everything)” checkbox appears: names come from the Everything index, the other conditions (size, date, content) are checked as usual.
+- When **Everything** (voidtools) is running, the “Indexed search (Everything)” checkbox is available: names come from its index, the other conditions (size, date, content) are checked as usual. Quick search uses it by itself (Settings → Startup and navigation → File index for search).
 - Conditions: **name** (patterns separated by “;”, e.g. `*.jpg;*.png`, or part of a name, or a regular expression), **text inside files** (UTF-8, UTF-16, Windows code pages; files up to 64 MB, binary files are skipped), **size** from/to (B/KB/MB/GB), **date modified** (today, 7/30/90 days, year), **what to find** (files and folders / files only / folders only), **in subfolders**, **hidden and system**.
 - Results appear right away in a search tab with an extra **Folder** column (the path relative to the search location); the status bar shows how many were found and how many folders were scanned; stop — the stop button, F5 — search again.
 - Everything that works in a normal folder works with the results: open, copy/move to the other pane, delete, rename (including batch rename), preview, sort, filter, group. “Open containing folder” opens a new tab with the file selected.
@@ -105,6 +105,14 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): categories on the left, search at the bottom, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.49.3
+- **Everything integration without extra tools**: when Everything (voidtools, 1.4 or 1.5) is running, quick search takes file names from its index, and in the search panel you can tick “Indexed search (Everything)”. `es.exe` is no longer needed. Size, date, text and exclusions are still checked by Teka; folders that Everything does not index are searched as usual. Turn it off in Settings → Startup and navigation → File index for search.
+- **Search through Teka's own index is faster with many results**: files are checked folder by folder instead of one by one.
+- **Dragging with the right mouse button** asks what to do with the files: Copy here, Move here, Create shortcuts here, plus the items archivers add to this menu in Explorer (such as extracting an archive). It works between panes, onto folders, tabs and the folder tree, inside one folder, and for files dragged in from other programs. Before, the right button copied the files at once (issue #12).
+- **Alt+Tab while dragging files**: hold a file, switch to another window with Alt+Tab and drop it there. Before, the file was lost when the window changed (issue #11).
+- **The first drag after dragging files out of Teka** no longer gets lost: Teka did not notice that the button had been released outside its window.
+- **Dropping onto a window that lies on top of Teka** goes to that window. Before, Teka took the files itself.
 
 ### What's new in 0.49.2
 - **Theme from one colour**: in the custom theme editor pick a colour and press “Dark” or “Light” — the colour becomes the accent, and the background, panels and text become calm shades of the same hue. Change any colour afterwards.

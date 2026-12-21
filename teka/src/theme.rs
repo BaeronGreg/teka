@@ -736,7 +736,8 @@ mod tests {
         for e in std::fs::read_dir(&dir).unwrap().flatten() {
             if e.file_name().to_string_lossy().ends_with(".teka-theme.json") {
                 let (t, acc) = from_file(&std::fs::read_to_string(e.path()).unwrap()).expect("theme file");
-                assert!(acc.is_some() && t.colors.contains_key("list_bg") && t.colors.contains_key("text"), "{}", t.name);
+                // `text` is optional: it follows the background
+                assert!(acc.is_some() && t.colors.contains_key("list_bg"), "{}", t.name);
                 n += 1;
             }
         }

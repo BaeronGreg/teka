@@ -187,7 +187,7 @@ impl FindState {
                 exclude: self.exclude.clone(),
                 archives: self.archives,
                 quiet_denied: self.quiet_denied,
-                everything: self.indexed && crate::search::es_exe().is_some(),
+                everything: self.indexed && crate::everything::running(),
                 own_index: crate::findex::enabled(),
                 index_query: if self.indexed { self.index_query.clone() } else { String::new() },
                 filter: Some(Box::new(self.adv.clone())),
@@ -219,7 +219,7 @@ impl FindState {
             exclude: self.exclude.clone(),
             archives: self.archives,
             quiet_denied: self.quiet_denied,
-            everything: self.indexed && crate::search::es_exe().is_some(),
+            everything: self.indexed && crate::everything::running(),
                 own_index: crate::findex::enabled(),
             index_query: if self.indexed { self.index_query.clone() } else { String::new() },
             ..Default::default()
@@ -742,10 +742,10 @@ impl FindPanel {
             }
         });
         ui.add_space(2.0);
-        let es = crate::search::es_exe().is_some();
+        let es = crate::everything::running();
         ui.horizontal(|ui| {
             ui.add_enabled(es, egui::Checkbox::new(&mut s.indexed, crate::i18n::t("Індексований пошук (Everything)"))).on_disabled_hover_text(
-                crate::i18n::t("Потрібні програма Everything (voidtools) і її командний рядок es.exe — у PATH, у теці Everything або поруч із Teka.exe"),
+                crate::i18n::t("Запустіть програму Everything (voidtools) — «Тека» братиме назви файлів з її індексу"),
             );
             if s.indexed && es {
                 let r = ui.add(TextEdit::singleline(&mut s.index_query).desired_width(140.0).hint_text(crate::i18n::t("запит Everything")));

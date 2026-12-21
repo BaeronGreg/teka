@@ -185,6 +185,10 @@ pub enum Action {
     RemoveFromCollection,
     OpenAttrs,
     MakeLink(LinkKind),
+    /// Files dropped with the right mouse button: ask what to do (copy, move, shortcut, archivers).
+    DropMenu { paths: Vec<PathBuf>, dest: PathBuf },
+    /// Create shortcuts to the files in the folder.
+    ShortcutsIn { paths: Vec<PathBuf>, dest: PathBuf },
     StartSplit,
     JoinParts,
     TypeSummary,
@@ -327,4 +331,39 @@ pub struct SelCond {
 pub struct DragFiles {
     pub from: usize,
     pub paths: Vec<PathBuf>,
+    /// Dragged with the right button: where it was pressed. Dropping then shows a menu.
+    pub right: Option<egui::Pos2>,
+}
+
+impl DragFiles {
+    /// What dropping these files into `dest` does; `None` — nothing.
+    pub fn drop_into(&self, dest: &Path, mv: bool) -> Option<Action> {
+        let (paths, dest) = (self.paths.clone(), dest.to_path_buf());
+        if self.right.is_some() {
+            return Some(Action::DropMenu { paths, dest });
+        }
+        // files that left the window (Alt+Tab) and came back to their own folder: nothing to copy
+        if self.from == super::frame::EXTERNAL && paths.iter().all(|p| p.parent() == Some(dest.as_path())) {
+            return None;
+        }
+        Some(Action::Transfer { paths, dest, mv })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drop_into_by_button() {
+        let dir = Path::new(r"C:\a");
+        let files = |from, right| DragFiles { from, paths: vec![dir.join("x.txt")], right };
+        let other = Path::new(r"C:\b");
+        assert!(matches!(files(0, None).drop_into(other, true), Some(Action::Transfer { mv: true, .. })));
+        // the right button never copies by itself
+        assert!(matches!(files(0, Some(egui::Pos2::ZERO)).drop_into(other, false), Some(Action::DropMenu { .. })));
+        assert!(matches!(files(super::super::frame::EXTERNAL, Some(egui::Pos2::ZERO)).drop_into(dir, false), Some(Action::DropMenu { .. })));
+        // carried out of the window and back to its own folder
+        assert!(files(super::super::frame::EXTERNAL, None).drop_into(dir, false).is_none());
+    }
 }

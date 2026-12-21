@@ -2465,8 +2465,6 @@ uk: Шаблон назви або шляху відносно теки пошу
 fr: Motif de nom ou de chemin relatif au dossier de recherche
 uk: Індексований пошук (Everything)
 fr: Recherche indexée (Everything)
-uk: Потрібні програма Everything (voidtools) і її командний рядок es.exe — у PATH, у теці Everything або поруч із Teka.exe
-fr: Nécessite Everything (voidtools) et sa ligne de commande es.exe — dans le PATH, dans le dossier d’Everything ou à côté de Teka.exe
 uk: запит Everything
 fr: Requête Everything
 uk: Індекс «Теки» будується: {root} — {c} елементів (поки що пошук іде обходом тек)
@@ -4682,3 +4680,29 @@ fr: Thème à partir d’une couleur :
 
 uk: Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.
 fr: La couleur devient l’accent, et le fond, les volets et le texte des nuances de la même teinte. Toute couleur peut être changée ensuite.
+
+uk: Копіювати сюди
+fr: Copier ici
+
+uk: Перемістити сюди
+fr: Déplacer ici
+
+uk: Створити ярлики тут
+fr: Créer les raccourcis ici
+
+uk: Запустіть програму Everything (voidtools) — «Тека» братиме назви файлів з її індексу
+fr: Lancez Everything (voidtools) et Teka prendra les noms de fichiers dans son index
+uk: Everything не відповідає
+fr: Everything ne répond pas
+uk: Everything не має цієї теки в індексі або не запущено
+fr: Everything n'est pas lancé ou n'a pas ce dossier dans son index
+uk: Програма Everything
+fr: Le programme Everything
+uk: Брати назви з індексу Everything, коли ця програма запущена
+fr: Prendre les noms dans l'index d'Everything quand il est lancé
+uk: Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама.
+fr: Everything est lancé : la recherche rapide prend les noms dans son index. Teka vérifie elle-même les autres conditions.
+uk: Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює.
+fr: Everything n'est pas lancé : la recherche fonctionne comme d'habitude. Teka ne lance et n'installe rien.
+uk: Власний індекс «Теки»
+fr: Index propre à Teka

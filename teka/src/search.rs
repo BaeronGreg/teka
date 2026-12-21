@@ -1,6 +1,6 @@
 //! Пошук файлів: умови `SearchSpec`, фоновий пошук з видачею результатів порціями.
 //! Результати показуються у вкладці `Loc::Search` або в колекції; умови задає панель пошуку (`findpanel.rs`).
-//! Режим Everything: імена бере з індексу Everything (через `es.exe`), решту умов перевіряє сама «Тека».
+//! Режим Everything: імена бере з індексу запущеного Everything (`everything.rs`), решту умов перевіряє сама «Тека».
 
 use std::collections::VecDeque;
 use std::io::Read;
@@ -73,7 +73,7 @@ pub struct SearchSpec {
     pub within: Vec<PathBuf>,
     /// Плоский вигляд теки: усі файли підтек одним списком.
     pub flat: bool,
-    /// Шукати через індекс Everything (es.exe).
+    /// Take names from a running Everything (`everything.rs`); folders it does not know are walked.
     pub everything: bool,
     /// Брати назви з власного індексу «Теки» (`findex.rs`), якщо тека пошуку в ньому є.
     pub own_index: bool,
@@ -166,17 +166,24 @@ impl SearchJob {
                 }
                 match Matcher::new(&spec) {
                     Ok(m) if !spec.within.is_empty() => run_within(&spec, &m, &sh, &ctx),
-                    Ok(m) if spec.everything => {
-                        if let Err(e) = run_everything(&spec, &m, &sh, &ctx) {
-                            *sh.error.lock().unwrap() = Some(e);
-                        }
-                    }
                     Ok(m) => {
                         // власний індекс: лише коли є умова на назву чи розширення; теки поза індексом — обходом
                         let mut walk: Vec<PathBuf> = Vec::new();
                         let mut total = 0usize;
                         let indexed = spec.own_index && !spec.archives && (!m.name.is_any() || !spec.exts.is_empty());
                         for root in spec.roots() {
+                            if spec.everything {
+                                match run_everything(&spec, &m, root, &mut total, &sh, &ctx) {
+                                    Ok(true) => continue,
+                                    // Everything's own conditions mean nothing to a walk
+                                    r if !spec.index_query.trim().is_empty() => {
+                                        *sh.error.lock().unwrap() =
+                                            Some(r.err().unwrap_or_else(|| crate::i18n::t("Everything не має цієї теки в індексі або не запущено").into()));
+                                        continue;
+                                    }
+                                    _ => {}
+                                }
+                            }
                             if !(indexed && run_index(&spec, &m, root, &mut total, &sh, &ctx)) {
                                 walk.push(root.clone());
                             }
@@ -420,29 +427,79 @@ fn run_index(spec: &SearchSpec, m: &Matcher, root: &Path, total: &mut usize, sh:
     let Some(paths) = found else { return false };
     let mut buf = Vec::new();
     let mut last = Instant::now();
-    for path in paths {
-        if sh.cancel.load(Ordering::Relaxed) {
-            break;
-        }
-        // запис індексу міг застаріти: файл має існувати
-        let Ok(md) = std::fs::metadata(&path) else { continue };
-        if !spec.hidden && md.file_attributes() & (ATTR_HIDDEN | ATTR_SYSTEM) != 0 {
-            continue;
-        }
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        if m.excluded_deep(root, &path, &name) || !accept(spec, m, &path, &name, &md) {
-            continue;
-        }
-        if !push(&mut buf, make_entry(path, name, &md), total, sh) {
-            break;
-        }
-        if buf.len() >= 500 || last.elapsed() > Duration::from_millis(150) {
-            sh.found.lock().unwrap().append(&mut buf);
-            last = Instant::now();
-            ctx.request_repaint();
+    take_candidates(spec, m, root, paths, &mut buf, &mut last, total, sh, ctx);
+    sh.found.lock().unwrap().append(&mut buf);
+    true
+}
+
+/// Names from an index: they must still exist, and the other conditions are checked on the disk.
+/// Asking Windows about every file costs ≈ 1 ms each (it opens the file), reading a folder — a few µs per
+/// entry, so the files of one folder are taken from its listing. false — enough results or cancelled.
+#[allow(clippy::too_many_arguments)]
+fn take_candidates(spec: &SearchSpec, m: &Matcher, root: &Path, paths: Vec<PathBuf>, buf: &mut Vec<Entry>, last: &mut Instant, total: &mut usize, sh: &Shared, ctx: &egui::Context) -> bool {
+    use std::collections::{HashMap, HashSet};
+    let mut order: Vec<PathBuf> = Vec::new();
+    let mut by_dir: HashMap<PathBuf, HashSet<std::ffi::OsString>> = HashMap::new();
+    for p in paths {
+        let (Some(dir), Some(name)) = (p.parent(), p.file_name()) else { continue };
+        match by_dir.get_mut(dir) {
+            Some(v) => {
+                v.insert(name.into());
+            }
+            None => {
+                order.push(dir.into());
+                by_dir.insert(dir.into(), HashSet::from([name.into()]));
+            }
         }
     }
-    sh.found.lock().unwrap().append(&mut buf);
+    for dir in order {
+        let mut want = by_dir.remove(&dir).unwrap_or_default();
+        // a huge folder with a few hits: stop reading and ask about the rest one by one
+        let mut left = 200 + want.len() * 100;
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if want.is_empty() || left == 0 || sh.cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            left -= 1;
+            if !want.remove(&e.file_name()) {
+                continue;
+            }
+            let Ok(md) = e.metadata() else { continue };
+            if !take_candidate(spec, m, root, e.path(), &md, buf, last, total, sh, ctx) {
+                return false;
+            }
+        }
+        for name in want {
+            if sh.cancel.load(Ordering::Relaxed) {
+                return false;
+            }
+            let path = dir.join(name);
+            let Ok(md) = std::fs::symlink_metadata(&path) else { continue };
+            if !take_candidate(spec, m, root, path, &md, buf, last, total, sh, ctx) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn take_candidate(spec: &SearchSpec, m: &Matcher, root: &Path, path: PathBuf, md: &std::fs::Metadata, buf: &mut Vec<Entry>, last: &mut Instant, total: &mut usize, sh: &Shared, ctx: &egui::Context) -> bool {
+    if !spec.hidden && md.file_attributes() & (ATTR_HIDDEN | ATTR_SYSTEM) != 0 {
+        return true;
+    }
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if m.excluded_deep(root, &path, &name) || !accept(spec, m, &path, &name, md) {
+        return true;
+    }
+    if !push(buf, make_entry(path, name, md), total, sh) {
+        return false;
+    }
+    if buf.len() >= 500 || last.elapsed() > Duration::from_millis(150) {
+        sh.found.lock().unwrap().append(buf);
+        *last = Instant::now();
+        ctx.request_repaint();
+    }
     true
 }
 
@@ -655,118 +712,22 @@ fn accept(spec: &SearchSpec, m: &Matcher, path: &Path, name: &str, md: &std::fs:
     true
 }
 
-/// es.exe — командний рядок Everything (voidtools): PATH або тека встановлення Everything.
-pub fn es_exe() -> Option<PathBuf> {
-    let mut c: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).map(|d| d.join("es.exe")).collect()).unwrap_or_default();
-    for pf in ["ProgramFiles", "ProgramFiles(x86)"] {
-        if let Some(d) = std::env::var_os(pf) {
-            for sub in ["Everything", "Everything 1.5a"] {
-                c.push(PathBuf::from(&d).join(sub).join("es.exe"));
-            }
-        }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(d) = exe.parent() {
-            c.push(d.join("es.exe"));
-        }
-    }
-    c.into_iter().find(|p| p.is_file())
-}
-
-/// Запит до Everything: назви (шаблони через «|»), обмеження першою текою.
-#[cfg(test)]
-pub fn es_query(spec: &SearchSpec) -> Vec<String> {
-    es_query_in(spec, &spec.root)
-}
-
-fn es_query_in(spec: &SearchSpec, root: &Path) -> Vec<String> {
-    let mut a = Vec::new();
-    if spec.regex && !spec.name.is_empty() {
-        a.push("-regex".to_string());
-        a.push(spec.name.clone());
-    } else {
-        let split: Vec<&str> = if spec.any_word { spec.name.split(|c: char| c == ';' || c.is_whitespace()).collect() } else { spec.name.split(';').collect() };
-        let pats: Vec<String> = split.into_iter().map(|p| p.trim()).filter(|p| !p.is_empty()).map(|p| format!("\"{p}\"")).collect();
-        if !pats.is_empty() {
-            a.push(pats.join("|"));
-        }
-    }
-    if !spec.index_query.trim().is_empty() {
-        a.extend(spec.index_query.split_whitespace().map(str::to_string));
-    }
-    let root = root.to_string_lossy().trim_end_matches('\\').to_string();
-    if spec.recursive {
-        a.push("-path".into());
-        a.push(format!("{root}\\"));
-    } else {
-        a.push(format!("parent:\"{root}\""));
-    }
-    match spec.kind {
-        Kind::Files => a.push("/a-d".into()),
-        Kind::Dirs => a.push("/ad".into()),
-        Kind::Any => {}
-    }
-    a
-}
-
-fn run_everything(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    let es = es_exe().ok_or("Не знайдено es.exe (командний рядок Everything)")?;
-    let mut total = 0;
-    for root in spec.roots() {
-        let out = std::env::temp_dir().join(format!("teka-es-{}.txt", std::process::id()));
-        let st = std::process::Command::new(&es)
-            .args(es_query_in(spec, root))
-            .arg("-export-txt")
-            .arg(&out)
-            .creation_flags(0x0800_0000)
-            .status()
-            .map_err(|e| format!("es.exe: {}", crate::model::io_err(&e)))?;
-        if !st.success() {
-            let _ = std::fs::remove_file(&out);
-            return Err(match st.code() {
-                Some(8) => "Everything не запущено — запустіть Everything і повторіть пошук".into(),
-                c => format!("es.exe завершився з кодом {}", c.unwrap_or(-1)),
-            });
-        }
-        let bytes = std::fs::read(&out).map_err(|e| crate::model::io_err(&e))?;
-        let _ = std::fs::remove_file(&out);
-        let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
-        let text = match std::str::from_utf8(body) {
-            Ok(s) => s.to_string(),
-            Err(_) => crate::win::decode_ansi(body),
-        };
-        let mut buf = Vec::new();
-        for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            if sh.cancel.load(Ordering::Relaxed) {
-                break;
-            }
-            let path = PathBuf::from(line);
-            let Ok(md) = std::fs::metadata(&path) else { continue };
-            if !spec.hidden && md.file_attributes() & (ATTR_HIDDEN | ATTR_SYSTEM) != 0 {
-                continue;
-            }
+/// Search with names from Everything. `Ok(false)` — it cannot answer for this folder.
+fn run_everything(spec: &SearchSpec, m: &Matcher, root: &Path, total: &mut usize, sh: &Shared, ctx: &egui::Context) -> Result<bool, String> {
+    let mut buf = Vec::new();
+    let mut last = Instant::now();
+    let r = crate::everything::search(spec, root, &sh.cancel, &mut |page| {
+        // cheap checks first: no disk access for names that do not fit
+        let fits = |path: &Path, is_dir: bool| {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if m.excluded_deep(root, &path, &name) {
-                continue;
-            }
-            if !accept(spec, m, &path, &name, &md) {
-                continue;
-            }
-            if !push(&mut buf, make_entry(path, name, &md), &mut total, sh) {
-                break;
-            }
-            if buf.len() >= 500 {
-                sh.found.lock().unwrap().append(&mut buf);
-                ctx.request_repaint();
-            }
-        }
-        sh.found.lock().unwrap().append(&mut buf);
-        if sh.cancel.load(Ordering::Relaxed) {
-            break;
-        }
-    }
-    Ok(())
+            let ext = if is_dir { String::new() } else { path.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() };
+            !name.is_empty() && kind_ok(spec, is_dir, &ext) && m.name_ok(&name)
+        };
+        let paths = page.into_iter().filter(|(p, d)| fits(p, *d)).map(|(p, _)| p).collect();
+        take_candidates(spec, m, root, paths, &mut buf, &mut last, total, sh, ctx)
+    });
+    sh.found.lock().unwrap().append(&mut buf);
+    r
 }
 
 /// Текст файлу (UTF-8 / UTF-16 з BOM / кодування Windows або «вважати UTF-8»); двійкові й завеликі — None.
@@ -834,8 +795,6 @@ mod tests {
         std::fs::write(base.join("фото.jpg"), vec![0u8; 5000]).unwrap();
         let ctx = egui::Context::default();
         let mut spec = SearchSpec { root: base.clone(), recursive: true, name: "звіт".into(), ..Default::default() };
-        let q = es_query(&SearchSpec { name: "*.jpg; звіт".into(), ..spec.clone() });
-        assert_eq!(q, vec![r#""*.jpg"|"звіт""#.to_string(), "-path".into(), format!("{}\\", base.display())]);
         assert_eq!(wait(SearchJob::start(spec.clone(), ctx.clone())), vec!["звіт.txt", "звіт_2.txt"]);
         spec.recursive = false;
         assert_eq!(wait(SearchJob::start(spec.clone(), ctx.clone())), vec!["звіт.txt"]);

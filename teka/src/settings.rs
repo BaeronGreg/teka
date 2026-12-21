@@ -405,6 +405,7 @@ impl SettingsWin {
                 n.cloud_dropbox = dn.cloud_dropbox.clone();
             }
             26 => {
+                n.use_everything = dn.use_everything;
                 n.index_on = dn.index_on;
                 n.index_roots = dn.index_roots.clone();
                 n.index_refresh = dn.index_refresh;

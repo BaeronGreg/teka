@@ -608,7 +608,7 @@ impl Tree {
                         if let Some(pl) = egui::DragAndDrop::take_payload::<crate::app::DragFiles>(&ctx) {
                             let mv = ctx.input(|i| i.modifiers.shift);
                             if !pl.paths.iter().any(|p| path.starts_with(p)) {
-                                cx.actions.push(Action::Transfer { paths: pl.paths.clone(), dest: path.to_path_buf(), mv });
+                                cx.actions.extend(pl.drop_into(path, mv));
                             }
                         }
                     }

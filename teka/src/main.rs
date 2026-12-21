@@ -17,6 +17,7 @@ mod ctxmenu;
 mod docview;
 mod dupes;
 mod evalcol;
+mod everything;
 mod format;
 mod ftp;
 mod netmap;

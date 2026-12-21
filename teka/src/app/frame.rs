@@ -267,7 +267,8 @@ impl App {
     pub(super) fn external_drop(&mut self, ctx: &egui::Context) {
         let files: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
-        let ours = egui::DragAndDrop::payload::<DragFiles>(ctx).is_some_and(|p| p.from == EXTERNAL);
+        let payload = egui::DragAndDrop::payload::<DragFiles>(ctx).filter(|p| p.from == EXTERNAL);
+        let ours = payload.is_some();
         if files.is_empty() {
             // файли винесли з вікна, не відпустивши, — прибрати «чуже» перетягування
             if ours && !hovering {
@@ -285,7 +286,11 @@ impl App {
         }
         let p = self.hover_pane.unwrap_or(self.active);
         match self.cur_dir(p) {
-            Some(d) => self.run_op(FileOp::Copy, files, Some(d)),
+            Some(d) => {
+                // `external_hover` serves the main window only; in a second window there is no payload
+                let right = payload.map_or_else(|| dragged_in_right(egui::Pos2::ZERO), |p| p.right);
+                self.actions.extend(DragFiles { from: EXTERNAL, paths: files, right }.drop_into(&d, false));
+            }
             None => self.status(crate::i18n::t("Перетягніть файли на панель із текою")),
         }
     }
@@ -306,7 +311,7 @@ impl App {
         raw.events.push(egui::Event::PointerMoved(pos));
         let paths = if dropped.is_empty() { hovered } else { dropped.clone() };
         if !egui::DragAndDrop::has_payload_of_type::<DragFiles>(ctx) && !paths.is_empty() {
-            egui::DragAndDrop::set_payload(ctx, DragFiles { from: EXTERNAL, paths });
+            egui::DragAndDrop::set_payload(ctx, DragFiles { from: EXTERNAL, paths, right: dragged_in_right(pos) });
         }
         if !dropped.is_empty() {
             raw.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: ctx.input(|i| i.modifiers) });
@@ -320,6 +325,13 @@ impl App {
 /// `DragFiles::from` для файлів, які тягнуть ззовні.
 pub(super) const EXTERNAL: usize = usize::MAX;
 static EXT_DROP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `pos` when the files coming from outside are dragged with the right button.
+fn dragged_in_right(pos: egui::Pos2) -> Option<egui::Pos2> {
+    const MK_RBUTTON: u32 = 2;
+    let keys = winit::platform::windows::LAST_DRAG_KEY_STATE.load(std::sync::atomic::Ordering::Relaxed);
+    (keys & MK_RBUTTON != 0).then_some(pos)
+}
 
 /// Курсор у точках egui головного вікна.
 fn cursor_in_window(ctx: &egui::Context) -> Option<egui::Pos2> {
@@ -346,13 +358,15 @@ impl App {
     pub(super) fn drag_out(&mut self, ctx: &egui::Context) {
         thread_local! {
             /// Файли, перетягування яких віддається Windows на початку наступного кадру.
-            /// (вікно, файли, скільки кадрів ще почекати)
-            static PENDING: std::cell::RefCell<Option<(usize, Vec<PathBuf>, u8)>> = const { std::cell::RefCell::new(None) };
+            /// (вікно, файли, скільки кадрів ще почекати, права кнопка)
+            static PENDING: std::cell::RefCell<Option<(usize, Vec<PathBuf>, u8, bool)>> = const { std::cell::RefCell::new(None) };
+            /// Window the drag started in: after Alt+Tab `GetActiveWindow` is already null.
+            static FROM_WND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
         }
         // кадр без підказки має дійти до екрана (показ відстає на кадр-два) — тоді модальний цикл Windows
         // (кадри egui на цей час стоять, і на екрані «застигла» б підказка)
         let wait = PENDING.with(|p| match p.borrow_mut().as_mut() {
-            Some((_, _, n)) if *n > 0 => {
+            Some((_, _, n, _)) if *n > 0 => {
                 *n -= 1;
                 true
             }
@@ -362,18 +376,29 @@ impl App {
             ctx.request_repaint();
             return;
         }
-        if let Some((h, paths, _)) = PENDING.with(|p| p.borrow_mut().take()) {
+        if let Some((h, paths, _, right)) = PENDING.with(|p| p.borrow_mut().take()) {
             // переміщення робить сама ціль; зміни на диску «Тека» побачить через стеження за теками
-            let _ = crate::dragout::start(h as *mut std::ffi::c_void, &paths);
+            let _ = crate::dragout::start(h as *mut std::ffi::c_void, &paths, right);
             ctx.request_repaint();
             return;
         }
-        if !ctx.input(|i| i.pointer.primary_down()) {
+        let Some(pl) = DragAndDrop::payload::<DragFiles>(ctx).filter(|p| p.from != EXTERNAL) else {
+            FROM_WND.set(0);
+            return;
+        };
+        let right = pl.right.is_some();
+        let active = unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow() } as usize;
+        if active != 0 {
+            FROM_WND.set(active);
+        }
+        let hwnd = FROM_WND.get() as *mut std::ffi::c_void;
+        if hwnd.is_null() || !crate::dragout::button_down(right) {
             return;
         }
-        let Some(pl) = DragAndDrop::payload::<DragFiles>(ctx) else { return };
-        let hwnd = unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow() } as *mut std::ffi::c_void;
-        if hwnd.is_null() || !crate::dragout::cursor_outside(hwnd) {
+        // Alt is the start of Alt+Tab, a lost focus — any other switch (Win+Tab, the taskbar): the cursor is
+        // still over Teka's rectangle, but only a Windows drag survives going to another window
+        let switching = active == 0 || ctx.input(|i| i.modifiers.alt);
+        if !switching && !crate::dragout::cursor_outside(hwnd) {
             return;
         }
         // файли архівів і серверів на диску не існують — їх лише всередині «Теки»
@@ -382,7 +407,8 @@ impl App {
         }
         let paths = pl.paths.clone();
         DragAndDrop::clear_payload(ctx);
-        PENDING.with(|p| *p.borrow_mut() = Some((hwnd as usize, paths, 3)));
+        // Tab follows Alt quickly — do not wait for the hint to disappear from the screen
+        PENDING.with(|p| *p.borrow_mut() = Some((hwnd as usize, paths, if switching { 0 } else { 3 }, right)));
         ctx.request_repaint();
     }
 

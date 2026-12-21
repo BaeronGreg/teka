@@ -441,11 +441,30 @@ pub fn show_async(ctx: &egui::Context) {
 
 /// Показати головне вікно (зокрема сховане у фоновому режимі) і вивести на передній план.
 pub fn bring_to_front() {
+    raise_window(main_window());
+}
+
+/// Teka's window under the cursor (a second one too), or the main one.
+pub fn window_under_cursor() -> *mut c_void {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetAncestor, GetCursorPos, GetWindowThreadProcessId, WindowFromPoint, GA_ROOT};
+    unsafe {
+        let mut p = POINT { x: 0, y: 0 };
+        let mut pid = 0;
+        GetCursorPos(&mut p);
+        let h = GetAncestor(WindowFromPoint(p), GA_ROOT);
+        GetWindowThreadProcessId(h, &mut pid);
+        if !h.is_null() && pid == GetCurrentProcessId() { h as _ } else { main_window() }
+    }
+}
+
+/// Show one of Teka's windows and bring it to the foreground.
+pub fn raise_window(h: *mut c_void) {
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow,
     };
-    let h = main_window();
     if h.is_null() {
         return;
     }
