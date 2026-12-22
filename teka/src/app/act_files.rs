@@ -119,6 +119,19 @@ impl App {
                     self.dialog = Some(Dialog::NewFolder { dir, text: crate::i18n::t("Нова тека").into(), first: true });
                 }
             }
+            Action::StartNewFile => {
+                if let Loc::Ftp(b, path) = &self.tab(p).loc {
+                    let dir = PathBuf::from(format!("{b}{path}"));
+                    let stem = crate::i18n::t("Новий текстовий документ");
+                    let mut text = format!("{stem}.txt");
+                    let mut n = 2;
+                    while self.has_name(&text) {
+                        text = format!("{stem} ({n}).txt");
+                        n += 1;
+                    }
+                    self.dialog = Some(Dialog::NewFile { dir, text, first: true });
+                }
+            }
             Action::StartNewFolder => {
                 if let Some(dir) = self.cur_dir(p) {
                     let mut text = crate::i18n::t("Нова тека").to_string();

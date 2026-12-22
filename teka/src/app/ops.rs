@@ -70,7 +70,7 @@ impl App {
             let what = plural(items.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
             match (op, dest) {
                 (FileOp::Copy | FileOp::Move, Some(d)) if !crate::ftp::is_ftp_path(&d) => {
-                    self.jobs.submit_net(crate::tr!("Завантаження {what} з FTP", what), move || {
+                    self.jobs.submit_net(crate::tr!("Завантаження {what} з сервера", what), move || {
                         let created = crate::ftp::download(&items, &d)?;
                         Ok((!created.is_empty()).then_some(Undo::Recycle(created)))
                     });
@@ -88,7 +88,7 @@ impl App {
             match op {
                 FileOp::Copy | FileOp::Move => {
                     let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
-                    self.jobs.submit_net(crate::tr!("Вивантаження {what} на FTP", what), move || crate::ftp::upload(&paths, &d).map(|_| None));
+                    self.jobs.submit_net(crate::tr!("Вивантаження {what} на сервер", what), move || crate::ftp::upload(&paths, &d).map(|_| None));
                 }
                 _ => self.status(crate::i18n::t("На FTP можна лише копіювати")),
             }
@@ -263,7 +263,7 @@ impl App {
                     return;
                 }
                 if crate::ftp::is_ftp_path(&dir) {
-                    self.jobs.submit_net(crate::tr!("Нова тека «{t}» на FTP", t), move || crate::ftp::mkdir(&dir, &t).map(|_| None));
+                    self.jobs.submit_net(crate::tr!("Нова тека «{t}» на сервері", t), move || crate::ftp::mkdir(&dir, &t).map(|_| None));
                     return;
                 }
                 let new = dir.join(&t);
@@ -274,6 +274,15 @@ impl App {
                     }
                     Err(e) => self.status(crate::tr!("Не вдалося створити теку: {}", io_err(&e))),
                 }
+            }
+            Some(Dialog::NewFile { dir, text, first }) => {
+                let t = text.trim().to_string();
+                if bad(&t) || self.has_name(&t) {
+                    self.status(if bad(&t) { crate::i18n::t("Назва не може бути порожньою чи містити \\ / : * ? \" < > |").to_string() } else { crate::tr!("«{}» уже є в цій теці", t) });
+                    self.dialog = Some(Dialog::NewFile { dir, text, first });
+                    return;
+                }
+                self.jobs.submit_net(crate::tr!("Створення «{}» на сервері", t), move || crate::ftp::new_file(&dir, &t).map(|_| None));
             }
             Some(Dialog::FtpConnect { proto, host, path, book, edit, .. }) if proto >= 4 => {
                 // cloud storage: the “host” of the address is the name of the account
@@ -455,6 +464,12 @@ impl App {
         } else {
             self.dialog = Some(Dialog::Rename { path, text: name, first: true });
         }
+    }
+
+    /// Whether the active tab shows an item of this name.
+    pub(super) fn has_name(&self, name: &str) -> bool {
+        let n = name.to_lowercase();
+        self.tab(self.active).entries.iter().any(|e| e.name.to_lowercase() == n)
     }
 
     pub(super) fn select_new(&mut self, path: PathBuf) {

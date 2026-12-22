@@ -2,6 +2,11 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.50.2
+- **New ▸ on servers and in clouds**: a folder or a text document, with a right click on an empty place or on a file. The menu of Windows does not work there, so Teka has its own.
+- **The names in the folder tree are not cut any more**: after a visit to a deep folder the tree stayed moved sideways, and the names on the left were cut. Now it goes back by itself, and a thin bar at the bottom moves it when names do not fit (Shift + wheel too).
+- Operations on servers and in clouds are no longer called “FTP”.
+
 ### What's new in 0.50.1
 - **Dark documents**: Word, Excel and PDF can be shown with light text on dark — View → Dark document in the viewer or the D key; also in Settings → Viewer. Links stay blue, red stays red, photos stay as they are; in the black (OLED) theme the page is pure black, and own themes give it their background. Off by default. Needs Windows 11.
 - **One scroll bar for all documents**: Word, Excel and PDF have the same bar at the right edge of the viewer. Before, each had its own, and Word's stood in the middle of the window.

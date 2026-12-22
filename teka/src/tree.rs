@@ -89,6 +89,13 @@ pub struct Tree {
     open: std::collections::HashSet<PathBuf>,
     /// How far the tree is scrolled sideways so that the name of a deep folder is in view (see `side_shift`).
     pub shift: f32,
+    /// Of the rows in view in this frame: the left edge of the leftmost one; whether the current folder is among them.
+    pub left_x: f32,
+    pub cur_seen: bool,
+    /// The width the rows in view need for their whole names (the last frame).
+    pub wide: f32,
+    /// The user has moved the tree sideways: it stays there until the pane goes to another folder.
+    pub by_hand: bool,
     /// The sideways offset already given to the scroll area (`frame.rs`).
     pub shift_shown: f32,
     /// Expand in the next frame (for “*”: all visible descendants).
@@ -249,7 +256,7 @@ fn same_name(name: &str, lower: &str) -> bool {
 /// 0 — it is visible without scrolling.
 pub fn side_shift(x: f32, width: f32) -> f32 {
     const NAME: f32 = 130.0;
-    if x + NAME.min(width * 0.6) <= width { 0.0 } else { (x - width * 0.3).max(0.0) }
+    (x + NAME.min(width * 0.6) - width).max(0.0)
 }
 
 impl Tree {
@@ -400,6 +407,7 @@ impl Tree {
             self.reveal = if cx.follow { cur_dir.clone() } else { None };
             self.reveal_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(4));
             self.reveal_drawn = false;
+            self.by_hand = false;
             self.synced = cur_dir.clone();
         }
         self.reveal_lc = self.reveal.as_deref().map(lc);
@@ -415,6 +423,7 @@ impl Tree {
         self.was_pc = is_pc;
         // the previous frame's list of nodes is needed for the collapsing above — clear it only now
         self.visible.0.clear();
+        (self.left_x, self.cur_seen) = (f32::MAX, false);
         self.poll_fresh();
         self.closing = std::mem::take(&mut self.collapse_all);
         let closing = self.closing;
@@ -447,7 +456,11 @@ impl Tree {
                 ui.add_space(9.0);
             }
             last = Some(block);
+            let top = ui.cursor().top();
             self.section(ui, cx, &s.id, s.open, force);
+            if top + 10.0 > self.view_y.0 && top + 10.0 < self.view_y.1 {
+                self.left_x = self.left_x.min(ui.min_rect().left());
+            }
         }
         self.layout_open = layout.iter().map(|s| (s.id.clone(), s.open)).collect();
         // the branch has been shown — do not force it open any more (the user can collapse it)
@@ -657,6 +670,10 @@ impl Tree {
         CollapsingState::load_with_default_open(ui.ctx(), id, open)
             .show_header(ui, |ui| {
                 let r = item(ui, ic, label, cur);
+                if r.rect.bottom() > self.view_y.0 && r.rect.top() < self.view_y.1 {
+                    self.left_x = self.left_x.min(r.rect.left());
+                    self.cur_seen |= cur || self.sel.as_deref() == Some(path);
+                }
                 // a click on the icon — expand/collapse the branch (the state changes after the header, otherwise it
                 // is overwritten)
                 let on_icon = cx.icon_expand
@@ -886,6 +903,16 @@ fn leaf(ui: &mut Ui, ic: Option<TextureId>, label: &str, current: bool) -> egui:
     .inner
 }
 
+thread_local! {
+    /// The right edge of the longest whole name among the rows in view.
+    static WIDEST: std::cell::Cell<f32> = const { std::cell::Cell::new(f32::MIN) };
+}
+
+/// Take it for this frame.
+pub fn widest() -> f32 {
+    WIDEST.replace(f32::MIN)
+}
+
 /// A row of the tree: icon + name, highlighting of the current folder.
 fn item(ui: &mut Ui, ic: Option<TextureId>, label: &str, current: bool) -> egui::Response {
     let bg = ui.painter().add(egui::Shape::Noop);
@@ -898,6 +925,11 @@ fn item(ui: &mut Ui, ic: Option<TextureId>, label: &str, current: bool) -> egui:
             ui.add(egui::Label::new(label).selectable(false).truncate())
         })
         .response;
+    if ui.clip_rect().y_range().intersects(r.rect.y_range()) {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let name = ui.painter().layout_no_wrap(label.to_owned(), font, egui::Color32::WHITE).size().x;
+        WIDEST.set(WIDEST.get().max(r.rect.left() + if ic.is_some() { 21.0 } else { 0.0 } + name));
+    }
     let r = ui.interact(r.rect, r.id.with("click"), Sense::click());
     let fill = if current {
         Some(ui.visuals().selection.bg_fill)

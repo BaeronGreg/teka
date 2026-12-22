@@ -38,15 +38,23 @@ impl App {
                     });
                 });
                 ui.separator();
-                // the node names are shortened with “…” to the panel's width anyway; a sideways bar appeared because
-                // of deep nodes that are hardly visible — so sideways scrolling has no bar (Shift+wheel), and the
-                // panel does not grow (0.46.7)
-                ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+                // The names are shortened with “…” to the panel's width, and the panel does not grow (0.46.7). Sideways:
+                // the tree goes to a deep folder by itself; Shift+wheel and a thin bar at the bottom, only while the
+                // rows in view do not fit (0.50.2)
+                let out = ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
                 let view_y = (ui.clip_rect().top(), ui.clip_rect().bottom());
                 // a deep folder: the tree moves sideways so that its name is in view (`tree::side_shift`)
                 let width = ui.available_width();
-                let shift = ui.ctx().animate_value_with_time(egui::Id::unique("tree-shift"), self.tree.shift, 0.15);
-                let mut area = ScrollArea::horizontal().id_salt("tree-h").auto_shrink([false, true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+                let room = (self.tree.wide - width).max(0.0);
+                let wheel = ui.input(|i| i.smooth_scroll_delta().x);
+                if wheel != 0.0 && ui.rect_contains_pointer(ui.clip_rect()) {
+                    // not by the scroll area: its content is only as wide as the present shift
+                    self.tree.shift = (self.tree.shift - wheel).clamp(0.0, room.max(self.tree.shift));
+                    self.tree.by_hand = true;
+                }
+                let time = if self.tree.by_hand { 0.0 } else { 0.15 };
+                let shift = ui.ctx().animate_value_with_time(egui::Id::unique("tree-shift"), self.tree.shift, time);
+                let mut area = ScrollArea::horizontal().id_salt("tree-h").auto_shrink([false, true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).scroll_source(egui::scroll_area::ScrollSource::NONE);
                 if shift != self.tree.shift_shown {
                     self.tree.shift_shown = shift;
                     area = area.horizontal_scroll_offset(shift);
@@ -79,20 +87,35 @@ impl App {
                         layout: &self.nav.tree_layout,
                     };
                     self.tree.view_y = view_y;
+                    crate::tree::widest();
                     self.tree.ui(ui, &mut cx);
+                    self.tree.wide = (crate::tree::widest() - left + 6.0).max(0.0);
+                    if self.tree.wide > width {
+                        // the last row must not lie under the bar
+                        ui.add_space(12.0);
+                    }
                     if let Some((r, _)) = &self.tree.scroll_req {
                         let x = r.left() - left;
                         // the view moves only when the name is out of it
                         if x < self.tree.shift || x + 110.0 > self.tree.shift + width {
                             self.tree.shift = crate::tree::side_shift(x, width);
                         }
+                    } else if self.tree.shift > 0.0 && !self.tree.cur_seen && !self.tree.by_hand {
+                        // scrolled away from the deep folder, or the pane is not on a drive: the names in view must not
+                        // stay cut on the left (until 0.50.2)
+                        let x = if self.tree.left_x < f32::MAX { self.tree.left_x - left } else { 0.0 };
+                        self.tree.shift = self.tree.shift.min(crate::tree::side_shift(x, width));
                     }
+                    // nothing to look at further to the right
+                    self.tree.shift = self.tree.shift.min((self.tree.wide - width).max(0.0));
                 });
                 // scrolling to a node — here, in the vertical area (see `Tree::scroll_req`)
                 if let Some((r, align)) = self.tree.scroll_req.take() {
                     ui.scroll_to_rect(r, align);
                 }
+                width
                 });
+                self.tree_side_bar(ui, out.inner_rect, out.inner);
                 // a click outside the tree — the keys go to the file list again
                 let rect = ui.max_rect();
                 if ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !rect.contains(p))) {
@@ -100,6 +123,31 @@ impl App {
                 }
             });
         self.show_tree = open;
+    }
+
+    /// The thin bar under the tree: only while names in view do not fit.
+    fn tree_side_bar(&mut self, ui: &mut egui::Ui, area: egui::Rect, width: f32) {
+        let room = self.tree.wide - width;
+        if room < 2.0 {
+            return;
+        }
+        let strip = egui::Rect::from_min_max(egui::pos2(area.left(), area.bottom() - 10.0), egui::pos2(area.left() + width, area.bottom()));
+        let r = ui.interact(strip, ui.scope_id().with("tree-side"), egui::Sense::click_and_drag());
+        let len = (strip.width() * width / self.tree.wide).max(24.0);
+        let way = (strip.width() - len).max(1.0);
+        if r.dragged() {
+            self.tree.shift = (self.tree.shift + r.drag_delta().x * room / way).clamp(0.0, room);
+            self.tree.by_hand = true;
+        } else if let (true, Some(p)) = (r.clicked(), r.interact_pointer_pos()) {
+            self.tree.shift = ((p.x - strip.left() - len / 2.0) * room / way).clamp(0.0, room);
+            self.tree.by_hand = true;
+        }
+        let hot = r.hovered() || r.dragged();
+        let h = if hot { 7.0 } else { 5.0 };
+        let handle = egui::Rect::from_min_size(egui::pos2(strip.left() + way * (self.tree.shift / room).clamp(0.0, 1.0), strip.bottom() - h - 1.0), egui::vec2(len, h));
+        let c = crate::theme::pal().dim;
+        ui.painter().rect_filled(strip, 0.0, crate::theme::pal().side);
+        ui.painter().rect_filled(handle, h / 2.0, if hot { c } else { c.gamma_multiply(0.7) });
     }
 
     /// Progress of the move animation for both panes; notices a change of place.

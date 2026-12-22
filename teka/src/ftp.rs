@@ -716,6 +716,22 @@ pub fn mkdir(dir_url: &Path, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Make an empty file on the server. An upload would replace a file of the same name — that is refused.
+pub fn new_file(dir_url: &Path, name: &str) -> Result<(), String> {
+    let (site, dir) = split(dir_url).ok_or(crate::i18n::t("Невірна адреса FTP"))?;
+    let low = name.to_lowercase();
+    if list(&site, &dir)?.iter().any(|e| e.name.to_lowercase() == low) {
+        return Err(crate::tr!("«{}» уже є в цій теці", name));
+    }
+    let tmp = std::env::temp_dir().join(format!("teka-new-{}", std::process::id()));
+    let local = tmp.join(name);
+    std::fs::create_dir_all(&tmp).and_then(|_| std::fs::write(&local, b"")).map_err(|e| e.to_string())?;
+    let r = upload(std::slice::from_ref(&local), dir_url);
+    let _ = std::fs::remove_file(&local);
+    let _ = std::fs::remove_dir(&tmp);
+    r
+}
+
 /// Rename on the server.
 pub fn rename(item: &Path, new_name: &str) -> Result<(), String> {
     let (site, remote) = split(item).ok_or(crate::i18n::t("Невірна адреса FTP"))?;

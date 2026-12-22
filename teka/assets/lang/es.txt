@@ -933,8 +933,8 @@ uk: Ні
 es: No
 uk: Так
 es: Sí
-uk: Видалення з FTP: {what}
-es: Eliminar del FTP: {what}
+uk: Видалення з сервера: {what}
+es: Eliminar del servidor: {what}
 uk: Сценарій зупинено
 es: Script detenido
 uk: Пакетне перейменування
@@ -1231,8 +1231,8 @@ uk: цей пк
 es: este equipo
 uk: Шлях не знайдено: {s}
 es: Ruta no encontrada: {s}
-uk: Відкриття «{name}» з FTP
-es: Abriendo «{name}» desde FTP
+uk: Відкриття «{name}» з сервера
+es: Abriendo «{name}» desde el servidor
 uk: Панелі пов'язані: перехід у підтеку чи вгору повторюється в іншій панелі
 es: Los paneles están vinculados: entrar en una subcarpeta o subir se repite en el otro panel
 uk: Панелі розв'язано
@@ -1759,8 +1759,8 @@ uk: Результати пошуку
 es: Resultados de búsqueda
 uk: Невірна назва
 es: Nombre no válido
-uk: Перейменування на FTP → «{t}»
-es: Cambiando nombre en FTP → «{t}»
+uk: Перейменування на сервері → «{t}»
+es: Renombrando en el servidor → «{t}»
 uk: Назва не може бути порожньою чи містити \\ / : * ? \" < > |
 es: El nombre no puede estar vacío ni contener \\ / : * ? \" < > |
 uk: Перейменування «{old_name}» → «{t}»
@@ -1793,14 +1793,14 @@ uk: Завдання синхронізації «{name}» збережено
 es: Tarea de sincronización «{name}» guardada
 uk: Нічого не обрано
 es: No hay nada seleccionado
-uk: Завантаження {what} з FTP
-es: Descargando {what} desde FTP
+uk: Завантаження {what} з сервера
+es: Descargando {what} del servidor
 uk: Видалення з сервера
 es: Eliminando del servidor
 uk: З FTP можна завантажувати на диск, перейменовувати й видаляти
 es: Desde FTP puede descargar al disco, cambiar nombres y eliminar
-uk: Вивантаження {what} на FTP
-es: Subiendo {what} a FTP
+uk: Вивантаження {what} на сервер
+es: Subiendo {what} al servidor
 uk: На FTP можна лише копіювати
 es: A FTP solo es posible copiar
 uk: Розпакування {what} з архіву
@@ -1827,8 +1827,8 @@ uk: Колекція з такою назвою вже є
 es: Ya existe una colección con este nombre
 uk: Назва не може бути порожньою
 es: El nombre no puede estar vacío
-uk: Нова тека «{t}» на FTP
-es: Nueva carpeta «{t}» en FTP
+uk: Нова тека «{t}» на сервері
+es: Nueva carpeta «{t}» en el servidor
 uk: Нова тека «{t}»
 es: Nueva carpeta «{t}»
 uk: Не вдалося створити теку: {}
@@ -4621,3 +4621,15 @@ es: Salida de ventana
 
 uk: Створено «{}»
 es: Se creó «{}»
+
+uk: Створити
+es: Nuevo
+
+uk: Текстовий документ
+es: Documento de texto
+
+uk: Новий текстовий документ
+es: Nuevo documento de texto
+
+uk: Створення «{}» на сервері
+es: Creando «{}» en el servidor

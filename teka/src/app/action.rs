@@ -26,6 +26,8 @@ pub enum Action {
     Delete(bool),
     StartRename,
     StartNewFolder,
+    /// A new text document on a server (on a drive “New ▸” of Windows does it).
+    StartNewFile,
     Properties,
     Terminal,
     CopyPath,
@@ -260,6 +262,7 @@ pub enum Dialog {
     Confirm { title: String, text: String, danger: bool, then: ConfirmThen },
     Rename { path: PathBuf, text: String, first: bool },
     NewFolder { dir: PathBuf, text: String, first: bool },
+    NewFile { dir: PathBuf, text: String, first: bool },
     /// FTP password: (server, password, save in Credential Manager).
     FtpPassword { base: String, text: String, save: bool, first: bool },
     /// Signing in to cloud storage through the browser (0.37).

@@ -933,8 +933,8 @@ uk: Ні
 fr: Non
 uk: Так
 fr: Oui
-uk: Видалення з FTP: {what}
-fr: Supprimer du FTP : {what}
+uk: Видалення з сервера: {what}
+fr: Supprimer du serveur : {what}
 uk: Сценарій зупинено
 fr: Script arrêté
 uk: Пакетне перейменування
@@ -1231,8 +1231,8 @@ uk: цей пк
 fr: ce pc
 uk: Шлях не знайдено: {s}
 fr: Chemin introuvable : {s}
-uk: Відкриття «{name}» з FTP
-fr: Ouverture de « {name} » depuis le FTP
+uk: Відкриття «{name}» з сервера
+fr: Ouverture de « {name} » depuis le serveur
 uk: Панелі пов'язані: перехід у підтеку чи вгору повторюється в іншій панелі
 fr: Les volets sont liés : entrer dans un sous-dossier ou remonter est répété dans l’autre volet
 uk: Панелі розв'язано
@@ -1759,8 +1759,8 @@ uk: Результати пошуку
 fr: Résultats de la recherche
 uk: Невірна назва
 fr: Nom non valide
-uk: Перейменування на FTP → «{t}»
-fr: Renommage sur le FTP → « {t} »
+uk: Перейменування на сервері → «{t}»
+fr: Renommage sur le serveur → « {t} »
 uk: Назва не може бути порожньою чи містити \\ / : * ? \" < > |
 fr: Le nom ne peut pas être vide ni contenir \\ / : * ? \" < > |
 uk: Перейменування «{old_name}» → «{t}»
@@ -1793,14 +1793,14 @@ uk: Завдання синхронізації «{name}» збережено
 fr: Tâche de synchronisation « {name} » enregistrée
 uk: Нічого не обрано
 fr: Rien n’est sélectionné
-uk: Завантаження {what} з FTP
-fr: Téléchargement de {what} depuis le FTP
+uk: Завантаження {what} з сервера
+fr: Téléchargement de {what} depuis le serveur
 uk: Видалення з сервера
 fr: Suppression sur le serveur
 uk: З FTP можна завантажувати на диск, перейменовувати й видаляти
 fr: Depuis le FTP, on peut télécharger sur le disque, renommer et supprimer
-uk: Вивантаження {what} на FTP
-fr: Envoi de {what} vers le FTP
+uk: Вивантаження {what} на сервер
+fr: Envoi de {what} vers le serveur
 uk: На FTP можна лише копіювати
 fr: Seule la copie est possible vers le FTP
 uk: Розпакування {what} з архіву
@@ -1827,8 +1827,8 @@ uk: Колекція з такою назвою вже є
 fr: Une collection portant ce nom existe déjà
 uk: Назва не може бути порожньою
 fr: Le nom ne peut pas être vide
-uk: Нова тека «{t}» на FTP
-fr: Nouveau dossier « {t} » sur le FTP
+uk: Нова тека «{t}» на сервері
+fr: Nouveau dossier « {t} » sur le serveur
 uk: Нова тека «{t}»
 fr: Nouveau dossier « {t} »
 uk: Не вдалося створити теку: {}
@@ -4621,3 +4621,15 @@ fr: Affichage de la fenêtre
 
 uk: Створено «{}»
 fr: Créé : « {} »
+
+uk: Створити
+fr: Nouveau
+
+uk: Текстовий документ
+fr: Document texte
+
+uk: Новий текстовий документ
+fr: Nouveau document texte
+
+uk: Створення «{}» на сервері
+fr: Création de « {} » sur le serveur

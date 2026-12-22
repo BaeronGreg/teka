@@ -231,6 +231,8 @@ fn selection_items_full(pi: usize, tab: &Tab, colls: &[String]) -> Vec<MI> {
             item("Перейменувати", "F2", Action::StartRename),
             item("Видалити з сервера", "Del", Action::Delete(true)),
             MI::Sep,
+            server_new(),
+            MI::Sep,
             item("Копіювати шлях", "", Action::CopyPath),
             item("Копіювати назви", "", Action::CopyNames),
         ];
@@ -298,6 +300,11 @@ fn selection_items_full(pi: usize, tab: &Tab, colls: &[String]) -> Vec<MI> {
     v
 }
 
+/// “New ▸” on a server: the menu of Windows does not work there.
+fn server_new() -> MI {
+    MI::Sub("Створити".into(), vec![item("Нова тека", "F7", Action::StartNewFolder), item("Текстовий документ", "", Action::StartNewFile)])
+}
+
 /// Items for an empty spot of a folder (or a virtual pane if `dir` is None).
 pub fn background_items(pi: usize, tab: &Tab, dir: Option<&Path>) -> Vec<MI> {
     let list = vec![
@@ -309,6 +316,10 @@ pub fn background_items(pi: usize, tab: &Tab, dir: Option<&Path>) -> Vec<MI> {
     if dir.is_some() {
         v.push(item("Вставити", "Ctrl+V", Action::Paste));
         v.push(item("Нова тека", "F7", Action::StartNewFolder));
+        v.push(MI::Sep);
+    }
+    if let Loc::Ftp(..) = &tab.loc {
+        v.push(server_new());
         v.push(MI::Sep);
     }
     v.push(MI::Sub("Вигляд".into(), view_items(pi, &tab.fmt)));

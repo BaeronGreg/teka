@@ -284,7 +284,7 @@ impl App {
                 self.jobs.submit(crate::i18n::t("Очищення Кошика"), || crate::recycle::empty().map(|_| None));
             }
             (ConfirmThen::ServerDelete(items, what), true) => {
-                self.jobs.submit_net(crate::tr!("Видалення з FTP: {what}", what), move || crate::ftp::delete(&items).map(|_| None));
+                self.jobs.submit_net(crate::tr!("Видалення з сервера: {what}", what), move || crate::ftp::delete(&items).map(|_| None));
             }
             (ConfirmThen::Script, false) => {
                 self.script.clear();
@@ -307,6 +307,7 @@ impl App {
             Dialog::Confirm { .. } => "",
             Dialog::Rename { .. } => "Перейменувати",
             Dialog::NewFolder { .. } => "Нова тека",
+            Dialog::NewFile { .. } => crate::i18n::t("Новий текстовий документ"),
             Dialog::Hotkeys => crate::i18n::t("Гарячі клавіші"),
             Dialog::About => crate::i18n::t("Про програму"),
             Dialog::BatchRename(_) => crate::i18n::t("Пакетне перейменування"),
@@ -346,12 +347,12 @@ impl App {
             .anchor(Align2::CENTER_CENTER, [0.0, -60.0])
             .show(ctx, |ui| match d {
                 Dialog::Confirm { .. } => {}
-                Dialog::Rename { text, first, path } | Dialog::NewFolder { text, first, dir: path } => {
+                Dialog::Rename { text, first, path } | Dialog::NewFolder { text, first, dir: path } | Dialog::NewFile { text, first, dir: path } => {
                     ui.label(if path.is_dir() && path.exists() && title == "Нова тека" { crate::i18n::t("Назва нової теки:") } else { crate::i18n::t("Нова назва:") });
                     let out = TextEdit::singleline(text).desired_width(380.0).show(ui);
                     if *first {
                         out.response.request_focus();
-                        let stem = if title == "Перейменувати" && !path.is_dir() {
+                        let stem = if title != "Нова тека" && !path.is_dir() {
                             text.rfind('.').filter(|&i| i > 0).map(|i| text[..i].chars().count())
                         } else {
                             None
@@ -884,7 +885,7 @@ impl App {
                     }
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.50.1" } else { "Teka 0.50.1" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.50.2" } else { "Teka 0.50.2" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));

@@ -933,8 +933,8 @@ uk: Ні
 pl: Nie
 uk: Так
 pl: Tak
-uk: Видалення з FTP: {what}
-pl: Usuń z FTP: {what}
+uk: Видалення з сервера: {what}
+pl: Usuwanie z serwera: {what}
 uk: Сценарій зупинено
 pl: Skrypt zatrzymany
 uk: Пакетне перейменування
@@ -1231,8 +1231,8 @@ uk: цей пк
 pl: ten komputer
 uk: Шлях не знайдено: {s}
 pl: Nie znaleziono ścieżki: {s}
-uk: Відкриття «{name}» з FTP
-pl: Otwieranie „{name}” z FTP
+uk: Відкриття «{name}» з сервера
+pl: Otwieranie „{name}” z serwera
 uk: Панелі пов'язані: перехід у підтеку чи вгору повторюється в іншій панелі
 pl: Panele są połączone: wejście do podfolderu lub przejście w górę powtarza się w drugim panelu
 uk: Панелі розв'язано
@@ -1759,8 +1759,8 @@ uk: Результати пошуку
 pl: Wyniki wyszukiwania
 uk: Невірна назва
 pl: Nieprawidłowa nazwa
-uk: Перейменування на FTP → «{t}»
-pl: Zmiana nazwy na FTP → „{t}”
+uk: Перейменування на сервері → «{t}»
+pl: Zmiana nazwy na serwerze → „{t}”
 uk: Назва не може бути порожньою чи містити \\ / : * ? \" < > |
 pl: Nazwa nie może być pusta ani zawierać \\ / : * ? \" < > |
 uk: Перейменування «{old_name}» → «{t}»
@@ -1793,14 +1793,14 @@ uk: Завдання синхронізації «{name}» збережено
 pl: Zapisano zadanie synchronizacji „{name}”
 uk: Нічого не обрано
 pl: Nic nie zaznaczono
-uk: Завантаження {what} з FTP
-pl: Pobieranie {what} z FTP
+uk: Завантаження {what} з сервера
+pl: Pobieranie {what} z serwera
 uk: Видалення з сервера
 pl: Usuwanie z serwera
 uk: З FTP можна завантажувати на диск, перейменовувати й видаляти
 pl: Z FTP można pobierać na dysk, zmieniać nazwy i usuwać
-uk: Вивантаження {what} на FTP
-pl: Wysyłanie {what} na FTP
+uk: Вивантаження {what} на сервер
+pl: Wysyłanie {what} na serwer
 uk: На FTP можна лише копіювати
 pl: Na FTP możliwe jest tylko kopiowanie
 uk: Розпакування {what} з архіву
@@ -1827,8 +1827,8 @@ uk: Колекція з такою назвою вже є
 pl: Kolekcja o tej nazwie już istnieje
 uk: Назва не може бути порожньою
 pl: Nazwa nie może być pusta
-uk: Нова тека «{t}» на FTP
-pl: Nowy folder „{t}” na FTP
+uk: Нова тека «{t}» на сервері
+pl: Nowy folder „{t}” na serwerze
 uk: Нова тека «{t}»
 pl: Nowy folder „{t}”
 uk: Не вдалося створити теку: {}
@@ -4621,3 +4621,15 @@ pl: Wyświetlanie okna
 
 uk: Створено «{}»
 pl: Utworzono „{}”
+
+uk: Створити
+pl: Nowy
+
+uk: Текстовий документ
+pl: Dokument tekstowy
+
+uk: Новий текстовий документ
+pl: Nowy dokument tekstowy
+
+uk: Створення «{}» на сервері
+pl: Tworzenie „{}” na serwerze
