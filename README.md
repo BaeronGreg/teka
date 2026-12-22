@@ -61,6 +61,10 @@ Menu icons come from [Lucide](https://lucide.dev) (ISC license, see `teka/assets
 
 ![Selecting three photos and dragging them into the other pane](docs/teka-panes.webp)
 
+**Folder tree** — it follows the folder you open, takes files dropped onto a folder, and stays smooth with thousands of subfolders:
+
+[![Dropping a file onto a folder in the tree, the tree following the open folder, a folder with 3,000 subfolders](docs/teka-tree.webp)](docs/teka-tree.mp4)
+
 **Search** — the search panel looks in the active pane's folder, also inside archives:
 
 ![Searching for “png” in a folder and inside a ZIP archive](docs/teka-search.webp)
