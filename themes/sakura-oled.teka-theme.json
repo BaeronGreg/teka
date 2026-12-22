@@ -1,0 +1,29 @@
+{
+  "name": "Sakura OLED",
+  "base": "black",
+  "accent": "#ff7ab6",
+  "colors": {
+    "list_bg": "#000000",
+    "faint": "#0d060a",
+    "side": "#000000",
+    "panel": "#080406",
+    "toolbar": "#0a0507",
+    "tabs": "#060304",
+    "head": "#10080c",
+    "head_active": "#2c1220",
+    "window": "#12090e",
+    "field": "#000000",
+    "button": "#22101a",
+    "control": "#50303f",
+    "selection": "#6e2349",
+    "hover": "#28131e",
+    "line": "#3d1f2e",
+    "text": "#ffe8f2",
+    "dim": "#cfa3b7",
+    "hidden": "#91697c",
+    "bar_bg": "#3a1f2c",
+    "title": "#000000",
+    "path_active": "#8f2f5f",
+    "bar_fill": "#ff7ab6"
+  }
+}
