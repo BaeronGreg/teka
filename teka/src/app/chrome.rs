@@ -438,7 +438,11 @@ impl App {
         let freq = super::frequent(&self.nav, 12);
         let known = self.known.clone();
         let cur_dir = self.cur_dir(p);
-        let folder = self.icons.folder(&ctx);
+        // the folders' own icons, as in the tree; a drive has its own too
+        let mut own = |l: &[PathBuf]| -> Vec<Option<TextureId>> {
+            l.iter().map(|f| if f.parent().is_none() { self.icons.real(&ctx, f) } else { self.icons.for_dir(&ctx, f) }).collect()
+        };
+        let (fav_ic, freq_ic) = (own(&favs), own(&freq));
         let star = "★";
         let known_ic: Vec<Option<TextureId>> = known.iter().map(|(_, k)| self.icons.real(&ctx, k)).collect();
         let dragging = DragAndDrop::payload::<DragFiles>(&ctx).map(|d| d.paths.iter().filter(|p| win::dir_available(p)).cloned().collect::<Vec<_>>());
@@ -463,14 +467,14 @@ impl App {
                                     mi(ui, a, "★ Додати поточну теку", "", Action::AddFavorite(d.clone()));
                                     ui.separator();
                                 }
-                                for f in &favs {
-                                    mii(ui, a, folder, &f.to_string_lossy(), "", Action::Navigate(p, Loc::Dir(f.clone())));
+                                for (f, ic) in favs.iter().zip(&fav_ic) {
+                                    mii(ui, a, *ic, &f.to_string_lossy(), "", Action::Navigate(p, Loc::Dir(f.clone())));
                                 }
                                 if !freq.is_empty() {
                                     ui.separator();
                                     ui.label(RichText::new(crate::i18n::t("Часто відвідувані")).small().color(dim()));
-                                    for f in &freq {
-                                        mii(ui, a, folder, &f.to_string_lossy(), "", Action::Navigate(p, Loc::Dir(f.clone())));
+                                    for (f, ic) in freq.iter().zip(&freq_ic) {
+                                        mii(ui, a, *ic, &f.to_string_lossy(), "", Action::Navigate(p, Loc::Dir(f.clone())));
                                     }
                                 }
                                 if !favs.is_empty() {
@@ -511,9 +515,9 @@ impl App {
                                     let mut used = 0.0;
                                     widths.iter().take_while(|w| { used += *w + gap; used <= avail - 32.0 }).count()
                                 };
-                                for f in &favs[..shown] {
+                                for (f, ic) in favs.iter().zip(&fav_ic).take(shown) {
                                     let name = Loc::Dir(f.clone()).title();
-                                    let r = ui.add(Button::image_and_text(img(folder), name).frame(false)).on_hover_text(f.display().to_string());
+                                    let r = ui.add(Button::image_and_text(img(*ic), name).frame(false)).on_hover_text(f.display().to_string());
                                     if r.clicked() {
                                         a.push(Action::Navigate(p, Loc::Dir(f.clone())));
                                     }
@@ -533,8 +537,8 @@ impl App {
                                 }
                                 if shown < favs.len() {
                                     crate::menuicons::gmenu(ui, "»", |ui| {
-                                        for f in &favs[shown..] {
-                                            mii(ui, a, folder, &Loc::Dir(f.clone()).title(), "", Action::Navigate(p, Loc::Dir(f.clone())));
+                                        for (f, ic) in favs.iter().zip(&fav_ic).skip(shown) {
+                                            mii(ui, a, *ic, &Loc::Dir(f.clone()).title(), "", Action::Navigate(p, Loc::Dir(f.clone())));
                                         }
                                     })
                                     .response

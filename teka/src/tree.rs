@@ -107,11 +107,12 @@ pub struct Tree {
     site_until: Option<std::time::Instant>,
     site_center: Option<bool>,
     /// The topmost row in view and its place in the content: when rows appear or vanish above it (a busy Temp), the tree is
-    /// scrolled by as much, and nothing moves on the screen.
-    anchor: Option<(PathBuf, f32)>,
-    anchor_now: Option<(PathBuf, f32)>,
+    /// scrolled by as much, and nothing moves on the screen. By the node: “Home” at the top is the same folder as the one under
+    /// C:\Users, and by the path the tree was thrown to its beginning (0.50.3).
+    anchor: Option<Anchor>,
+    anchor_now: Option<Anchor>,
     /// Where the anchor of the last frame is in this one.
-    anchor_seen: Option<(PathBuf, f32)>,
+    anchor_seen: Option<f32>,
     /// Where the content begins on the screen in this frame.
     top_y: f32,
     /// How much to scroll because of the rows above.
@@ -123,7 +124,7 @@ pub struct Tree {
     /// Expand in the next frame (for “*”: all visible descendants).
     expand_all: Option<PathBuf>,
     /// A spring node: expand in the next frame.
-    expand_next: Option<PathBuf>,
+    expand_next: Option<(egui::Id, PathBuf)>,
     /// The active pane's folder the tree has already expanded to (the tree follows the pane).
     synced: Option<PathBuf>,
     /// Expand the branch “This PC → drive → … → folder” and scroll to it (several frames: expanding is animated, and
@@ -135,6 +136,8 @@ pub struct Tree {
     reveal_drawn: bool,
     /// The keyboard cursor that has been scrolled to already.
     sel_shown: Option<PathBuf>,
+    /// Which of the rows of that folder it is: one folder may have several.
+    sel_id: Option<egui::Id>,
     /// The folder being revealed was out of view: put it in the middle.
     reveal_center: bool,
     /// The visible part of the tree, up and down (from `frame.rs`).
@@ -221,6 +224,13 @@ enum Rows {
     Range(std::sync::Arc<Vec<(String, PathBuf)>>, std::ops::Range<usize>, egui::Id),
 }
 
+/// A row the tree holds on to: the node, its folder and its place in the content.
+struct Anchor {
+    id: egui::Id,
+    path: PathBuf,
+    y: f32,
+}
+
 fn node_id(scope: egui::Id, path: &Path, fav: bool) -> egui::Id {
     scope.with(("tree", path, fav))
 }
@@ -243,6 +253,27 @@ impl Shown {
             }
         }
         None
+    }
+
+    /// The row of a folder; of several — the one with this id.
+    fn position_of(&self, path: &Path, id: Option<egui::Id>) -> Option<usize> {
+        id.and_then(|id| {
+            let mut at = 0;
+            for r in &self.0 {
+                match r {
+                    Rows::Node(p, i) if *i == id && p == path => return Some(at),
+                    Rows::Range(l, r, scope) if node_id(*scope, path, false) == id => {
+                        if let Some(k) = l[r.clone()].iter().position(|x| x.1 == path) {
+                            return Some(at + k);
+                        }
+                    }
+                    _ => {}
+                }
+                at += if let Rows::Range(_, r, _) = r { r.len() } else { 1 };
+            }
+            None
+        })
+        .or_else(|| self.position(path))
     }
 
     fn position(&self, path: &Path) -> Option<usize> {
@@ -343,7 +374,7 @@ impl Tree {
             .sel
             .as_ref()
             .or(current.map(|c| c.to_path_buf()).as_ref())
-            .and_then(|s| self.visible.position(s));
+            .and_then(|s| self.visible.position_of(s, self.sel_id));
         let cur = idx.and_then(|i| self.visible.get(i));
         let set_open = |id: egui::Id, open: bool| {
             let mut st = CollapsingState::load_with_default_open(ctx, id, false);
@@ -359,28 +390,30 @@ impl Tree {
                     (Some(i), K::ArrowDown) => (i + 1).min(n - 1),
                     (Some(i), _) => i.saturating_sub(1),
                 };
-                self.sel = self.visible.get(i).map(|v| v.0);
+                (self.sel, self.sel_id) = self.visible.get(i).map_or((None, None), |v| (Some(v.0), Some(v.1)));
             }
             K::ArrowRight | K::Plus | K::Equals => {
                 let (p, id) = cur?;
                 if key == K::ArrowRight && is_open(id) {
                     // already expanded — to the first subfolder
-                    if let Some((next, _)) = idx.and_then(|i| self.visible.get(i + 1)).filter(|n| n.0.starts_with(&p)) {
-                        self.sel = Some(next);
+                    if let Some((next, nid)) = idx.and_then(|i| self.visible.get(i + 1)).filter(|n| n.0.starts_with(&p)) {
+                        (self.sel, self.sel_id) = (Some(next), Some(nid));
                     }
                 } else {
                     set_open(id, true);
-                    self.sel = Some(p);
+                    (self.sel, self.sel_id) = (Some(p), Some(id));
                 }
             }
             K::ArrowLeft | K::Minus => {
                 let (p, id) = cur?;
                 if is_open(id) {
                     set_open(id, false);
-                    self.sel = Some(p);
+                    (self.sel, self.sel_id) = (Some(p), Some(id));
                 } else if key == K::ArrowLeft {
-                    if let Some(par) = p.parent().filter(|par| self.visible.position(par).is_some()) {
-                        self.sel = Some(par.to_path_buf());
+                    // the parent of this very row: the nearest one above
+                    let up = p.parent().and_then(|par| (0..idx?).rev().filter_map(|i| self.visible.get(i)).find(|v| v.0 == par));
+                    if let Some((par, pid)) = up {
+                        (self.sel, self.sel_id) = (Some(par), Some(pid));
                     }
                 }
             }
@@ -396,7 +429,7 @@ impl Tree {
     /// “*” — expand everything under the cursor's node.
     pub fn star(&mut self, ctx: &egui::Context, current: Option<&Path>) {
         let s = self.sel.clone().or(current.map(Path::to_path_buf));
-        if let Some((p, id)) = s.and_then(|s| self.visible.position(&s)).and_then(|i| self.visible.get(i)) {
+        if let Some((p, id)) = s.and_then(|s| self.visible.position_of(&s, self.sel_id)).and_then(|i| self.visible.get(i)) {
             let mut st = CollapsingState::load_with_default_open(ctx, id, false);
             st.set_open(true);
             st.store(ctx);
@@ -517,7 +550,7 @@ impl Tree {
         }
         // rows have appeared or vanished above: scroll by as much — not while the tree goes somewhere itself
         self.shift_y = match (&self.anchor, &self.anchor_seen) {
-            (Some((a, y)), Some((b, z))) if a == b && self.scroll_req.is_none() && self.reveal.is_none() && self.scroll_pc == 0 => z - y,
+            (Some(a), Some(z)) if self.scroll_req.is_none() && self.reveal.is_none() && self.scroll_pc == 0 => z - a.y,
             _ => 0.0,
         };
         self.anchor = self.anchor_now.take();
@@ -700,7 +733,7 @@ impl Tree {
         let id = node_id(ui.scope_id(), path, fav);
         let path_lc = lc(path);
         let cur = self.cur_lc.as_ref() == Some(&path_lc);
-        let kbd = self.focus && self.sel.as_deref() == Some(path);
+        let kbd = self.focus && self.sel.as_deref() == Some(path) && self.sel_id.is_none_or(|s| s == id);
         // automatic expanding of the path to the active pane's folder
         let reveal_here = self.in_drives && self.reveal_lc.as_ref().is_some_and(|r| r.starts_with(&path_lc));
         let reveal_end = reveal_here && self.reveal_lc.as_ref() == Some(&path_lc);
@@ -721,7 +754,7 @@ impl Tree {
             st.store(ui.ctx());
         }
         // the spring expansion from the previous frame (in the header itself the state would be overwritten)
-        if self.expand_next.as_deref() == Some(path) {
+        if self.expand_next.as_ref().is_some_and(|e| e.0 == id) {
             self.expand_next = None;
             let mut st = CollapsingState::load_with_default_open(ui.ctx(), id, open);
             st.set_open(true);
@@ -741,11 +774,11 @@ impl Tree {
             .show_header(ui, |ui| {
                 let r = item(ui, ic, label, cur);
                 let y = r.rect.top() - self.top_y;
-                if self.anchor.as_ref().is_some_and(|a| a.0 == path) && self.anchor_seen.is_none() {
-                    self.anchor_seen = Some((path.to_path_buf(), y));
+                if self.anchor.as_ref().is_some_and(|a| a.id == id) {
+                    self.anchor_seen = Some(y);
                 }
                 if self.anchor_now.is_none() && self.in_drives && r.rect.top() >= self.view_y.0 && r.rect.top() < self.view_y.1 {
-                    self.anchor_now = Some((path.to_path_buf(), y));
+                    self.anchor_now = Some(Anchor { id, path: path.to_path_buf(), y });
                 }
                 if r.rect.bottom() > self.view_y.0 && r.rect.top() < self.view_y.1 {
                     self.left_x = self.left_x.min(r.rect.left());
@@ -791,7 +824,7 @@ impl Tree {
                 }
                 if r.clicked() || r.secondary_clicked() {
                     self.focus = true;
-                    self.sel = Some(path.to_path_buf());
+                    (self.sel, self.sel_id) = (Some(path.to_path_buf()), Some(id));
                     self.sel_shown = self.sel.clone(); // it is under the mouse
                 }
                 // files dragged onto a folder of the tree: copy (Shift — move)
@@ -857,9 +890,9 @@ impl Tree {
                     .filter(|(id, p)| **id == node_id(ui.scope_id(), p, false))
                     .map(|(_, p)| p)
                     .chain(&self.sel)
-                    .chain(&self.expand_next)
+                    .chain(self.expand_next.as_ref().map(|e| &e.1))
                     .chain(&self.expand_all)
-                    .chain(self.anchor.as_ref().map(|a| &a.0))
+                    .chain(self.anchor.as_ref().filter(|a| a.id == node_id(ui.scope_id(), &a.path, false)).map(|a| &a.path))
                     .filter(|p| p.parent() == Some(path))
                     .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
                     .collect();
@@ -892,7 +925,7 @@ impl Tree {
                 }
             });
         if spring {
-            self.expand_next = Some(path.to_path_buf());
+            self.expand_next = Some((id, path.to_path_buf()));
             ui.ctx().request_repaint();
         }
         if toggle {
@@ -1066,6 +1099,98 @@ mod tests {
         }
         assert_eq!(s.get(plain.len()), None);
         assert_eq!(s.position(Path::new("C:\\x\\d99")), None);
+    }
+
+    /// Folders that stand in the tree twice — “Home” at the top and under its drive, “Downloads” on the drive (expanded) and in
+    /// “Libraries” (collapsed) — and a slow way through the whole tree, down and up: the height stays the same and the tree
+    /// never moves by itself. Both went wrong when nodes were told apart by the path (0.50.2, 0.50.3).
+    #[test]
+    fn scrolls_from_end_to_end() {
+        let root = std::env::temp_dir().join(format!("teka-tree-{}", std::process::id()));
+        let home = root.join("home");
+        let loads = home.join("s20");
+        for i in 0..40 {
+            std::fs::create_dir_all(home.join(format!("s{i:02}"))).unwrap();
+            std::fs::create_dir_all(loads.join(format!("d{i:02}"))).unwrap();
+            std::fs::create_dir_all(root.join(format!("z{i:02}"))).unwrap();
+        }
+        let drives = [DriveInfo { root: root.clone(), name: "T".into(), kind: crate::win::DriveKind::Ssd, total: 0, free: 0, fs: String::new() }];
+        let known = [("Desktop".to_string(), home.join("s01")), ("Downloads".to_string(), loads.clone())];
+        let (mut tree, mut icons, ctx) = (Tree::default(), Icons::default(), egui::Context::default());
+        let mut t = 0.0;
+        // one frame: (scroll offset, height of the tree, how much it wants to move by itself)
+        let mut frame = |tree: &mut Tree, at: &Loc, to: Option<f32>| {
+            t += 0.05;
+            let mut out = (0.0, 0.0, 0.0);
+            let input = egui::RawInput { time: Some(t), screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(260.0, 400.0))), ..Default::default() };
+            ctx.run_ui(input, |ui| {
+                let mut area = egui::ScrollArea::vertical().auto_shrink([false; 2]);
+                if let Some(y) = to {
+                    area = area.vertical_scroll_offset(y);
+                }
+                let o = area.show(ui, |ui| {
+                    tree.view_y = (ui.clip_rect().top(), ui.clip_rect().bottom());
+                    let mut cx = TreeCx {
+                        icons: &mut icons,
+                        drives: &drives,
+                        favorites: &[],
+                        known: &known,
+                        home: Some(&home),
+                        clouds: &[],
+                        sites: &[],
+                        current: Some(at),
+                        hidden: false,
+                        pane: 0,
+                        actions: &mut Vec::new(),
+                        collections: &[],
+                        follow: true,
+                        collapse_pc: false,
+                        icon_expand: false,
+                        net_in_servers: false,
+                        layout: &[],
+                    };
+                    tree.ui(ui, &mut cx);
+                    if let Some((r, align)) = tree.scroll_req.take() {
+                        ui.scroll_to_rect_animation(r, align, egui::style::ScrollAnimation::none());
+                    }
+                });
+                out = (o.state.unclamped_offset().y, o.content_size.y, tree.shift_y);
+            })
+            .textures_delta
+            .clear();
+            out
+        };
+        // expand the way to a subfolder of “Downloads” (folders may be read in the background), then go elsewhere
+        let deep = Loc::Dir(loads.join("d30"));
+        for _ in 0..200 {
+            frame(&mut tree, &deep, None);
+            if tree.reveal.is_some() {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        let at = Loc::Dir(root.join("z39"));
+        for _ in 0..60 {
+            frame(&mut tree, &at, None);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let (_, height, _) = frame(&mut tree, &at, Some(0.0));
+        assert!(height > 120.0 * 15.0, "expanded: {height}");
+        let last = height - 400.0;
+        let steps: Vec<f32> = (0..).map(|i| i as f32 * 13.0).take_while(|y| *y < last).collect();
+        for y in steps.iter().chain(steps.iter().rev()) {
+            let (got, h, by_itself) = frame(&mut tree, &at, Some(*y));
+            assert!((got - y).abs() < 1.0 && (h - height).abs() < 1.0 && by_itself.abs() < 0.5, "at {y}: {got}, height {h} of {height}, moves by {by_itself}");
+        }
+        // the arrow keys: every press is one row down, past the second row of a folder too
+        tree.focus = true;
+        (tree.sel, tree.sel_id) = (None, None);
+        for i in 0..60 {
+            tree.key(&ctx, egui::Key::ArrowDown, None);
+            frame(&mut tree, &at, None);
+            let now = tree.visible.position_of(tree.sel.as_deref().unwrap(), tree.sel_id);
+            assert_eq!(now, Some(i), "{:?}", tree.sel);
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The row of a server is found in its subfolders too, and with or without a slash at the end.
