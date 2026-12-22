@@ -181,6 +181,13 @@ impl App {
         if want == self.watched {
             return;
         }
+        // only what is in view is watched: a tab that comes into view may have an old list (a file received while another
+        // tab was open was not there until F5). A folder just entered is not loaded yet and is read anyway
+        let new: HashSet<PathBuf> = want.difference(&self.watched).cloned().collect();
+        for t in all_panes!(self).map(|p| p.tab_mut()).filter(|t| t.loaded && matches!(&t.loc, Loc::Dir(d) if new.contains(d))) {
+            t.loaded = false;
+            t.quiet = true;
+        }
         let _ = self.disk_watch.send(want.iter().filter(|d| !win::is_net_path(d)).cloned().collect());
         let _ = self.net_watch.send(want.iter().filter(|d| win::is_net_path(d)).cloned().collect());
         self.watched = want;
