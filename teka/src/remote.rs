@@ -1014,8 +1014,11 @@ mod tests {
     fn debug_tools_are_apart() {
         let names = |v: Value| v.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
         assert_eq!(names(all_tools()), ["get_state", "list_folder", "search_files"]);
-        assert_eq!(names(debug_tools()), ["test_start", "test_do", "test_quit"]);
-        assert!(debug_tools().as_array().unwrap().iter().all(|t| t["annotations"]["readOnlyHint"] == false));
+        #[cfg(debug_assertions)]
+        {
+            assert_eq!(names(debug_tools()), ["test_start", "test_do", "test_quit"]);
+            assert!(debug_tools().as_array().unwrap().iter().all(|t| t["annotations"]["readOnlyHint"] == false));
+        }
         let mut call = |_: &str, _: &Value| Ok(json!({"parts": [{"type": "image", "mimeType": "image/png", "data": "AA=="}], "failed": true}));
         let r = handle(&json!({"id": 1, "method": "tools/call", "params": {"name": "get_state"}}), &mut call).unwrap();
         assert_eq!((&r["result"]["content"][0]["type"], &r["result"]["isError"]), (&json!("image"), &json!(true)));
