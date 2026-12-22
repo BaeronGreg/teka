@@ -277,6 +277,7 @@ impl App {
                     None => {
                         let mut v = crate::imgview::ImgView::new(ctx, files, &path);
                         v.set_prefs(self.nav.viewer_bg, self.nav.viewer_top, self.nav.viewer_info);
+                        v.monitor = self.viewer_monitor;
                         self.imgviews.push(v);
                     }
                 }

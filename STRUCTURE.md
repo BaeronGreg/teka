@@ -76,6 +76,8 @@ poll_ops (готові завдання черги → журнал, перез�
 | `teka/src/present.rs` | ~170 | «Сумісний вивід вікна» (`NavPrefs::gdi_output`): кадр OpenGL читається в пам'ять і виводиться через GDI замість `SwapBuffers` (`eframe::PRESENT_HOOK`, латка `vendor/eframe`); вмикається до створення вікна |
 | `teka/src/trace.rs` | ~40 | Лише debug: `TEKA_TRACE=<файл>` — час і пам'ять на кожному кроці запуску, перші 40 кадрів і всі довші за 10 мс (`trace::step`) |
 | `teka/build.rs` | ~20 | Стискає переклади `assets/lang/*.txt` під час збирання; розпаковує `i18n::table` (лише вибрану мову) |
+| `teka/src/formats.rs` | ~560 | Власні розпаковувачі: PNM, PCX, QOI, HDR, DDS, ICNS, KRA/ORA, ICO + тести |
+| `teka/src/remote.rs` | ~700 | Інші програми: команди `--state/--open/--select` (окремий канал `teka-api`) і MCP-сервер `--mcp` (лише читання) + тести; відповіді вікна — `App::poll_remote` (`app/load.rs`) |
 | `teka/src/shellmenu.rs` | ~250 | Справжнє меню Windows (IContextMenu/2/3 з crate `windows`): для файлів і для фону теки; перехоплення «Видалити»/«Перейменувати» |
 | `teka/src/jobs.rs` | ~330 | Черга операцій (один фоновий потік), журнал, `Undo` (Recycle, MoveBack, Rename, Attrs, Meta), вкладка «Журнал» нижньої панелі (`body`), CSV (`teka-journal.csv`), `copy_job`/`move_job` + тест |
 | `teka/src/tools.rs` | ~537 | Мітки (`LABELS`), діалог атрибутів і дат, посилання (ярлик/жорстке/символьне/junction), розбиття/об'єднання, зведення типів, експорт CSV/TSV + тест |

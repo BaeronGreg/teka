@@ -16,6 +16,8 @@ This program will not transfer any information to other networked systems unless
 
 If the program Everything is running, Teka asks it for file names on this computer; nothing goes over the network (can be turned off in *Settings → Startup and navigation → File index for search*).
 
+**Other programs and assistants** (*Settings → System → Other programs and assistants*, both options are off by default). If you turn them on, programs running under your Windows account can ask Teka which folders and files are open and selected; an assistant (MCP) can also list folders and search for files on your drives. It gets names, sizes and dates, not the contents. Teka sends nothing over the network, but the assistant may pass these names to the service it runs on; the privacy policy of that service applies.
+
 Everything else — settings (`teka.json`), labels, the operation log (`teka-journal.csv`), the crash log (`teka-crash.log`; you can copy it into a GitHub issue yourself), caches and backups — is stored only on your computer, next to `Teka.exe` or in `%APPDATA%\Teka` for an installed copy. Uninstalling Teka can remove these files.
 
 Questions: [GitHub issues](https://github.com/BaeronGreg/teka/issues).
@@ -33,5 +35,7 @@ Questions: [GitHub issues](https://github.com/BaeronGreg/teka/issues).
 - **Можливості Windows** (мініатюри, обробники перегляду, контекстне меню Windows, розширення інших програм) працюють усередині «Теки» за правилами своїх авторів.
 
 Якщо запущено програму Everything, «Тека» питає в неї назви файлів у межах цього комп'ютера; у мережу нічого не йде (вимикається в «Налаштування → Запуск і навігація → Індекс файлів для пошуку»).
+
+**Інші програми й помічники** («Налаштування → Система → Інші програми й помічники», обидва дозволи типово вимкнено). Якщо їх увімкнути, програми, запущені від вашого імені у Windows, можуть спитати «Теку», які теки й файли відкрито та вибрано; помічник (MCP) може також переглядати теки й шукати файли на ваших дисках. Він отримує назви, розміри й дати, а не вміст. «Тека» нічого в мережу не надсилає, але помічник може передати ці назви сервісу, на якому працює; діє політика приватності того сервісу.
 
 Усе інше — налаштування (`teka.json`), мітки, журнал операцій (`teka-journal.csv`), журнал збоїв (`teka-crash.log`; скопіювати його в повідомлення на GitHub можна лише самостійно), кеші й резервні копії — лише на вашому комп'ютері: поруч з `Teka.exe` або в `%APPDATA%\Teka` для встановленої копії.

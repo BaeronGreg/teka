@@ -11,10 +11,12 @@ use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 
 /// Extensions Teka opens in its own viewer.
 pub const IMAGE_EXT: &[&str] = &[
-    "jpg", "jpeg", "jpe", "jfif", "png", "gif", "bmp", "dib", "tif", "tiff", "ico", "webp", "heic", "heif", "avif", "jxr", "wdp", "dds",
-    "cr2", "nef", "arw", "dng", "orf", "rw2", "svg", "svgz",
+    "jpg", "jpeg", "jpe", "jfif", "png", "gif", "bmp", "dib", "tif", "tiff", "ico", "webp", "heic", "heif", "hif", "avif", "jxl", "jxr", "wdp", "cur",
+    // raw photos: Windows 11 decodes them itself (not X3F: three samples of three do not open)
+    "cr2", "cr3", "crw", "nef", "nrw", "arw", "sr2", "srf", "dng", "orf", "rw2", "rwl", "raf", "pef", "srw", "3fr", "iiq", "mrw", "erf", "kdc", "dcr", "mef",
+    "svg", "svgz",
     // our own decoders (decoders.rs, 0.30)
-    "psd", "psb", "tga", "icb", "vda", "vst",
+    "psd", "psb", "tga", "icb", "vda", "vst", "pbm", "pgm", "ppm", "pnm", "pam", "pcx", "qoi", "hdr", "dds", "icns", "kra", "ora",
 ];
 
 pub fn is_image(p: &Path) -> bool {
@@ -112,15 +114,77 @@ fn is_srgb_profile(b: &[u8]) -> bool {
     has(b"sRGB") || has(&[0, b's', 0, b'R', 0, b'G', 0, b'B'])
 }
 
+/// Is it a progressive JPEG with ordinary colours (three channels)? Reads only the headers.
+fn progressive(r: &mut (impl std::io::Read + std::io::Seek)) -> bool {
+    let mut b = [0u8; 4];
+    if r.read_exact(&mut b[..2]).is_err() || b[..2] != [0xFF, 0xD8] {
+        return false;
+    }
+    loop {
+        if r.read_exact(&mut b[..2]).is_err() || b[0] != 0xFF {
+            return false;
+        }
+        // padding before a marker
+        while b[1] == 0xFF {
+            if r.read_exact(&mut b[1..2]).is_err() {
+                return false;
+            }
+        }
+        let marker = b[1];
+        if r.read_exact(&mut b[..2]).is_err() {
+            return false;
+        }
+        let len = u16::from_be_bytes([b[0], b[1]]) as i64;
+        match marker {
+            // SOF2: precision, height, width, channels
+            0xC2 => {
+                let mut f = [0u8; 6];
+                return r.read_exact(&mut f).is_ok() && f[0] == 8 && f[5] == 3;
+            }
+            // another kind of frame, or the picture itself has begun
+            0xC0 | 0xC1 | 0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF | 0xD9 | 0xDA => return false,
+            _ if len < 2 || r.seek_relative(len - 2).is_err() => return false,
+            _ => {}
+        }
+    }
+}
+
+/// The pixels of a progressive JPEG as they are in the file: no rotation, no colour profile. `None` — it did not work out,
+/// Windows will decode it.
+fn progressive_pixels(f: &IWICImagingFactory, data: &[u8], size: (u32, u32)) -> Option<IWICBitmapSource> {
+    use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+    // a damaged file must not leave the viewer waiting for a picture for ever
+    let (px, (w, h)) = std::panic::catch_unwind(|| {
+        let o = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA).set_max_width(65_535).set_max_height(65_535);
+        let mut d = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(data), o);
+        Some((d.decode().ok()?, d.dimensions()?))
+    })
+    .ok()??;
+    if (w as u32, h as u32) != size || px.len() != w * h * 4 {
+        return None;
+    }
+    unsafe { f.CreateBitmapFromMemory(size.0, size.1, &GUID_WICPixelFormat32bppRGBA, size.0 * 4, &px).ok()?.cast().ok() }
+}
+
 /// The shared part: the first frame → (rotation) → (downscaling to `max`) → RGBA.
-fn read(f: &IWICImagingFactory, dec: IWICBitmapDecoder, max: Option<u32>) -> Result<Image, String> {
+/// `jpeg` — the file, if it is a progressive JPEG; `largest` — of several pictures show the largest
+/// (icons: Windows numbers them in an order of its own), otherwise the first.
+fn read(f: &IWICImagingFactory, dec: IWICBitmapDecoder, max: Option<u32>, jpeg: Option<&[u8]>, largest: bool) -> Result<Image, String> {
     unsafe {
         let frames = dec.GetFrameCount().unwrap_or(1);
-        let frame = dec.GetFrame(0).map_err(err)?;
+        let area = |i: u32| {
+            let (mut w, mut h) = (0u32, 0u32);
+            dec.GetFrame(i).and_then(|f| f.GetSize(&mut w, &mut h)).map_or(0, |_| w as u64 * h as u64)
+        };
+        let first = if largest { (0..frames).rev().max_by_key(|i| area(*i)).unwrap_or(0) } else { 0 };
+        let frame = dec.GetFrame(first).map_err(err)?;
         let (mut w, mut h) = (0u32, 0u32);
         frame.GetSize(&mut w, &mut h).map_err(err)?;
         let orig_wh = (w, h);
-        let mut src: IWICBitmapSource = frame.cast().map_err(err)?;
+        let mut src: IWICBitmapSource = match jpeg.and_then(|d| progressive_pixels(f, d, orig_wh)) {
+            Some(s) => s,
+            None => frame.cast().map_err(err)?,
+        };
         // downscaling before the rotation (the scale does not depend on the orientation)
         let limit = max.unwrap_or(8192);
         if w > limit || h > limit {
@@ -166,16 +230,48 @@ pub fn decode_file(path: &Path, max: Option<u32>) -> Result<Image, String> {
     if let Some(d) = crate::decoders::ext_for(path) {
         return crate::decoders::run_ext(&d, path, max);
     }
-    if is_svg(path) || crate::decoders::handles(path) || (max.is_none() && is_gif(path)) {
+    if is_svg(path) || is_iiq(path) || crate::decoders::handles(path) || (max.is_none() && is_gif(path)) {
         let data = std::fs::read(path).map_err(|e| crate::model::io_err(&e))?;
         return decode_for(path, &data, max);
     }
     let f = factory().map_err(err)?;
+    let icon = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ico") || e.eq_ignore_ascii_case("cur"));
+    if icon || std::fs::File::open(path).is_ok_and(|h| progressive(&mut std::io::BufReader::new(h))) {
+        if let Ok(data) = std::fs::read(path) {
+            return decode_bytes(&data, max);
+        }
+    }
     let w: Vec<u16> = path.as_os_str().encode_wide_z();
     unsafe {
-        let dec = f.CreateDecoderFromFilename(PCWSTR(w.as_ptr()), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand).map_err(err)?;
-        read(&f, dec, max)
+        let dec = f.CreateDecoderFromFilename(PCWSTR(w.as_ptr()), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand).map_err(|e| jxl_hint(path, err(e)))?;
+        read(&f, dec, max, None, false).map_err(|e| jxl_hint(path, e))
     }
+}
+
+/// Phase One: the file looks like a TIFF to Windows, and it gives the small picture inside instead of the photo. The decoder
+/// of raw photos has to be asked by name.
+fn is_iiq(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("iiq"))
+}
+
+fn decode_raw(data: &[u8], max: Option<u32>) -> Result<Image, String> {
+    const RAW: windows::core::GUID = windows::core::GUID::from_u128(0xFE99CE60_F19C_433C_A3AE_00ACEFA9CA21); // GUID_ContainerFormatRaw
+    let f = factory().map_err(err)?;
+    unsafe {
+        let s = f.CreateStream().map_err(err)?;
+        s.InitializeFromMemory(data).map_err(err)?;
+        let dec = f.CreateDecoder(&RAW, std::ptr::null()).map_err(err)?;
+        dec.Initialize(&s, WICDecodeMetadataCacheOnDemand).map_err(err)?;
+        read(&f, dec, max, None, false)
+    }
+}
+
+/// JPEG XL: Windows names a decoder even when there is only an empty place for it, and the error says nothing useful.
+fn jxl_hint(p: &Path, e: String) -> String {
+    if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("jxl")) {
+        return crate::i18n::t("Для JPEG XL потрібне безкоштовне розширення «JPEG XL Image Extension» з Microsoft Store").into();
+    }
+    e
 }
 
 /// Whether a smaller copy of this file is quick to get: Windows decodes it, one frame. The rest (SVG, GIF, own and
@@ -186,12 +282,18 @@ pub fn scales(path: &Path) -> bool {
 
 /// An image from bytes (e.g. a file inside an archive).
 pub fn decode_bytes(data: &[u8], max: Option<u32>) -> Result<Image, String> {
+    let mut data = data;
+    let icon = crate::formats::ico(data);
+    if let Some(Some(png)) = icon {
+        data = png;
+    }
     let f = factory().map_err(err)?;
     unsafe {
         let s = f.CreateStream().map_err(err)?;
         s.InitializeFromMemory(data).map_err(err)?;
         let dec = f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand).map_err(err)?;
-        read(&f, dec, max)
+        let jpeg = progressive(&mut std::io::Cursor::new(data)).then_some(data);
+        read(&f, dec, max, jpeg, icon.is_some())
     }
 }
 
@@ -219,7 +321,12 @@ pub fn decode_for(path: &Path, data: &[u8], max: Option<u32>) -> Result<Image, S
             return Ok(a);
         }
     }
-    decode_bytes(data, max)
+    if is_iiq(path) {
+        if let Ok(i) = decode_raw(data, max) {
+            return Ok(i);
+        }
+    }
+    decode_bytes(data, max).map_err(|e| jxl_hint(path, e))
 }
 
 /// SVG through resvg; the greatest side is `max` (smaller drawings are enlarged to 512).
@@ -572,6 +679,151 @@ impl WideZ for std::ffi::OsStr {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Progressive JPEGs go through another decoder than the rest: the picture must stay the one Windows gives — colours,
+    /// rotation, size, also when made smaller.
+    #[test]
+    fn progressive_like_windows() {
+        crate::win::com_init();
+        let f = factory().unwrap();
+        let windows = |d: &[u8], max| unsafe {
+            let s = f.CreateStream().unwrap();
+            s.InitializeFromMemory(d).unwrap();
+            read(&f, f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand).unwrap(), max, None, false).unwrap()
+        };
+        let all: [(&str, &[u8], bool); 6] = [
+            ("4:4:4", include_bytes!("../assets/test/prog444.jpg"), true),
+            ("4:2:0, rotated, odd size", include_bytes!("../assets/test/prog420rot.jpg"), true),
+            ("4:2:2, odd size", include_bytes!("../assets/test/prog422.jpg"), true),
+            ("grey", include_bytes!("../assets/test/proggray.jpg"), false),
+            ("CMYK", include_bytes!("../assets/test/progcmyk.jpg"), false),
+            ("not progressive", include_bytes!("../assets/test/base.jpg"), false),
+        ];
+        for (name, d, own) in all {
+            assert_eq!(progressive(&mut std::io::Cursor::new(d)), own, "{name}");
+            if own {
+                assert!(progressive_pixels(&f, d, unsafe {
+                    let s = f.CreateStream().unwrap();
+                    s.InitializeFromMemory(d).unwrap();
+                    let (mut w, mut h) = (0, 0);
+                    f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand).unwrap().GetFrame(0).unwrap().GetSize(&mut w, &mut h).unwrap();
+                    (w, h)
+                }).is_some(), "{name}: the other decoder gave nothing");
+            }
+            for max in [None, Some(40)] {
+                let (a, b) = (decode_bytes(d, max).unwrap(), windows(d, max));
+                assert_eq!((a.width, a.height, a.orig), (b.width, b.height, b.orig), "{name}");
+                let diff: Vec<u32> = a.rgba.iter().zip(&b.rgba).map(|(x, y)| x.abs_diff(*y) as u32).collect();
+                let mean = diff.iter().sum::<u32>() as f64 / diff.len() as f64;
+                println!("{name} {max:?}: mean {mean:.2}, greatest {}", diff.iter().max().unwrap());
+                // smaller: Windows may halve the picture already while decoding, which is rougher
+                assert!(mean < if max.is_some() { 8.0 } else { 1.0 }, "{name} {max:?}: mean difference {mean}");
+            }
+            // cut off in the middle: a picture or an error, but no panic
+            let _ = decode_bytes(&d[..d.len() / 2], None);
+        }
+    }
+
+    /// Which files of a folder open, and the decoders of this Windows: `TEKA_PHOTOS=<folder> cargo test formats_here -- --ignored
+    /// --nocapture`.
+    #[test]
+    #[ignore]
+    fn formats_here() {
+        crate::win::com_init();
+        let mut files: Vec<_> = std::fs::read_dir(std::env::var("TEKA_PHOTOS").unwrap()).unwrap().flatten().map(|e| e.path()).collect();
+        files.sort();
+        for p in files {
+            // small copies to look at: `TEKA_PHOTOS_OUT=<folder>`
+            if let (Ok(o), Ok(i)) = (std::env::var("TEKA_PHOTOS_OUT"), decode_file(&p, Some(300))) {
+                let mut b = format!("P6 {} {} 255\n", i.width, i.height).into_bytes();
+                b.extend(i.rgba.chunks_exact(4).flat_map(|c| [c[0], c[1], c[2]]));
+                std::fs::write(Path::new(&o).join(p.file_name().unwrap()).with_extension(p.extension().unwrap().to_string_lossy().into_owned() + ".ppm"), b).unwrap();
+            }
+            let r = decode_file(&p, Some(2560)).map(|i| format!("{}x{}", i.width, i.height)).unwrap_or_else(|e| format!("NO: {e}"));
+            println!("{:<12} in the list: {:<5} decoded: {r}", p.file_name().unwrap().to_string_lossy(), is_image(&p));
+        }
+        unsafe {
+            let e = factory().unwrap().CreateComponentEnumerator(WICDecoder.0 as u32, WICComponentEnumerateDefault.0 as u32).unwrap();
+            loop {
+                let mut it = [None];
+                let mut n = 0;
+                if e.Next(&mut it, Some(&mut n)).is_err() || n == 0 {
+                    break;
+                }
+                let Some(d) = it[0].take().and_then(|u: windows::core::IUnknown| u.cast::<IWICBitmapDecoderInfo>().ok()) else { continue };
+                let text = |f: &dyn Fn(&mut [u16], &mut u32) -> windows::core::Result<()>| {
+                    let mut b = vec![0u16; 1024];
+                    let mut n = 0;
+                    let _ = f(&mut b, &mut n);
+                    String::from_utf16_lossy(&b[..(n as usize).saturating_sub(1).min(1024)])
+                };
+                println!("codec {}: {}", text(&|b, n| d.GetFriendlyName(b, n)), text(&|b, n| d.GetFileExtensions(b, n)));
+            }
+        }
+    }
+
+    /// Where the time of a photo goes: `TEKA_PHOTOS=<folder> cargo test --release photo_steps -- --ignored --nocapture`.
+    /// The median of 5 runs, ms; the names of the files are not printed.
+    #[test]
+    #[ignore]
+    fn photo_steps() {
+        crate::win::com_init();
+        let ms = |f: &mut dyn FnMut()| {
+            let mut v: Vec<f64> = (0..5).map(|_| { let t = std::time::Instant::now(); f(); t.elapsed().as_secs_f64() * 1000.0 }).collect();
+            v.sort_by(f64::total_cmp);
+            v[2]
+        };
+        let mut files: Vec<_> = std::fs::read_dir(std::env::var("TEKA_PHOTOS").unwrap()).unwrap().flatten().map(|e| e.path()).filter(|p| is_image(p)).collect();
+        files.sort();
+        println!("{:<5}{:>12}{:>7}{:>7} |{:>7}{:>9}{:>9} |{:>8}{:>8}{:>8}{:>8} | closest", "type", "pixels", "MB", "icc", "read", "to 2560", "whole", "native", "+scale", "+colour", "+rgba");
+        for p in files {
+            let data = std::fs::read(&p).unwrap();
+            let f = factory().unwrap();
+            let open = || unsafe {
+                let s = f.CreateStream().unwrap();
+                s.InitializeFromMemory(&data).unwrap();
+                f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand).unwrap().GetFrame(0).unwrap()
+            };
+            let pull = |s: &IWICBitmapSource| unsafe {
+                let (mut w, mut h) = (0, 0);
+                s.GetSize(&mut w, &mut h).unwrap();
+                let info: IWICPixelFormatInfo = f.CreateComponentInfo(&s.GetPixelFormat().unwrap()).unwrap().cast().unwrap();
+                let stride = (w * info.GetBitsPerPixel().unwrap()).div_ceil(8);
+                let mut b = vec![0u8; (stride * h) as usize];
+                s.CopyPixels(std::ptr::null(), stride, &mut b).unwrap();
+                std::hint::black_box(b);
+            };
+            let (mut w, mut h) = (0u32, 0u32);
+            unsafe { open().GetSize(&mut w, &mut h).unwrap() };
+            let k = (2560.0 / w.max(h) as f64).min(1.0);
+            let (nw, nh) = ((w as f64 * k).round() as u32, (h as f64 * k).round() as u32);
+            let scaled = |fr: &IWICBitmapFrameDecode| unsafe {
+                let sc = f.CreateBitmapScaler().unwrap();
+                sc.Initialize(fr, nw, nh, WICBitmapInterpolationModeFant).unwrap();
+                sc.cast::<IWICBitmapSource>().unwrap()
+            };
+            let read = ms(&mut || { std::hint::black_box(std::fs::read(&p).unwrap()); });
+            let small = ms(&mut || { std::hint::black_box(decode_file(&p, Some(2560)).unwrap()); });
+            let whole = ms(&mut || { std::hint::black_box(decode_file(&p, None).unwrap()); });
+            let native = ms(&mut || pull(&open().cast().unwrap()));
+            let scale = ms(&mut || pull(&scaled(&open())));
+            let icc = unsafe { let fr = open(); let s: IWICBitmapSource = fr.cast().unwrap(); to_srgb(&f, &fr, &s).is_some() };
+            let colour = ms(&mut || { let fr = open(); let s = scaled(&fr); pull(&unsafe { to_srgb(&f, &fr, &s) }.unwrap_or(s)) });
+            let rgba = ms(&mut || unsafe {
+                let fr = open();
+                let s = scaled(&fr);
+                let s = to_srgb(&f, &fr, &s).unwrap_or(s);
+                let conv = f.CreateFormatConverter().unwrap();
+                conv.Initialize(&s, &GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).unwrap();
+                pull(&conv.cast().unwrap());
+            });
+            // what the decoder itself can give at this size
+            let closest = unsafe {
+                open().cast::<IWICBitmapSourceTransform>().ok().and_then(|t| { let (mut a, mut b) = (nw, nh); t.GetClosestSize(&mut a, &mut b).ok().map(|_| format!("{a}x{b}")) }).unwrap_or("-".into())
+            };
+            println!("{:<5}{:>12}{:>7.1}{:>7} |{read:>7.1}{small:>9.1}{whole:>9.1} |{native:>8.1}{scale:>8.1}{colour:>8.1}{rgba:>8.1} | {closest}", p.extension().unwrap().to_string_lossy(), format!("{w}x{h}"), data.len() as f64 / 1e6, if icc { "yes" } else { "-" });
+        }
+    }
 
     /// The simplest ICC v2 profile (RGB, a monitor): the primaries of sRGB but a linear curve (gamma 1.0).
     fn linear_icc() -> Vec<u8> {

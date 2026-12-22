@@ -4636,3 +4636,42 @@ en: Creating “{}” on the server
 
 uk: ⚠ Не вдалося прочитати: {}. Там нічого не буде скопійовано чи видалено.
 en: ⚠ Could not read: {}. Nothing there will be copied or deleted.
+
+uk: Такий різновид формату не підтримується
+en: This variant of the format is not supported
+
+uk: У файлі немає готової картинки
+en: The file has no ready picture inside
+
+uk: Для JPEG XL потрібне безкоштовне розширення «JPEG XL Image Extension» з Microsoft Store
+en: JPEG XL needs the free “JPEG XL Image Extension” from the Microsoft Store
+
+uk: Інші програми й помічники
+en: Other programs and assistants
+
+uk: Команди для інших програм
+en: Commands for other programs
+
+uk: Дозволити іншим програмам питати «Теку» й відкривати в ній теки
+en: Allow other programs to ask Teka and open folders in it
+
+uk: Для скриптів, AutoHotkey, Stream Deck тощо: що відкрито й вибрано, відкрити теку, виділити файли. Копіювати, змінювати, видаляти чи запускати файли команди не можуть. Відповідь — JSON.
+en: For scripts, AutoHotkey, Stream Deck and so on: what is open and selected, open a folder, select files. The commands cannot copy, change, delete or run files. The answer is JSON.
+
+uk: Помічники зі штучним інтелектом (MCP)
+en: AI assistants (MCP)
+
+uk: Дозволити помічникам бачити, що відкрито, і шукати файли
+en: Allow assistants to see what is open and search for files
+
+uk: Лише читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Змінити файли чи прочитати їхній вміст помічник через «Теку» не може, але може шукати файли за текстом у них.
+en: Read only: open and selected files, folder contents (names, sizes, dates) and search. Through Teka an assistant cannot change files or read what is inside them, but it can search for files by the text in them.
+
+uk: Назви файлів і тек з усіх дисків потраплять до помічника, а отже й до сервісу, на якому він працює. Сама «Тека» нічого в мережу не надсилає.
+en: Names of files and folders from all drives can reach the assistant, and so the service it runs on. Teka itself sends nothing over the network.
+
+uk: Скопіювати налаштування для помічника
+en: Copy the settings for the assistant
+
+uk: Обидва дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати».
+en: Both permissions are off by default. Changes on this page take effect after “Apply”.

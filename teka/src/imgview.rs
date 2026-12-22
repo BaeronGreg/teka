@@ -82,6 +82,9 @@ pub struct ImgView {
     born: Instant,
     /// The window cloaked for the first frames after showing (0 — none).
     cloaked: isize,
+    /// The OS window (0 — not found yet) and the monitor: where to open it, later — where it is.
+    hwnd: isize,
+    pub monitor: Option<[i32; 2]>,
     /// What the window size has already been fitted to: (file, rotation, scale). The window takes the size of the
     /// image (without bands around it) and changes together with the scale; a manual resize stays.
     sized_for: Option<(PathBuf, u8, Option<u32>)>,
@@ -219,6 +222,8 @@ impl ImgView {
             frames: 0,
             born: Instant::now(),
             cloaked: 0,
+            hwnd: 0,
+            monitor: None,
             sized_for: None,
             files,
             idx,
@@ -523,6 +528,9 @@ impl ImgView {
     /// screen), after a change of the scale — to the new size, as long as it fits the screen.
     fn size_window(&mut self, ui: &egui::Ui, canvas: egui::Rect, img: Vec2) {
         let Some(path) = self.current().cloned() else { return };
+        if self.hwnd == 0 && self.born.elapsed().as_millis() < 500 {
+            return; // first onto its monitor: the size depends on it
+        }
         let key = (path, self.rot, self.zoom.map(f32::to_bits));
         if self.sized_for.as_ref() == Some(&key) {
             return;
@@ -551,17 +559,16 @@ impl ImgView {
             return;
         }
         ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
-        // the window grows and shrinks from its centre (the first time — from the centre of the screen) and does not
-        // go beyond the screen; on another monitor (coordinates outside the main one) leave the place alone
-        if let Some(o) = outer {
+        // the window grows and shrinks from its centre (the first time — from the centre of the screen) and does not go
+        // beyond its monitor, whichever it is
+        if let (Some(o), Some((_, w))) = (outer, crate::win::monitor_of(self.hwnd as *mut std::ffi::c_void).filter(|_| self.hwnd != 0)) {
             let size = want + frame;
-            let area = Vec2::new(mon.x, mon.y - 48.0); // without the taskbar
-            if o.min.x >= -8.0 && o.min.y >= -8.0 && o.min.x < mon.x && o.min.y < mon.y {
-                let c = if first { (area / 2.0).to_pos2() } else { o.center() };
-                let x = (c.x - size.x / 2.0).min(area.x - size.x).max(0.0).round();
-                let y = (c.y - size.y / 2.0).min(area.y - size.y).max(0.0).round();
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
-            }
+            let k = ui.ctx().pixels_per_point();
+            let area = egui::Rect::from_min_max(egui::pos2(w[0] as f32 / k, w[1] as f32 / k), egui::pos2(w[2] as f32 / k, w[3] as f32 / k));
+            let c = if first { area.center() } else { o.center() };
+            let x = (c.x - size.x / 2.0).min(area.max.x - size.x).max(area.min.x).round();
+            let y = (c.y - size.y / 2.0).min(area.max.y - size.y).max(area.min.y).round();
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
         }
         ui.ctx().request_repaint();
     }
@@ -635,6 +642,19 @@ impl ImgView {
             };
             egui::CentralPanel::default().frame(egui::Frame::default().fill(fill)).show(ui, |ui| self.canvas(ui));
         });
+        if self.hwnd == 0 {
+            // still hidden: onto the monitor where the last viewer was closed
+            let h = crate::system::window_by_title(&title);
+            if !h.is_null() {
+                self.hwnd = h as isize;
+                if let Some(at) = self.monitor {
+                    crate::win::move_to_monitor(h, at);
+                }
+                ctx.request_repaint();
+            }
+        } else if self.frames >= 7 {
+            self.monitor = crate::win::monitor_of(self.hwnd as *mut std::ffi::c_void).map(|m| m.0).or(self.monitor);
+        }
         if self.frames < 7 {
             // show it when the window already has the size of the image (or it is a document / an error / a long
             // load)

@@ -194,6 +194,8 @@ pub struct App {
     cloak_frames: u8,
     /// Place of the main window (`Config::window_rect`): set on the first frame while the window is cloaked.
     window_rect: Option<[i32; 4]>,
+    /// `Config::viewer_monitor`.
+    viewer_monitor: Option<[i32; 2]>,
     home: Option<PathBuf>,
     /// Cloud storage folders (OneDrive and others).
     clouds: Vec<(String, PathBuf)>,
@@ -339,6 +341,8 @@ impl eframe::App for App {
     /// Before every `ui`, and for a minimised, hidden or covered window — instead of it (eframe then does not
     /// call `ui`). Everything that must work in any state of the window is here: quitting, closing, updating.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::remote::sync(&self.nav, ctx);
+        self.poll_remote(ctx);
         // check of the hang log in a debug build: TEKA_HANG_TEST=<ms> — the window thread “falls asleep” once, 3 s
         // after the start (a hidden window does not get into the log if the pause is shorter than 10 s)
         if cfg!(debug_assertions) {
@@ -550,7 +554,11 @@ impl eframe::App for App {
             if self.imgviews[vi].open {
                 vi += 1;
             } else {
-                self.imgviews.remove(vi);
+                let v = self.imgviews.remove(vi);
+                if v.monitor.is_some() && v.monitor != self.viewer_monitor {
+                    self.viewer_monitor = v.monitor;
+                    self.save_config();
+                }
             }
         }
         self.secondary_windows(ctx);

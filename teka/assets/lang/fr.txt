@@ -4636,3 +4636,42 @@ fr: Création de « {} » sur le serveur
 
 uk: ⚠ Не вдалося прочитати: {}. Там нічого не буде скопійовано чи видалено.
 fr: ⚠ Lecture impossible : {}. Rien n’y sera copié ni supprimé.
+
+uk: Такий різновид формату не підтримується
+fr: Cette variante du format n’est pas prise en charge
+
+uk: У файлі немає готової картинки
+fr: Le fichier ne contient pas d’image prête
+
+uk: Для JPEG XL потрібне безкоштовне розширення «JPEG XL Image Extension» з Microsoft Store
+fr: JPEG XL nécessite l’extension gratuite « JPEG XL Image Extension » du Microsoft Store
+
+uk: Інші програми й помічники
+fr: Autres programmes et assistants
+
+uk: Команди для інших програм
+fr: Commandes pour d’autres programmes
+
+uk: Дозволити іншим програмам питати «Теку» й відкривати в ній теки
+fr: Autoriser d’autres programmes à interroger Teka et à y ouvrir des dossiers
+
+uk: Для скриптів, AutoHotkey, Stream Deck тощо: що відкрито й вибрано, відкрити теку, виділити файли. Копіювати, змінювати, видаляти чи запускати файли команди не можуть. Відповідь — JSON.
+fr: Pour les scripts, AutoHotkey, Stream Deck, etc. : ce qui est ouvert et sélectionné, ouvrir un dossier, sélectionner des fichiers. Les commandes ne peuvent ni copier, ni modifier, ni supprimer, ni exécuter des fichiers. La réponse est en JSON.
+
+uk: Помічники зі штучним інтелектом (MCP)
+fr: Assistants IA (MCP)
+
+uk: Дозволити помічникам бачити, що відкрито, і шукати файли
+fr: Autoriser les assistants à voir ce qui est ouvert et à chercher des fichiers
+
+uk: Лише читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Змінити файли чи прочитати їхній вміст помічник через «Теку» не може, але може шукати файли за текстом у них.
+fr: Lecture seule : fichiers ouverts et sélectionnés, contenu des dossiers (noms, tailles, dates) et recherche. Via Teka, un assistant ne peut ni modifier les fichiers ni lire leur contenu, mais il peut chercher des fichiers d’après le texte qu’ils contiennent.
+
+uk: Назви файлів і тек з усіх дисків потраплять до помічника, а отже й до сервісу, на якому він працює. Сама «Тека» нічого в мережу не надсилає.
+fr: Les noms de fichiers et de dossiers de tous les lecteurs peuvent parvenir à l’assistant, et donc au service sur lequel il fonctionne. Teka n’envoie rien sur le réseau.
+
+uk: Скопіювати налаштування для помічника
+fr: Copier la configuration pour l’assistant
+
+uk: Обидва дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати».
+fr: Les deux autorisations sont désactivées par défaut. Les modifications de cette page prennent effet après « Appliquer ».

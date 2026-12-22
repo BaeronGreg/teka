@@ -6,7 +6,11 @@ use crate::imaging::Image;
 use std::path::Path;
 
 /// Extensions decoded here, not through WIC.
-pub const EXT: &[&str] = &["psd", "psb", "tga", "icb", "vda", "vst"];
+pub const EXT: &[&str] = &[
+    "psd", "psb", "tga", "icb", "vda", "vst",
+    // formats.rs (0.51)
+    "pbm", "pgm", "ppm", "pnm", "pam", "pcx", "qoi", "hdr", "dds", "icns", "kra", "ora",
+];
 
 pub fn handles(p: &Path) -> bool {
     p.extension().is_some_and(|e| EXT.iter().any(|x| e.eq_ignore_ascii_case(x)))
@@ -15,7 +19,22 @@ pub fn handles(p: &Path) -> bool {
 /// Decode by the extension. `max` — the greatest side of the result (None — up to 8192).
 pub fn decode(path: &Path, data: &[u8], max: Option<u32>) -> Result<Image, String> {
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let (w, h, rgba) = if ext.starts_with("ps") || data.starts_with(b"8BPS") { psd(data)? } else { tga(data)? };
+    use crate::formats as f;
+    let none = || crate::i18n::t("У файлі немає готової картинки").to_string();
+    let (w, h, rgba) = match ext.as_str() {
+        _ if ext.starts_with("ps") || data.starts_with(b"8BPS") => psd(data)?,
+        "pbm" | "pgm" | "ppm" | "pnm" | "pam" => f::pnm(data)?,
+        "pcx" => f::pcx(data)?,
+        "qoi" => f::qoi(data)?,
+        "hdr" => f::hdr(data)?,
+        "dds" => match f::dds(data) {
+            Some(r) => r?,
+            None => return crate::imaging::decode_bytes(data, max),
+        },
+        "icns" => return crate::imaging::decode_bytes(f::icns(data).ok_or_else(none)?, max),
+        "kra" | "ora" => return crate::imaging::decode_bytes(&f::merged(data).ok_or_else(none)?, max),
+        _ => tga(data)?,
+    };
     let orig = (w, h);
     let (w, h, rgba) = downscale(rgba, w, h, max.unwrap_or(8192));
     Ok(Image { width: w, height: h, rgba, orig, frames: 1, anim: Vec::new() })

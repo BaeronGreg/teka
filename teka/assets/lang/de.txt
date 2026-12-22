@@ -4636,3 +4636,42 @@ de: „{}“ wird auf dem Server erstellt
 
 uk: ⚠ Не вдалося прочитати: {}. Там нічого не буде скопійовано чи видалено.
 de: ⚠ Nicht lesbar: {}. Dort wird nichts kopiert oder gelöscht.
+
+uk: Такий різновид формату не підтримується
+de: Diese Variante des Formats wird nicht unterstützt
+
+uk: У файлі немає готової картинки
+de: Die Datei enthält kein fertiges Bild
+
+uk: Для JPEG XL потрібне безкоштовне розширення «JPEG XL Image Extension» з Microsoft Store
+de: JPEG XL benötigt die kostenlose Erweiterung „JPEG XL Image Extension“ aus dem Microsoft Store
+
+uk: Інші програми й помічники
+de: Andere Programme und Assistenten
+
+uk: Команди для інших програм
+de: Befehle für andere Programme
+
+uk: Дозволити іншим програмам питати «Теку» й відкривати в ній теки
+de: Anderen Programmen erlauben, Teka abzufragen und darin Ordner zu öffnen
+
+uk: Для скриптів, AutoHotkey, Stream Deck тощо: що відкрито й вибрано, відкрити теку, виділити файли. Копіювати, змінювати, видаляти чи запускати файли команди не можуть. Відповідь — JSON.
+de: Für Skripte, AutoHotkey, Stream Deck usw.: was geöffnet und ausgewählt ist, einen Ordner öffnen, Dateien auswählen. Die Befehle können Dateien nicht kopieren, ändern, löschen oder ausführen. Die Antwort ist JSON.
+
+uk: Помічники зі штучним інтелектом (MCP)
+de: KI-Assistenten (MCP)
+
+uk: Дозволити помічникам бачити, що відкрито, і шукати файли
+de: Assistenten erlauben, Geöffnetes zu sehen und Dateien zu suchen
+
+uk: Лише читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Змінити файли чи прочитати їхній вміст помічник через «Теку» не може, але може шукати файли за текстом у них.
+de: Nur Lesen: geöffnete und ausgewählte Dateien, Ordnerinhalte (Namen, Größen, Daten) und Suche. Über Teka kann ein Assistent Dateien weder ändern noch ihren Inhalt lesen, aber nach Dateien anhand des Textes darin suchen.
+
+uk: Назви файлів і тек з усіх дисків потраплять до помічника, а отже й до сервісу, на якому він працює. Сама «Тека» нічого в мережу не надсилає.
+de: Namen von Dateien und Ordnern aller Laufwerke können zum Assistenten gelangen und damit zu dem Dienst, auf dem er läuft. Teka selbst sendet nichts über das Netzwerk.
+
+uk: Скопіювати налаштування для помічника
+de: Einstellungen für den Assistenten kopieren
+
+uk: Обидва дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати».
+de: Beide Berechtigungen sind standardmäßig aus. Änderungen auf dieser Seite wirken nach „Übernehmen“.

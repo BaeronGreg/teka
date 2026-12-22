@@ -26,7 +26,7 @@ pub const GROUPS: &[Group] = &[
         key: "tabs",
         name: "Вкладки, вікна й розкладки",
         top: &[
-            "tabs", "tab_fmts", "tab_meta", "active_tab", "active", "dual", "tree", "hidden", "window", "window_rect", "find_open", "find_height", "find_collapsed", "split_h", "split_v",
+            "tabs", "tab_fmts", "tab_meta", "active_tab", "active", "dual", "tree", "hidden", "window", "window_rect", "viewer_monitor", "find_open", "find_height", "find_collapsed", "split_h", "split_v",
             "extra_windows", "tab_groups", "layouts", "viewer", "fav_bar",
         ],
         nav: &[],
@@ -276,11 +276,12 @@ pub fn make_portable(dest: &Path, groups: &[&str]) -> Result<PathBuf, String> {
             // defaults
             o.remove("window");
             o.remove("window_rect");
+            o.remove("viewer_monitor");
             o.remove("extra_windows");
             o.insert("welcomed".into(), Value::Bool(true));
-            // autostart, background mode and the Explorer replacement concern this PC
+            // autostart, background mode, access for other programs and the Explorer replacement concern this PC
             if let Some(n) = o.get_mut("nav").and_then(|n| n.as_object_mut()) {
-                for k in ["autostart", "background", "desktop_dbl", "explorer_except_on", "explorer_except"] {
+                for k in ["autostart", "background", "desktop_dbl", "remote_api", "remote_mcp", "explorer_except_on", "explorer_except"] {
                     n.remove(k);
                 }
             }

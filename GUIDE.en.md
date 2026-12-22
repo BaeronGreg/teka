@@ -174,6 +174,7 @@ Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at 
 | | Events (Rhai scripts) | Actions that run by themselves |
 | **System** | Windows and background mode | Replacing File Explorer, Win+E, starting with Windows, tray icon, administrator rights |
 | | Reset and backup | Save, move, restore or reset the settings; how often to back them up |
+| | Other programs and assistants | Commands for scripts and access for AI assistants (MCP), off by default |
 
 ## Buttons, menus, scripts
 

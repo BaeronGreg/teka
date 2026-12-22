@@ -78,6 +78,8 @@ Background work — separate threads (`sizes.rs`, `thumbs.rs`, search, synchroni
 | `teka/src/present.rs` | ~170 | “Compatible window output” (`NavPrefs::gdi_output`): the OpenGL frame is read into memory and shown through GDI instead of `SwapBuffers` (`eframe::PRESENT_HOOK`, patched `vendor/eframe`); turned on before the window is created |
 | `teka/src/trace.rs` | ~40 | Debug only: `TEKA_TRACE=<file>` — time and memory at every step of the start, the first 40 frames and all longer than 10 ms (`trace::step`) |
 | `teka/build.rs` | ~20 | Compresses the translations `assets/lang/*.txt` at build time; `i18n::table` unpacks them (only the chosen language) |
+| `teka/src/formats.rs` | ~560 | Own decoders: PNM, PCX, QOI, HDR, DDS, ICNS, KRA/ORA, ICO + tests |
+| `teka/src/remote.rs` | ~700 | Other programs: commands `--state/--open/--select` (a pipe of its own, `teka-api`) and the read-only MCP server `--mcp` + tests; the window answers in `App::poll_remote` (`app/load.rs`) |
 | `teka/src/shellmenu.rs` | ~350 | The real Windows menu (IContextMenu/2/3 through crate `windows`): for files and the folder background; intercepting Delete/Rename; warming up (`warm_up/warm_ui/warm_types`) |
 | `teka/src/shellwin.rs` | ~600 | “Show in folder” (0.42): Teka's folders registered in IShellWindows — see “Added in 0.38” (0.42 notes) |
 | `teka/src/i18n.rs` | ~250 | Interface languages (0.42): `LANGS`, `t`, `tr!`, `fmt`, `plural_word`, `system_lang`, `decimal_comma` + tests |

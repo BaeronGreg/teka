@@ -4636,3 +4636,42 @@ es: Creando «{}» en el servidor
 
 uk: ⚠ Не вдалося прочитати: {}. Там нічого не буде скопійовано чи видалено.
 es: ⚠ No se pudo leer: {}. Allí no se copiará ni se eliminará nada.
+
+uk: Такий різновид формату не підтримується
+es: Esta variante del formato no es compatible
+
+uk: У файлі немає готової картинки
+es: El archivo no contiene una imagen lista
+
+uk: Для JPEG XL потрібне безкоштовне розширення «JPEG XL Image Extension» з Microsoft Store
+es: JPEG XL necesita la extensión gratuita «JPEG XL Image Extension» de Microsoft Store
+
+uk: Інші програми й помічники
+es: Otros programas y asistentes
+
+uk: Команди для інших програм
+es: Comandos para otros programas
+
+uk: Дозволити іншим програмам питати «Теку» й відкривати в ній теки
+es: Permitir que otros programas consulten a Teka y abran carpetas en ella
+
+uk: Для скриптів, AutoHotkey, Stream Deck тощо: що відкрито й вибрано, відкрити теку, виділити файли. Копіювати, змінювати, видаляти чи запускати файли команди не можуть. Відповідь — JSON.
+es: Para scripts, AutoHotkey, Stream Deck, etc.: qué está abierto y seleccionado, abrir una carpeta, seleccionar archivos. Los comandos no pueden copiar, modificar, eliminar ni ejecutar archivos. La respuesta es JSON.
+
+uk: Помічники зі штучним інтелектом (MCP)
+es: Asistentes de IA (MCP)
+
+uk: Дозволити помічникам бачити, що відкрито, і шукати файли
+es: Permitir que los asistentes vean lo que está abierto y busquen archivos
+
+uk: Лише читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Змінити файли чи прочитати їхній вміст помічник через «Теку» не може, але може шукати файли за текстом у них.
+es: Solo lectura: archivos abiertos y seleccionados, contenido de carpetas (nombres, tamaños, fechas) y búsqueda. A través de Teka un asistente no puede modificar archivos ni leer su contenido, pero sí buscar archivos por el texto que contienen.
+
+uk: Назви файлів і тек з усіх дисків потраплять до помічника, а отже й до сервісу, на якому він працює. Сама «Тека» нічого в мережу не надсилає.
+es: Los nombres de archivos y carpetas de todas las unidades pueden llegar al asistente y, por tanto, al servicio en el que funciona. Teka no envía nada por la red.
+
+uk: Скопіювати налаштування для помічника
+es: Copiar la configuración para el asistente
+
+uk: Обидва дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати».
+es: Ambos permisos están desactivados de forma predeterminada. Los cambios de esta página surten efecto tras «Aplicar».

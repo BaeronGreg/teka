@@ -304,6 +304,45 @@ pub fn cloak(hwnd: *mut c_void, on: bool) {
     }
 }
 
+/// The monitor a window is on: (its middle, the area without the taskbar: left, top, right, bottom), screen pixels.
+pub fn monitor_of(hwnd: *mut c_void) -> Option<([i32; 2], [i32; 4])> {
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+    monitor_info(unsafe { MonitorFromWindow(hwnd as _, MONITOR_DEFAULTTONEAREST) } as isize)
+}
+
+fn monitor_info(m: isize) -> Option<([i32; 2], [i32; 4])> {
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
+    let mut i: MONITORINFO = unsafe { std::mem::zeroed() };
+    i.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+    if m == 0 || unsafe { GetMonitorInfoW(m as _, &mut i) } == 0 {
+        return None;
+    }
+    let (r, w) = (i.rcMonitor, i.rcWork);
+    Some(([(r.left + r.right) / 2, (r.top + r.bottom) / 2], [w.left, w.top, w.right, w.bottom]))
+}
+
+/// Put a window in the middle of the monitor that has this point, no larger than its free area; `false` — there is no such monitor any more.
+pub fn move_to_monitor(hwnd: *mut c_void, at: [i32; 2]) -> bool {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTONULL};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+    let m = unsafe { MonitorFromPoint(POINT { x: at[0], y: at[1] }, MONITOR_DEFAULTTONULL) } as isize;
+    let Some((_, w)) = monitor_info(m) else { return false };
+    // twice: on a monitor with another scale the window gets another size on arrival
+    for _ in 0..2 {
+        unsafe {
+            let mut r: RECT = std::mem::zeroed();
+            if GetWindowRect(hwnd as _, &mut r) == 0 {
+                return false;
+            }
+            let (cx, cy) = ((r.right - r.left).min(w[2] - w[0]), (r.bottom - r.top).min(w[3] - w[1]));
+            let (x, y) = (w[0] + (w[2] - w[0] - cx) / 2, w[1] + (w[3] - w[1] - cy) / 2);
+            SetWindowPos(hwnd as _, std::ptr::null_mut(), x, y, cx, cy, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    }
+    true
+}
+
 /// The greatest side of all the monitors, pixels.
 pub fn largest_monitor_side() -> u32 {
     use windows_sys::Win32::Foundation::{LPARAM, RECT};
@@ -494,6 +533,12 @@ impl Drop for DpiGuard {
 #[cfg(test)]
 mod dpi_tests {
     use windows_sys::Win32::UI::HiDpi::{AreDpiAwarenessContextsEqual, GetThreadDpiAwarenessContext, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, DPI_AWARENESS_CONTEXT_UNAWARE};
+
+    /// A monitor that is not there any more: the window stays where Windows has put it.
+    #[test]
+    fn no_such_monitor() {
+        assert!(!super::move_to_monitor(std::ptr::null_mut(), [-900_000, -900_000]));
+    }
 
     #[test]
     fn dpi_mode_is_restored() {

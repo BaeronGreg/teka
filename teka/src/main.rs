@@ -45,12 +45,14 @@ mod panel;
 mod present;
 mod preview;
 mod propwin;
+mod remote;
 mod rename;
 mod rhaiscript;
 mod script;
 mod columns;
 mod copyfilter;
 mod decoders;
+mod formats;
 mod filters;
 mod filetypes;
 mod findex;
@@ -84,6 +86,15 @@ fn main() -> eframe::Result<()> {
     if args.len() == 3 && args[1] == "--write-ico" {
         let _ = icons::write_ico(std::path::Path::new(&args[2]));
         return Ok(());
+    }
+
+    // Commands for other programs and the MCP server (remote.rs): they answer and exit, no window
+    if args.iter().any(|a| a == "--mcp") {
+        remote::run_mcp();
+        return Ok(());
+    }
+    if let Some(code) = remote::run_command(&args) {
+        std::process::exit(code);
     }
 
     // The Win+E helper (background::WinEHook): only the keyboard hook, without a window and a pipe

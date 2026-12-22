@@ -2,6 +2,19 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.51
+- **The viewer opens on the monitor where you closed it last**, photos and documents alike, also after Teka is restarted. If that monitor is no longer connected, Windows chooses the place as before.
+- On any monitor the viewer window now stays within its edges and grows from its centre; before, this worked on the main one only.
+- **More picture formats in the viewer and thumbnails**: PCX, PPM/PGM/PBM/PNM/PAM, QOI, Radiance HDR, Krita (KRA), OpenRaster (ORA), Apple icons (ICNS), cursors (CUR), JPEG XL, and more DDS textures (uncompressed, half floats, BC4 and BC5). Raw photos: CR3, CRW, NRW, RAF, PEF, SRW, SR2, SRF, RWL, 3FR, IIQ, MRW, ERF, KDC, DCR, MEF. Raw photos need the decoder that comes with Windows 11; JPEG XL — the free “JPEG XL Image Extension” from the Microsoft Store.
+- **Progressive JPEGs open faster**: Windows decodes this kind, common on the web, slowly; Teka now uses another decoder for them.
+- **Icons show their largest picture**, not the first one; some ICO files that did not open now do.
+- **Commands for other programs** (off by default: *Settings → System → Other programs and assistants*). Scripts, AutoHotkey or Stream Deck can ask Teka what is open and selected, open a folder and select files; the answer is JSON:
+  - `Teka.exe --state` — the panes, their tabs and the selected files of every window;
+  - `Teka.exe --open <path> [--pane=left|right|active|other] [--new-tab]` — open a folder; a file is shown in its folder, not run;
+  - `Teka.exe --select <path> <path> …` — select files of one folder.
+  - Exit codes: 0 — done, 1 — wrong path or option, 2 — Teka is not running, 3 — turned off in the settings, 4 — no reply. In a PowerShell script read the answer through a pipe or a variable: `$s = & Teka.exe --state | ConvertFrom-Json`.
+- **MCP server for AI assistants** (`Teka.exe --mcp`, off by default, on the same page). An assistant sees what is open and selected, lists folders and searches for files. Read only: it cannot change, open or delete files, does not get their contents, and network addresses are not allowed. The page has a button that copies the settings for the assistant.
+
 ### What's new in 0.50.5
 - **Folder synchronization always opens its window**: with the same folder in both panes it only showed a line at the top, which was often cut off. Now both folders can be chosen in the window itself.
 - **The synchronization window can be resized**, and a wider window gives its width to the file names.

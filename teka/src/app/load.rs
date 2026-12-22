@@ -21,6 +21,62 @@ impl App {
         }
     }
 
+    /// Requests of other programs (`remote.rs`). Called from `logic`: a hidden window answers too.
+    pub(super) fn poll_remote(&mut self, ctx: &egui::Context) {
+        for r in crate::remote::take_requests() {
+            let answer = if r.body["cmd"] == "open" { self.remote_open(&r.body, ctx) } else { self.remote_state() };
+            let _ = r.reply.send(answer);
+        }
+    }
+
+    /// The main window first, then the second ones.
+    fn remote_state(&self) -> serde_json::Value {
+        let (panes, active, dual, ..) = self.main_state();
+        let mut windows = vec![crate::remote::window_state(panes, active, dual)];
+        windows.extend(self.wins.iter().filter(|w| w.open).map(|w| crate::remote::window_state(&w.panes, w.active, w.dual)));
+        serde_json::json!({"version": env!("CARGO_PKG_VERSION"), "windows": windows})
+    }
+
+    /// Open a folder in a pane of the main window and select files in it. The launched program has already checked the
+    /// paths; nothing is ever run from here.
+    fn remote_open(&mut self, b: &serde_json::Value, ctx: &egui::Context) -> serde_json::Value {
+        let Some(dir) = b["dir"].as_str().map(PathBuf::from).filter(|d| d.is_absolute()) else {
+            return serde_json::json!({"error": "bad request"});
+        };
+        let p = match b["pane"].as_str() {
+            Some("left") => 0,
+            Some("right") => 1,
+            Some("other") => 1 - self.active,
+            _ => self.active,
+        };
+        self.dual |= p != self.active;
+        self.active = p;
+        let loc = Loc::Dir(dir.clone());
+        // the folder that is already open stays as it is (its scrolling, “Back”)
+        let same = matches!(&self.tab(p).loc, Loc::Dir(d) if crate::remote::low(d).trim_end_matches('\\') == crate::remote::low(&dir).trim_end_matches('\\'));
+        if b["new_tab"] == true {
+            self.apply(Action::NewTab(p, loc), ctx);
+        } else if !same {
+            self.apply(Action::Navigate(p, loc), ctx);
+        } else {
+            self.tab_mut(p).loaded = false; // the file may have just appeared
+        }
+        let want: Vec<PathBuf> = b["select"].as_array().into_iter().flatten().filter_map(|s| s.as_str()).map(PathBuf::from).collect();
+        if !want.is_empty() {
+            self.ensure_loaded();
+            let t = self.tab_mut(p);
+            // names spelled as in the list, otherwise the selection does not match its items
+            let own: std::collections::HashMap<String, PathBuf> = t.entries.iter().map(|e| (crate::remote::low(&e.path), e.path.clone())).collect();
+            let sel: Vec<PathBuf> = want.into_iter().map(|w| own.get(&crate::remote::low(&w)).cloned().unwrap_or(w)).collect();
+            t.cursor = sel.first().cloned();
+            t.anchor = t.cursor.clone();
+            t.selected = sel.into_iter().collect();
+            t.scroll_to_cursor = true;
+        }
+        ctx.request_repaint();
+        serde_json::json!({"ok": true})
+    }
+
     /// In a second window's frame: open the paths from outside waiting for it and bring the window to the front.
     pub(super) fn take_ext_paths(&mut self, ctx: &egui::Context) {
         if self.ext_paths.is_empty() || self.cur_win() == 0 || self.cur_win() != self.ui_win {

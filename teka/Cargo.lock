@@ -3062,7 +3062,7 @@ dependencies = [
 
 [[package]]
 name = "teka"
-version = "0.50.5"
+version = "0.51.0"
 dependencies = [
  "arboard",
  "crc32fast",
@@ -3082,6 +3082,8 @@ dependencies = [
  "windows-sys 0.59.0",
  "winit",
  "zip",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

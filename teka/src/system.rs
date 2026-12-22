@@ -23,7 +23,7 @@ fn legacy_pipe_name() -> String {
     pipe_name_v("teka")
 }
 
-fn pipe_name_v(prefix: &str) -> String {
+pub fn pipe_name_v(prefix: &str) -> String {
     let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
     let mut h: u32 = 0x811c_9dc5; // FNV-1a
     for b in exe.bytes() {
@@ -168,7 +168,7 @@ pub fn user_sid() -> Option<String> {
 }
 
 /// Security descriptor of the pipe (lives for the whole run of the process).
-fn pipe_security() -> Option<windows_sys::Win32::Security::PSECURITY_DESCRIPTOR> {
+pub fn pipe_security() -> Option<windows_sys::Win32::Security::PSECURITY_DESCRIPTOR> {
     use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
     let sddl = wide(&pipe_sddl(&user_sid()?));
     let mut sd = null_mut();

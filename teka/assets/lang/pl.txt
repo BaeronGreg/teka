@@ -4636,3 +4636,42 @@ pl: Tworzenie „{}” na serwerze
 
 uk: ⚠ Не вдалося прочитати: {}. Там нічого не буде скопійовано чи видалено.
 pl: ⚠ Nie udało się odczytać: {}. Nic tam nie zostanie skopiowane ani usunięte.
+
+uk: Такий різновид формату не підтримується
+pl: Ta odmiana formatu nie jest obsługiwana
+
+uk: У файлі немає готової картинки
+pl: W pliku nie ma gotowego obrazu
+
+uk: Для JPEG XL потрібне безкоштовне розширення «JPEG XL Image Extension» з Microsoft Store
+pl: JPEG XL wymaga bezpłatnego rozszerzenia „JPEG XL Image Extension” ze sklepu Microsoft Store
+
+uk: Інші програми й помічники
+pl: Inne programy i asystenci
+
+uk: Команди для інших програм
+pl: Polecenia dla innych programów
+
+uk: Дозволити іншим програмам питати «Теку» й відкривати в ній теки
+pl: Pozwól innym programom pytać Tekę i otwierać w niej foldery
+
+uk: Для скриптів, AutoHotkey, Stream Deck тощо: що відкрито й вибрано, відкрити теку, виділити файли. Копіювати, змінювати, видаляти чи запускати файли команди не можуть. Відповідь — JSON.
+pl: Dla skryptów, AutoHotkey, Stream Deck itp.: co jest otwarte i zaznaczone, otwarcie folderu, zaznaczenie plików. Polecenia nie mogą kopiować, zmieniać, usuwać ani uruchamiać plików. Odpowiedź to JSON.
+
+uk: Помічники зі штучним інтелектом (MCP)
+pl: Asystenci AI (MCP)
+
+uk: Дозволити помічникам бачити, що відкрито, і шукати файли
+pl: Pozwól asystentom widzieć, co jest otwarte, i szukać plików
+
+uk: Лише читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Змінити файли чи прочитати їхній вміст помічник через «Теку» не може, але може шукати файли за текстом у них.
+pl: Tylko odczyt: otwarte i zaznaczone pliki, zawartość folderów (nazwy, rozmiary, daty) i wyszukiwanie. Przez Tekę asystent nie może zmieniać plików ani czytać ich treści, ale może szukać plików według zawartego w nich tekstu.
+
+uk: Назви файлів і тек з усіх дисків потраплять до помічника, а отже й до сервісу, на якому він працює. Сама «Тека» нічого в мережу не надсилає.
+pl: Nazwy plików i folderów ze wszystkich dysków mogą trafić do asystenta, a więc i do usługi, na której działa. Sama Teka niczego nie wysyła do sieci.
+
+uk: Скопіювати налаштування для помічника
+pl: Skopiuj ustawienia dla asystenta
+
+uk: Обидва дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати».
+pl: Oba uprawnienia są domyślnie wyłączone. Zmiany na tej stronie działają po „Zastosuj”.
