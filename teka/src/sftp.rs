@@ -152,7 +152,7 @@ fn check_host(sess: &Session, site: &Site) -> Result<(), String> {
     match kh.check_port(&site.host, site.port, key) {
         CheckResult::Match => Ok(()),
         CheckResult::NotFound => Err(format!("{HOSTKEY}{}|{}", site.base, fingerprint(sess))),
-        CheckResult::Mismatch => Err(crate::tr!("SFTP: КЛЮЧ СЕРВЕРА {} ЗМІНИВСЯ (відбиток {}). Це може бути підміна сервера. Якщо ключ змінили навмисно — приберіть рядок сервера з файлу known_hosts поруч із Teka.exe.", site.host, fingerprint(sess))),
+        CheckResult::Mismatch => Err(crate::tr!("SFTP: КЛЮЧ СЕРВЕРА {} ЗМІНИВСЯ (відбиток {}). Це може бути підміна сервера. Якщо ключ змінили навмисно — приберіть рядок сервера з файлу known_hosts у теці налаштувань «Теки».", site.host, fingerprint(sess))),
         CheckResult::Failure => Err(crate::i18n::t("SFTP: не вдалося перевірити ключ сервера").into()),
     }
 }
@@ -238,14 +238,14 @@ fn get_tree(sftp: &Sftp, cut: &Cut, remote: &str, is_dir: bool, local: &Path) ->
     }
     // resuming: into “name.part”, continuing from its end (see ftp::part_path)
     use std::io::Seek;
-    let mut f = sftp.open(Path::new(remote)).map_err(|x| e(&format!("«{remote}»"), x))?;
+    let mut f = sftp.open(Path::new(remote)).map_err(|x| e(&crate::tr!("«{}»", remote), x))?;
     let st = f.stat().ok();
     let mtime = st.as_ref().and_then(|s| to_time(s.mtime));
     let size = st.and_then(|s| s.size);
     let part = crate::ftp::part_path(local);
     let off = crate::ftp::resume_offset(std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0), size);
     if off > 0 {
-        f.seek(std::io::SeekFrom::Start(off)).map_err(|x| format!("SFTP: «{remote}»: {x}"))?;
+        f.seek(std::io::SeekFrom::Start(off)).map_err(|x| format!("SFTP: {}", crate::tr!("«{}»: {}", remote, x)))?;
     }
     let mut o = std::fs::OpenOptions::new()
         .create(true)
@@ -253,7 +253,7 @@ fn get_tree(sftp: &Sftp, cut: &Cut, remote: &str, is_dir: bool, local: &Path) ->
         .append(off > 0)
         .truncate(off == 0)
         .open(&part)
-        .map_err(|x| format!("«{}»: {}", part.display(), crate::model::io_err(&x)))?;
+        .map_err(|x| crate::tr!("«{}»: {}", part.display(), crate::model::io_err(&x)))?;
     // a break — cut the connection before closing the file (otherwise closing waits one more timeout)
     let got = off + cut.on(std::io::copy(&mut f, &mut o).map_err(|x| crate::tr!("SFTP: завантаження «{remote}» (обірвано — повторіть, продовжиться): {x}", remote, io_msg(&x))))?;
     drop(o);
@@ -289,7 +289,7 @@ fn put_tree(sftp: &Sftp, cut: &Cut, local: &Path, remote: &str) -> Result<(), St
     }
     // resuming: into “name.part” on the server, continuing from its end, then renaming
     use std::io::Seek;
-    let mut r = std::fs::File::open(local).map_err(|x| format!("«{}»: {}", local.display(), crate::model::io_err(&x)))?;
+    let mut r = std::fs::File::open(local).map_err(|x| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&x)))?;
     let total = r.metadata().map(|m| m.len()).unwrap_or(0);
     let part = crate::ftp::part_name(remote);
     let have = sftp.stat(Path::new(&part)).ok().and_then(|s| s.size).unwrap_or(0);
@@ -297,12 +297,12 @@ fn put_tree(sftp: &Sftp, cut: &Cut, local: &Path, remote: &str) -> Result<(), St
     let mut w = if off > 0 {
         let mut w = sftp
             .open_mode(Path::new(&part), ssh2::OpenFlags::WRITE, 0o644, ssh2::OpenType::File)
-            .map_err(|x| e(&format!("«{part}»"), x))?;
-        w.seek(std::io::SeekFrom::Start(off)).map_err(|x| format!("SFTP: «{part}»: {x}"))?;
+            .map_err(|x| e(&crate::tr!("«{}»", part), x))?;
+        w.seek(std::io::SeekFrom::Start(off)).map_err(|x| format!("SFTP: {}", crate::tr!("«{}»: {}", part, x)))?;
         r.seek(std::io::SeekFrom::Start(off)).map_err(|x| x.to_string())?;
         w
     } else {
-        sftp.create(Path::new(&part)).map_err(|x| e(&format!("«{part}»"), x))?
+        sftp.create(Path::new(&part)).map_err(|x| e(&crate::tr!("«{}»", part), x))?
     };
     let mut buf = vec![0u8; 1 << 16];
     loop {

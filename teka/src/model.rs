@@ -730,6 +730,11 @@ pub fn fmt_time(t: Option<SystemTime>) -> String {
     }
 }
 
+/// The time so many days ago. Any number does: too many days (or fewer than none) give the edge, not a panic.
+pub fn days_ago(d: f64) -> std::time::SystemTime {
+    std::time::Duration::try_from_secs_f64(d.max(0.0) * 86_400.0).ok().and_then(|x| std::time::SystemTime::now().checked_sub(x)).unwrap_or(std::time::UNIX_EPOCH)
+}
+
 /// The Ukrainian plural: plural(5, "тека", "теки", "тек") -> "5 тек".
 pub fn plural(n: usize, one: &str, few: &str, many: &str) -> String {
     format!("{n} {}", crate::i18n::plural_word(n, one, few, many))

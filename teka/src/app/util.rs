@@ -57,6 +57,70 @@ fn consoles_open_in_the_folder() {
     assert_eq!(win::net_address(Path::new(r"C:\x")), Path::new(r"C:\x"));
 }
 
+/// The look all dialogs share: buttons, fields and check boxes have an outline, otherwise they are lost on the background.
+pub fn dialog_style(ui: &mut Ui) {
+    let pl = crate::theme::pal();
+    ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line.lerp_to_gamma(pl.text, 0.18));
+}
+
+/// Whether Esc was pressed for a window: an open list or menu takes it first.
+pub fn esc_closes(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.key_pressed(Key::Escape)) && !egui::Popup::is_any_open(ctx)
+}
+
+/// Enter presses the main button of a dialog; for those where that can do no harm.
+pub fn dialog_enter(ui: &Ui, out: Option<bool>) -> Option<bool> {
+    out.or_else(|| (ui.input(|i| i.key_pressed(Key::Enter)) && !egui::Popup::is_any_open(ui.ctx())).then_some(true))
+}
+
+/// The main button of a window, in the accent colour.
+pub fn main_button(text: &str) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(text.trim().to_string()).color(crate::theme::on_accent()).strong()).fill(crate::theme::pal().accent)
+}
+
+/// Tab and the mouse stay in this window while it is open. Without it Tab went on to the menu and the panes behind.
+pub fn dialog_modal(ui: &Ui) {
+    let layer = ui.layer_id();
+    ui.memory_mut(|m| m.set_modal_layer(layer));
+}
+
+/// The bottom row of a dialog: the main button (its text and whether it can be pressed) in the accent colour, “Cancel” or
+/// “Close” at the right edge, `extra` at the left. `Some(true)` — the main one, `Some(false)` — cancel.
+pub fn dialog_buttons(ui: &mut Ui, ok: Option<(&str, bool)>, cancel: &str, extra: impl FnOnce(&mut Ui)) -> Option<bool> {
+    dialog_row(ui, ok, false, cancel, extra)
+}
+
+/// `dialog_buttons` with a red main button for what cannot be taken back.
+pub fn dialog_row(ui: &mut Ui, ok: Option<(&str, bool)>, danger: bool, cancel: &str, extra: impl FnOnce(&mut Ui)) -> Option<bool> {
+    let mut out = None;
+    if let Some(e) = ui.data(|d| d.get_temp::<String>(egui::Id::unique("dialog-err"))) {
+        ui.add(egui::Label::new(RichText::new(e).color(crate::theme::pal().error)).wrap());
+    }
+    ui.add_space(8.0);
+    // fixed height: otherwise the layout takes the whole available height of the window
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        dialog_style(ui);
+        const PAD: f32 = 14.0;
+        ui.spacing_mut().button_padding = vec2(PAD, 5.0);
+        extra(ui);
+        // from left to right and not from the right edge: Tab goes in the order of adding, the main button first
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let width = |s: &str| ui.painter().layout_no_wrap(s.trim().to_string(), font.clone(), Color32::WHITE).size().x + 2.0 * PAD;
+        let need = width(cancel) + ok.map_or(0.0, |(t, _)| width(t) + ui.spacing().item_spacing.x);
+        ui.add_space((ui.available_width() - need).max(0.0));
+        if let Some((text, on)) = ok {
+            let b = if danger { egui::Button::new(RichText::new(text.trim()).color(Color32::WHITE).strong()).fill(crate::theme::pal().error) } else { main_button(text) };
+            if ui.add_enabled(on, b).clicked() {
+                out = Some(true);
+            }
+        }
+        if ui.button(cancel).clicked() {
+            out = Some(false);
+        }
+    });
+    out
+}
+
 /// Focus a field and select its text, so that typing replaces it.
 pub fn select_all(ui: &Ui, r: &egui::Response, text: &str) {
     r.request_focus();
@@ -176,7 +240,6 @@ pub(super) fn setup_style(ctx: &egui::Context) {
 /// The “Folder format” dialog: view, columns with their order and widths, sorting, grouping. Some(true) — apply,
 /// Some(false) — cancel.
 pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool> {
-    let mut out = None;
     egui::Grid::new("fmt-dlg").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
         ui.label(crate::i18n::t("Вигляд:"));
         ui.horizontal(|ui| {
@@ -283,16 +346,8 @@ pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool>
         }
     });
     ui.label(RichText::new(crate::i18n::t("Ширину можна змінювати й мишею — за межу стовпця в заголовку. Щоб формат діяв для теки завжди — «Тека ▾ → Зберегти формат для цієї теки».")).small().color(dim()));
-    ui.separator();
-    ui.horizontal(|ui| {
-        if ui.button("   OK   ").clicked() {
-            out = Some(true);
-        }
-        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-            out = Some(false);
-        }
-    });
-    out
+    let row = dialog_buttons(ui, Some(("OK", true)), crate::i18n::t("Скасувати"), |_| {});
+    dialog_enter(ui, row)
 }
 
 /// The tab formats of a pane for saving (`Tab::sticky` — a format that goes with the tab from folder to folder).

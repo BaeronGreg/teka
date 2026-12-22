@@ -156,6 +156,7 @@ impl App {
             tree: Tree::default(),
             actions: Vec::new(),
             dialog: None,
+            dialog_err: None,
             status: None,
             jobs: Jobs::new(cc.egui_ctx.clone()),
             labels: cfg.labels.clone(),

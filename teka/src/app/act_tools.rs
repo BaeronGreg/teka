@@ -231,7 +231,7 @@ impl App {
                             self.script = v.into();
                             self.script_if.clear();
                         }
-                        Err(e) => self.status(format!("«{}»: {e}", c.label)),
+                        Err(e) => self.status(crate::tr!("«{}»: {}", c.label, e)),
                     }
                 } else if let Err(e) = crate::system::run_custom(&c, std::slice::from_ref(&path), Some(&path)) {
                     self.status(e);
@@ -246,7 +246,7 @@ impl App {
                             self.script = steps.into();
                             self.script_if.clear();
                         }
-                        Err(e) => self.status(format!("«{}»: {e}", c.label)),
+                        Err(e) => self.status(crate::tr!("«{}»: {}", c.label, e)),
                     }
                 } else if let Some(c) = self.custom.get(i).cloned() {
                     let sel = self.sel();

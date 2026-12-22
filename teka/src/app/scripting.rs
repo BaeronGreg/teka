@@ -229,7 +229,7 @@ impl App {
     pub(super) fn run_rhai(&mut self, label: &str, program: &str) {
         let src = match crate::rhaiscript::source(program) {
             Ok(s) => s,
-            Err(e) => return self.status(format!("«{label}»: {e}")),
+            Err(e) => return self.status(crate::tr!("«{}»: {}", label, e)),
         };
         self.run_rhai_with(label, &src, "button", Vec::new());
     }
@@ -255,7 +255,7 @@ impl App {
                 self.script_if.clear();
                 self.script_item = None;
             }
-            Err(e) => self.status(format!("«{label}» (Rhai): {e}")),
+            Err(e) => self.status(format!("{} (Rhai): {e}", crate::tr!("«{}»", label))),
         }
     }
 

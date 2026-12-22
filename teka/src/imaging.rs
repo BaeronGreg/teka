@@ -566,7 +566,7 @@ pub fn convert(src: &Path, o: &ConvOpts) -> Result<std::path::PathBuf, String> {
         drop(stream);
         if let Err(e) = res {
             let _ = std::fs::remove_file(&out);
-            return Err(format!("«{}»: {e}", src.display()));
+            return Err(crate::tr!("«{}»: {}", src.display(), e));
         }
     }
     Ok(out)

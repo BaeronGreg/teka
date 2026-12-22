@@ -14,6 +14,11 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+/// What a window of Windows for choosing a file or folder would give: a test copy cannot use those windows.
+pub fn picked() -> Option<std::path::PathBuf> {
+    std::env::var_os("TEKA_TEST_PICK").filter(|_| enabled()).map(Into::into)
+}
+
 pub fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("TEKA_TEST_API").is_some_and(|v| v == "1"))
@@ -49,6 +54,8 @@ struct Item {
 struct Win {
     title: String,
     items: Vec<Item>,
+    /// The element that has the keyboard.
+    focus: Option<Item>,
     /// Events for the next passes, a batch for each.
     events: VecDeque<Vec<Event>>,
     /// Passes drawn.
@@ -123,14 +130,15 @@ impl egui::Plugin for Hook {
             // from left to right, from top to bottom: egui gives them in any order, and `#N` meant another thing each time
             let mut v: Vec<Item> = u.nodes.iter().filter_map(|(_, n)| item(n)).collect();
             v.sort_by(|a, b| (a.rect.left(), a.rect.top()).partial_cmp(&(b.rect.left(), b.rect.top())).unwrap_or(std::cmp::Ordering::Equal));
-            v
+            (v, u.nodes.iter().find(|(id, _)| *id == u.focus).and_then(|(_, n)| item(n)).filter(|i| i.role != "Window"))
         });
         with(|s| {
             out.shapes.iter().for_each(|c| painted(&c.shape, c.clip_rect, s));
             let w = s.wins.entry(id).or_default();
             w.passes += 1;
-            if let Some(i) = items {
+            if let Some((i, f)) = items {
                 w.items = i;
+                w.focus = f;
             }
         });
     }
@@ -421,7 +429,9 @@ impl Run<'_> {
                 self.send(ev).and(ok)
             }
             // a command from keys::COMMANDS, by its id
-            "cmd" => {
+            "cmd" | "dlg" => {
+                // dlg:<name> — a window that needs a server, a crash or a native menu to appear (`App::test_dialog`)
+                let a = if cmd == "dlg" { &format!("dlg:{a}") } else { a };
                 let r = (self.ask)(json!({"cmd": "test-command", "id": a}));
                 r["error"].as_str().map_or(Ok(()), |e| Err(e.to_string()))?;
                 self.settle().and(ok)
@@ -459,6 +469,8 @@ impl Run<'_> {
                     None => all.into_iter().filter(|i| i.name.to_lowercase().contains(&a.to_lowercase())).collect(),
                 }))
             }
+            // focus — what has the keyboard
+            "focus" => Ok(with(|s| s.wins.get(&self.win).and_then(|w| w.focus.clone())).map_or("focus: -".into(), |i| format!("focus: {} “{}” {:.0},{:.0}", i.role, if i.name.is_empty() { &i.value } else { &i.name }, i.rect.left(), i.rect.top()))),
             // bars — places of all scroll bars, in points: left,top width×height
             "bars" => Ok(find(&self.items(), "*ScrollBar").iter().map(|i| format!("{:.0},{:.0} {:.0}x{:.0}", i.rect.left(), i.rect.top(), i.rect.width(), i.rect.height())).collect::<Vec<_>>().join("; ")),
             // idle:<ms> — frames drawn in that time without anything to do (all windows), and who asked for them

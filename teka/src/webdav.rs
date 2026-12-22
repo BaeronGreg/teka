@@ -151,7 +151,7 @@ impl Conn {
                 Body::File(p) => send_file(&h, &hw, hlen, p)?,
             };
             if ok == 0 {
-                return Err(last_error(&format!("{verb} «{path}»")).replacen("FTP:", "WebDAV:", 1));
+                return Err(last_error(&format!("{verb} {}", crate::tr!("«{}»", path))).replacen("FTP:", "WebDAV:", 1));
             }
             let mut status = 0u32;
             let mut len = 4u32;
@@ -170,7 +170,7 @@ impl Conn {
         if (200..300).contains(&r.status) {
             Ok(r)
         } else {
-            Err(format!("WebDAV: {verb} «{path}»: {}", status_text(r.status)))
+            Err(format!("WebDAV: {verb} {}", crate::tr!("«{}»: {}", path, status_text(r.status))))
         }
     }
 
@@ -189,7 +189,7 @@ impl Conn {
             return Ok(None);
         }
         if !(200..300).contains(&r.status) {
-            return Err(format!("WebDAV: «{path}»: {}", status_text(r.status)));
+            return Err(format!("WebDAV: {}", crate::tr!("«{}»: {}", path, status_text(r.status))));
         }
         let xml = String::from_utf8_lossy(&r.read_all()?).into_owned();
         Ok(parse_all(&xml).into_iter().next().map(|(_, raw)| raw))
@@ -223,7 +223,7 @@ impl Conn {
             .append(append)
             .truncate(!append)
             .open(&part)
-            .map_err(|e| format!("«{}»: {}", part.display(), crate::model::io_err(&e)))?;
+            .map_err(|e| crate::tr!("«{}»: {}", part.display(), crate::model::io_err(&e)))?;
         let mut got = if append { off } else { 0 };
         let mut buf = vec![0u8; 1 << 16];
         loop {
@@ -269,7 +269,7 @@ impl Conn {
             }
             return Ok(());
         }
-        let total = std::fs::metadata(local).map(|m| m.len()).map_err(|e| format!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
+        let total = std::fs::metadata(local).map(|m| m.len()).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
         self.expect("PUT", remote, "Content-Type: application/octet-stream\r\n", Body::File(local))?;
         // checking the size if the server reports it
         if let Some((_, false, size, _)) = self.stat(remote)? {
@@ -287,7 +287,7 @@ impl Conn {
 /// `HttpEndRequestW` returns ERROR_INTERNET_FORCE_RETRY — then the body is sent once more.
 unsafe fn send_file(h: &Handle, _hw: &[u16], hlen: u32, p: &Path) -> Result<i32, String> {
     use std::io::{Read, Seek};
-    let mut f = std::fs::File::open(p).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
+    let mut f = std::fs::File::open(p).map_err(|e| crate::tr!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
     let total = f.metadata().map(|m| m.len()).unwrap_or(0);
     let hdr = format!("{}Content-Length: {total}\r\n", String::from_utf16_lossy(&_hw[..hlen as usize]));
     let hw = wide(&hdr);

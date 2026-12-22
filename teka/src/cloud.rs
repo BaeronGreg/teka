@@ -761,7 +761,7 @@ fn fetch_file(site: &Site, k: Kind, method: &str, url: &str, headers: &str, auth
             .append(append)
             .truncate(!append)
             .open(&part)
-            .map_err(|e| format!("«{}»: {}", part.display(), crate::model::io_err(&e)))?;
+            .map_err(|e| crate::tr!("«{}»: {}", part.display(), crate::model::io_err(&e)))?;
         let mut got = if append { off } else { 0 };
         let mut buf = vec![0u8; 1 << 16];
         loop {
@@ -786,13 +786,13 @@ fn fetch_file(site: &Site, k: Kind, method: &str, url: &str, headers: &str, auth
 
 /// Read a file in parts: f(offset, data, total size).
 fn chunks(local: &Path, mut f: impl FnMut(u64, &[u8], u64) -> Result<(), String>) -> Result<(), String> {
-    let mut file = std::fs::File::open(local).map_err(|e| format!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
+    let mut file = std::fs::File::open(local).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
     let total = file.metadata().map(|m| m.len()).unwrap_or(0);
     let mut off = 0u64;
     let mut buf = vec![0u8; CHUNK];
     while off < total {
         let want = ((total - off) as usize).min(CHUNK);
-        file.read_exact(&mut buf[..want]).map_err(|e| format!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
+        file.read_exact(&mut buf[..want]).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
         f(off, &buf[..want], total)?;
         off += want as u64;
     }
@@ -800,7 +800,7 @@ fn chunks(local: &Path, mut f: impl FnMut(u64, &[u8], u64) -> Result<(), String>
 }
 
 fn file_len(local: &Path) -> Result<u64, String> {
-    std::fs::metadata(local).map(|m| m.len()).map_err(|e| format!("«{}»: {}", local.display(), crate::model::io_err(&e)))
+    std::fs::metadata(local).map(|m| m.len()).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))
 }
 
 // ---------------------------------------------------------------- OneDrive (Microsoft Graph)
@@ -848,7 +848,7 @@ fn od_meta(site: &Site, path: &str) -> Result<Option<Meta>, String> {
         return Ok(None);
     }
     if !r.ok() {
-        return Err(fail(Kind::OneDrive, &format!("«{path}»"), &r));
+        return Err(fail(Kind::OneDrive, &crate::tr!("«{}»", path), &r));
     }
     let j = r.json()?;
     let (_, is_dir, size, _) = od_raw(&j);
@@ -969,10 +969,10 @@ fn db_meta(site: &Site, path: &str) -> Result<Option<Meta>, String> {
     let r = db_rpc(site, "files/get_metadata", json!({ "path": db_path(path) }))?;
     if r.status == 409 {
         let s = db_summary(&r);
-        return if s.contains("not_found") { Ok(None) } else { Err(format!("Dropbox: «{path}»: {s}")) };
+        return if s.contains("not_found") { Ok(None) } else { Err(format!("Dropbox: {}", crate::tr!("«{}»: {}", path, s))) };
     }
     if !r.ok() {
-        return Err(fail(Kind::Dropbox, &format!("«{path}»"), &r));
+        return Err(fail(Kind::Dropbox, &crate::tr!("«{}»", path), &r));
     }
     let (_, is_dir, size, _) = db_raw(&r.json()?);
     Ok(Some(Meta { is_dir, size, id: String::new(), dl: None, mime: String::new() }))

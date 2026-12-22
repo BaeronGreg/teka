@@ -68,6 +68,7 @@ impl App {
         let mut answer = None;
         let danger = matches!(a.change, Change::Recycle(_));
         egui::Window::new(t("Помічник просить дозволу")).id(egui::Id::unique("assistant-ask")).collapsible(false).resizable(false).order(egui::Order::Foreground).anchor(Align2::CENTER_CENTER, [0.0, -40.0]).show(ctx, |ui| {
+            dialog_style(ui);
             ui.set_width(520.0);
             ui.spacing_mut().button_padding = vec2(14.0, 5.0);
             ui.add_space(4.0);
@@ -139,7 +140,7 @@ impl App {
     /// Recycle Bin.
     fn carry_out(&mut self, change: Change, reply: std::sync::mpsc::Sender<serde_json::Value>) {
         let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string());
-        let what = |v: &[PathBuf]| if let [p] = v { format!("«{}»", name(p)) } else { plural(v.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів")) };
+        let what = |v: &[PathBuf]| if let [p] = v { crate::tr!("«{}»", name(p)) } else { plural(v.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів")) };
         type Work = Box<dyn FnOnce() -> Result<Option<Undo>, String> + Send>;
         let same = change.clone();
         let (title, detail, work): (String, String, Work) = match change {

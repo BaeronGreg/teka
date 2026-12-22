@@ -145,6 +145,11 @@ pub(super) fn shell_execute(verb: &str, file: &str, params: Option<&str>, dir: O
     if recorded(verb, file, params.unwrap_or("")) {
         return 33;
     }
+    // “No” to the question of Windows about administrator rights: a PC may be set not to ask at all
+    #[cfg(debug_assertions)]
+    if verb == "runas" && crate::testapi::enabled() && std::env::var_os("TEKA_TEST_REFUSE").is_some() {
+        return 5; // SE_ERR_ACCESSDENIED
+    }
     let v = wide(verb);
     let f = wide(file);
     let p = params.map(wide);

@@ -104,6 +104,7 @@ impl CopyWin {
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
+                crate::app::dialog_style(ui);
                 ui.set_width(540.0);
                 ui.horizontal(|ui| {
                     if let Some(img) = crate::menuicons::gimage(ui.ctx(), "⚠", crate::menuicons::tone_color(crate::menuicons::Tone::Yellow), 24.0) {
@@ -219,6 +220,7 @@ impl CopyWin {
             .pivot(Align2::RIGHT_BOTTOM)
             .default_pos(area.right_bottom() - vec2(18.0, 40.0))
             .show(ctx, |ui| {
+                crate::app::dialog_style(ui);
                 ui.set_width(W);
                 ui.spacing_mut().item_spacing.y = 6.0;
                 let frac = pr.fraction();

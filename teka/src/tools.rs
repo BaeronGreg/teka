@@ -137,6 +137,10 @@ const ATTRS: [(u32, &str); 4] = [(0x1, "Лише для читання"), (0x2, 
 pub struct AttrDlg {
     pub files: Vec<PathBuf>,
     flags: [Tri; 4],
+    /// What the files had when the window opened. Only what the user has changed is applied: with “also for the contents”
+    /// everything else would be forced on all files inside.
+    was: [Tri; 4],
+    touched: [bool; 4],
     modified: (bool, String),
     created: (bool, String),
     recursive: bool,
@@ -198,6 +202,8 @@ impl AttrDlg {
         AttrDlg {
             files,
             flags,
+            was: flags,
+            touched: [false; 4],
             modified: (false, time_text(first.and_then(|m| m.modified().ok()))),
             created: (false, time_text(first.and_then(|m| m.created().ok()))),
             recursive: false,
@@ -209,16 +215,16 @@ impl AttrDlg {
         ui.label(crate::tr!("Обрано: {}", crate::model::plural(self.files.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))));
         ui.add_space(4.0);
         for (i, (_, name)) in ATTRS.iter().enumerate() {
-            let sym = match self.flags[i] {
-                Tri::On => "☑",
-                Tri::Off => "☐",
-                Tri::Keep => "▣",
-            };
-            if ui.add(egui::Button::new(format!("{sym}  {name}")).frame(false)).on_hover_text(crate::i18n::t("☑ встановити · ☐ зняти · ▣ не змінювати")).clicked() {
+            let mut on = self.flags[i] == Tri::On;
+            let b = egui::Checkbox::new(&mut on, crate::i18n::t(name)).indeterminate(self.flags[i] == Tri::Keep);
+            if ui.add(b).on_hover_text(crate::i18n::t("☑ встановити · ☐ зняти · ▬ не змінювати")).clicked() {
+                self.touched[i] = true;
                 self.flags[i] = match self.flags[i] {
                     Tri::Keep => Tri::On,
                     Tri::On => Tri::Off,
-                    Tri::Off => Tri::Keep,
+                    // different files: a way back to “leave as it is”
+                    Tri::Off if self.was[i] == Tri::Keep => Tri::Keep,
+                    Tri::Off => Tri::On,
                 };
             }
         }
@@ -238,8 +244,9 @@ impl AttrDlg {
         }
         ui.separator();
         let mut out = None;
-        ui.horizontal(|ui| {
-            if ui.button(crate::i18n::t("   Застосувати   ")).clicked() {
+        let row = crate::app::dialog_buttons(ui, Some((crate::i18n::t("   Застосувати   "), true)), crate::i18n::t("Скасувати"), |_| {});
+        match crate::app::dialog_enter(ui, row) {
+            Some(true) => {
                 let parse = |on: bool, s: &str| -> Result<Option<SystemTime>, ()> {
                     if !on {
                         return Ok(None);
@@ -252,6 +259,7 @@ impl AttrDlg {
                         let mut clear = 0;
                         for (i, (mask, _)) in ATTRS.iter().enumerate() {
                             match self.flags[i] {
+                                _ if !self.touched[i] => {}
                                 Tri::On => set |= mask,
                                 Tri::Off => clear |= mask,
                                 Tri::Keep => {}
@@ -269,10 +277,9 @@ impl AttrDlg {
                     _ => self.err = Some(crate::i18n::t("Неправильна дата — потрібно дд.мм.рррр гг:хх").into()),
                 }
             }
-            if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                out = Some(DlgOut::Cancel);
-            }
-        });
+            Some(false) => out = Some(DlgOut::Cancel),
+            None => {}
+        }
         out
     }
 }
@@ -418,19 +425,20 @@ impl SplitDlg {
         }
         ui.separator();
         let mut out = None;
-        ui.horizontal(|ui| {
-            if ui.button(crate::i18n::t("   Розбити   ")).clicked() {
+        let row = crate::app::dialog_buttons(ui, Some((crate::i18n::t("   Розбити   "), true)), crate::i18n::t("Скасувати"), |_| {});
+        match crate::app::dialog_enter(ui, row) {
+            Some(true) => {
                 let dest = PathBuf::from(self.dest.trim());
                 match part.filter(|p| *p > 0) {
                     None => self.err = Some(crate::i18n::t("Розмір має бути додатним числом").into()),
+                    Some(p) if total.div_ceil(p) > 999 => self.err = Some(crate::i18n::t("Вийде понад 999 частин — збільште розмір").into()),
                     Some(_) if !dest.is_dir() => self.err = Some(crate::i18n::t("Теку призначення не знайдено").into()),
                     Some(p) => out = Some(DlgOut::Apply((self.file.clone(), p, dest))),
                 }
             }
-            if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                out = Some(DlgOut::Cancel);
-            }
-        });
+            Some(false) => out = Some(DlgOut::Cancel),
+            None => {}
+        }
         out
     }
 }

@@ -3,6 +3,11 @@
 use super::*;
 use crate::update::State;
 
+/// Release notes without the marks of Markdown.
+fn plain_notes(s: &str) -> String {
+    s.replace("**", "").replace('`', "").lines().map(|l| l.strip_prefix("- ").map_or(l.to_string(), |r| format!("• {r}")).replace('*', "")).collect::<Vec<_>>().join("\n")
+}
+
 impl App {
     /// The crash log window (0.44.4): after a crash — the entry of the previous run, from the menu — the whole log.
     /// Nothing is sent by itself: “Report on GitHub” opens the page of a new issue with the report already filled
@@ -18,6 +23,7 @@ impl App {
         // (0.46.8) of a fixed width, every crash is a separate card with a “Report on GitHub” button; before, it was
         // solid text 760 px wide, and the window stretched
         egui::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
+            dialog_style(ui);
             ui.set_width(560.0);
             if fresh {
                 ui.add(Label::new(t("Запис про збій збережено лише на цьому комп'ютері. Щоб допомогти виправити помилку, натисніть «Повідомити на GitHub»: відкриється нове повідомлення з уже вписаним звітом — перегляньте, чи немає в ньому нічого особистого, і надішліть.")).wrap());
@@ -35,7 +41,7 @@ impl App {
                             ui.allocate_ui_with_layout(vec2(ui.available_width(), 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                                 ui.add(Label::new(RichText::new(&c.what).strong()).truncate());
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    let b = egui::Button::new(t("Повідомити на GitHub")).stroke(egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color));
+                                    let b = egui::Button::new(t("Повідомити на GitHub"));
                                     if ui.add(b).on_hover_text(t("Відкриває нове повідомлення про помилку на GitHub з цим записом — перегляньте його й натисніть «Create». Потрібен вхід у GitHub. Запис також скопійовано (Ctrl+V).")).clicked() {
                                         ctx.copy_text(e.clone());
                                         crate::win::open_url(&crate::crashlog::issue_url(e));
@@ -77,7 +83,7 @@ impl App {
                 });
             });
         });
-        if !open || close {
+        if !open || close || esc_closes(ctx) {
             self.crash_report = None;
         }
     }
@@ -120,7 +126,8 @@ impl App {
         let mut open = true;
         let mut close = false;
         egui::Window::new(crate::i18n::t("Оновлення «Теки»")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).open(&mut open).show(ctx, |ui| {
-            ui.set_width(460.0);
+            dialog_style(ui);
+            ui.set_width(540.0);
             let cur = crate::update::current();
             match st {
                 State::Idle | State::Checking => {
@@ -131,10 +138,7 @@ impl App {
                 }
                 State::UpToDate => {
                     ui.label(crate::tr!("Встановлено останню версію — {cur}.", cur));
-                    ui.add_space(8.0);
-                    if ui.button(crate::i18n::t("Закрити")).clicked() {
-                        close = true;
-                    }
+                    close |= dialog_buttons(ui, None, crate::i18n::t("Закрити"), |_| {}).is_some();
                 }
                 State::Available(r) => {
                     ui.heading(crate::tr!("Доступна «Тека» {}", r.version));
@@ -143,23 +147,22 @@ impl App {
                     if !r.notes.trim().is_empty() {
                         ui.add_space(6.0);
                         egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                            ui.add(Label::new(r.notes.replace("**", "")).wrap());
+                            ui.add(Label::new(plain_notes(&r.notes)).wrap());
                         });
                     }
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        if ui.add(crate::menuicons::gbutton(ui, crate::i18n::t("⬇ Оновити й перезапустити"))).clicked() {
-                            crate::update::download(r.clone());
-                        }
-                        if ui.button(crate::i18n::t("Пізніше")).clicked() {
-                            close = true;
-                        }
-                        if ui.button(crate::i18n::t("Пропустити цю версію")).on_hover_text(crate::i18n::t("Не нагадувати про цю версію під час запуску. «Довідка → Перевірити оновлення» покаже її знову.")).clicked() {
-                            self.nav.update_skip = r.version.clone();
-                            self.save_config();
-                            close = true;
-                        }
-                    });
+                    let mut skip = false;
+                    match dialog_buttons(ui, Some((crate::i18n::t("⬇ Оновити й перезапустити").trim_start_matches('⬇'), true)), crate::i18n::t("Пізніше"), |ui| {
+                        skip = ui.button(crate::i18n::t("Пропустити цю версію")).on_hover_text(crate::i18n::t("Не нагадувати про цю версію під час запуску. «Довідка → Перевірити оновлення» покаже її знову.")).clicked();
+                    }) {
+                        Some(true) => crate::update::download(r.clone()),
+                        Some(false) => close = true,
+                        None => {}
+                    }
+                    if skip {
+                        self.nav.update_skip = r.version.clone();
+                        self.save_config();
+                        close = true;
+                    }
                 }
                 State::Downloading(r) => {
                     let done = crate::update::done();
@@ -167,11 +170,10 @@ impl App {
                     ui.label(crate::tr!("Завантаження «Теки» {}…", r.version));
                     ui.add(egui::ProgressBar::new(f.clamp(0.0, 1.0)).show_percentage());
                     ui.label(RichText::new(crate::tr!("{} з {}", crate::model::fmt_size(done), crate::model::fmt_size(r.size))).small().color(dim()));
-                    ui.add_space(6.0);
-                    if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                    ui.label(RichText::new(crate::i18n::t("Після завантаження «Тека» перезапуститься сама; вкладки збережуться.")).small().color(dim()));
+                    if dialog_buttons(ui, None, crate::i18n::t("Скасувати"), |_| {}).is_some() {
                         crate::update::cancel();
                     }
-                    ui.label(RichText::new(crate::i18n::t("Після завантаження «Тека» перезапуститься сама; вкладки збережуться.")).small().color(dim()));
                 }
                 State::Ready(_) | State::Applied => {}
                 State::Applying(r) => {
@@ -183,19 +185,15 @@ impl App {
                 }
                 State::Failed(e) => {
                     crate::menuicons::glabel(ui, &format!("⚠ {e}"), Some(crate::theme::pal().status), |t| RichText::new(t));
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::t("Спробувати ще")).clicked() {
-                            crate::update::check();
-                        }
-                        if ui.button(crate::i18n::t("Закрити")).clicked() {
-                            close = true;
-                        }
-                    });
+                    match dialog_buttons(ui, Some((crate::i18n::t("Спробувати ще"), true)), crate::i18n::t("Закрити"), |_| {}) {
+                        Some(true) => crate::update::check(),
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
             }
         });
-        if !open || close {
+        if !open || close || esc_closes(ctx) {
             self.update_win = false;
             // a closed window must not leave a download in the background
             if matches!(crate::update::state(), State::Downloading(_)) {

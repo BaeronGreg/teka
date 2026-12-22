@@ -695,6 +695,7 @@ impl Welcome {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .default_width(560.0)
             .show(ctx, |ui| {
+                crate::app::dialog_style(ui);
                 ui.label(crate::i18n::t("Кілька налаштувань інтеграції з Windows. Їх можна змінити будь-коли: Налаштування → Система → Windows і фоновий режим."));
                 ui.add_space(10.0);
                 let item = |ui: &mut egui::Ui, v: &mut bool, title: &str, hint: &str| {
@@ -711,10 +712,10 @@ impl Welcome {
                     item(ui, &mut self.gdi_output, crate::i18n::t("Вікно мерехтить чи блимає? Увімкнути сумісний вивід вікна"), crate::i18n::t("Ставте галочку, лише якщо бачите мерехтіння. Після «Готово» «Тека» перезапуститься."));
                 }
                 ui.separator();
-                ui.horizontal(|ui| {
-                    if ui.button(RichText::new(crate::i18n::t("  Готово  ")).strong()).clicked() {
-                        done = true;
-                    }
+                ui.add_space(4.0);
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().button_padding = egui::vec2(16.0, 6.0);
+                    done = ui.add(crate::app::main_button(crate::i18n::t("  Готово  "))).clicked();
                 });
             });
         done

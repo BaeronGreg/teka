@@ -66,6 +66,22 @@ fn set(s: State) {
     wake();
 }
 
+/// The update window in one of its states, for looking at it.
+#[cfg(debug_assertions)]
+pub fn test_state(name: &str) -> Option<()> {
+    let r = Release { version: "9.9.9".into(), notes: "- **Bold**: *Settings*, `code`.\n- A second line that is long enough to be wrapped in the window of the update.".into(), url: String::new(), size: 27_000_000, sha256: None };
+    *STATE.lock().unwrap() = match name {
+        "upd_checking" => State::Checking,
+        "upd_latest" => State::UpToDate,
+        "upd_available" => State::Available(r),
+        "upd_downloading" => State::Downloading(r),
+        "upd_applying" => State::Applying(r),
+        "upd_failed" => State::Failed("Sample error".into()),
+        _ => return None,
+    };
+    Some(())
+}
+
 pub fn state() -> State {
     STATE.lock().unwrap().clone()
 }

@@ -4,7 +4,7 @@
 //! copying, selecting and synchronization).
 
 use std::path::Path;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use eframe::egui::{self, RichText, TextEdit, Ui};
 use regex::Regex;
@@ -223,8 +223,8 @@ fn compile_cond(c: &Cond) -> Result<Test, String> {
         }
     };
     let days = |s: &str| -> Result<SystemTime, String> {
-        let d: u64 = s.trim().parse().map_err(|_| crate::tr!("{fname}: кількість днів має бути числом", fname))?;
-        Ok(SystemTime::now() - Duration::from_secs(d * 86_400))
+        let d: u32 = s.trim().parse().map_err(|_| crate::tr!("{fname}: кількість днів має бути числом", fname))?;
+        Ok(crate::model::days_ago(d.into()))
     };
     let date = |s: &str, end: bool| parse_date(s, end).ok_or_else(|| crate::tr!("{fname}: «{s}» — потрібно дд.мм.рррр", fname, s));
     Ok(match c.op {
@@ -600,13 +600,15 @@ impl FilterWin {
     pub fn ui(&mut self, ctx: &egui::Context) -> Option<FilterOut> {
         let mut out = None;
         let mut open = true;
-        egui::Window::new(crate::i18n::t("Бібліотека фільтрів")).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).open(&mut open).resizable(false).show(ctx, |ui| {
+        egui::Window::new(crate::i18n::t("Бібліотека фільтрів")).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            crate::app::dialog_style(ui);
+            crate::app::dialog_modal(ui);
             // fixed height of the working part: otherwise the vertical separator stretches the window and hides the
             // buttons
             ui.allocate_ui_with_layout(egui::vec2(760.0, 380.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
                 ui.set_min_size(egui::vec2(760.0, 380.0));
                 ui.vertical(|ui| {
-                    ui.set_width(200.0);
+                    ui.set_width(250.0);
                     egui::ScrollArea::vertical().id_salt("flist").max_height(330.0).show(ui, |ui| {
                         for (i, f) in self.list.iter().enumerate() {
                             if ui.selectable_label(self.sel == i, if f.name.is_empty() { crate::i18n::t("(без назви)") } else { f.name.as_str() }).clicked() {
@@ -665,34 +667,27 @@ impl FilterWin {
                 ui.colored_label(crate::theme::pal().error, e);
             }
             ui.separator();
-            ui.horizontal(|ui| {
-                let check = |list: &[Filter]| -> Result<(), String> {
-                    for f in list {
-                        f.root.compile().map_err(|e| format!("«{}»: {e}", f.name))?;
-                    }
-                    Ok(())
-                };
-                if ui.button("   OK   ").clicked() {
-                    match check(&self.list) {
-                        Ok(()) => out = Some(FilterOut::Save(self.list.clone(), true)),
-                        Err(e) => self.err = Some(e),
-                    }
+            let check = |list: &[Filter]| -> Result<(), String> {
+                for f in list {
+                    f.root.compile().map_err(|e| crate::tr!("«{}»: {}", f.name, e))?;
                 }
-                if ui.button(crate::i18n::t("Застосувати")).clicked() {
-                    match check(&self.list) {
-                        Ok(()) => {
-                            self.err = None;
-                            out = Some(FilterOut::Save(self.list.clone(), false));
-                        }
-                        Err(e) => self.err = Some(e),
+                Ok(())
+            };
+            let mut apply = false;
+            let row = crate::app::dialog_buttons(ui, Some(("OK", true)), crate::i18n::t("Скасувати"), |ui| apply = ui.button(crate::i18n::t("Застосувати")).clicked());
+            match row {
+                Some(false) => out = Some(FilterOut::Close),
+                None if !apply => {}
+                _ => match check(&self.list) {
+                    Ok(()) => {
+                        self.err = None;
+                        out = Some(FilterOut::Save(self.list.clone(), !apply));
                     }
-                }
-                if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                    out = Some(FilterOut::Close);
-                }
-            });
+                    Err(e) => self.err = Some(e),
+                },
+            }
         });
-        if !open {
+        if !open || crate::app::esc_closes(ctx) {
             out = Some(FilterOut::Close);
         }
         out
@@ -709,7 +704,7 @@ mod tests {
             name,
             is_dir,
             size,
-            modified: Some(SystemTime::now() - Duration::from_secs(days_ago * 86_400)),
+            modified: Some(crate::model::days_ago(days_ago as f64)),
             created: None,
             attrs,
             label: 0,

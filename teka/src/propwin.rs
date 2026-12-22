@@ -343,7 +343,7 @@ impl PropWin {
             ui.set_width(720.0);
             ui.spacing_mut().button_padding = vec2(9.0, 4.0);
             // buttons with a thin frame: on the window background Teka's ordinary buttons merge with it
-            ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
+            crate::app::dialog_style(ui);
             // the header: thumbnail, name, type and buttons
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::hover());

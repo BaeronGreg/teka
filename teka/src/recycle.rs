@@ -194,10 +194,10 @@ pub fn restore(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     for r in paths {
         let it = find(r).ok_or_else(|| crate::tr!("«{}» уже немає в Кошику", r.display()))?;
         if let Some(parent) = it.orig.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("«{}»: {}", parent.display(), crate::model::io_err(&e)))?;
+            std::fs::create_dir_all(parent).map_err(|e| crate::tr!("«{}»: {}", parent.display(), crate::model::io_err(&e)))?;
         }
         let to = free_name(&it.orig);
-        std::fs::rename(&it.r, &to).map_err(|e| format!("«{}»: {}", to.display(), crate::model::io_err(&e)))?;
+        std::fs::rename(&it.r, &to).map_err(|e| crate::tr!("«{}»: {}", to.display(), crate::model::io_err(&e)))?;
         let _ = std::fs::remove_file(&it.i);
         done.push(to);
     }
@@ -209,7 +209,7 @@ pub fn purge(paths: &[PathBuf]) -> Result<(), String> {
     for r in paths {
         let it = find(r).ok_or_else(|| crate::tr!("«{}» уже немає в Кошику", r.display()))?;
         let res = if it.r.is_dir() { std::fs::remove_dir_all(&it.r) } else { std::fs::remove_file(&it.r) };
-        res.map_err(|e| format!("«{}»: {}", it.orig.display(), crate::model::io_err(&e)))?;
+        res.map_err(|e| crate::tr!("«{}»: {}", it.orig.display(), crate::model::io_err(&e)))?;
         let _ = std::fs::remove_file(&it.i);
     }
     Ok(())

@@ -42,6 +42,10 @@ pub fn save_file_dialog(title: &str, default_name: &str, dir: Option<&Path>, fil
 
 /// The Windows “Open” dialog for one existing file.
 pub fn open_file_dialog(title: &str, dir: Option<&Path>, filter: &[(&str, &str)]) -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(p) = crate::testapi::picked() {
+        return Some(p);
+    }
     use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OPENFILENAMEW};
     let mut f: Vec<u16> = Vec::new();
     for (d, m) in filter {

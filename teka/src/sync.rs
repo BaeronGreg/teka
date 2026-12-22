@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use eframe::egui::{self, Align, Color32, Layout, RichText, Ui};
+use eframe::egui::{self, Align, Layout, RichText, Ui};
 use egui_extras::{Column, TableBuilder};
 
 use crate::model::{fmt_size, fmt_time, plural, ATTR_DIRECTORY, ATTR_HIDDEN, ATTR_SYSTEM};
@@ -515,6 +515,7 @@ impl SyncWin {
             .default_pos(ctx.content_rect().center() - egui::vec2(980.0, 560.0).min(ctx.content_rect().size() - egui::vec2(40.0, 70.0)) / 2.0)
             .min_size([820.0, 320.0])
             .show(ctx, |ui| {
+                crate::app::dialog_style(ui);
                 self.body(ui, ctx, busy, &mut out);
             });
         if !open {
@@ -673,7 +674,7 @@ impl SyncWin {
                             ui.add(egui::Spinner::new());
                             ui.label(crate::i18n::t("Синхронізую…"));
                         } else if ui
-                            .add_enabled(total > 0 && !busy && self.ready(), crate::menuicons::gbutton(ui, &crate::tr!("▶ Синхронізувати ({total})", total)))
+                            .add_enabled(total > 0 && !busy && self.ready(), crate::app::main_button(crate::tr!("▶ Синхронізувати ({total})", total).trim_start_matches('▶')))
                             .clicked()
                         {
                             self.run(ctx, nr, nl, nd);
@@ -739,8 +740,8 @@ impl SyncWin {
                 body.rows(22.0, self.items.len(), |mut row| {
                     let it = &mut self.items[row.index()];
                     let (icon, color) = match it.kind {
-                        DiffKind::OnlyLeft => ("➕", Color32::from_rgb(120, 190, 255)),
-                        DiffKind::OnlyRight => ("➕", Color32::from_rgb(200, 150, 255)),
+                        DiffKind::OnlyLeft => ("➕", crate::menuicons::tone_color(crate::menuicons::Tone::Blue)),
+                        DiffKind::OnlyRight => ("➕", crate::menuicons::tone_color(crate::menuicons::Tone::Purple)),
                         DiffKind::LeftNewer | DiffKind::RightNewer => ("✎", crate::theme::pal().status),
                         DiffKind::Conflict => ("⚠", crate::theme::pal().error),
                     };
@@ -774,8 +775,8 @@ impl SyncWin {
                     row.col(|ui| {
                         let (txt, c) = match it.action {
                             SyncAction::Skip => (crate::i18n::t("пропустити"), crate::theme::pal().dim),
-                            SyncAction::ToRight => ("  ───▶  ", Color32::from_rgb(110, 210, 130)),
-                            SyncAction::ToLeft => ("  ◀───  ", Color32::from_rgb(110, 210, 130)),
+                            SyncAction::ToRight => ("  ───▶  ", crate::menuicons::tone_color(crate::menuicons::Tone::Green)),
+                            SyncAction::ToLeft => ("  ◀───  ", crate::menuicons::tone_color(crate::menuicons::Tone::Green)),
                             SyncAction::DeleteRight => (crate::i18n::t("🗑 праворуч"), crate::theme::pal().error),
                             SyncAction::DeleteLeft => (crate::i18n::t("🗑 ліворуч"), crate::theme::pal().error),
                         };

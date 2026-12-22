@@ -506,7 +506,7 @@ fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path) -> Option<String> {
         Some(String::new())
     } else {
         p.failed.lock().unwrap().push((src.to_path_buf(), dst.to_path_buf(), crate::model::io_err(&err)));
-        Some(format!("«{}»: {}", src.display(), crate::model::io_err(&err)))
+        Some(crate::tr!("«{}»: {}", src.display(), crate::model::io_err(&err)))
     }
 }
 
@@ -569,7 +569,7 @@ fn copy_tree(run: &mut Run, src: &Path, dst: &Path, mv: bool) -> bool {
     let is_dir = std::fs::symlink_metadata(src).map(|m| m.is_dir()).unwrap_or(false);
     if is_dir {
         if let Err(e) = std::fs::create_dir_all(dst) {
-            run.errors.push(format!("«{}»: {}", dst.display(), crate::model::io_err(&e)));
+            run.errors.push(crate::tr!("«{}»: {}", dst.display(), crate::model::io_err(&e)));
             return false;
         }
         let mut all_ok = true;
@@ -745,7 +745,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
     // the summary for the “Not everything was copied” window (not after a cancel: the user stopped it themselves)
     let failed = std::mem::take(&mut *p.failed.lock().unwrap());
     if !p.cancel.load(Ordering::Relaxed) && !failed.is_empty() {
-        let shown: Vec<String> = failed.iter().map(|(s, _, e)| format!("«{}»: {}", s.display(), e)).collect();
+        let shown: Vec<String> = failed.iter().map(|(s, _, e)| crate::tr!("«{}»: {}", s.display(), e)).collect();
         let other = run.errors.iter().filter(|e| !shown.contains(e)).cloned().collect();
         *SUMMARY.lock().unwrap() = Some(Summary { mv, failed, other });
     }

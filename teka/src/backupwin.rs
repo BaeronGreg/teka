@@ -140,7 +140,8 @@ impl BackupWin {
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.spacing_mut().button_padding = vec2(9.0, 4.0);
-                ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
+                crate::app::dialog_style(ui);
+                crate::app::dialog_modal(ui);
                 ui.horizontal_top(|ui| {
                     // the side panel of sections
                     ui.vertical(|ui| {
@@ -148,6 +149,7 @@ impl BackupWin {
                         for (i, (icon, label, tone)) in PAGES.iter().enumerate() {
                             let (r, resp) = ui.allocate_exact_size(vec2(132.0, 66.0), Sense::click());
                             let on = self.page == i as u8;
+                            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, t(label)));
                             if on {
                                 ui.painter().rect_filled(r, 6, pl.accent.gamma_multiply(0.35));
                                 ui.painter().rect_stroke(r, 6, egui::Stroke::new(1.0, pl.accent), egui::StrokeKind::Inside);
@@ -195,7 +197,7 @@ impl BackupWin {
                     ui.painter().vline(x, top..=bottom, egui::Stroke::new(1.0, pl.line));
                 });
             });
-        if !open {
+        if !open || crate::app::esc_closes(ctx) {
             out = Some(BackupOut::Close);
         }
         out
@@ -252,7 +254,7 @@ impl BackupWin {
         let mut clicked = false;
         ui.add_space(8.0);
         ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            clicked = ui.add_enabled(enabled, egui::Button::new(RichText::new(t(label)).strong()).min_size(vec2(110.0, 28.0))).clicked();
+            clicked = ui.add_enabled(enabled, crate::app::main_button(t(label)).min_size(vec2(110.0, 28.0))).clicked();
         });
         clicked
     }
@@ -317,6 +319,7 @@ impl BackupWin {
                     ui.painter().with_clip_rect(clip).text(r.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, name, f.clone(), pl.text);
                     ui.painter().text(r.right_center() - vec2(146.0, 0.0), Align2::LEFT_CENTER, crate::model::fmt_time(Some(b.time)), f.clone(), pl.dim);
                     let resp = if b.note.is_empty() { resp } else { resp.on_hover_text(&b.note) };
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, self.sel == Some(i), &b.name));
                     if resp.clicked() {
                         self.sel = Some(i);
                         self.confirm = false;
@@ -363,7 +366,8 @@ impl BackupWin {
             if ui.button(t("Ні")).clicked() {
                 self.confirm = false;
             }
-            if ui.button(RichText::new(t(yes)).strong()).clicked() {
+            let b = egui::Button::new(RichText::new(t(yes)).color(egui::Color32::WHITE).strong()).fill(crate::theme::pal().error);
+            if ui.add(b).clicked() {
                 *out = act(self);
                 self.confirm = false;
             }
@@ -428,12 +432,13 @@ impl BackupWin {
                     let p = p.clone();
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(crate::tr!("Готово: {}", p.display())).color(pl.dim));
                         if ui.button(t("Відкрити теку")).clicked() {
                             if let Some(d) = p.parent() {
                                 crate::win::run_verb("open", &d.to_string_lossy(), "", None);
                             }
                         }
+                        // a long path would stretch the window for good
+                        ui.add(egui::Label::new(RichText::new(crate::tr!("Готово: {}", p.display())).color(pl.dim)).truncate()).on_hover_text(p.display().to_string());
                     });
                 }
                 Some(Err(e)) => {

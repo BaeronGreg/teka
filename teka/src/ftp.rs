@@ -480,7 +480,7 @@ fn get_file(c: &Handle, remote: &str, local: &Path, size: Option<u64>) -> Result
             .append(off > 0)
             .truncate(off == 0)
             .open(&part)
-            .map_err(|e| format!("«{}»: {}", part.display(), crate::model::io_err(&e)))?;
+            .map_err(|e| crate::tr!("«{}»: {}", part.display(), crate::model::io_err(&e)))?;
         let mut buf = vec![0u8; 1 << 16];
         let mut got = off;
         loop {
@@ -509,9 +509,9 @@ fn get_file(c: &Handle, remote: &str, local: &Path, size: Option<u64>) -> Result
 /// “.part” → the real name (replacing an existing file).
 pub fn finish_part(part: &Path, local: &Path) -> Result<(), String> {
     if local.exists() {
-        std::fs::remove_file(local).map_err(|e| format!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
+        std::fs::remove_file(local).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
     }
-    std::fs::rename(part, local).map_err(|e| format!("«{}»: {}", local.display(), crate::model::io_err(&e)))
+    std::fs::rename(part, local).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))
 }
 
 fn get_tree(c: &Handle, remote: &str, is_dir: bool, local: &Path) -> Result<(), String> {
@@ -578,7 +578,7 @@ fn put_tree(site: &Site, c: &Handle, local: &Path, remote: &str) -> Result<(), S
 fn put_file(site: &Site, c: &Handle, local: &Path, remote: &str) -> Result<(), String> {
     use std::io::{Read, Seek};
     let part = part_name(remote);
-    let total = std::fs::metadata(local).map(|m| m.len()).map_err(|e| format!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
+    let total = std::fs::metadata(local).map(|m| m.len()).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
     let off = remote_size(c, &part).map_or(0, |p| resume_offset(p, Some(total)));
     unsafe {
         if off == 0 {

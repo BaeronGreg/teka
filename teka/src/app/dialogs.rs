@@ -20,6 +20,10 @@ impl App {
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
+                dialog_style(ui);
+                if self.dialog.is_some() {
+                    dialog_modal(ui); // this question lies over the dialog
+                }
                 ui.set_width(520.0);
                 ui.horizontal(|ui| {
                     let (icon, tone) = if f.space { ("hard-drive", crate::menuicons::Tone::Yellow) } else { ("triangle-alert", crate::menuicons::Tone::Red) };
@@ -27,7 +31,7 @@ impl App {
                         ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(26.0, 26.0))));
                     }
                     ui.vertical(|ui| {
-                        let head = if f.space { crate::tr!("Файли можуть не вміститися в «{}»", f.dst.display()) } else { format!("«{fname}»") };
+                        let head = if f.space { crate::tr!("Файли можуть не вміститися в «{}»", f.dst.display()) } else { crate::tr!("«{}»", fname) };
                         ui.add(egui::Label::new(RichText::new(head).strong().size(15.5)).wrap());
                         if !f.space {
                             ui.add(egui::Label::new(RichText::new(f.src.display().to_string()).small().color(pl.dim)).truncate()).on_hover_text(f.src.display().to_string());
@@ -56,14 +60,14 @@ impl App {
                 ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let sz = vec2(0.0, 28.0);
                     if f.space {
-                        if ui.add(crate::menuicons::gbutton(ui, "↺ Перевірити ще раз").min_size(sz)).clicked() {
+                        if ui.add(main_button(crate::i18n::t("Перевірити ще раз")).min_size(sz)).clicked() {
                             pick = Some(OnError::Retry);
                         }
                         if ui.add(egui::Button::new(crate::i18n::t("Копіювати все одно")).min_size(sz)).clicked() {
                             pick = Some(OnError::Skip);
                         }
                     } else {
-                        if ui.add(crate::menuicons::gbutton(ui, "↺ Повторити").min_size(sz)).clicked() {
+                        if ui.add(main_button(crate::i18n::t("Повторити")).min_size(sz)).clicked() {
                             pick = Some(OnError::Retry);
                         }
                         if ui.add(egui::Button::new(crate::i18n::t("Пропустити")).min_size(sz)).clicked() {
@@ -74,7 +78,6 @@ impl App {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
                         if ui.add(egui::Button::new(crate::i18n::t("Скасувати все")).min_size(sz)).clicked() {
                             pick = Some(OnError::Cancel);
                         }
@@ -84,6 +87,37 @@ impl App {
         if let Some(a) = pick {
             p.answer_error(a);
         }
+    }
+
+    /// Windows for looking at that are hard to bring up in a test copy.
+    #[cfg(debug_assertions)]
+    pub(super) fn test_dialog(&mut self, name: &str) -> bool {
+        let first = true;
+        let text = String::from("Sample");
+        let dir = PathBuf::from(r"C:\Sample");
+        self.dialog = Some(match name {
+            "password" => Dialog::FtpPassword { base: "sftp://demo@files.example.com".into(), text: String::new(), save: false, first },
+            "hostkey" => Dialog::HostKey { base: "sftp://demo@files.example.com".into(), fp: "SHA256:uNiVztksCsDhcc0u9e8BrLJ5m2mFJbF1bFvDk3xT0aQ".into() },
+            "cloud" => Dialog::CloudLogin { base: "gdrive://personal".into() },
+            "tab_label" => Dialog::TabLabel { pane: 0, idx: 0, text, first },
+            "tab_group" => Dialog::TabGroupName { pane: 0, text, first },
+            "collection" => Dialog::CollectionName { text, first, add: vec![dir], rename: None },
+            "collection_rename" => Dialog::CollectionName { text, first, add: Vec::new(), rename: Some("Sample".into()) },
+            "rename" => Dialog::Rename { path: dir.join("Sample.txt"), text: "Sample.txt".into(), first },
+            "server_delete" => Dialog::Confirm { title: crate::i18n::t("Видалення з сервера").into(), text: crate::tr!("Перемістити в Кошик {what}?", "Sample"), danger: true, then: ConfirmThen::Script },
+            "split" => {
+                let f = self.sel().first().cloned().unwrap_or_else(|| dir.join("Sample.bin"));
+                let to = f.parent().map(Path::to_path_buf).unwrap_or_default();
+                Dialog::Split(Box::new(SplitDlg::new(f, to)))
+            }
+            "script" => Dialog::Confirm { title: crate::i18n::t("Сценарій").into(), text, danger: false, then: ConfirmThen::Script },
+            "crash" => {
+                self.crash_report = Some(("=== 2026-01-01 12:00:00 · Teka 0.0.0 ===\nSample panic at sample.rs:1\nline two\n".into(), true));
+                return true;
+            }
+            _ => return crate::update::test_state(name).map(|_| self.update_win = true).is_some(),
+        });
+        true
     }
 
     pub(super) fn replace_dialog(&mut self, ctx: &egui::Context) {
@@ -111,7 +145,11 @@ impl App {
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                ui.set_width(560.0);
+                dialog_style(ui);
+                if self.dialog.is_some() {
+                    dialog_modal(ui); // this question lies over the dialog
+                }
+                ui.set_width(620.0);
                 ui.horizontal(|ui| {
                     if let Some(t) = crate::menuicons::icon(ui.ctx(), "file-question", crate::menuicons::Tone::Yellow) {
                         ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(26.0, 26.0))));
@@ -180,8 +218,12 @@ impl App {
                         ui.painter().image(tx, Rect::from_center_size(pos2(r.left() + 22.0, r.center().y), vec2(20.0, 20.0)), uv(), Color32::WHITE);
                     }
                     let clip = ui.painter().with_clip_rect(r.shrink(2.0));
+                    // a longer explanation (other languages) is made smaller instead of being cut off
+                    let room = r.width() - 50.0;
+                    let wide = clip.layout_no_wrap(sub.clone(), egui::FontId::proportional(12.0), pl.dim).size().x;
+                    let small = (12.0 * room / wide.max(1.0)).clamp(9.5, 12.0);
                     clip.text(pos2(r.left() + 42.0, r.top() + 9.0), Align2::LEFT_TOP, title, egui::FontId::proportional(14.5), pl.text);
-                    clip.text(pos2(r.left() + 42.0, r.top() + 28.0), Align2::LEFT_TOP, sub, egui::FontId::proportional(12.0), pl.dim);
+                    clip.text(pos2(r.left() + 42.0, r.top() + 28.0), Align2::LEFT_TOP, sub, egui::FontId::proportional(small), pl.dim);
                     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
                 };
                 let mut all = ui.ctx().input(|i| i.modifiers.shift);
@@ -224,7 +266,6 @@ impl App {
                 ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.checkbox(&mut all, crate::i18n::t("Для всіх наступних конфліктів (або Shift)"));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
                         if ui.button(crate::i18n::t("Скасувати все")).clicked() {
                             pick = Some((Answer::Cancel, false));
                         }
@@ -241,13 +282,14 @@ impl App {
     /// A “Yes / No” question: Enter — “Yes”, Esc — “No”.
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
         let Some(Dialog::Confirm { title, text, danger, .. }) = &self.dialog else { return };
-        let pl = crate::theme::pal();
         let mut answer: Option<bool> = None;
-        egui::Window::new(title.as_str()).id(egui::Id::unique("confirm-dialog")).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, -60.0]).show(ctx, |ui| {
+        let mut open = true;
+        egui::Window::new(title.as_str()).id(egui::Id::unique("confirm-dialog")).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, -60.0]).open(&mut open).show(ctx, |ui| {
+            dialog_style(ui);
+            dialog_modal(ui);
             ui.set_min_width(340.0);
             ui.set_max_width(460.0);
             ui.spacing_mut().button_padding = vec2(14.0, 5.0);
-            ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let (name, tone) = if *danger { ("triangle-alert", crate::menuicons::Tone::Red) } else { ("circle-help", crate::menuicons::Tone::Blue) };
@@ -258,17 +300,11 @@ impl App {
                 ui.add(egui::Label::new(text.as_str()).wrap());
             });
             ui.add_space(10.0);
-            // fixed height: otherwise a right-to-left layout takes the whole available height of the window
-            ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(crate::i18n::t("Ні")).clicked() {
-                    answer = Some(false);
-                }
-                let yes = egui::Button::new(RichText::new(crate::i18n::t("Так")).color(if *danger { Color32::WHITE } else { crate::theme::on_accent() }).strong()).fill(if *danger { pl.error } else { pl.accent });
-                if ui.add(yes).clicked() {
-                    answer = Some(true);
-                }
-            });
+            answer = dialog_row(ui, Some((crate::i18n::t("Так"), true)), *danger, crate::i18n::t("Ні"), |_| {});
         });
+        if !open {
+            answer = Some(false);
+        }
         if answer.is_none() {
             answer = ctx.input(|i| if i.key_pressed(egui::Key::Enter) { Some(true) } else if i.key_pressed(egui::Key::Escape) { Some(false) } else { None });
         }
@@ -302,7 +338,23 @@ impl App {
             self.confirm_dialog(ctx);
             return;
         }
-        let Some(d) = &mut self.dialog else { return };
+        let Some(d) = &mut self.dialog else {
+            if self.dialog_err.take().is_some() {
+                ctx.data_mut(|m| m.remove::<String>(egui::Id::unique("dialog-err")));
+            }
+            return;
+        };
+        // not at a press of the mouse: the line would go and the buttons would move away from under the pointer
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Key { key: Key::Backspace | Key::Delete, .. }))) {
+            self.dialog_err = None;
+        }
+        let err = self.dialog_err.clone();
+        ctx.data_mut(|m| {
+            m.remove::<String>(egui::Id::unique("dialog-err"));
+            if let Some(e) = err {
+                m.insert_temp(egui::Id::unique("dialog-err"), e);
+            }
+        });
         let (mut close, mut submit) = (false, false);
         let title = match d {
             Dialog::Confirm { .. } => "",
@@ -343,11 +395,16 @@ impl App {
         let mut pick_type: Option<String> = None;
         let mut batch: Option<Outcome> = None;
         let mut cfg_dirty = false;
+        let mut open = true;
         egui::Window::new(title)
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, -60.0])
-            .show(ctx, |ui| match d {
+            .open(&mut open)
+            .show(ctx, |ui| {
+                dialog_style(ui);
+                dialog_modal(ui);
+                match d {
                 Dialog::Confirm { .. } => {}
                 Dialog::Rename { text, first, path } | Dialog::NewFolder { text, first, dir: path } | Dialog::NewFile { text, first, dir: path } => {
                     ui.label(if new_folder { crate::i18n::t("Назва нової теки:") } else { crate::i18n::t("Нова назва:") });
@@ -371,15 +428,11 @@ impl App {
                     if out.response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         submit = true;
                     }
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("   OK   ").clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    match dialog_buttons(ui, Some(("   OK   ", true)), crate::i18n::t("Скасувати"), |_| {}) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::Attrs(d) => attr_out = d.ui(ui),
                 Dialog::Split(d) => split_out = d.ui(ui),
@@ -387,33 +440,29 @@ impl App {
                 Dialog::NetUnmap(d) => net_out = d.ui(ui),
                 Dialog::TypeSummary(rows) => {
                     pick_type = crate::tools::summary_ui(ui, rows);
-                    ui.add_space(6.0);
-                    if ui.button(crate::i18n::t("Закрити")).clicked() {
-                        close = true;
-                    }
+                    close |= dialog_buttons(ui, None, crate::i18n::t("Закрити"), |_| {}).is_some();
                 }
                 Dialog::TabLabel { text, first, .. } => {
+                    ui.set_min_width(400.0);
                     ui.label(crate::i18n::t("Підпис вкладки (порожньо — назва теки):"));
                     let r = ui.add(TextEdit::singleline(text).desired_width(320.0));
                     if *first {
-                        r.request_focus();
+                        select_all(ui, &r, text);
                         *first = false;
                     }
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         submit = true;
                     }
-                    ui.horizontal(|ui| {
-                        if ui.button("   OK   ").clicked() {
-                            submit = true;
-                        }
+                    match dialog_buttons(ui, Some(("   OK   ", true)), crate::i18n::t("Скасувати"), |ui| {
                         if ui.button(crate::i18n::t("Як назва теки")).clicked() {
                             text.clear();
                             submit = true;
                         }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    }) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::TabGroupName { text, first, .. } => {
                     ui.label(crate::i18n::t("Збережуться всі вкладки цієї панелі (теки, формати, підписи й кольори)."));
@@ -421,20 +470,17 @@ impl App {
                     ui.label(crate::i18n::t("Назва групи:"));
                     let r = ui.add(TextEdit::singleline(text).desired_width(320.0));
                     if *first {
-                        r.request_focus();
+                        select_all(ui, &r, text);
                         *first = false;
                     }
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         submit = true;
                     }
-                    ui.horizontal(|ui| {
-                        if ui.button("   OK   ").clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    match dialog_buttons(ui, Some(("   OK   ", true)), crate::i18n::t("Скасувати"), |_| {}) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::LayoutName { text, first } => {
                     ui.label(crate::i18n::t("Збережуться вкладки обох панелей, дві панелі, дерево й панель перегляду."));
@@ -447,14 +493,11 @@ impl App {
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         submit = true;
                     }
-                    ui.horizontal(|ui| {
-                        if ui.button("   OK   ").clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    match dialog_buttons(ui, Some(("   OK   ", true)), crate::i18n::t("Скасувати"), |_| {}) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, first, edit } => {
                     let go = if edit.is_some() { crate::i18n::t("   Зберегти   ") } else { crate::i18n::t("   Підключитися   ") };
@@ -498,17 +541,12 @@ impl App {
                         if edit.is_none() {
                         ui.checkbox(book, crate::i18n::t("Додати до адресної книги"));
                     }
-                        if ui.input(|i| i.key_pressed(Key::Enter)) {
-                            submit = true;
+                        let row = dialog_buttons(ui, Some((go, true)), crate::i18n::t("Скасувати"), |_| {});
+                        match dialog_enter(ui, row) {
+                            Some(true) => submit = true,
+                            Some(false) => close = true,
+                            None => {}
                         }
-                        ui.horizontal(|ui| {
-                            if ui.button(go).clicked() {
-                                submit = true;
-                            }
-                            if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                                close = true;
-                            }
-                        });
                         return;
                     }
                     if *proto >= 2 {
@@ -549,17 +587,12 @@ impl App {
                     if edit.is_none() {
                         ui.checkbox(book, crate::i18n::t("Додати до адресної книги"));
                     }
-                    if ui.input(|i| i.key_pressed(Key::Enter)) {
-                        submit = true;
+                    let row = dialog_buttons(ui, Some((go, true)), crate::i18n::t("Скасувати"), |_| {});
+                    match dialog_enter(ui, row) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
                     }
-                    ui.horizontal(|ui| {
-                        if ui.button(go).clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
                 }
                 Dialog::Format(_, f) => match format_ui(ui, f) {
                     Some(true) => submit = true,
@@ -620,19 +653,20 @@ impl App {
                         ui.end_row();
                     });
                     ui.label(RichText::new(crate::i18n::t("Поворот за EXIF застосовується автоматично; оригінали не змінюються.")).small().color(dim()));
-                    ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::t("   Перетворити   ")).clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    let row = dialog_buttons(ui, Some((crate::i18n::t("   Перетворити   "), true)), crate::i18n::t("Скасувати"), |_| {});
+                    match dialog_enter(ui, row) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::SelectAdvanced(c) => {
                     egui::Grid::new("selcond").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                         ui.label(crate::i18n::t("Назва:"));
-                        ui.add(TextEdit::singleline(&mut c.pattern).hint_text(crate::i18n::t("*.jpg; звіт")).desired_width(260.0));
+                        let r = ui.add(TextEdit::singleline(&mut c.pattern).hint_text(crate::i18n::t("*.jpg; звіт")).desired_width(260.0));
+                        if !std::mem::replace(&mut c.shown, true) {
+                            r.request_focus();
+                        }
                         ui.end_row();
                         ui.label(crate::i18n::t("Що:"));
                         ui.horizontal(|ui| {
@@ -668,14 +702,12 @@ impl App {
                         ui.end_row();
                     });
                     ui.checkbox(&mut c.deselect, crate::i18n::t("Зняти виділення з тих, що підходять"));
-                    ui.horizontal(|ui| {
-                        if ui.button(if c.deselect { crate::i18n::t("   Зняти   ") } else { crate::i18n::t("   Виділити   ") }).clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    let row = dialog_buttons(ui, Some((if c.deselect { crate::i18n::t("   Зняти   ") } else { crate::i18n::t("   Виділити   ") }, true)), crate::i18n::t("Скасувати"), |_| {});
+                    match dialog_enter(ui, row) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::AddressBook => {
                     if self.ftp_sites.is_empty() {
@@ -686,7 +718,7 @@ impl App {
                     egui::Grid::new("ftp-book").num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
                         for (i, site) in self.ftp_sites.iter_mut().enumerate() {
                             // add_sized: in a Grid desired_width shrinks to the width of the column
-                            ui.add_sized([160.0, 20.0], TextEdit::singleline(&mut site.name));
+                            ui.add_sized([160.0, 24.0], TextEdit::singleline(&mut site.name).align(Align2::LEFT_CENTER));
                             ui.label(crate::ftp::kind_label(&site.url));
                             ui.label(RichText::new(&site.url).small().color(dim()));
                             ui.horizontal(|ui| {
@@ -712,38 +744,34 @@ impl App {
                         self.actions.push(Action::GoPath(p, u));
                         close = true;
                     }
-                    ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::t("Нове підключення…")).clicked() {
-                            self.actions.push(Action::FtpConnect);
-                            close = true;
-                        }
-                        if ui.button(crate::i18n::t("Закрити")).clicked() {
-                            close = true;
-                        }
-                    });
+                    let mut new = false;
+                    close |= dialog_buttons(ui, None, crate::i18n::t("Закрити"), |ui| new = ui.button(crate::i18n::t("Нове підключення…")).clicked()).is_some();
+                    if new {
+                        self.actions.push(Action::FtpConnect);
+                        close = true;
+                    }
                     if close {
                         cfg_dirty = true;
                     }
                 }
                 Dialog::HostKey { base, fp } => {
+                    ui.set_min_width(430.0); // the fingerprint on one line
                     ui.label(crate::tr!("«Тека» ще не з'єднувалась із сервером {base}.", base));
                     ui.label(crate::i18n::t("Відбиток ключа сервера:"));
                     ui.label(RichText::new(fp.as_str()).monospace().strong());
                     ui.label(
-                        RichText::new(crate::i18n::t("Довіряйте, лише якщо відбиток збігається з тим, що дав адміністратор сервера (ssh-keygen -lf). Ключ буде збережено у known_hosts поруч із Teka.exe."))
+                        RichText::new(crate::i18n::t("Довіряйте, лише якщо відбиток збігається з тим, що дав адміністратор сервера (ssh-keygen -lf). Ключ буде збережено у файлі known_hosts у теці налаштувань «Теки»."))
                             .small()
                             .color(crate::theme::pal().dim),
                     );
-                    ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::t("   Довіряю, підключитися   ")).clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    match dialog_buttons(ui, Some((crate::i18n::t("   Довіряю, підключитися   "), true)), crate::i18n::t("Скасувати"), |_| {}) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::CloudLogin { base } => {
+                    ui.set_min_width(400.0);
                     let site = crate::ftp::parse(base).map(|x| x.0);
                     let kind = crate::ftp::kind_label(base);
                     ui.label(crate::tr!("Щоб відкрити «{}» ({kind}), увійдіть у браузері.", site.as_ref().map(|s| s.host.as_str()).unwrap_or(""), kind));
@@ -758,14 +786,11 @@ impl App {
                             }
                         });
                     }
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(ok, egui::Button::new(crate::i18n::t("   Увійти через браузер   "))).clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    match dialog_buttons(ui, Some((crate::i18n::t("   Увійти через браузер   "), ok)), crate::i18n::t("Скасувати"), |_| {}) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::FtpPassword { base, text, save, first } => {
                     ui.label(crate::tr!("Пароль для {base}:", base));
@@ -778,14 +803,11 @@ impl App {
                         submit = true;
                     }
                     ui.checkbox(save, crate::i18n::t("Зберегти в Диспетчері облікових даних Windows"));
-                    ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::t("   Увійти   ")).clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    match dialog_buttons(ui, Some((crate::i18n::t("   Увійти   "), true)), crate::i18n::t("Скасувати"), |_| {}) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::ZipName { text, first, files, .. } => {
                     ui.label(crate::tr!("Буде стиснуто: {}", plural(files.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))));
@@ -796,20 +818,17 @@ impl App {
                     });
                     let r = ui.add(TextEdit::singleline(text).desired_width(320.0));
                     if *first {
-                        r.request_focus();
+                        select_all(ui, &r, text.rsplit_once('.').map_or(&**text, |(s, _)| s));
                         *first = false;
                     }
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         submit = true;
                     }
-                    ui.horizontal(|ui| {
-                        if ui.button("   OK   ").clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    match dialog_buttons(ui, Some(("   OK   ", true)), crate::i18n::t("Скасувати"), |_| {}) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::CollectionName { text, first, add, .. } => {
                     if !add.is_empty() {
@@ -818,20 +837,17 @@ impl App {
                     ui.label(crate::i18n::t("Назва колекції:"));
                     let r = ui.add(TextEdit::singleline(text).desired_width(320.0));
                     if *first {
-                        r.request_focus();
+                        select_all(ui, &r, text);
                         *first = false;
                     }
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         submit = true;
                     }
-                    ui.horizontal(|ui| {
-                        if ui.button("   OK   ").clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    match dialog_buttons(ui, Some(("   OK   ", true)), crate::i18n::t("Скасувати"), |_| {}) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::BatchRename(br) => {
                     ui.set_min_width(900.0);
@@ -851,15 +867,11 @@ impl App {
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         submit = true;
                     }
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("   OK   ").clicked() {
-                            submit = true;
-                        }
-                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                            close = true;
-                        }
-                    });
+                    match dialog_buttons(ui, Some(("   OK   ", true)), crate::i18n::t("Скасувати"), |_| {}) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
                 }
                 Dialog::Hotkeys => {
                     egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
@@ -881,24 +893,23 @@ impl App {
                         });
                     });
                     ui.weak(crate::i18n::t("Змінити клавіші: Налаштування → Панелі інструментів → Клавіші"));
-                    ui.add_space(6.0);
-                    if ui.button(crate::i18n::t("Закрити")).clicked() {
-                        close = true;
-                    }
+                    close |= dialog_buttons(ui, None, crate::i18n::t("Закрити"), |_| {}).is_some();
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.52.1" } else { "Teka 0.52.1" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.52.2" } else { "Teka 0.52.2" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
-                    ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
-                    ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));
-                    ui.label(crate::i18n::t("через стандартні діалоги Windows, видалення — у Кошик."));
-                    ui.add_space(6.0);
-                    if ui.button(crate::i18n::t("Закрити")).clicked() {
-                        close = true;
-                    }
+                    ui.label(crate::i18n::t("Двопанельний файловий менеджер для Windows."));
+                    ui.label(crate::i18n::t("Написано на Rust (egui). Відкритий код, ліцензія MIT."));
+                    close |= dialog_buttons(ui, None, crate::i18n::t("Закрити"), |ui| {
+                        if ui.button("GitHub").on_hover_text(format!("https://github.com/{}", crate::update::REPO)).clicked() {
+                            crate::win::open_url(&format!("https://github.com/{}", crate::update::REPO));
+                        }
+                    })
+                    .is_some();
+                }
                 }
             });
-        if ctx.input(|i| i.key_pressed(Key::Escape)) {
+        if !open || ctx.input(|i| i.key_pressed(Key::Escape)) {
             close = true;
         }
         match attr_out {
@@ -990,9 +1001,19 @@ impl App {
             None => {}
         }
         if submit {
+            let before = self.status.take();
             self.submit_dialog();
+            // the dialog is still open: the reason stands in it, not only in the line below
+            if self.dialog.is_some() {
+                self.dialog_err = self.status.as_ref().map(|(s, _)| s.clone());
+            }
+            if self.status.is_none() {
+                self.status = before;
+            }
         } else if close {
             self.dialog = None;
+            self.dialog_err = None;
+            ctx.data_mut(|m| m.remove::<String>(egui::Id::unique("dialog-err")));
         }
         if cfg_dirty {
             self.save_config();

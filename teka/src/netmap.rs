@@ -207,17 +207,17 @@ impl MapDlg {
         if let Some(e) = &self.err {
             error(ui, e);
         }
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            go |= ui.add_enabled(!busy && !self.letters.is_empty() && !self.path.trim().is_empty(), egui::Button::new(t("   Підключити   "))).clicked();
-            if ui.button(t("Скасувати")).clicked() {
-                out = Some(Out::Close);
-            }
+        let can = !busy && !self.letters.is_empty() && !self.path.trim().is_empty();
+        match crate::app::dialog_buttons(ui, Some((t("   Підключити   "), can)), t("Скасувати"), |ui| {
             if busy {
                 ui.spinner();
                 ui.weak(t("Підключення…"));
             }
-        });
+        }) {
+            Some(true) => go = true,
+            Some(false) => out = Some(Out::Close),
+            None => {}
+        }
         if browse {
             self.browse();
         }
@@ -328,22 +328,19 @@ impl UnmapDlg {
         if self.in_use {
             ui.weak(t("Закрийте файли або відключіть диск усе одно — незбережені зміни в них буде втрачено."));
         }
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            let sel: Vec<PathBuf> = self.rows.iter().filter(|r| r.on).map(|r| r.root.clone()).collect();
-            if !self.rows.is_empty() {
-                let b = if self.in_use { t("   Відключити все одно   ") } else { t("   Відключити   ") };
-                if ui.add_enabled(!busy && !sel.is_empty(), egui::Button::new(b)).clicked() {
-                    out = Some(Out::Unmap(sel, self.in_use));
-                }
-            }
-            if ui.button(if self.rows.is_empty() { t("Закрити") } else { t("Скасувати") }).clicked() {
-                out = Some(Out::Close);
-            }
+        let sel: Vec<PathBuf> = self.rows.iter().filter(|r| r.on).map(|r| r.root.clone()).collect();
+        let go = if self.in_use { t("   Відключити все одно   ") } else { t("   Відключити   ") };
+        let ok = (!self.rows.is_empty()).then_some((go, !busy && !sel.is_empty()));
+        let cancel = if self.rows.is_empty() { t("Закрити") } else { t("Скасувати") };
+        match crate::app::dialog_buttons(ui, ok, cancel, |ui| {
             if busy {
                 ui.spinner();
             }
-        });
+        }) {
+            Some(true) => out = Some(Out::Unmap(sel, self.in_use)),
+            Some(false) => out = Some(Out::Close),
+            None => {}
+        }
         out
     }
 }

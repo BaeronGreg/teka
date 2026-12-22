@@ -67,7 +67,7 @@ pub fn set_times(p: &Path, modified: Option<std::time::SystemTime>, created: Opt
         .access_mode(0x100) // FILE_WRITE_ATTRIBUTES
         .custom_flags(0x0200_0000) // FILE_FLAG_BACKUP_SEMANTICS — so that folders open
         .open(p)
-        .map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
+        .map_err(|e| crate::tr!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
     let mut t = std::fs::FileTimes::new();
     if let Some(m) = modified {
         t = t.set_modified(m);
@@ -75,7 +75,7 @@ pub fn set_times(p: &Path, modified: Option<std::time::SystemTime>, created: Opt
     if let Some(c) = created {
         t = t.set_created(c);
     }
-    f.set_times(t).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))
+    f.set_times(t).map_err(|e| crate::tr!("«{}»: {}", p.display(), crate::model::io_err(&e)))
 }
 
 /// Local time → SystemTime.

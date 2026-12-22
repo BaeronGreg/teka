@@ -74,9 +74,9 @@ fn fmt_num(n: f64) -> String {
 
 fn to_time(s: f64) -> Option<SystemTime> {
     if s >= 0.0 {
-        UNIX_EPOCH.checked_add(Duration::from_secs_f64(s))
+        UNIX_EPOCH.checked_add(Duration::try_from_secs_f64(s).ok()?)
     } else {
-        UNIX_EPOCH.checked_sub(Duration::from_secs_f64(-s))
+        UNIX_EPOCH.checked_sub(Duration::try_from_secs_f64(-s).ok()?)
     }
 }
 

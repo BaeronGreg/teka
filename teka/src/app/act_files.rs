@@ -53,7 +53,7 @@ impl App {
                 }
                 let names: Vec<String> = self.tab(p).entries.iter().filter(|e| paths.contains(&e.path)).map(|e| e.name.clone()).collect();
                 let what = match names.as_slice() {
-                    [one] => format!("«{one}»"),
+                    [one] => crate::tr!("«{}»", one),
                     _ => plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів")),
                 };
                 self.dialog = Some(Dialog::Confirm {
@@ -90,7 +90,7 @@ impl App {
                 let paths = self.sel();
                 if !perm && self.nav.confirm_recycle && !paths.is_empty() {
                     let what = match paths.as_slice() {
-                        [one] => format!("«{}»", one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| one.display().to_string())),
+                        [one] => crate::tr!("«{}»", one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| one.display().to_string())),
                         _ => plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів")),
                     };
                     self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Кошик").into(), text: crate::tr!("Перемістити в Кошик {what}?", what), danger: false, then: ConfirmThen::Recycle(paths) });

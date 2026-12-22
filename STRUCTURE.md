@@ -105,7 +105,7 @@ poll_ops (готові завдання черги → журнал, перез�
 | `app/action.rs` (~265) | `enum Action` (**усі дії**), `enum Dialog`, `ConvForm`, `SelCond`, `DragFiles` (реекспорт `pub use action::*`) |
 | `app/init.rs` (~300) | `App::new` (**запуск: налаштування → поля**), `apply_background`, `finish_welcome`, `save_config` (**поля → teka.json**) |
 | `app/helpers.rs` (~180) | `request_sizes`, `apply_sizes`, `change_fmt` (**будь-яка зміна сортування/стовпців/груп/вигляду**), `rename_one`, `select_pattern`, `sync_watches`, `sync_linked` |
-| `app/util.rs` (~280) | Дрібниці (pub, реекспорт): `uv`, `icon`, `nav_btn`, `mi`, `check`, `frequent`, `home_loc`, `spring_hover/spring_key`, `select_all` (фокус і виділення поля), `shell_command` (консоль у теці); `pub(super)`: `HOTKEYS` (**текст довідки**), `set_wallpaper`, `setup_style`, `format_ui`, `tab_fmts`, `tab_meta` |
+| `app/util.rs` (~280) | Дрібниці (pub, реекспорт): `uv`, `icon`, `nav_btn`, `mi`, `check`, `frequent`, `home_loc`, `spring_hover/spring_key`, `dialog_style`, `dialog_buttons`, `dialog_enter`, `main_button`, `esc_closes` (спільний вигляд діалогів), `select_all` (фокус і виділення поля), `shell_command` (консоль у теці); `pub(super)`: `HOTKEYS` (**текст довідки**), `set_wallpaper`, `setup_style`, `format_ui`, `tab_fmts`, `tab_meta` |
 | `app/apply.rs` (~30) | `apply` — диспетчер: передає дію обробникам за темами по черзі (кожен повертає `Some(дія)`, якщо вона не його) |
 | `app/act_nav.rs` (~420) | `act_nav` — навігація й вкладки: переходи, відкриття, історія, вкладки й групи вкладок, обране, пов'язані панелі |
 | `app/act_view.rs` (~210) | `act_view` — вигляд: сортування, стовпці, групи, формати тек, режими показу, панелі, меню, розкладки, вікна |

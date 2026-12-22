@@ -1103,8 +1103,8 @@ uk: «Тека» ще не з'єднувалась із сервером {base}.
 pl: Teka nie łączyła się wcześniej z serwerem {base}.
 uk: Відбиток ключа сервера:
 pl: Odcisk klucza serwera:
-uk: Довіряйте, лише якщо відбиток збігається з тим, що дав адміністратор сервера (ssh-keygen -lf). Ключ буде збережено у known_hosts поруч із Teka.exe.
-pl: Zaufaj mu tylko wtedy, gdy odcisk zgadza się z podanym przez administratora serwera (ssh-keygen -lf). Klucz zostanie zapisany w known_hosts obok Teka.exe.
+uk: Довіряйте, лише якщо відбиток збігається з тим, що дав адміністратор сервера (ssh-keygen -lf). Ключ буде збережено у файлі known_hosts у теці налаштувань «Теки».
+pl: Zaufaj mu tylko wtedy, gdy odcisk zgadza się z podanym przez administratora serwera (ssh-keygen -lf). Klucz zostanie zapisany w pliku known_hosts w folderze ustawień Teki.
 uk:    Довіряю, підключитися   
 pl:    Zaufaj i połącz
 uk: Щоб відкрити «{}» ({kind}), увійдіть у браузері.
@@ -1139,12 +1139,14 @@ uk: Встановлена версія
 pl: Wersja zainstalowana
 uk: Портативна версія
 pl: Wersja przenośna
-uk: Двопанельний файловий менеджер українською.
-pl: Dwupanelowy menedżer plików.
-uk: Написано на Rust (egui). Копіювання, переміщення й видалення —
-pl: Napisany w Rust (egui). Kopiowanie, przenoszenie i usuwanie —
-uk: через стандартні діалоги Windows, видалення — у Кошик.
-pl: przez standardowe okna Windows, usuwanie — do Kosza.
+uk: Двопанельний файловий менеджер для Windows.
+pl: Dwupanelowy menedżer plików dla Windows.
+uk: Написано на Rust (egui). Відкритий код, ліцензія MIT.
+pl: Napisany w Rust (egui). Otwarty kod, licencja MIT.
+uk: «{}»
+pl: „{}”
+uk: «{}»: {}
+pl: „{}”: {}
 uk: Зміна атрибутів і дат
 pl: Zmiana atrybutów i dat
 uk: Розбиття «{n}» на частини по {}
@@ -1663,8 +1665,8 @@ uk: Архівний
 pl: Archiwalny
 uk: Обрано: {}
 pl: Zaznaczono: {}
-uk: ☑ встановити · ☐ зняти · ▣ не змінювати
-pl: ☑ ustaw · ☐ wyczyść · ▣ bez zmian
+uk: ☑ встановити · ☐ зняти · ▬ не змінювати
+pl: ☑ ustaw · ☐ wyczyść · ▬ bez zmian
 uk: Формат: дд.мм.рррр гг:хх
 pl: Format: dd.mm.rrrr gg:mm
 uk: Також для вмісту вибраних тек
@@ -3327,8 +3329,8 @@ uk: рукостискання (сервер може вимагати алго�
 pl: uzgadnianie (serwer może wymagać algorytmów, których brakuje w Windows CNG)
 uk: SFTP: сервер не надав ключа
 pl: SFTP: serwer nie przekazał klucza
-uk: SFTP: КЛЮЧ СЕРВЕРА {} ЗМІНИВСЯ (відбиток {}). Це може бути підміна сервера. Якщо ключ змінили навмисно — приберіть рядок сервера з файлу known_hosts поруч із Teka.exe.
-pl: SFTP: KLUCZ SERWERA {} ZMIENIŁ SIĘ (odcisk {}). Może to być podszywanie się pod serwer. Jeśli klucz zmieniono celowo, usuń wiersz serwera z pliku known_hosts obok Teka.exe.
+uk: SFTP: КЛЮЧ СЕРВЕРА {} ЗМІНИВСЯ (відбиток {}). Це може бути підміна сервера. Якщо ключ змінили навмисно — приберіть рядок сервера з файлу known_hosts у теці налаштувань «Теки».
+pl: SFTP: KLUCZ SERWERA {} ZMIENIŁ SIĘ (odcisk {}). Może to być podszywanie się pod serwer. Jeśli klucz zmieniono celowo, usuń wiersz serwera z pliku known_hosts w folderze ustawień Teki.
 uk: SFTP: не вдалося перевірити ключ сервера
 pl: SFTP: nie udało się zweryfikować klucza serwera
 uk: SFTP: відбиток ключа змінився ({fp}) — сервер не додано
@@ -5003,3 +5005,12 @@ pl: Kliknij polecenie na liście
 
 uk: Так уже є
 pl: Już tak jest
+
+uk: Порт має бути числом
+pl: Port musi być liczbą
+
+uk: Розмір і дні мають бути числами
+pl: Rozmiar i dni muszą być liczbami
+
+uk: Вийде понад 999 частин — збільште розмір
+pl: Wyjdzie ponad 999 części — zwiększ rozmiar

@@ -54,6 +54,10 @@ impl Target {
 /// The default folder: `C:\Program Files\Teka`.
 pub fn default_dir() -> Option<PathBuf> {
     if let Some(s) = sandbox() {
+        // another folder for the check, such as one in Program Files
+        if let Some(d) = std::env::var_os("TEKA_SETUP_DIR") {
+            return Some(d.into());
+        }
         return Some(s.join("Programs").join("Teka"));
     }
     Some(PathBuf::from(std::env::var_os("ProgramW6432").or_else(|| std::env::var_os("ProgramFiles"))?).join("Teka"))
@@ -193,7 +197,8 @@ const DATA_DIRS: &[&str] = &[crate::settings::BACKUP_DIR, "Резервні ко
 pub fn removal_command(dir: &Path) -> String {
     let d = dir.to_string_lossy();
     let list = [EXE.to_string(), format!("{EXE}.old"), format!("{EXE}.new")].iter().map(|f| format!("\"{d}\\{f}\"")).collect::<Vec<_>>().join(" ");
-    format!("ping -n 3 127.0.0.1 >nul & del /f /q {list} 2>nul & rmdir \"{d}\" 2>nul")
+    // again every second, for 5 minutes at most: the program may still show its last message
+    format!("for /l %i in (1,1,300) do @if exist \"{d}\\{EXE}\" (ping -n 2 127.0.0.1 >nul & del /f /q {list} 2>nul) & rmdir \"{d}\" 2>nul")
 }
 
 /// Delete the user's settings and data; the folder — only if it is a separate data folder and is now empty.
@@ -216,17 +221,18 @@ pub fn remove_data(data: &Path, exe_dir: &Path) {
     }
 }
 
-fn remove_files_later(dir: &Path) {
+/// false — the user has refused the permission of an administrator.
+fn remove_files_later(dir: &Path) -> bool {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let cmd = format!("/c \"{}\"", removal_command(dir));
     if crate::system::protected_dir(dir) {
         // Program Files: only an administrator can delete (a Windows prompt)
-        let _ = crate::system::start_elevated("cmd.exe", &cmd);
-        return;
+        return crate::system::start_elevated("cmd.exe", &cmd);
     }
     // cmd parses the line itself: write the quotes by hand; the current folder is not the one being deleted
     let _ = std::process::Command::new("cmd").raw_arg(cmd).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW).spawn();
+    true
 }
 
 fn same_file(a: &Path, b: &Path) -> bool {
@@ -268,6 +274,10 @@ fn pick_folder(start: &Path) -> Option<PathBuf> {
 
 /// The Windows “Select folder” dialog with an own title.
 pub(crate) fn pick_folder_titled(start: &Path, title: &str) -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(p) = crate::testapi::picked() {
+        return Some(p);
+    }
     use windows::core::{Interface, HSTRING};
     use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
     use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
@@ -378,6 +388,8 @@ struct Setup {
     old: Option<String>,
     error: Option<String>,
     page: Page,
+    /// Frames drawn, up to the one that uncovers the window.
+    frames: u8,
 }
 
 impl Setup {
@@ -406,6 +418,7 @@ impl Setup {
             old,
             error: None,
             page: Page::Form,
+            frames: 0,
         }
     }
 
@@ -447,8 +460,23 @@ impl eframe::App for Setup {
         let pl = crate::theme::pal();
         let ctx = root.ctx().clone();
         let dim = pl.dim;
+        // Windows shows a new window white until its first frame is on the screen: cloaked for the first ones, as the main
+        // window of Teka
+        const COVERED: u8 = 4;
+        if self.frames <= COVERED {
+            let h = crate::system::main_window();
+            if self.frames == 0 {
+                crate::win::set_dark_titlebar(h, crate::theme::is_dark());
+                crate::win::cloak(h, true);
+            } else if self.frames == COVERED {
+                crate::win::cloak(h, false);
+            }
+            self.frames += 1;
+            ctx.request_repaint();
+        }
         let ver = crate::update::current();
         egui::CentralPanel::default().frame(egui::Frame::default().fill(pl.side).inner_margin(20)).show(root, |ui| {
+            crate::app::dialog_style(ui);
             ui.spacing_mut().item_spacing.y = 7.0;
             ui.spacing_mut().button_padding = egui::vec2(12.0, 5.0);
             ui.horizontal(|ui| {
@@ -467,7 +495,7 @@ impl eframe::App for Setup {
                     let sub = match &self.old {
                         Some(v) if *v == ver => crate::i18n::t("Ця версія вже встановлена — можна встановити ще раз або змінити параметри.").to_string(),
                         Some(v) => crate::tr!("Встановлено версію {v} — її буде оновлено; налаштування збережуться.", v),
-                        None => crate::i18n::t("Двопанельний файловий менеджер українською.").to_string(),
+                        None => crate::i18n::t("Двопанельний файловий менеджер для Windows.").to_string(),
                     };
                     ui.add(egui::Label::new(RichText::new(sub).color(dim)).wrap());
                     ui.add_space(8.0);
@@ -534,14 +562,17 @@ impl eframe::App for Setup {
                     ui.add_space(8.0);
                     ui.checkbox(&mut self.launch, crate::i18n::t("Запустити «Теку» зараз"));
                     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let b = egui::Button::new(RichText::new(crate::i18n::t("Готово")).color(crate::theme::on_accent()).strong()).fill(pl.accent);
-                            if ui.add(b).clicked() {
-                                if self.launch {
-                                    let _ = std::process::Command::new(&exe).spawn();
+                        // `horizontal` keeps the row low: without it the button hung in the middle of the empty space
+                        ui.horizontal(|ui| {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let b = egui::Button::new(RichText::new(crate::i18n::t("Готово")).color(crate::theme::on_accent()).strong()).fill(pl.accent);
+                                if ui.add(b).clicked() {
+                                    if self.launch {
+                                        let _ = std::process::Command::new(&exe).spawn();
+                                    }
+                                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                                 }
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                            }
+                            });
                         });
                     });
                 }
@@ -637,6 +668,11 @@ pub fn run_uninstall(silent: bool) -> i32 {
             _ => return 1,
         }
     }
+    // the permission first: refused at the end, it left the program without its entry in “Installed apps”. The files go
+    // when this process has ended
+    if !remove_files_later(&dir) {
+        return 1;
+    }
     // a running Teka (in the background too) holds its exe — ask it to quit
     crate::system::send_to_running("--quit");
     // traces in the system that are turned on from Teka's settings
@@ -661,8 +697,6 @@ pub fn run_uninstall(silent: bool) -> i32 {
     if !silent {
         ask(Ask::Info, title, crate::i18n::t("«Теку» видалено."));
     }
-    // the program files — after this process ends (so already after the last window)
-    remove_files_later(&dir);
     0
 }
 

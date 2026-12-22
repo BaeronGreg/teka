@@ -331,6 +331,8 @@ pub struct SelCond {
     pub archive: bool,
     pub kind: u8,
     pub deselect: bool,
+    /// The name field has got the focus.
+    pub shown: bool,
 }
 
 pub struct DragFiles {

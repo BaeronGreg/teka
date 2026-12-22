@@ -79,6 +79,11 @@ pub(super) struct DriveData {
 
 /// Free space (for the user) on the volume of `path` (a folder; a network path is fine too).
 pub fn free_bytes(path: &std::path::Path) -> Option<u64> {
+    // “not enough space” without filling a disk: the file holds the number of bytes
+    #[cfg(debug_assertions)]
+    if let Some(n) = std::env::var_os("TEKA_TEST_FREE").filter(|_| crate::testapi::enabled()).and_then(|f| std::fs::read_to_string(f).ok()?.trim().parse().ok()) {
+        return Some(n);
+    }
     let w = wide(path);
     let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
     (unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut avail, &mut total, &mut free) } != 0).then_some(avail)

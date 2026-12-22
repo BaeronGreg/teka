@@ -289,7 +289,7 @@ fn read_fresh(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
             return Ok(b);
         }
         let mut a = open(arc)?;
-        let mut f = a.by_name(inner).map_err(|e| format!("«{inner}»: {e}"))?;
+        let mut f = a.by_name(inner).map_err(|e| crate::tr!("«{}»: {}", inner, e))?;
         let mut v = Vec::with_capacity(f.size() as usize);
         f.read_to_end(&mut v).map_err(io)?;
         Ok(v)
@@ -647,7 +647,7 @@ fn safe_name(name: &str) -> bool {
 }
 
 fn zip_one(a: &mut zip::ZipArchive<Shared>, i: usize, out: &Path) -> Result<(), String> {
-    let fail = |e: std::io::Error| format!("«{}»: {}", out.display(), crate::model::io_err(&e));
+    let fail = |e: std::io::Error| crate::tr!("«{}»: {}", out.display(), crate::model::io_err(&e));
     let mut f = a.by_index(i).map_err(io)?;
     let mut o = std::fs::File::create(out).map_err(fail)?;
     if let Err(e) = std::io::copy(&mut f, &mut o) {
@@ -793,7 +793,7 @@ fn zip_create(files: &[PathBuf], out: &Path) -> Result<(), String> {
                     turn.notify_all();
                 } else {
                     w.start_file(name.as_str(), zip_options(p).large_file(true)).map_err(io)?;
-                    let mut r = std::fs::File::open(p).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
+                    let mut r = std::fs::File::open(p).map_err(|e| crate::tr!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
                     let mut buf = vec![0u8; 1 << 18];
                     loop {
                         let n = r.read(&mut buf).map_err(io)?;
@@ -817,7 +817,7 @@ fn zip_create(files: &[PathBuf], out: &Path) -> Result<(), String> {
 fn zip_in_memory(p: &Path, name: &str, one_reader: Option<&std::sync::Mutex<()>>) -> Result<Vec<u8>, String> {
     let data = {
         let _g = one_reader.map(|m| m.lock().unwrap_or_else(|e| e.into_inner()));
-        std::fs::read(p).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?
+        std::fs::read(p).map_err(|e| crate::tr!("«{}»: {}", p.display(), crate::model::io_err(&e)))?
     };
     let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::with_capacity(data.len() / 2 + 256)));
     w.start_file(name, zip_options(p)).map_err(io)?;
@@ -1032,7 +1032,7 @@ mod seven {
     /// Move `src` to `dst`; if the folder already exists — merge the content (files are replaced).
     fn move_merge(src: &Path, dst: &Path) -> Result<(), String> {
         if !dst.exists() {
-            return std::fs::rename(src, dst).map_err(|e| format!("«{}»: {}", dst.display(), crate::model::io_err(&e)));
+            return std::fs::rename(src, dst).map_err(|e| crate::tr!("«{}»: {}", dst.display(), crate::model::io_err(&e)));
         }
         if src.is_dir() && dst.is_dir() {
             for e in std::fs::read_dir(src).map_err(|e| crate::model::io_err(&e))?.flatten() {
@@ -1041,7 +1041,7 @@ mod seven {
             Ok(())
         } else {
             let _ = std::fs::remove_file(dst);
-            std::fs::rename(src, dst).map_err(|e| format!("«{}»: {}", dst.display(), crate::model::io_err(&e)))
+            std::fs::rename(src, dst).map_err(|e| crate::tr!("«{}»: {}", dst.display(), crate::model::io_err(&e)))
         }
     }
 

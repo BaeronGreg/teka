@@ -137,13 +137,13 @@ impl App {
     /// Puts an operation into the queue — without checks and without asking (`run_op` does that).
     pub(super) fn submit_op(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
         let what = if paths.len() == 1 {
-            format!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+            crate::tr!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
         } else {
             plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))
         };
         let to = dest
             .as_ref()
-            .map(|d| format!(" → «{}»", d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| d.display().to_string())))
+            .map(|d| format!(" → {}", crate::tr!("«{}»", d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| d.display().to_string()))))
             .unwrap_or_default();
         let detail = crate::jobs::detail(&paths, dest.as_deref());
         match (op, dest) {
@@ -177,6 +177,8 @@ impl App {
             Some(Dialog::TabGroupName { pane, text, .. }) => {
                 let name = text.trim().to_string();
                 if name.is_empty() {
+                    self.status(crate::i18n::t("Назва не може бути порожньою"));
+                    self.dialog = Some(Dialog::TabGroupName { pane, text, first: true });
                     return;
                 }
                 let p = &self.panes[pane];
@@ -195,6 +197,8 @@ impl App {
             Some(Dialog::LayoutName { text, .. }) => {
                 let name = text.trim().to_string();
                 if name.is_empty() {
+                    self.status(crate::i18n::t("Назва не може бути порожньою"));
+                    self.dialog = Some(Dialog::LayoutName { text, first: true });
                     return;
                 }
                 let tabs = |p: &Pane| p.tabs.iter().map(|t| t.loc.to_config()).collect::<Vec<_>>();
@@ -222,6 +226,11 @@ impl App {
                     t.push_str(".zip");
                 }
                 let out = dir.join(&t);
+                if bad(text.trim()) || out.exists() {
+                    self.status(if bad(text.trim()) { crate::i18n::t("Назва не може бути порожньою чи містити \\ / : * ? \" < > |").to_string() } else { crate::tr!("«{}» уже є в цій теці", t) });
+                    self.dialog = Some(Dialog::ZipName { text, first: true, files, dir });
+                    return;
+                }
                 self.jobs.submit(crate::tr!("Стиснення в «{t}»", t), move || crate::archive::create(&files, &out));
             }
             Some(Dialog::CollectionName { text, first, add, rename }) => {
@@ -312,11 +321,14 @@ impl App {
             Some(Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, edit, .. }) => {
                 // the “Server” field also accepts a full address “ftp://name@server:port/folder” (0.44.5)
                 let f = crate::ftp::host_field(&host);
-                let host = f.host;
-                if host.is_empty() {
-                    self.status(crate::i18n::t("Вкажіть сервер"));
+                let no_port = !port.trim().is_empty() && port.trim().parse::<u16>().is_err();
+                let no_port = no_port || f.host.contains(':');
+                if f.host.is_empty() || no_port {
+                    self.status(if no_port { crate::i18n::t("Порт має бути числом") } else { crate::i18n::t("Вкажіть сервер") });
+                    self.dialog = Some(Dialog::FtpConnect { proto, host, port, user, pass, path, save, book, first: true, edit });
                     return;
                 }
+                let host = f.host;
                 let proto = f.proto.unwrap_or(proto);
                 let user = if user.trim().is_empty() || user.trim() == "anonymous" { f.user.unwrap_or(user) } else { user };
                 let port = if port.trim().is_empty() { f.port.unwrap_or(port) } else { port };
@@ -357,6 +369,10 @@ impl App {
                     crate::copyfilter::run(items, mv)
                 });
             }
+            Some(Dialog::Convert(files, c)) if c.suffix.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) => {
+                self.status(crate::i18n::t("Назва не може бути порожньою чи містити \\ / : * ? \" < > |"));
+                self.dialog = Some(Dialog::Convert(files, c));
+            }
             Some(Dialog::Convert(files, c)) => {
                 let dest = if c.to_other { self.cur_dir(1 - self.active).filter(|_| self.dual) } else { None };
                 let o = crate::imaging::ConvOpts {
@@ -386,9 +402,13 @@ impl App {
             }
             Some(Dialog::SelectAdvanced(c)) => {
                 let num = |t: &str| t.trim().replace(',', ".").parse::<f64>().ok();
+                if [&c.min_mb, &c.max_mb, &c.newer_days, &c.older_days].iter().any(|t| !t.trim().is_empty() && num(t).is_none_or(|v| !(v >= 0.0))) {
+                    self.status(crate::i18n::t("Розмір і дні мають бути числами"));
+                    self.dialog = Some(Dialog::SelectAdvanced(c));
+                    return;
+                }
                 let (min, max) = (num(&c.min_mb).map(|v| (v * 1048576.0) as u64), num(&c.max_mb).map(|v| (v * 1048576.0) as u64));
-                let now = std::time::SystemTime::now();
-                let days = |t: &str| num(t).map(|d| now - Duration::from_secs_f64(d * 86400.0));
+                let days = |t: &str| num(t).map(crate::model::days_ago);
                 let (newer, older) = (days(&c.newer_days), days(&c.older_days));
                 let pats: Vec<String> = c.pattern.split(';').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect();
                 let p = self.active;
@@ -487,10 +507,10 @@ impl App {
 /// “name” or “N items” and “ → «folder»” for the question before copying/moving.
 fn op_words(paths: &[PathBuf], d: &Path) -> (String, String) {
     let what = if paths.len() == 1 {
-        format!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| paths[0].display().to_string()))
+        crate::tr!("«{}»", paths[0].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| paths[0].display().to_string()))
     } else {
         plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))
     };
-    let to = format!(" → «{}»", d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| d.display().to_string()));
+    let to = format!(" → {}", crate::tr!("«{}»", d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| d.display().to_string())));
     (what, to)
 }

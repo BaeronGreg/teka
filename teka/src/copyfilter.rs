@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use eframe::egui::{self, RichText, TextEdit, Ui};
 
@@ -45,10 +45,9 @@ impl CopyFilter {
         }
     }
 
-    /// Pairs (file, destination folder) for `sel` → `dest`.
-    pub fn collect(&self, sel: &[PathBuf], dest: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
-        let pats = split(&self.pattern);
-        let excl = split(&self.exclude);
+    /// The numbers of the form: size from, size to (bytes), changed since.
+    #[allow(clippy::type_complexity)]
+    fn limits(&self) -> Result<(Option<u64>, Option<u64>, Option<SystemTime>), String> {
         let num = |s: &str| -> Result<Option<u64>, String> {
             let s = s.trim().replace(',', ".");
             if s.is_empty() {
@@ -59,8 +58,16 @@ impl CopyFilter {
         let (min, max) = (num(&self.min_kb)?, num(&self.max_kb)?);
         let since = match self.days.trim() {
             "" => None,
-            d => Some(SystemTime::now() - Duration::from_secs(d.parse::<u64>().map_err(|_| crate::i18n::t("Кількість днів має бути числом").to_string())? * 86_400)),
+            d => Some(crate::model::days_ago(d.parse::<u32>().map_err(|_| crate::i18n::t("Кількість днів має бути числом").to_string())?.into())),
         };
+        Ok((min, max, since))
+    }
+
+    /// Pairs (file, destination folder) for `sel` → `dest`.
+    pub fn collect(&self, sel: &[PathBuf], dest: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
+        let pats = split(&self.pattern);
+        let excl = split(&self.exclude);
+        let (min, max, since) = self.limits()?;
         let excluded = |n: &str| {
             let n = n.to_lowercase();
             excl.iter().any(|x| if x.contains(['*', '?']) { wild_match(&n, x) } else { n.contains(x.as_str()) })
@@ -177,14 +184,18 @@ impl CopyFilter {
             ui.colored_label(crate::theme::pal().error, e);
         }
         ui.label(RichText::new(crate::i18n::t("Шаблони без * і ? шукаються як частина назви; у «Крім» — і назви тек.")).small().color(crate::theme::pal().dim));
-        ui.horizontal(|ui| {
-            if ui.button(if self.mv { crate::i18n::t("   Перемістити   ") } else { crate::i18n::t("   Копіювати   ") }).clicked() || enter {
-                out = Some(true);
+        let go = if self.mv { crate::i18n::t("   Перемістити   ") } else { crate::i18n::t("   Копіювати   ") };
+        let row = crate::app::dialog_buttons(ui, Some((go, true)), crate::i18n::t("Скасувати"), |_| {});
+        out = crate::app::dialog_enter(ui, row).or(out);
+        if enter {
+            out = Some(true);
+        }
+        if out == Some(true) {
+            self.err = self.limits().err();
+            if self.err.is_some() {
+                out = None;
             }
-            if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                out = Some(false);
-            }
-        });
+        }
         out
     }
 }

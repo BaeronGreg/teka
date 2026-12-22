@@ -584,7 +584,7 @@ fn extract_here(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<Path
         if !top.exists() && !tops.contains(&top) {
             tops.push(top);
         }
-        let io = |e: std::io::Error| format!("«{}»: {}", out.display(), crate::model::io_err(&e));
+        let io = |e: std::io::Error| crate::tr!("«{}»: {}", out.display(), crate::model::io_err(&e));
         if it.is_dir {
             std::fs::create_dir_all(&out).map_err(io)?;
             continue;

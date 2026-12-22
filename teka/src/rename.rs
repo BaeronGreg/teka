@@ -363,7 +363,7 @@ impl BatchRename {
                         if ui.add(btn(t("Скасувати"))).clicked() {
                             out = Some(Outcome::Cancel);
                         }
-                        let ok_btn = btn("OK").fill(pal.accent.gamma_multiply(0.62));
+                        let ok_btn = crate::app::main_button("OK").min_size(egui::vec2(90.0, 26.0));
                         if ui.add_enabled(errors == 0, ok_btn).clicked() {
                             out = Some(if renames > 0 { Outcome::Apply { plan: self.plan(), close: true } } else { Outcome::Cancel });
                         }

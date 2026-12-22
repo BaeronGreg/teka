@@ -120,7 +120,7 @@ impl SearchSpec {
             parts.push(self.exts.iter().map(|e| format!("*.{e}")).collect::<Vec<_>>().join(";"));
         }
         if !self.content.is_empty() {
-            parts.push(format!("«{}»", self.content));
+            parts.push(crate::tr!("«{}»", self.content));
         }
         if parts.is_empty() || parts.len() == 1 && !self.within.is_empty() {
             parts.push(crate::i18n::t("усі файли").into());
@@ -358,7 +358,7 @@ impl Matcher {
         let content_fold = Fold { case: s.content_case, dia: s.no_diacritics };
         let name = TextRule::new(&s.name, s.regex, s.any_word, s.exact, &name_fold, crate::i18n::t("назва"))?;
         let content = TextRule::new(&s.content, s.content_regex, s.content_any_word, false, &content_fold, crate::i18n::t("текст"))?;
-        let since = s.days.filter(|&d| d > 0).map(|d| SystemTime::now() - Duration::from_secs(d as u64 * 86_400));
+        let since = s.days.filter(|&d| d > 0).map(|d| crate::model::days_ago(d as f64));
         let today = (s.days == Some(0)).then(|| crate::win::local_day(SystemTime::now())).flatten();
         let exclude = s.exclude.iter().map(|p| p.trim().trim_matches('\\').to_lowercase()).filter(|p| !p.is_empty()).collect();
         let filter = s.filter.as_ref().map(|f| f.compile()).transpose()?;

@@ -1103,8 +1103,8 @@ uk: «Тека» ще не з'єднувалась із сервером {base}.
 en: Teka has not connected to the server {base} before.
 uk: Відбиток ключа сервера:
 en: Server key fingerprint:
-uk: Довіряйте, лише якщо відбиток збігається з тим, що дав адміністратор сервера (ssh-keygen -lf). Ключ буде збережено у known_hosts поруч із Teka.exe.
-en: Trust it only if the fingerprint matches the one given by the server administrator (ssh-keygen -lf). The key will be saved to known_hosts next to Teka.exe.
+uk: Довіряйте, лише якщо відбиток збігається з тим, що дав адміністратор сервера (ssh-keygen -lf). Ключ буде збережено у файлі known_hosts у теці налаштувань «Теки».
+en: Trust it only if the fingerprint matches the one given by the server administrator (ssh-keygen -lf). The key will be saved to the file known_hosts in Teka’s settings folder.
 uk:    Довіряю, підключитися   
 en:    Trust and connect
 uk: Щоб відкрити «{}» ({kind}), увійдіть у браузері.
@@ -1139,12 +1139,14 @@ uk: Встановлена версія
 en: Installed version
 uk: Портативна версія
 en: Portable version
-uk: Двопанельний файловий менеджер українською.
-en: Two-pane file manager.
-uk: Написано на Rust (egui). Копіювання, переміщення й видалення —
-en: Written in Rust (egui). Copying, moving and deleting —
-uk: через стандартні діалоги Windows, видалення — у Кошик.
-en: via standard Windows dialogs, deleting — to the Recycle Bin.
+uk: Двопанельний файловий менеджер для Windows.
+en: Two-pane file manager for Windows.
+uk: Написано на Rust (egui). Відкритий код, ліцензія MIT.
+en: Written in Rust (egui). Open source, MIT license.
+uk: «{}»
+en: “{}”
+uk: «{}»: {}
+en: “{}”: {}
 uk: Зміна атрибутів і дат
 en: Changing attributes and dates
 uk: Розбиття «{n}» на частини по {}
@@ -1663,8 +1665,8 @@ uk: Архівний
 en: Archive
 uk: Обрано: {}
 en: Selected: {}
-uk: ☑ встановити · ☐ зняти · ▣ не змінювати
-en: ☑ set · ☐ clear · ▣ leave unchanged
+uk: ☑ встановити · ☐ зняти · ▬ не змінювати
+en: ☑ set · ☐ clear · ▬ leave unchanged
 uk: Формат: дд.мм.рррр гг:хх
 en: Format: dd.mm.yyyy hh:mm
 uk: Також для вмісту вибраних тек
@@ -3327,8 +3329,8 @@ uk: рукостискання (сервер може вимагати алго�
 en: handshake (the server may require algorithms that Windows CNG lacks)
 uk: SFTP: сервер не надав ключа
 en: SFTP: the server did not provide a key
-uk: SFTP: КЛЮЧ СЕРВЕРА {} ЗМІНИВСЯ (відбиток {}). Це може бути підміна сервера. Якщо ключ змінили навмисно — приберіть рядок сервера з файлу known_hosts поруч із Teka.exe.
-en: SFTP: THE SERVER KEY {} HAS CHANGED (fingerprint {}). This may be a server spoofing. If the key was changed on purpose, remove the server’s line from the known_hosts file next to Teka.exe.
+uk: SFTP: КЛЮЧ СЕРВЕРА {} ЗМІНИВСЯ (відбиток {}). Це може бути підміна сервера. Якщо ключ змінили навмисно — приберіть рядок сервера з файлу known_hosts у теці налаштувань «Теки».
+en: SFTP: THE SERVER KEY {} HAS CHANGED (fingerprint {}). This may be a server spoofing. If the key was changed on purpose, remove the server’s line from the known_hosts file in Teka’s settings folder.
 uk: SFTP: не вдалося перевірити ключ сервера
 en: SFTP: could not verify the server key
 uk: SFTP: відбиток ключа змінився ({fp}) — сервер не додано
@@ -5003,3 +5005,12 @@ en: Click a command in the list
 
 uk: Так уже є
 en: It is so already
+
+uk: Порт має бути числом
+en: The port must be a number
+
+uk: Розмір і дні мають бути числами
+en: Size and days must be numbers
+
+uk: Вийде понад 999 частин — збільште розмір
+en: That makes more than 999 parts — choose a bigger size

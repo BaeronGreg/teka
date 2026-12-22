@@ -87,6 +87,8 @@ pub struct App {
     tree: Tree,
     actions: Vec<Action>,
     dialog: Option<Dialog>,
+    /// What is wrong with the input of the open dialog.
+    dialog_err: Option<String>,
     status: Option<(String, Instant)>,
     jobs: Jobs,
     labels: std::collections::HashMap<String, u8>,

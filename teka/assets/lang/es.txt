@@ -956,7 +956,7 @@ es: Comprimir en archivo
 uk: Вхід на сервер
 es: Inicio de sesión en el servidor
 uk: Вхід у хмарне сховище
-es: Inicio de sesión en el almacenamiento en la nube
+es: Inicio de sesión en la nube
 uk: Невідомий сервер SFTP
 es: Servidor SFTP desconocido
 uk: Підключитися до сервера
@@ -1103,8 +1103,8 @@ uk: «Тека» ще не з'єднувалась із сервером {base}.
 es: Teka no se ha conectado antes al servidor {base}.
 uk: Відбиток ключа сервера:
 es: Huella de la clave del servidor:
-uk: Довіряйте, лише якщо відбиток збігається з тим, що дав адміністратор сервера (ssh-keygen -lf). Ключ буде збережено у known_hosts поруч із Teka.exe.
-es: Confíe solo si la huella coincide con la indicada por el administrador del servidor (ssh-keygen -lf). La clave se guardará en known_hosts junto a Teka.exe.
+uk: Довіряйте, лише якщо відбиток збігається з тим, що дав адміністратор сервера (ssh-keygen -lf). Ключ буде збережено у файлі known_hosts у теці налаштувань «Теки».
+es: Confíe solo si la huella coincide con la indicada por el administrador del servidor (ssh-keygen -lf). La clave se guardará en el archivo known_hosts de la carpeta de ajustes de Teka.
 uk:    Довіряю, підключитися   
 es:    Confiar y conectar
 uk: Щоб відкрити «{}» ({kind}), увійдіть у браузері.
@@ -1139,12 +1139,14 @@ uk: Встановлена версія
 es: Versión instalada
 uk: Портативна версія
 es: Versión portátil
-uk: Двопанельний файловий менеджер українською.
-es: Gestor de archivos de dos paneles.
-uk: Написано на Rust (egui). Копіювання, переміщення й видалення —
-es: Escrito en Rust (egui). Copiar, mover y eliminar:
-uk: через стандартні діалоги Windows, видалення — у Кошик.
-es: mediante los diálogos estándar de Windows; eliminar, a la Papelera.
+uk: Двопанельний файловий менеджер для Windows.
+es: Gestor de archivos de dos paneles para Windows.
+uk: Написано на Rust (egui). Відкритий код, ліцензія MIT.
+es: Escrito en Rust (egui). Código abierto, licencia MIT.
+uk: «{}»
+es: «{}»
+uk: «{}»: {}
+es: «{}»: {}
 uk: Зміна атрибутів і дат
 es: Cambio de atributos y fechas
 uk: Розбиття «{n}» на частини по {}
@@ -1663,8 +1665,8 @@ uk: Архівний
 es: Archivo
 uk: Обрано: {}
 es: Seleccionado: {}
-uk: ☑ встановити · ☐ зняти · ▣ не змінювати
-es: ☑ activar · ☐ quitar · ▣ dejar sin cambios
+uk: ☑ встановити · ☐ зняти · ▬ не змінювати
+es: ☑ activar · ☐ quitar · ▬ dejar sin cambios
 uk: Формат: дд.мм.рррр гг:хх
 es: Formato: dd.mm.aaaa hh:mm
 uk: Також для вмісту вибраних тек
@@ -3327,8 +3329,8 @@ uk: рукостискання (сервер може вимагати алго�
 es: negociación (el servidor puede requerir algoritmos que faltan en Windows CNG)
 uk: SFTP: сервер не надав ключа
 es: SFTP: el servidor no proporcionó una clave
-uk: SFTP: КЛЮЧ СЕРВЕРА {} ЗМІНИВСЯ (відбиток {}). Це може бути підміна сервера. Якщо ключ змінили навмисно — приберіть рядок сервера з файлу known_hosts поруч із Teka.exe.
-es: SFTP: LA CLAVE DEL SERVIDOR {} HA CAMBIADO (huella {}). Puede tratarse de una suplantación del servidor. Si la clave se cambió a propósito, quite la línea del servidor del archivo known_hosts junto a Teka.exe.
+uk: SFTP: КЛЮЧ СЕРВЕРА {} ЗМІНИВСЯ (відбиток {}). Це може бути підміна сервера. Якщо ключ змінили навмисно — приберіть рядок сервера з файлу known_hosts у теці налаштувань «Теки».
+es: SFTP: LA CLAVE DEL SERVIDOR {} HA CAMBIADO (huella {}). Puede tratarse de una suplantación del servidor. Si la clave se cambió a propósito, quite la línea del servidor del archivo known_hosts de la carpeta de ajustes de Teka.
 uk: SFTP: не вдалося перевірити ключ сервера
 es: SFTP: no se pudo verificar la clave del servidor
 uk: SFTP: відбиток ключа змінився ({fp}) — сервер не додано
@@ -5003,3 +5005,12 @@ es: Haga clic en un comando de la lista
 
 uk: Так уже є
 es: Ya está así
+
+uk: Порт має бути числом
+es: El puerto debe ser un número
+
+uk: Розмір і дні мають бути числами
+es: El tamaño y los días deben ser números
+
+uk: Вийде понад 999 частин — збільште розмір
+es: Saldrían más de 999 partes: elija un tamaño mayor
