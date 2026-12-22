@@ -775,6 +775,12 @@ uk: Дані файла поверх фото
 fr: Infos du fichier sur la photo
 uk: Шістнадцятковий перегляд
 fr: Vue hexadécimale
+uk: Темний документ
+fr: Document sombre
+
+uk: Темні документи: Word, Excel і PDF світлим текстом на темному (D)
+fr: Documents sombres : Word, Excel et PDF en texte clair sur fond sombre (D)
+
 uk: Поверх усіх вікон
 fr: Toujours au premier plan
 uk: Інтервал:
@@ -4612,3 +4618,6 @@ uk: Щоб зміна подіяла, натисніть «Застосуват�
 fr: Appuyez sur « Appliquer » et redémarrez Teka pour que la modification prenne effet.
 uk: Вивід вікна
 fr: Affichage de la fenêtre
+
+uk: Створено «{}»
+fr: Créé : « {} »

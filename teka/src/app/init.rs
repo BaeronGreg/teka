@@ -73,6 +73,7 @@ impl App {
         crate::jobs::set_log(Some(crate::config::path().with_file_name("teka-journal.csv")));
         crate::tools::set_labels(&cfg.nav.label_defs);
         crate::i18n::set(&cfg.nav.lang);
+        crate::preview::set_dark(cfg.nav.doc_dark);
         crate::evalcol::set_cols(&cfg.nav.custom_cols);
         crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
         crate::settings::set_backup_dir(&cfg.nav.backup_dir);
@@ -293,6 +294,7 @@ impl App {
         crate::copier::set_prefs(cfg.nav.copy_conflict, cfg.nav.copy_clear_ro, cfg.nav.copy_unbuffered, cfg.nav.copy_threads);
         crate::tools::set_labels(&cfg.nav.label_defs);
         crate::i18n::set(&cfg.nav.lang);
+        crate::preview::set_dark(cfg.nav.doc_dark);
         crate::evalcol::set_cols(&cfg.nav.custom_cols);
         crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
         crate::settings::set_backup_dir(&cfg.nav.backup_dir);

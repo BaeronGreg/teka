@@ -535,6 +535,7 @@ impl eframe::App for App {
                         self.nav.viewer_bg = bg;
                         self.nav.viewer_top = top;
                         self.nav.viewer_info = info;
+                        self.nav.doc_dark = crate::preview::is_dark();
                         self.save_config();
                     }
                     crate::imgview::ViewOut::Wallpaper(p) => match set_wallpaper(&p) {

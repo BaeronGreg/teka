@@ -222,7 +222,12 @@ impl App {
             let mut themed = self.parked.as_ref().is_some_and(|w| w.title_themed);
             let closing = ctx.show_viewport_immediate(vid, builder, |root, _| {
                 let vctx = root.ctx().clone();
-                vctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+                // only a new title: every command asks for another frame (see imgview.rs)
+                let id = egui::Id::unique(("win-title", vctx.viewport_id()));
+                if vctx.data(|d| d.get_temp::<String>(id)).as_deref() != Some(title.as_str()) {
+                    vctx.data_mut(|d| d.insert_temp(id, title.clone()));
+                    vctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+                }
                 if !themed {
                     let h = crate::system::window_by_title(&title);
                     if !h.is_null() {

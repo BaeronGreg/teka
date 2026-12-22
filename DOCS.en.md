@@ -109,6 +109,16 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.50.1
+- **Dark documents**: Word, Excel and PDF can be shown with light text on dark — View → Dark document in the viewer or the D key; also in Settings → Viewer. Links stay blue, red stays red, photos stay as they are. Off by default. Needs Windows 11.
+- **One scroll bar for all documents**: Word, Excel and PDF have the same bar at the right edge of the viewer. Before, each had its own, and Word's stood in the middle of the window.
+- **New ▸ in the menu of files too**: a text document, a Word file, a folder — with a right click on any file, not only on an empty place, which a full folder does not have. The new file is selected, and you can type its name at once.
+- **An open viewer no longer loads the processor**: with any photo or document open, Teka kept painting without a stop and took more than one processor core. Now it takes nothing while you are just looking. The same is fixed for the second windows of Teka.
+- **The folder tree does not jump**: when you open a folder that is already in view, the tree stays where it is; before, it put the folder in the middle at every step.
+- **The tree scrolls to the end after a click on a folder or the arrow keys**: before, it kept returning to the selected folder.
+- **The window keeps its size on a monitor with another scale**: if the second monitor has, for example, 125 % and the main one 100 %, Teka grew by a quarter at every start.
+- **A folder passed to a running Teka is not lost** when the second launch ends very quickly.
+
 ### What's new in 0.50
 - **Archives are much faster**: extracting 2,000 selected files from a ZIP of 60,000 takes 0.5 s instead of 10; packing photos into a ZIP — 0.05 s instead of 2.4 (JPG, PNG, MP4 and other compressed files are no longer compressed a second time); packing many small files is about 3 times faster and extracting up to 4 times (several threads, on SSDs).
 - **Photos in 7z turn without waiting**: the photos of a folder are read in one pass, not each from the beginning of the archive. Going through 27 photos of a 114 MB archive takes about 5 s in all; before, a single one took up to 2.7 s.

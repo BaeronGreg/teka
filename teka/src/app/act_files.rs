@@ -428,8 +428,11 @@ impl App {
                 let items = cm::with_custom(items, &customs, on);
                 let items = cm::customize(items, target.kind(), &self.nav.ctx_hidden, &self.nav.ctx_order);
                 let on_selection = matches!(target, MenuTarget::Selection);
+                // “New ▸” in the menu of files too: a full folder has no empty place to click
+                let new_in = self.cur_dir(i).filter(|_| on_selection);
                 let intercept = matches!(target, MenuTarget::Selection | MenuTarget::Background(_)) || crumb.as_ref().is_some_and(|p| p.parent().is_some());
-                match crate::shellmenu::show(&files, bg.as_deref(), extended, intercept, items) {
+                match crate::shellmenu::show(&files, bg.as_deref(), new_in.as_deref(), extended, intercept, items) {
+                    Ok(Picked::Created(path)) => self.made_by_menu(path),
                     Ok(Picked::Teka(a)) => self.apply(a, ctx),
                     // “Delete”/“Rename” from the Windows menu go through Teka (log, renaming in the list)
                     Ok(Picked::Delete) if on_selection => self.apply(Action::Delete(extended), ctx),

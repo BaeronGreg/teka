@@ -130,6 +130,7 @@ pub struct ImgView {
     info: bool,
     /// Which window level is already set (not to send the command every frame).
     top_applied: Option<bool>,
+    title_applied: String,
     /// Changed by the user in this frame — tell the main window.
     prefs_changed: bool,
     /// The selected area: shares of the shown (rotated) image 0…1.
@@ -165,6 +166,7 @@ enum Cmd {
     FlipV,
     Bg(u8),
     Hex,
+    Dark,
     Info,
     Top,
     Slideshow,
@@ -250,6 +252,7 @@ impl ImgView {
             on_top: false,
             info: false,
             top_applied: None,
+            title_applied: String::new(),
             prefs_changed: false,
             sel: None,
             sel_drag: None,
@@ -602,7 +605,12 @@ impl ImgView {
             if vctx.input(|i| i.viewport().close_requested()) {
                 self.open = false;
             }
-            vctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            // only a new title: every command asks for another frame, so an open viewer painted itself without end and
+            // took more than a processor core (until 0.50.1)
+            if self.title_applied != title {
+                self.title_applied = title.clone();
+                vctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            }
             if self.top_applied != Some(self.on_top) {
                 self.top_applied = Some(self.on_top);
                 let lvl = if self.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
@@ -700,6 +708,7 @@ impl ImgView {
                 }
                 Key::B => self.cycle_bg(),
                 Key::T => self.toggle_top(),
+                Key::D if self.doc_dark().is_some() => self.toggle_dark(),
                 Key::ArrowRight | Key::PageDown | Key::Space => self.step(1),
                 Key::ArrowLeft | Key::PageUp | Key::Backspace => self.step(-1),
                 Key::Home => self.go(0),
@@ -739,6 +748,17 @@ impl ImgView {
             d.after(old);
             self.doc = Some(d);
         }
+    }
+
+    /// Whether the document is shown dark; None — the dark look is not for this file.
+    fn doc_dark(&self) -> Option<bool> {
+        let cur = self.current().filter(|_| self.doc.is_some() && !self.hex)?;
+        crate::preview::darkens(cur).then(crate::preview::is_dark)
+    }
+
+    fn toggle_dark(&mut self) {
+        crate::preview::set_dark(!crate::preview::is_dark());
+        self.prefs_changed = true;
     }
 
     fn toggle_hex(&mut self) {
@@ -873,6 +893,7 @@ impl ImgView {
                 self.prefs_changed = true;
             }
             Cmd::Hex => self.toggle_hex(),
+            Cmd::Dark => self.toggle_dark(),
             Cmd::Info => {
                 self.info = !self.info;
                 self.prefs_changed = true;
@@ -955,6 +976,9 @@ impl ImgView {
                     mi(ui, &mut cmd, if self.info { "check" } else { "info" }, Tone::Blue, crate::i18n::t("Дані файла поверх фото"), "F10", true, Cmd::Info);
                 }
                 mi(ui, &mut cmd, if self.hex { "check" } else { "binary" }, Tone::Purple, crate::i18n::t("Шістнадцятковий перегляд"), "Ctrl+H", true, Cmd::Hex);
+                if let Some(on) = self.doc_dark() {
+                    mi(ui, &mut cmd, if on { "check" } else { "contrast" }, Tone::Blue, crate::i18n::t("Темний документ"), "D", true, Cmd::Dark);
+                }
                 mi(ui, &mut cmd, if self.on_top { "check" } else { "pin" }, Tone::Yellow, crate::i18n::t("Поверх усіх вікон"), "T", true, Cmd::Top);
                 ui.separator();
                 if !doc {

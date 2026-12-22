@@ -775,6 +775,12 @@ uk: Дані файла поверх фото
 pl: Informacje o pliku na zdjęciu
 uk: Шістнадцятковий перегляд
 pl: Widok szesnastkowy
+uk: Темний документ
+pl: Ciemny dokument
+
+uk: Темні документи: Word, Excel і PDF світлим текстом на темному (D)
+pl: Ciemne dokumenty: Word, Excel i PDF z jasnym tekstem na ciemnym tle (D)
+
 uk: Поверх усіх вікон
 pl: Zawsze na wierzchu
 uk: Інтервал:
@@ -4612,3 +4618,6 @@ uk: Щоб зміна подіяла, натисніть «Застосуват�
 pl: Naciśnij „Zastosuj” i uruchom Tekę ponownie, aby zmiana zadziałała.
 uk: Вивід вікна
 pl: Wyświetlanie okna
+
+uk: Створено «{}»
+pl: Utworzono „{}”

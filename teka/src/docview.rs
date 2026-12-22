@@ -369,6 +369,7 @@ impl DocView {
                 // the Word previewer shows the document without pages: in a wide window the text spread
                 // over the full width (headings centred in the window, a narrow table on the left) — so a
                 // centred column as wide as an A4 page with margins
+                let area = rect;
                 let mut rect = rect;
                 if doc_group(&ext_of(file)) == "word" && rect.width() > PAGE_W {
                     rect = egui::Rect::from_center_size(rect.center(), egui::vec2(PAGE_W, rect.height()));
@@ -389,6 +390,9 @@ impl DocView {
                     crate::preview::State::Ready => {
                         still.clear();
                         before.clear();
+                        if let Some(h) = host {
+                            h.bar(ui, area);
+                        }
                     }
                     crate::preview::State::Failed(e) => {
                         *host = None;

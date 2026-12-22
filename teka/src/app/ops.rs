@@ -443,6 +443,20 @@ impl App {
         }
     }
 
+    /// A file or folder made by “New ▸” of the Windows menu: into the log (with undo), selected, and its name can be typed
+    /// at once.
+    pub(super) fn made_by_menu(&mut self, path: PathBuf) {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.jobs.record(crate::tr!("Створено «{}»", name), Some(Undo::Recycle(vec![path.clone()])));
+        self.select_new(path.clone());
+        let t = self.tab_mut(self.active);
+        if t.fmt.view == ViewMode::Details {
+            t.rename = Some(InlineRename { path, text: name, first: true });
+        } else {
+            self.dialog = Some(Dialog::Rename { path, text: name, first: true });
+        }
+    }
+
     pub(super) fn select_new(&mut self, path: PathBuf) {
         let tab = self.tab_mut(self.active);
         tab.selected = [path.clone()].into();

@@ -104,6 +104,12 @@ pub struct Tree {
     /// folder has been drawn — another 0.3 s, while the expanding animation changes the height of the tree.
     reveal_until: Option<std::time::Instant>,
     reveal_drawn: bool,
+    /// The keyboard cursor that has been scrolled to already.
+    sel_shown: Option<PathBuf>,
+    /// The folder being revealed was out of view: put it in the middle.
+    reveal_center: bool,
+    /// The visible part of the tree, up and down (from `frame.rs`).
+    pub view_y: (f32, f32),
     /// `reveal` and the active pane's folder in lowercase (comparing without case, as in Windows).
     reveal_lc: Option<PathBuf>,
     cur_lc: Option<PathBuf>,
@@ -665,19 +671,34 @@ impl Tree {
                 }
                 if kbd {
                     ui.painter().rect_stroke(r.rect.expand(1.0), 2.0, egui::Stroke::new(1.0_f32, crate::app::accent()), egui::StrokeKind::Inside);
-                    self.scroll_req = Some((r.rect, None));
+                    // only when the cursor has moved: asked for in every frame, this did not let the wheel scroll the
+                    // tree away from the selected folder (until 0.50.1)
+                    if self.sel_shown != self.sel {
+                        self.sel_shown = self.sel.clone();
+                        self.scroll_req = Some((r.rect, None));
+                    }
                 }
                 if scroll_here {
-                    self.scroll_req = Some((r.rect, Some(egui::Align::Center)));
+                    let (h, clip) = (r.rect.height() + ui.spacing().item_spacing.y, self.view_y);
                     if !self.reveal_drawn {
                         self.reveal_drawn = true;
+                        // A folder that is in view stays where it is: the tree used to put it in the middle at every step,
+                        // and everything jumped (0.50.1). Decided once, or the scrolling would stop half-way
+                        self.reveal_center = r.rect.bottom() < clip.0 || r.rect.top() > clip.1;
                         let soon = std::time::Instant::now() + std::time::Duration::from_millis(300);
                         self.reveal_until = Some(self.reveal_until.map_or(soon, |t| t.min(soon)));
                     }
+                    self.scroll_req = Some(if self.reveal_center {
+                        (r.rect, Some(egui::Align::Center))
+                    } else {
+                        // with room for a few rows below: its subfolders
+                        (egui::Rect::from_min_max(r.rect.min - egui::vec2(0.0, h), r.rect.max + egui::vec2(0.0, h * 3.0)), None)
+                    });
                 }
                 if r.clicked() || r.secondary_clicked() {
                     self.focus = true;
                     self.sel = Some(path.to_path_buf());
+                    self.sel_shown = self.sel.clone(); // it is under the mouse
                 }
                 // files dragged onto a folder of the tree: copy (Shift — move)
                 let ctx = ui.ctx().clone();

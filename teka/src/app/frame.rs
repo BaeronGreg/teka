@@ -42,6 +42,7 @@ impl App {
                 // of deep nodes that are hardly visible — so sideways scrolling has no bar (Shift+wheel), and the
                 // panel does not grow (0.46.7)
                 ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+                let view_y = (ui.clip_rect().top(), ui.clip_rect().bottom());
                 // a deep folder: the tree moves sideways so that its name is in view (`tree::side_shift`)
                 let width = ui.available_width();
                 let shift = ui.ctx().animate_value_with_time(egui::Id::unique("tree-shift"), self.tree.shift, 0.15);
@@ -77,11 +78,12 @@ impl App {
                         net_in_servers: self.nav.tree_net_servers,
                         layout: &self.nav.tree_layout,
                     };
+                    self.tree.view_y = view_y;
                     self.tree.ui(ui, &mut cx);
-                    if let Some((r, align)) = &self.tree.scroll_req {
+                    if let Some((r, _)) = &self.tree.scroll_req {
                         let x = r.left() - left;
-                        // the keyboard cursor moves the view only when its name is out of it
-                        if align.is_some() || x < self.tree.shift || x + 60.0 > self.tree.shift + width {
+                        // the view moves only when the name is out of it
+                        if x < self.tree.shift || x + 110.0 > self.tree.shift + width {
                             self.tree.shift = crate::tree::side_shift(x, width);
                         }
                     }
@@ -764,6 +766,7 @@ impl App {
                     nav.backup_dir = self.nav.backup_dir.clone();
                     let bg = nav.clone();
                     let prev_auto = self.nav.autostart;
+                    crate::preview::set_dark(nav.doc_dark);
                     self.nav = nav;
                     if let Err(e) = self.apply_background(ctx, bg.background, bg.autostart, bg.desktop_dbl, Some(prev_auto)) {
                         self.status(e);

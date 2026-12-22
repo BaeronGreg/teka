@@ -649,6 +649,11 @@ pub fn drives_known() -> Vec<DriveInfo> {
 }
 
 pub(super) fn drives_with(every: Option<std::time::Duration>) -> Vec<DriveInfo> {
+    #[cfg(debug_assertions)]
+    if let Some(d) = demo() {
+        let kind = |s: &str| [("Ssd", DriveKind::Ssd), ("Hdd", DriveKind::Hdd), ("Network", DriveKind::Network), ("Removable", DriveKind::Removable)].into_iter().find(|k| k.0 == s).map_or(DriveKind::Other, |k| k.1);
+        return d["drives"].as_array().into_iter().flatten().map(|v| DriveInfo { root: v[0].as_str().unwrap_or("").into(), name: v[1].as_str().unwrap_or("").into(), kind: kind(v[2].as_str().unwrap_or("")), total: v[3].as_u64().unwrap_or(0), free: v[4].as_u64().unwrap_or(0), fs: "NTFS".into() }).collect();
+    }
     let mask = unsafe { GetLogicalDrives() };
     // show the saved network drives that are not in the session too (Explorer shows them with a cross)
     let gone: std::collections::BTreeMap<char, String> =

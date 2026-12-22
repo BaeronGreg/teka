@@ -72,7 +72,23 @@ pub mod folders {
     };
 }
 
+/// Debug builds: `TEKA_DEMO=<json>` — made-up folders and drives instead of the ones of this computer, for pictures and
+/// videos meant for others: `{"folders": {"desktop": "S:\\…"}, "drives": [["S:\\\\", "name", "Ssd", total,
+/// free]]}`. A folder that is not named there is left out.
+#[cfg(debug_assertions)]
+pub fn demo() -> Option<&'static serde_json::Value> {
+    static DEMO: std::sync::OnceLock<Option<serde_json::Value>> = std::sync::OnceLock::new();
+    DEMO.get_or_init(|| serde_json::from_slice(&std::fs::read(std::env::var_os("TEKA_DEMO")?).ok()?).ok()).as_ref()
+}
+
 pub fn known_folder(id: &GUID) -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(d) = demo() {
+        use folders::*;
+        let all = [(DESKTOP, "desktop"), (DOCUMENTS, "documents"), (DOWNLOADS, "downloads"), (MUSIC, "music"), (PICTURES, "pictures"), (PROFILE, "profile"), (VIDEOS, "videos")];
+        let name = all.iter().find(|(g, _)| (g.data1, g.data2, g.data3, g.data4) == (id.data1, id.data2, id.data3, id.data4))?.1;
+        return d["folders"][name].as_str().map(PathBuf::from);
+    }
     unsafe {
         let mut p: *mut u16 = null_mut();
         let hr = SHGetKnownFolderPath(id, 0, null_mut(), &mut p);

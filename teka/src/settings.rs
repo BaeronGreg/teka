@@ -377,6 +377,7 @@ impl SettingsWin {
                 n.viewer_bg = dn.viewer_bg;
                 n.viewer_top = dn.viewer_top;
                 n.viewer_info = dn.viewer_info;
+                n.doc_dark = dn.doc_dark;
             }
             12 => {
                 n.animations = dn.animations;
@@ -1227,6 +1228,7 @@ impl SettingsWin {
                 });
                 check(ui, &mut n.viewer_top, crate::i18n::t("Вікно переглядача поверх усіх вікон"));
                 check(ui, &mut n.viewer_info, crate::i18n::t("Показувати дані файлу поверх фото (F10)"));
+                check(ui, &mut n.doc_dark, crate::i18n::t("Темні документи: Word, Excel і PDF світлим текстом на темному (D)"));
                 note(ui, crate::i18n::t("У переглядачі: B — фон, T — поверх усіх вікон, F10 — дані файлу, Ctrl+1…8 — масштаб 100…800 %, 1 — справжній розмір, 0 — вмістити."));
                 head(ui, crate::i18n::t("Документи"));
                 check(ui, &mut n.view_docs, crate::i18n::t("Подвійний клік по документу чи тексту (PDF, Office, Markdown, код…) — вбудований переглядач"));

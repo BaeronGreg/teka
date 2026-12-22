@@ -396,7 +396,16 @@ pub fn restore_placement(r: [i32; 4]) {
     if unsafe { IsWindowVisible(h as _) } == 0 {
         wp.showCmd = SW_HIDE as u32;
     }
-    unsafe { SetWindowPlacement(h as _, &wp) };
+    unsafe {
+        use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+        let dpi = GetDpiForWindow(h as _);
+        SetWindowPlacement(h as _, &wp);
+        // On a monitor with another scale the window is resized to that scale on arrival, although the saved size is
+        // already in its pixels: at 125 % Teka grew by a quarter at every start (until 0.50.1). Now it is there — once more
+        if GetDpiForWindow(h as _) != dpi {
+            SetWindowPlacement(h as _, &wp);
+        }
+    }
 }
 
 pub fn main_window() -> *mut c_void {

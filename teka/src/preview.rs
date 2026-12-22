@@ -130,10 +130,148 @@ struct Want {
     /// Open menus over the document (relative to it): the child window lies above everything egui draws, so these
     /// places are cut out of it.
     holes: Vec<[i32; 4]>,
+    /// Where the document is scrolled to, and where the window wants it.
+    scroll: Option<Scroll>,
+    go: Option<i32>,
     close: bool,
     state: State,
     /// The child window, for hiding it at once when the document is closed.
     child: isize,
+}
+
+/// Where a document is scrolled to.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Scroll {
+    pub min: i32,
+    pub max: i32,
+    pub page: i32,
+    pub pos: i32,
+}
+
+/// The scroll bar of a handler. Each program has its own one, and Word's stood in the middle of the window, by its narrow
+/// column; they are cut out, and Teka draws one of its own at the right edge (0.50.1).
+struct Bar {
+    wnd: HWND,
+    /// What it scrolls.
+    to: HWND,
+    kind: BarKind,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum BarKind {
+    Word,
+    Excel,
+    /// The PDF handler: a window of Windows Forms with an ordinary bar.
+    Forms,
+}
+
+impl Bar {
+    unsafe fn find(child: HWND) -> Option<Bar> {
+        unsafe extern "system" fn one(h: HWND, l: LPARAM) -> windows::core::BOOL {
+            unsafe {
+                let out = &mut *(l.0 as *mut Option<Bar>);
+                let class = |h: HWND| {
+                    let mut b = [0u16; 128];
+                    let n = GetClassNameW(h, &mut b).max(0) as usize;
+                    String::from_utf16_lossy(&b[..n])
+                };
+                let mut r = RECT::default();
+                let _ = GetWindowRect(h, &mut r);
+                let c = class(h);
+                if !IsWindowVisible(h).as_bool() || r.bottom - r.top <= r.right - r.left {
+                    return true.into();
+                }
+                if c == "NUIScrollbar" {
+                    let p = GetParent(h).unwrap_or_default();
+                    // the bar lies in the sheet itself, or beside it
+                    let sheet = if class(p) == "EXCEL7" { p } else { FindWindowExW(Some(p), None, windows::core::w!("EXCEL7"), None).unwrap_or_default() };
+                    *out = Some(if sheet.is_invalid() { Bar { wnd: h, to: p, kind: BarKind::Word } } else { Bar { wnd: h, to: sheet, kind: BarKind::Excel } });
+                    return false.into();
+                }
+                true.into()
+            }
+        }
+        unsafe extern "system" fn forms(h: HWND, l: LPARAM) -> windows::core::BOOL {
+            unsafe {
+                let mut b = [0u16; 32];
+                let n = GetClassNameW(h, &mut b).max(0) as usize;
+                if String::from_utf16_lossy(&b[..n]).starts_with("WindowsForms10") && GetWindowLongPtrW(h, GWL_STYLE) & WS_VSCROLL.0 as isize != 0 && IsWindowVisible(h).as_bool() {
+                    *(l.0 as *mut Option<Bar>) = Some(Bar { wnd: h, to: h, kind: BarKind::Forms });
+                    return false.into();
+                }
+                true.into()
+            }
+        }
+        let mut out: Option<Bar> = None;
+        unsafe {
+            let _ = EnumChildWindows(Some(child), Some(one), LPARAM(&mut out as *mut _ as isize));
+            if out.is_none() {
+                let _ = EnumChildWindows(Some(child), Some(forms), LPARAM(&mut out as *mut _ as isize));
+            }
+        }
+        out
+    }
+
+    unsafe fn read(&self) -> Option<Scroll> {
+        unsafe {
+            let mut s = SCROLLINFO { cbSize: std::mem::size_of::<SCROLLINFO>() as u32, fMask: SIF_ALL, ..Default::default() };
+            GetScrollInfo(self.wnd, if self.kind == BarKind::Forms { SB_VERT } else { SB_CTL }, &mut s).ok()?;
+            (s.nMax - s.nMin > s.nPage as i32).then_some(Scroll { min: s.nMin, max: s.nMax, page: s.nPage as i32, pos: s.nPos })
+        }
+    }
+
+    /// Its place in the child window: what to cut out.
+    unsafe fn place(&self, child: HWND) -> [i32; 4] {
+        unsafe {
+            let (mut r, mut c) = (RECT::default(), RECT::default());
+            let _ = GetWindowRect(self.wnd, &mut r);
+            let _ = GetWindowRect(child, &mut c);
+            if self.kind == BarKind::Forms {
+                r.left = r.right - GetSystemMetrics(SM_CXVSCROLL);
+            }
+            [r.left - c.left, r.top - c.top, r.right - c.left, r.bottom - c.top]
+        }
+    }
+
+    /// Scroll to a place; `true` — not there yet, call again.
+    unsafe fn go(&self, to: i32) -> bool {
+        let Some(s) = (unsafe { self.read() }) else { return false };
+        let send = |m: u32, w: usize, l: isize| unsafe {
+            let _ = SendMessageTimeoutW(self.to, m, WPARAM(w), LPARAM(l), SMTO_ABORTIFHUNG, 200, None);
+        };
+        // Excel and the PDF handler do not take a position. The PDF handler takes the wheel, of any length, one unit for one
+        let wheel = |d: i32| {
+            let d = (-d).clamp(-32_000, 32_000);
+            if d != 0 {
+                send(WM_MOUSEWHEEL, (((d as i16) as u16 as u32) << 16) as usize, 0);
+            }
+        };
+        match self.kind {
+            BarKind::Word => send(WM_VSCROLL, SB_THUMBTRACK.0 as usize | ((to.clamp(0, 0xFFFF) as usize) << 16), self.wnd.0 as isize),
+            BarKind::Excel => {
+                // a row is 20 units and a notch 60. Until something has scrolled it Excel lets the wheel pass by, lines and
+                // pages it always takes (1 and 4 ms each)
+                const ROW: i32 = 20;
+                let to = to.clamp(s.min, (s.max - s.page).max(s.min));
+                let left = || unsafe { self.read() }.map_or(0, |n| to - n.pos);
+                let lines = |code: [SCROLLBAR_COMMAND; 2], n: i32| {
+                    for _ in 0..n.abs() {
+                        send(WM_VSCROLL, code[(n > 0) as usize].0 as usize, self.wnd.0 as isize);
+                    }
+                };
+                if left().abs() > 4000 {
+                    wheel((left() / 60).clamp(-266, 266) * 120);
+                }
+                lines([SB_PAGEUP, SB_PAGEDOWN], (left() / s.page.max(ROW)).clamp(-20, 20));
+                if left().abs() <= s.page.max(ROW) * 2 {
+                    lines([SB_LINEUP, SB_LINEDOWN], left() / ROW);
+                }
+                return left().abs() >= ROW && left() != to - s.pos;
+            }
+            BarKind::Forms => wheel(to - s.pos),
+        }
+        false
+    }
 }
 
 /// The message by which the window thread says that `Want` has changed.
@@ -168,7 +306,7 @@ fn file_mark(path: &Path, wait: bool) -> Option<(u64, Option<std::time::SystemTi
 
 /// The picture of the document for a place of this size (pixels).
 pub fn shot(path: &Path, w: i32, h: i32, wait: bool) -> Option<Arc<Shot>> {
-    let find = |s: &Arc<Shot>| s.path == path && (s.w, s.h) == (w, h) && s.back == host_colors().0;
+    let find = |s: &Arc<Shot>| s.path == path && (s.w, s.h) == (w, h) && s.back == look_of(path);
     let s = SHOTS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|s| find(s)).cloned()?;
     (file_mark(path, wait) == Some(s.file)).then_some(s)
 }
@@ -297,7 +435,7 @@ impl PreviewHost {
             }
         }
         let ctl = Arc::new(Control {
-            want: Mutex::new(Want { rect: r, visible: true, holes: Vec::new(), close: false, state: State::Loading, child: 0 }),
+            want: Mutex::new(Want { rect: r, visible: true, holes: Vec::new(), scroll: None, go: None, close: false, state: State::Loading, child: 0 }),
             done: Mutex::new(false),
             ended: Condvar::new(),
             thread: AtomicU32::new(0),
@@ -329,6 +467,45 @@ impl PreviewHost {
 
     pub fn state(&self) -> State {
         self.ctl.lock().state.clone()
+    }
+
+    /// The scroll bar of Teka at the right edge of `area` (points).
+    pub fn bar(&mut self, ui: &mut eframe::egui::Ui, area: eframe::egui::Rect) {
+        use eframe::egui::{pos2, vec2, Rect, Sense};
+        let Some(s) = self.ctl.lock().scroll else { return };
+        let strip = Rect::from_min_max(pos2(area.right() - 14.0, area.top()), area.right_bottom()).shrink2(vec2(2.0, 2.0));
+        let r = ui.interact(strip.expand2(vec2(2.0, 0.0)), ui.scope_id().with("doc-scroll"), Sense::click_and_drag());
+        let all = (s.max - s.min).max(1) as f32;
+        let len = (strip.height() * s.page as f32 / all).max(28.0);
+        let (room, last) = ((strip.height() - len).max(1.0), (s.max - s.min - s.page).max(1) as f32);
+        let id = r.id.with("grab");
+        // while dragged the handle follows the mouse, not the document that comes after it
+        let mut top = strip.top() + room * ((s.pos - s.min) as f32 / last).clamp(0.0, 1.0);
+        if let Some(p) = r.interact_pointer_pos() {
+            if r.is_pointer_button_down_on() || r.dragged() {
+                let grab = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or_else(|| {
+                    // by the handle where it was taken; beside it — by its middle
+                    let g = if (top..top + len).contains(&p.y) { p.y - top } else { len / 2.0 };
+                    ui.data_mut(|d| d.insert_temp(id, g));
+                    g
+                });
+                top = (p.y - grab).clamp(strip.top(), strip.top() + room);
+                let to = s.min + ((top - strip.top()) / room * last).round() as i32;
+                let mut w = self.ctl.lock();
+                if w.go != Some(to) && to != s.pos {
+                    w.go = Some(to);
+                    drop(w);
+                    self.ctl.look();
+                }
+            }
+        }
+        if !r.is_pointer_button_down_on() {
+            ui.data_mut(|d| d.remove_temp::<f32>(id));
+        }
+        let v = ui.style().interact(&r);
+        let w = if r.hovered() || r.dragged() { 9.0 } else { 7.0 };
+        let handle = Rect::from_min_size(pos2(strip.right() - w, top), vec2(w, len));
+        ui.painter().rect_filled(handle, w / 2.0, if r.hovered() || r.dragged() { v.fg_stroke.color.gamma_multiply(0.75) } else { crate::theme::pal().dim.gamma_multiply(0.8) });
     }
 
     /// Whether it is time to say that the document is loading. Most are ready in 0.1–0.2 s: a spinner only flashed.
@@ -424,6 +601,57 @@ impl Drop for PreviewHost {
     }
 }
 
+/// The dark look of documents is on (`NavPrefs::doc_dark`).
+static DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The dark look could not start (Windows 10, no Direct3D 11): do not offer it.
+static NO_DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn is_dark() -> bool {
+    DARK.load(Ordering::Relaxed)
+}
+
+/// Switch the dark look; open documents change at once.
+pub fn set_dark(on: bool) {
+    if DARK.swap(on, Ordering::Relaxed) != on {
+        for c in LIVE.lock().unwrap_or_else(|e| e.into_inner()).iter().filter_map(|w| w.upgrade()) {
+            c.look();
+        }
+    }
+}
+
+/// Whether the dark look suits a document: white paper with text. Slides have colours of their own, and Markdown and
+/// HTML are dark with their handlers already.
+pub fn darkens(path: &Path) -> bool {
+    if NO_DARK.load(Ordering::Relaxed) {
+        return false;
+    }
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    matches!(ext.as_str(), "pdf" | "doc" | "docx" | "docm" | "dot" | "dotx" | "rtf" | "odt" | "xls" | "xlsx" | "xlsm" | "xlsb" | "ods" | "csv")
+}
+
+fn dark_now(path: &Path) -> bool {
+    is_dark() && darkens(path)
+}
+
+/// What a picture of the document depends on besides its file: the background of the theme and the dark look.
+fn look_of(path: &Path) -> u32 {
+    host_colors().0 | (dark_now(path) as u32) << 24
+}
+
+thread_local! {
+    /// The window whose moves the dark layer follows.
+    static FOLLOW: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+}
+
+unsafe extern "system" fn moved(_: windows::Win32::UI::Accessibility::HWINEVENTHOOK, _: u32, h: HWND, object: i32, _: i32, _: u32, _: u32) {
+    if object == 0 && h.0 as isize == FOLLOW.get() {
+        unsafe {
+            let _ = PostThreadMessageW(windows::Win32::System::Threading::GetCurrentThreadId(), LOOK, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
 /// All the open documents, for `close_all`.
 static LIVE: Mutex<Vec<std::sync::Weak<Control>>> = Mutex::new(Vec::new());
 
@@ -497,12 +725,20 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
         }
         let timer = SetTimer(None, 0, 30, None);
         let mut revealed: Option<std::time::Instant> = None;
+        // None — it did not start on this computer
+        let mut dark: Option<Option<crate::darkdoc::Dark>> = Some(None);
+        let mut hook = None;
+        let mut bar: Option<Bar> = None;
+        // nobody tells when a document has been scrolled with the wheel
+        let watch = SetTimer(None, 0, 60, None);
         let mut cut: ([i32; 4], Vec<[i32; 4]>) = ([0; 4], Vec::new());
         loop {
-            let (rect, visible, holes, close) = {
-                let w = ctl.lock();
-                (w.rect, w.visible, w.holes.clone(), w.close)
+            let (rect, visible, mut holes, close, go) = {
+                let mut w = ctl.lock();
+                let go = w.go.take();
+                (w.rect, w.visible, w.holes.clone(), w.close, go)
             };
+            let menu = !holes.is_empty();
             if close {
                 break;
             }
@@ -511,6 +747,31 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
                 now.0 = rect;
                 let _ = SetWindowPos(child, None, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], SWP_NOZORDER | SWP_NOACTIVATE);
                 let _ = handler.SetRect(&RECT { left: 0, top: 0, right: rect[2] - rect[0], bottom: rect[3] - rect[1] });
+            }
+            // the handler's own scroll bar is cut out like a menu
+            if visible {
+                if bar.as_ref().is_none_or(|b| !IsWindow(Some(b.wnd)).as_bool()) {
+                    bar = Bar::find(child);
+                }
+                if let Some(b) = &bar {
+                    if let Some(to) = go {
+                        if b.go(to) {
+                            // a newer wish of the window goes first
+                            ctl.lock().go.get_or_insert(to);
+                            ctl.look();
+                        }
+                    }
+                    let s = b.read();
+                    if s.is_some() {
+                        holes.push(b.place(child));
+                    }
+                    let mut w = ctl.lock();
+                    if w.scroll != s {
+                        w.scroll = s;
+                        drop(w);
+                        crate::win::wake();
+                    }
+                }
             }
             // without holes there is no region at all; with them it depends on the size too
             if holes != cut.1 || (!holes.is_empty() && rect != cut.0) {
@@ -553,9 +814,9 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
                 revealed = None;
                 let _ = KillTimer(None, timer);
                 let (w, h) = (rect[2] - rect[0], rect[3] - rect[1]);
-                if let (true, Some(file)) = (visible && cut.1.is_empty(), mark) {
+                if let (true, Some(file)) = (visible && !menu, mark) {
                     if let Some(px) = Curtain::pixels(child, w, h) {
-                        keep(Shot { path: path.to_path_buf(), file, back: host_colors().0, w, h, px });
+                        keep(Shot { path: path.to_path_buf(), file, back: look_of(path), w, h, px });
                     }
                 }
             }
@@ -563,7 +824,53 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
                 c.place(parent, visible.then_some(rect)); // the window may have been moved
             }
             // an open menu must not be under the curtain
-            if visible && curtain.as_mut().is_some_and(|c| !cut.1.is_empty() || c.painted(child, rect)) {
+            let mut open = visible && curtain.as_mut().is_some_and(|c| menu || c.painted(child, rect));
+            if let Some(d) = dark.as_mut() {
+                let want = dark_now(path);
+                if want && d.is_none() && visible {
+                    let id = GetCurrentThreadId();
+                    let class = host_class();
+                    let new = crate::darkdoc::Dark::new(parent, PCWSTR(class.as_ptr()), move || {
+                        let _ = PostThreadMessageW(id, LOOK, WPARAM(0), LPARAM(0));
+                    });
+                    match new {
+                        Ok(n) => {
+                            if let Some(c) = &curtain {
+                                let _ = SetWindowPos(n.wnd, Some(c.wnd), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                            }
+                            *d = Some(n);
+                            FOLLOW.set(parent.0 as isize);
+                            hook = Some(windows::Win32::UI::Accessibility::SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, None, Some(moved), std::process::id(), 0, WINEVENT_OUTOFCONTEXT));
+                        }
+                        Err(e) => {
+                            crate::trace::step(&format!("dark look failed: {e}"));
+                            NO_DARK.store(true, Ordering::Relaxed);
+                            dark = None;
+                        }
+                    }
+                } else if !want {
+                    *d = None;
+                }
+            }
+            if let Some(Some(d)) = dark.as_mut() {
+                if !visible {
+                    d.hide();
+                } else {
+                    match d.draw(rect, &cut.1, host_colors().0, crate::darkdoc::Doc::of(path)) {
+                        Ok(drawn) => {
+                            open &= drawn;
+                            if open {
+                                crate::win::dwm_flush();
+                            }
+                        }
+                        Err(e) => {
+                            crate::trace::step(&format!("dark look failed: {e}"));
+                            dark = None;
+                        }
+                    }
+                }
+            }
+            if open {
                 curtain = None;
                 revealed = Some(std::time::Instant::now()); // the timer goes on: the picture is taken a little later
                 ctl.lock().state = State::Ready;
@@ -583,7 +890,12 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
                 }
             }
         }
+        let _ = KillTimer(None, watch);
         let _dpi = crate::win::dpi_guard();
+        if let Some(h) = hook {
+            let _ = windows::Win32::UI::Accessibility::UnhookWinEvent(h);
+        }
+        drop(dark);
         drop(curtain);
         let _ = handler.Unload();
         drop(handler);
@@ -608,6 +920,25 @@ struct Curtain {
     looked: std::time::Instant,
 }
 
+/// Put a popup right above its owner. Windows puts a new popup above everything, also when the owner lies behind the window
+/// of another program: the document was seen over that window, and its frame was behind (0.50.1).
+pub(crate) unsafe fn above_owner(wnd: HWND, owner: HWND) {
+    unsafe {
+        let top = |h: HWND| GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOPMOST.0 as isize != 0;
+        let mut prev = GetWindow(owner, GW_HWNDPREV).ok();
+        while let Some(p) = prev.filter(|p| *p == wnd) {
+            prev = GetWindow(p, GW_HWNDPREV).ok();
+        }
+        let after = match prev {
+            // the owner is the first of the ordinary windows
+            Some(p) if top(p) && !top(owner) => HWND_NOTOPMOST,
+            Some(p) => p,
+            None => HWND_TOP,
+        };
+        let _ = SetWindowPos(wnd, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+}
+
 impl Curtain {
     const W: i32 = 128;
     const H: i32 = 96;
@@ -619,6 +950,7 @@ impl Curtain {
             let w = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT, PCWSTR(cls.as_ptr()), PCWSTR::null(), WS_POPUP | WS_DISABLED, 0, 0, 0, 0, Some(owner), None, None, None).unwrap_or_default();
             // appears and disappears at once, without the animation of Windows
             crate::win::no_transitions(w.0);
+            above_owner(w, owner);
             w
         };
         Curtain { wnd, drawn: None, known: false, said: false, from: now, last: Vec::new(), same: 0, looked: now }
@@ -857,7 +1189,8 @@ unsafe fn load(ctl: &Control, parent: HWND, path: &Path) -> Result<(HWND, IPrevi
         let handler: IPreviewHandler = unk.cast().map_err(|e| e.message())?;
         // background and text colour to match the theme (for handlers that support it)
         if let Ok(v) = unk.cast::<IPreviewHandlerVisuals>() {
-            let (bg, fg) = host_colors();
+            // under the dark layer everything is turned over
+            let (bg, fg) = if dark_now(path) { (0xFF_FFFF, 0) } else { host_colors() };
             let _ = v.SetBackgroundColor(COLORREF(bg));
             let _ = v.SetTextColor(COLORREF(fg));
         }

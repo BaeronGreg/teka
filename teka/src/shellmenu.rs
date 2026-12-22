@@ -22,7 +22,10 @@ use crate::ctxmenu::MI;
 use crate::win::wide;
 
 const FIRST_ID: u32 = 1;
-const LAST_ID: u32 = 0x7FFF;
+const LAST_ID: u32 = 0x6FFF;
+/// The ids of “New ▸” in the menu of files.
+const NEW_ID: u32 = 0x7000;
+const NEW_LAST: u32 = 0x7FFF;
 /// Teka's items get IDs starting from this number.
 const TEKA_ID: u32 = 0x8000;
 const CMF_CANRENAME: u32 = 0x10;
@@ -35,6 +38,8 @@ pub enum Picked {
     Nothing,
     /// The shell itself carried out the command.
     Invoked,
+    /// “New ▸” made this file or folder (0.50.1).
+    Created(PathBuf),
     /// “Delete” / “Rename” from the Windows menu — Teka carries them out itself (with the log and renaming in the
     /// list).
     Delete,
@@ -94,6 +99,45 @@ unsafe fn context_menu(hwnd: HWND, files: &[PathBuf], background: Option<&Path>)
 struct MsgTarget {
     cm2: Option<IContextMenu2>,
     cm3: Option<IContextMenu3>,
+    /// “New ▸” in the menu of files: its own object and the handle of its submenu.
+    new: Option<(IContextMenu3, isize)>,
+}
+
+/// The “New ▸” of Windows for a folder, put at the end of `menu`; Windows itself offers it only on an empty place, and in
+/// a full folder there is none (0.50.1). Its kinds of files come from the registry and from Store apps (Notepad), so an
+/// own list would miss some.
+unsafe fn add_new_menu(menu: *mut c_void, dir: &Path) -> Option<(IContextMenu, isize)> {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::System::Registry::HKEY;
+    use windows::Win32::UI::Shell::IShellExtInit;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AppendMenuW, DeleteMenu, GetMenuItemCount, GetSubMenu, MF_BYPOSITION};
+    const NEW_MENU: windows::core::GUID = windows::core::GUID::from_u128(0xD969A300_E7FF_11D0_A93B_00A0C90F2719);
+    let pidl = Pidl::new(dir)?;
+    let init: IShellExtInit = CoCreateInstance(&NEW_MENU, None, CLSCTX_INPROC_SERVER).ok()?;
+    init.Initialize(Some(pidl.0 as *const ITEMIDLIST), None, Some(HKEY::default())).ok()?;
+    let cm: IContextMenu = init.cast().ok()?;
+    let before = GetMenuItemCount(menu as _).max(0);
+    if before > 0 {
+        AppendMenuW(menu as _, 0x800, 0, null());
+    }
+    let at = GetMenuItemCount(menu as _).max(0);
+    let ok = cm.QueryContextMenu(HMENU(menu as _), at as u32, NEW_ID, NEW_LAST, CMF_NORMAL).is_ok();
+    let sub = GetSubMenu(menu as _, at) as isize;
+    if !ok || sub == 0 {
+        while GetMenuItemCount(menu as _) > before {
+            DeleteMenu(menu as _, before as u32, MF_BYPOSITION);
+        }
+        return None;
+    }
+    Some((cm, sub))
+}
+
+/// The names in a folder — to see what a command of the menu has made there. Not for the network: it may be slow.
+fn names_in(dir: &Path) -> Option<std::collections::HashSet<std::ffi::OsString>> {
+    if crate::win::is_net_path(dir) {
+        return None;
+    }
+    Some(std::fs::read_dir(dir).ok()?.flatten().map(|e| e.file_name()).collect())
 }
 
 unsafe extern "system" fn subclass_proc(hwnd: *mut c_void, msg: u32, wp: usize, lp: isize, _id: usize, data: usize) -> isize {
@@ -104,6 +148,21 @@ unsafe extern "system" fn subclass_proc(hwnd: *mut c_void, msg: u32, wp: usize, 
     const WM_MENUCHAR: u32 = 0x120;
     if matches!(msg, WM_DRAWITEM | WM_MEASUREITEM | WM_INITMENUPOPUP | WM_MENUCHAR) {
         let t = &*(data as *const MsgTarget);
+        if let Some((cm, sub)) = &t.new {
+            // whose message it is: by the menu, or by the id of the item (the third number of both structures)
+            let own = match msg {
+                WM_INITMENUPOPUP => wp as isize == *sub,
+                WM_MENUCHAR => lp == *sub,
+                _ => (NEW_ID..=NEW_LAST).contains(&*(lp as *const u32).add(2)),
+            };
+            if own {
+                let mut res = LRESULT(0);
+                return match cm.HandleMenuMsg2(msg, WPARAM(wp), LPARAM(lp), Some(&mut res)) {
+                    Ok(()) => res.0,
+                    Err(_) => DefSubclassProc(hwnd as _, msg, wp, lp),
+                };
+            }
+        }
         if let Some(cm3) = &t.cm3 {
             let mut res = LRESULT(0);
             if cm3.HandleMenuMsg2(msg, WPARAM(wp), LPARAM(lp), Some(&mut res)).is_ok() {
@@ -315,7 +374,8 @@ fn rgba_bitmap(px: &(usize, usize, Vec<u8>)) -> *mut c_void {
 /// `files` is empty and `background` is None — only Teka's items.
 /// `extended` — the extended Windows menu (like Shift+right click in Explorer).
 /// `intercept` — “Delete”/“Rename” are returned to Teka instead of being carried out by the shell.
-pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, intercept: bool, extra: Vec<MI>) -> Result<Picked, String> {
+/// `new_in` — the folder for “New ▸” in the menu of files.
+pub fn show(files: &[PathBuf], background: Option<&Path>, new_in: Option<&Path>, extended: bool, intercept: bool, extra: Vec<MI>) -> Result<Picked, String> {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
     use windows_sys::Win32::UI::Shell::{RemoveWindowSubclass, SetWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -365,6 +425,7 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
             }
             insert(menu as _, at as u32, group, &mut acts);
         }
+        let new = new_in.and_then(|d| add_new_menu(menu as _, d));
         if !extra.is_empty() {
             if GetMenuItemCount(menu) > 0 {
                 AppendMenuW(menu, 0x800, 0, null());
@@ -378,9 +439,10 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
         let target = Box::new(MsgTarget {
             cm2: cm.as_ref().and_then(|c| c.cast().ok()),
             cm3: cm.as_ref().and_then(|c| c.cast().ok()),
+            new: new.as_ref().and_then(|(c, sub)| Some((c.cast().ok()?, *sub))),
         });
         let tptr = &*target as *const MsgTarget as usize;
-        let subclassed = cm.is_some() && SetWindowSubclass(raw_hwnd as _, Some(subclass_proc), 0x7E4A, tptr) != 0;
+        let subclassed = (cm.is_some() || new.is_some()) && SetWindowSubclass(raw_hwnd as _, Some(subclass_proc), 0x7E4A, tptr) != 0;
         let mut pt = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
         GetCursorPos(&mut pt);
         // TPM_RETURNCMD (0x100) | TPM_RIGHTBUTTON (0x2)
@@ -394,8 +456,10 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
             if i < acts.len() {
                 result = Ok(Picked::Teka(acts.swap_remove(i)));
             }
-        } else if let (true, Some(cm)) = (cmd >= FIRST_ID, &cm) {
-            let id = (cmd - FIRST_ID) as usize;
+        } else if let (true, Some(cm)) = (cmd >= FIRST_ID, if cmd >= NEW_ID { new.as_ref().map(|n| &n.0) } else { cm.as_ref() }) {
+            let id = (cmd - if cmd >= NEW_ID { NEW_ID } else { FIRST_ID }) as usize;
+            // the folder a new file may appear in
+            let made_in = if cmd >= NEW_ID { new_in } else { background };
             let mut buf = [0u16; 128];
             let verb = if cm.GetCommandString(id, GCS_VERBW, None, PSTR(buf.as_mut_ptr() as *mut u8), buf.len() as u32).is_ok() {
                 let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
@@ -429,10 +493,20 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, extended: bool, interc
                         ptInvoke: POINT { x: pt.x, y: pt.y },
                         ..Default::default()
                     };
+                    let before = made_in.and_then(names_in);
                     match cm.InvokeCommand(&info as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO) {
                         // 0x800704C7 — cancelled by the user
                         Err(e) if e.code().0 != 0x8007_04C7_u32 as i32 => Err(format!("Команду меню не виконано (0x{:08X})", e.code().0 as u32)),
-                        _ => Ok(Picked::Invoked),
+                        _ => {
+                            let mut fresh: Vec<_> = match (&before, made_in.and_then(names_in)) {
+                                (Some(b), Some(now)) => now.into_iter().filter(|n| !b.contains(n)).collect(),
+                                _ => Vec::new(),
+                            };
+                            match (fresh.pop(), fresh.is_empty(), made_in) {
+                                (Some(n), true, Some(d)) => Ok(Picked::Created(d.join(n))),
+                                _ => Ok(Picked::Invoked),
+                            }
+                        }
                     }
                 }
             };
@@ -702,6 +776,48 @@ unsafe fn query_once(files: &[PathBuf], background: Option<&Path>) -> i32 {
 #[cfg(test)]
 mod timing {
     use super::*;
+
+    /// “New ▸” for a folder comes as one submenu, and quickly.
+    #[test]
+    fn new_menu_is_there() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, GetMenuItemCount};
+        crate::win::com_init();
+        unsafe {
+            let menu = CreatePopupMenu();
+            let t = std::time::Instant::now();
+            let new = add_new_menu(menu as _, &std::env::temp_dir());
+            println!("{:?}", t.elapsed());
+            assert_eq!(GetMenuItemCount(menu), 1);
+            assert!(new.is_some());
+            DestroyMenu(menu);
+        }
+    }
+
+    /// The Windows menu of an empty place of a folder: `TEKA_BG="C:\\a;D:\\b" cargo test bg_menu -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn bg_menu() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, GetMenuItemCount, GetMenuStringW, GetSubMenu, MF_BYPOSITION};
+        crate::win::com_init();
+        for d in std::env::var("TEKA_BG").unwrap_or_default().split(';') {
+            unsafe {
+                let menu = CreatePopupMenu();
+                match context_menu(HWND(null_mut()), &[], Some(Path::new(d))) {
+                    Ok(c) => {
+                        let r = c.QueryContextMenu(HMENU(menu as _), 0, FIRST_ID, LAST_ID, CMF_EXPLORE | CMF_CANRENAME);
+                        println!("{d}: {r:?}");
+                        for i in 0..GetMenuItemCount(menu) {
+                            let mut t = [0u16; 128];
+                            let n = GetMenuStringW(menu, i as u32, t.as_mut_ptr(), 128, MF_BYPOSITION) as usize;
+                            println!("   {} sub {}", String::from_utf16_lossy(&t[..n]), !GetSubMenu(menu, i).is_null());
+                        }
+                    }
+                    Err(e) => println!("{d}: {e:?}"),
+                }
+                DestroyMenu(menu);
+            }
+        }
+    }
 
     /// Archivers' drop handlers load and fill a menu without errors; which ones exist depends on the PC.
     #[test]

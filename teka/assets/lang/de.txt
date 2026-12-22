@@ -775,6 +775,12 @@ uk: Дані файла поверх фото
 de: Dateiinfo über dem Foto
 uk: Шістнадцятковий перегляд
 de: Hex-Ansicht
+uk: Темний документ
+de: Dunkles Dokument
+
+uk: Темні документи: Word, Excel і PDF світлим текстом на темному (D)
+de: Dunkle Dokumente: Word, Excel und PDF mit hellem Text auf dunklem Grund (D)
+
 uk: Поверх усіх вікон
 de: Immer im Vordergrund
 uk: Інтервал:
@@ -4612,3 +4618,6 @@ uk: Щоб зміна подіяла, натисніть «Застосуват�
 de: Klicken Sie auf „Übernehmen“ und starten Sie Teka neu, damit die Änderung wirkt.
 uk: Вивід вікна
 de: Fensterausgabe
+
+uk: Створено «{}»
+de: Erstellt: „{}“

@@ -13,6 +13,7 @@ mod shellwin;
 mod copier;
 mod copywin;
 mod crashlog;
+mod darkdoc;
 mod ctxmenu;
 mod docview;
 mod dupes;
