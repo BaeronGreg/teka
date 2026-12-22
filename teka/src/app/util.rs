@@ -37,6 +37,35 @@ pub fn check(on: bool, s: &str) -> String {
     format!("{} {s}", if on { "☑" } else { "☐" })
 }
 
+/// The program and its arguments for a console in a folder. The folder is named in the arguments: Windows starts programs
+/// with administrator rights in System32 whatever folder they are given. `cd` refuses “\\server\share”, `pushd` takes it
+/// (and gives it a letter while the console is open).
+pub fn shell_command(ps: bool, dir: &Path) -> (&'static str, String) {
+    let d = dir.to_string_lossy();
+    if ps {
+        ("powershell.exe", format!("-NoExit -Command Set-Location -LiteralPath '{}'", d.replace('\'', "''")))
+    } else {
+        ("cmd.exe", format!("/K {} \"{d}\"", if d.starts_with(r"\\") { "pushd" } else { "cd /d" }))
+    }
+}
+
+#[test]
+fn consoles_open_in_the_folder() {
+    assert_eq!(shell_command(false, Path::new(r"C:\a b")), ("cmd.exe", r#"/K cd /d "C:\a b""#.into()));
+    assert_eq!(shell_command(false, Path::new(r"\\srv\x")).1, r#"/K pushd "\\srv\x""#);
+    assert!(shell_command(true, Path::new(r"C:\it's")).1.ends_with(r"'C:\it''s'"));
+    assert_eq!(win::net_address(Path::new(r"C:\x")), Path::new(r"C:\x"));
+}
+
+/// Focus a field and select its text, so that typing replaces it.
+pub fn select_all(ui: &Ui, r: &egui::Response, text: &str) {
+    r.request_focus();
+    let mut t = egui::text_edit::TextEditState::load(ui.ctx(), r.id).unwrap_or_default();
+    let end = egui::text::CCursor::new(text.chars().count());
+    t.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), end)));
+    t.store(ui.ctx(), r.id);
+}
+
 /// Fixed keys (the rest are in keys::COMMANDS and can be reassigned in the settings).
 pub(super) const HOTKEYS: &[(&str, &str)] = &[
     ("Enter", "Відкрити"),
@@ -300,4 +329,18 @@ pub fn spring_key(x: impl std::hash::Hash) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     x.hash(&mut h);
     h.finish()
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    /// The names of shortcuts are translated where they are shown, so no test of the code sees that one is missing (#15).
+    /// The other languages have the same lines as English (`languages_match_english`).
+    #[test]
+    fn shortcuts_are_translated() {
+        let en = crate::i18n::built_in("en").replace("\r\n", "\n");
+        let names = crate::keys::COMMANDS.iter().map(|c| c.1).chain(super::HOTKEYS.iter().flat_map(|h| [h.0, h.1]));
+        for n in names.filter(|n| n.chars().any(|c| ('\u{400}'..='\u{4FF}').contains(&c))) {
+            assert!(en.contains(&format!("uk: {n}\n")), "no translation: {n}");
+        }
+    }
 }

@@ -591,7 +591,18 @@ impl Drop for Hotkey {
 
 const WIN_E_KEY: &str = r"Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
 
+/// Registry keys of a copy for tests: what belongs to Windows (`Classes`, `Run`) goes into a branch of its own, so that the
+/// real code of autostart and of the Explorer replacement can be tried out.
+fn sandbox(key: &str) -> std::borrow::Cow<'_, str> {
+    #[cfg(debug_assertions)]
+    if crate::testapi::enabled() && [r"Software\Classes", r"Software\Microsoft\Windows\CurrentVersion\Run"].iter().any(|p| key.starts_with(p)) {
+        return format!(r"Software\TekaTest\Sandbox\{key}").into();
+    }
+    key.into()
+}
+
 pub(crate) fn reg_set(key: &str, name: Option<&str>, val: &str) -> Result<(), String> {
+    let key = &*sandbox(key);
     use windows_sys::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
     let v = wide(val);
     let n = name.map(wide);
@@ -613,6 +624,7 @@ pub(crate) fn reg_set(key: &str, name: Option<&str>, val: &str) -> Result<(), St
 }
 
 pub(crate) fn reg_set_dword(key: &str, name: &str, val: u32) -> Result<(), String> {
+    let key = &*sandbox(key);
     use windows_sys::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD};
     let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr(), REG_DWORD, &val as *const u32 as *const c_void, 4) };
     if r == 0 {
@@ -627,6 +639,7 @@ fn reg_get_default(key: &str) -> Option<String> {
 }
 
 pub(crate) fn reg_get(key: &str, name: Option<&str>) -> Option<String> {
+    let key = &*sandbox(key);
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
     let mut buf = vec![0u16; 1024];
     let mut size = (buf.len() * 2) as u32;
@@ -636,6 +649,7 @@ pub(crate) fn reg_get(key: &str, name: Option<&str>) -> Option<String> {
 }
 
 pub(crate) fn reg_delete_tree(key: &str) {
+    let key = &*sandbox(key);
     use windows_sys::Win32::System::Registry::{RegDeleteTreeW, HKEY_CURRENT_USER};
     unsafe {
         RegDeleteTreeW(HKEY_CURRENT_USER, wide(key).as_ptr());
@@ -647,6 +661,7 @@ fn reg_delete_default(key: &str) {
 }
 
 pub(crate) fn reg_delete_value(key: &str, name: Option<&str>) {
+    let key = &*sandbox(key);
     use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, HKEY_CURRENT_USER};
     let n = name.map(wide);
     unsafe {

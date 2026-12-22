@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.52** (2026-12-22). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.52.1** (2026-12-22). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -53,6 +53,7 @@ Secure erase and wiping free space, password-encrypted backups (if needed).
 
 ## History of completed plans
 - 0.52: assistants may change files if the user allows it (`change.rs`, `app/asks.rs`); translations made by users (`langfiles.rs`); keys beside the synchronization window, image conversion, an MCP server in debug builds for testing.
+- 0.52.1: the installer and the first start offer compatible window output; buttons below the list of keys; the tree does not fly past the open folder; consoles open in network folders.
 - 0.51: commands for other programs and the MCP server (`remote.rs`), more picture formats, the viewer on the monitor used last, one look for scroll bars, no Ukrainian texts left in other languages.
 - 0.50: archives without other programs and much faster, documents in a thread of their own, dark documents, safer synchronization.
 - 0.49: theme editor and background photos, right-button dragging, Everything without es.exe, “Compatible window output”.

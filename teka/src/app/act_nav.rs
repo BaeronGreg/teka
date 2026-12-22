@@ -31,7 +31,7 @@ impl App {
                 let s = match crate::pane::resolve_alias(s, &self.nav.aliases, &crate::pane::builtin_aliases()) {
                     Some(p) => p.to_string_lossy().into_owned(),
                     None if s.starts_with('/') && !s.starts_with("//") => {
-                        self.status(crate::tr!("Невідомий псевдонім «{s}» (свої — Налаштування → Псевдоніми тек)", s));
+                        self.status(crate::tr!("Невідомий псевдонім «{s}» (свої — Налаштування → Запуск і навігація → Псевдоніми тек)", s));
                         return None;
                     }
                     None => win::expand_env(s),

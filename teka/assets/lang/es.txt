@@ -1133,8 +1133,8 @@ uk: Назва колекції:
 es: Nombre de la colección:
 uk: Шаблон (кілька — через «;»), напр. *.jpg;*.png або звіт*
 es: Patrón (varios — separados por «;»), p. ej. *.jpg;*.png o informe*
-uk: Змінити клавіші: Налаштування → Клавіші
-es: Cambiar atajos: Configuración → Teclas
+uk: Змінити клавіші: Налаштування → Панелі інструментів → Клавіші
+es: Cambiar atajos: Configuración → Barras de herramientas → Teclas
 uk: Встановлена версія
 es: Versión instalada
 uk: Портативна версія
@@ -1225,8 +1225,8 @@ uk: Відкрийте теку призначення в іншій панел�
 es: Abra la carpeta de destino en el otro panel
 uk: Невірна адреса: ftp://, sftp://, dav:// або davs://користувач@сервер/тека
 es: Dirección no válida: ftp://, sftp://, dav:// o davs://usuario@servidor/carpeta
-uk: Невідомий псевдонім «{s}» (свої — Налаштування → Псевдоніми тек)
-es: Alias desconocido «{s}» (propios — Configuración → Alias de carpetas)
+uk: Невідомий псевдонім «{s}» (свої — Налаштування → Запуск і навігація → Псевдоніми тек)
+es: Alias desconocido «{s}» (propios — Configuración → Inicio y navegación → Alias de carpetas)
 uk: цей пк
 es: este equipo
 uk: Шлях не знайдено: {s}
@@ -1927,8 +1927,8 @@ uk: Не вдалося стежити за кліками по робочому
 es: No se pudieron vigilar los clics en el escritorio
 uk: Ласкаво просимо до «Теки»
 es: Bienvenido a Teka
-uk: Кілька налаштувань інтеграції з Windows. Їх можна змінити будь-коли: Налаштування → Запуск і навігація → Система.
-es: Algunos ajustes de integración con Windows. Puede cambiarlos en cualquier momento: Configuración → Inicio y navegación → Sistema.
+uk: Кілька налаштувань інтеграції з Windows. Їх можна змінити будь-коли: Налаштування → Система → Windows і фоновий режим.
+es: Algunos ajustes de integración con Windows. Puede cambiarlos en cualquier momento: Configuración → Sistema → Windows y modo en segundo plano.
 uk: Заміна Провідника
 es: Sustituir el Explorador de archivos
 uk: Теки й диски (подвійним кліком, з меню «Пуск») і Win+E відкриватимуться в «Теці». Лише для вашого користувача, вимикається повністю.
@@ -2575,8 +2575,8 @@ uk: Ярлик на робочому столі
 es: Acceso directo en el escritorio
 uk: Тримати «Теку» у фоні: значок біля годинника, закриття вікна лише ховає її
 es: Mantener Teka en segundo plano: un icono junto al reloj; cerrar la ventana solo la oculta
-uk: Значок «Теки» з'являється в області сповіщень панелі задач. Клік по ньому показує вікно, правий клік — меню з пунктом «Вийти», який закриває «Теку» остаточно.\nПотім це можна змінити: «Налаштування → Система → Фоновий режим».
-es: El icono de Teka aparece en el área de notificación de la barra de tareas. Al hacer clic se muestra la ventana; el clic derecho abre un menú con «Salir», que cierra Teka por completo.\nPuede cambiarlo más tarde: «Configuración → Sistema → Modo en segundo plano».
+uk: Значок «Теки» з'являється в області сповіщень панелі задач. Клік по ньому показує вікно, правий клік — меню з пунктом «Вийти», який закриває «Теку» остаточно.\nПотім це можна змінити: «Налаштування → Система → Windows і фоновий режим».
+es: El icono de Teka aparece en el área de notificación de la barra de tareas. Al hacer clic se muestra la ventana; el clic derecho abre un menú con «Salir», que cierra Teka por completo.\nPuede cambiarlo más tarde: «Configuración → Sistema → Windows y modo en segundo plano».
 uk: Запускати разом з Windows (згорнутою у фон)
 es: Iniciar con Windows (minimizado en segundo plano)
 uk: Встановити
@@ -3079,10 +3079,6 @@ uk: Діє для копіювання й переміщення «Теки» (F
 es: Se aplica a copiar y mover en Teka (F5/F6, arrastrar y soltar, pegar). Deshacer con Ctrl+Z.
 uk: Знімати атрибут «лише читання» з копій (напр. файлів з CD/DVD)
 es: Quitar el atributo «solo lectura» de las copias (p. ej. archivos de CD/DVD)
-uk: Клік по поєднанню — натисніть нове (Esc — скасувати).
-es: Haga clic en una combinación y pulse una nueva (Esc cancela).
-uk: Усі типові
-es: Todos predeterminados
 uk: Пошук команди
 es: Buscar comandos
 uk: Це поєднання вже має інша команда — спрацює та, що вище в списку
@@ -3984,8 +3980,8 @@ es: Calcular el tamaño de una carpeta al mantener el puntero sobre ella
 uk: Архів захищено паролем — відкрийте його в архіваторі
 es: El archivo está protegido con contraseña: ábralo en un compresor
 
-uk: Не вдалося запустити «{}» — перевірте «Налаштування → Видалення й архіви»
-es: No se pudo iniciar «{}»: compruebe Configuración → Eliminación y archivos comprimidos
+uk: Не вдалося запустити «{}» — перевірте «Налаштування → Операції з файлами → Видалення й архіви»
+es: No se pudo iniciar «{}»: compruebe Configuración → Operaciones con archivos → Eliminación y archivos comprimidos
 
 uk: Відкривати в «Теці» як теку: файли видно й можна переглянути, нічого не розпаковуючи
 es: Abrir en Teka como carpeta: ver los archivos sin extraer nada
@@ -4980,3 +4976,30 @@ es: Este permiso es solo de lectura: archivos abiertos y seleccionados, contenid
 
 uk: Кошик не прийняв: {n}. Назавжди нічого не видалено.
 es: La Papelera no aceptó: {n}. No se eliminó nada definitivamente.
+
+uk: Вікно мерехтить чи блимає? Увімкнути сумісний вивід вікна
+es: ¿La ventana parpadea? Activar la salida de ventana compatible
+
+uk: Обходить налаштування драйвера відеокарти, через які вікно може мерехтіти (G-SYNC, примусова вертикальна синхронізація).\nПотім це можна змінити: «Налаштування → Інтерфейс → Анімації й розташування».
+es: Evita los ajustes del controlador gráfico que pueden hacer parpadear la ventana (G-SYNC, sincronización vertical forzada).\nPuede cambiarlo después: Configuración → Interfaz → Animaciones y diseño.
+
+uk: Ставте галочку, лише якщо бачите мерехтіння. Після «Готово» «Тека» перезапуститься.
+es: Márquelo solo si ve parpadeos. Después de «Listo», Teka se reiniciará.
+
+uk: Клацніть команду, а потім кнопку під списком. Клік по самому поєднанню — одразу натиснути нове (Esc — скасувати).
+es: Haga clic en un comando y luego en un botón bajo la lista. Al hacer clic en la propia combinación puede pulsar una nueva al momento (Esc cancela).
+
+uk: Змінити
+es: Cambiar
+
+uk: За замовчуванням
+es: Predeterminado
+
+uk: Усі за замовчуванням
+es: Todo predeterminado
+
+uk: Клацніть команду у списку
+es: Haga clic en un comando de la lista
+
+uk: Так уже є
+es: Ya está así

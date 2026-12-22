@@ -29,7 +29,7 @@ app/chrome.rs: ▶ Продовжити
 app/chrome.rs: ★ Додати поточну теку
 app/chrome.rs: ⛶ Відкрити вікно копіювання
 app/chrome.rs: ✕ Скасувати
-app/dialogs.rs: Тека 0.52
+app/dialogs.rs: Тека 0.52.1
 app/dialogs.rs: ↺ Перевірити ще раз
 app/dialogs.rs: ↺ Повторити
 app/menubar.rs: PowerShell тут
@@ -916,6 +916,9 @@ settings/basic.rs: раз на 3 дні
 settings/basic.rs: щодня
 settings/basic.rs: щомісяця
 settings/basic.rs: щотижня
+settings/basic.rs: ↺ За замовчуванням
+settings/basic.rs: ✏ Змінити
+settings/basic.rs: ✕ Без клавіші
 settings/extra.rs: Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама.
 settings/extra.rs: Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює.
 settings/reorder.rs: ⏴ Лівіше

@@ -300,6 +300,19 @@ fn remembered(letter: char) -> Option<String> {
     (r == 0 && !s.is_empty()).then_some(s)
 }
 
+/// A folder on a network drive by its address: “Z:\x” → “\\server\share\x”; any other path is given back as it is. For
+/// processes with administrator rights: they do not see the letters connected by the user.
+pub fn net_address(p: &Path) -> PathBuf {
+    use windows_sys::Win32::NetworkManagement::WNet::WNetGetConnectionW;
+    let s = p.to_string_lossy();
+    let mut c = s.chars();
+    let (Some(l), Some(':')) = (c.next().filter(char::is_ascii_alphabetic), c.next()) else { return p.to_path_buf() };
+    let (mut buf, mut len) = ([0u16; 1024], 1024u32);
+    let r = unsafe { WNetGetConnectionW(wide(&format!("{l}:")).as_ptr(), buf.as_mut_ptr(), &mut len) };
+    let to = if r == 0 { from_wide(&buf) } else { UNCONNECTED.lock().unwrap().get(&l.to_ascii_uppercase()).cloned().unwrap_or_default() };
+    if to.is_empty() { p.to_path_buf() } else { PathBuf::from(format!("{}{}", to.trim_end_matches('\\'), c.as_str())) }
+}
+
 /// Whether `letter` is a network drive: connected or only saved.
 fn is_net_letter(letter: char) -> bool {
     match unsafe { GetDriveTypeW(wide(&format!("{letter}:\\")).as_ptr()) } {

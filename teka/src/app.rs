@@ -438,6 +438,11 @@ impl eframe::App for App {
         let ctx = &root.ctx().clone();
         // an in-process preview handler may have changed the thread's DPI mode — restore it
         win::keep_dpi();
+        // panels open by egui's own time: the same as the one of folders (until 0.52.1 the setting did not reach them)
+        let time = if self.nav.animations { self.nav.anim_ms as f32 / 1000.0 } else { egui::Style::default().animation_time };
+        if (ctx.global_style().animation_time - time).abs() > 0.001 {
+            ctx.all_styles_mut(|s| s.animation_time = time);
+        }
         // at the end of the frame (and on an early return) — open the links of this frame ourselves
         let _links = OpenLinks(ctx.clone());
         #[cfg(debug_assertions)]

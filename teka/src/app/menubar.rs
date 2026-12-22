@@ -767,7 +767,7 @@ impl App {
                     if tg && toggle(ui, self.linked && self.dual, "link", link_tip) {
                         a.push(Action::ToggleLink);
                     }
-                    if tg && toggle(ui, self.dual, "columns-2", "Дві панелі") {
+                    if tg && toggle(ui, self.dual, "columns-2", "Дві панелі") && !self.dual {
                         a.push(Action::ToggleDual);
                     }
                     if tg && toggle(ui, !self.dual, "square", "Одна панель") && self.dual {

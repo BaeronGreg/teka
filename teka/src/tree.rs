@@ -94,6 +94,8 @@ pub struct Tree {
     /// Of the rows in view in this frame: the left edge of the leftmost one; whether the current folder is among them.
     pub left_x: f32,
     pub cur_seen: bool,
+    /// The left edge of the row of the open folder, when it is in view.
+    pub cur_x: Option<f32>,
     /// The width the rows in view need for their whole names (the last frame).
     pub wide: f32,
     /// The user has moved the tree sideways: it stays there until the pane goes to another folder.
@@ -503,7 +505,7 @@ impl Tree {
         self.was_pc = is_pc;
         // the previous frame's list of nodes is needed for the collapsing above — clear it only now
         self.visible.0.clear();
-        (self.left_x, self.cur_seen) = (f32::MAX, false);
+        (self.left_x, self.cur_seen, self.cur_x) = (f32::MAX, false, None);
         self.poll_fresh();
         self.closing = std::mem::take(&mut self.collapse_all);
         let closing = self.closing;
@@ -783,6 +785,9 @@ impl Tree {
                 if r.rect.bottom() > self.view_y.0 && r.rect.top() < self.view_y.1 {
                     self.left_x = self.left_x.min(r.rect.left());
                     self.cur_seen |= cur || self.sel.as_deref() == Some(path);
+                    if cur {
+                        self.cur_x = Some(r.rect.left());
+                    }
                 }
                 // a click on the icon — expand/collapse the branch (the state changes after the header, otherwise it
                 // is overwritten)

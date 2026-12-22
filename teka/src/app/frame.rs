@@ -100,8 +100,10 @@ impl App {
                     if rows > view || (self.tree.wide - width >= 2.0 && rows + crate::theme::BAR_ROOM > view) {
                         ui.add_space(crate::theme::BAR_ROOM);
                     }
-                    if let Some((r, _)) = &self.tree.scroll_req {
-                        let x = r.left() - left;
+                    // the open folder is in view: its name too. The jump to it alone was not enough: the rows of that frame
+                    // are still the old ones, and with a slow disk the way sideways ended half-way (until 0.52.1)
+                    let to = self.tree.scroll_req.as_ref().map(|r| r.0.left()).or(self.tree.cur_x.filter(|_| !self.tree.by_hand));
+                    if let Some(x) = to.map(|x| x - left) {
                         // the view moves only when the name is out of it
                         if x < self.tree.shift || x + 110.0 > self.tree.shift + width {
                             self.tree.shift = crate::tree::side_shift(x, width);
@@ -120,9 +122,15 @@ impl App {
                 // scrolling to a node — here, in the vertical area (see `Tree::scroll_req`)
                 if let Some((r, align)) = self.tree.scroll_req.take() {
                     // far away — at once: rushing past thousands of rows only flickers
-                    let far = r.top() < view_y.0 - (view_y.1 - view_y.0) || r.bottom() > view_y.1 + (view_y.1 - view_y.0);
-                    let way = if far { egui::style::ScrollAnimation::none() } else { ui.style().scroll_animation };
-                    ui.scroll_to_rect_animation(r, align, way);
+                    let (h, mid) = (view_y.1 - view_y.0, (view_y.0 + view_y.1) / 2.0);
+                    if r.top() < view_y.0 - h || r.bottom() > view_y.1 + h {
+                        // Not through egui: a jump without animation reaches its offset only in the next frame, whose rows
+                        // still stand at the old place, so a request in two frames running was added up and the tree flew
+                        // past the folder (until 0.52.1)
+                        self.tree.shift_y = r.center().y - mid;
+                    } else {
+                        ui.scroll_to_rect(r, align);
+                    }
                 }
                 width
                 });

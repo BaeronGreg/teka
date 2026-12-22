@@ -1133,8 +1133,8 @@ uk: Назва колекції:
 fr: Nom de la collection :
 uk: Шаблон (кілька — через «;»), напр. *.jpg;*.png або звіт*
 fr: Motif (plusieurs — séparés par « ; »), par ex. *.jpg;*.png ou rapport*
-uk: Змінити клавіші: Налаштування → Клавіші
-fr: Modifier les raccourcis : Paramètres → Touches
+uk: Змінити клавіші: Налаштування → Панелі інструментів → Клавіші
+fr: Modifier les raccourcis : Paramètres → Barres d’outils → Touches
 uk: Встановлена версія
 fr: Version installée
 uk: Портативна версія
@@ -1225,8 +1225,8 @@ uk: Відкрийте теку призначення в іншій панел�
 fr: Ouvrez le dossier de destination dans l’autre volet
 uk: Невірна адреса: ftp://, sftp://, dav:// або davs://користувач@сервер/тека
 fr: Adresse non valide : ftp://, sftp://, dav:// ou davs://utilisateur@serveur/dossier
-uk: Невідомий псевдонім «{s}» (свої — Налаштування → Псевдоніми тек)
-fr: Alias inconnu « {s} » (personnels — Paramètres → Alias de dossiers)
+uk: Невідомий псевдонім «{s}» (свої — Налаштування → Запуск і навігація → Псевдоніми тек)
+fr: Alias inconnu « {s} » (personnels — Paramètres → Démarrage et navigation → Alias de dossiers)
 uk: цей пк
 fr: ce pc
 uk: Шлях не знайдено: {s}
@@ -1927,8 +1927,8 @@ uk: Не вдалося стежити за кліками по робочому
 fr: Impossible de surveiller les clics sur le bureau
 uk: Ласкаво просимо до «Теки»
 fr: Bienvenue dans Teka
-uk: Кілька налаштувань інтеграції з Windows. Їх можна змінити будь-коли: Налаштування → Запуск і навігація → Система.
-fr: Quelques réglages d’intégration à Windows. Vous pouvez les modifier à tout moment : Paramètres → Démarrage et navigation → Système.
+uk: Кілька налаштувань інтеграції з Windows. Їх можна змінити будь-коли: Налаштування → Система → Windows і фоновий режим.
+fr: Quelques réglages d’intégration à Windows. Vous pouvez les modifier à tout moment : Paramètres → Système → Windows et mode arrière-plan.
 uk: Заміна Провідника
 fr: Remplacer l’Explorateur de fichiers
 uk: Теки й диски (подвійним кліком, з меню «Пуск») і Win+E відкриватимуться в «Теці». Лише для вашого користувача, вимикається повністю.
@@ -2575,8 +2575,8 @@ uk: Ярлик на робочому столі
 fr: Raccourci sur le bureau
 uk: Тримати «Теку» у фоні: значок біля годинника, закриття вікна лише ховає її
 fr: Garder Teka en arrière-plan : une icône près de l’horloge, fermer la fenêtre ne fait que la masquer
-uk: Значок «Теки» з'являється в області сповіщень панелі задач. Клік по ньому показує вікно, правий клік — меню з пунктом «Вийти», який закриває «Теку» остаточно.\nПотім це можна змінити: «Налаштування → Система → Фоновий режим».
-fr: L’icône de Teka apparaît dans la zone de notification de la barre des tâches. Un clic affiche la fenêtre ; un clic droit ouvre un menu avec « Quitter », qui ferme complètement Teka.\nVous pourrez le modifier plus tard : « Paramètres → Système → Mode arrière-plan ».
+uk: Значок «Теки» з'являється в області сповіщень панелі задач. Клік по ньому показує вікно, правий клік — меню з пунктом «Вийти», який закриває «Теку» остаточно.\nПотім це можна змінити: «Налаштування → Система → Windows і фоновий режим».
+fr: L’icône de Teka apparaît dans la zone de notification de la barre des tâches. Un clic affiche la fenêtre ; un clic droit ouvre un menu avec « Quitter », qui ferme complètement Teka.\nVous pourrez le modifier plus tard : « Paramètres → Système → Windows et mode arrière-plan ».
 uk: Запускати разом з Windows (згорнутою у фон)
 fr: Démarrer avec Windows (réduit en arrière-plan)
 uk: Встановити
@@ -3079,10 +3079,6 @@ uk: Діє для копіювання й переміщення «Теки» (F
 fr: S’applique à la copie et au déplacement dans Teka (F5/F6, glisser-déposer, coller). Annuler avec Ctrl+Z.
 uk: Знімати атрибут «лише читання» з копій (напр. файлів з CD/DVD)
 fr: Retirer l’attribut « lecture seule » des copies (par ex. fichiers de CD/DVD)
-uk: Клік по поєднанню — натисніть нове (Esc — скасувати).
-fr: Cliquez sur une combinaison, puis appuyez sur une nouvelle (Échap annule).
-uk: Усі типові
-fr: Tout par défaut
 uk: Пошук команди
 fr: Rechercher des commandes
 uk: Це поєднання вже має інша команда — спрацює та, що вище в списку
@@ -3984,8 +3980,8 @@ fr: Calculer la taille d’un dossier quand le pointeur reste dessus
 uk: Архів захищено паролем — відкрийте його в архіваторі
 fr: L’archive est protégée par mot de passe — ouvrez-la dans un logiciel d’archivage
 
-uk: Не вдалося запустити «{}» — перевірте «Налаштування → Видалення й архіви»
-fr: Impossible de lancer « {} » — vérifiez Paramètres → Suppression et archives
+uk: Не вдалося запустити «{}» — перевірте «Налаштування → Операції з файлами → Видалення й архіви»
+fr: Impossible de lancer « {} » — vérifiez Paramètres → Opérations sur les fichiers → Suppression et archives
 
 uk: Відкривати в «Теці» як теку: файли видно й можна переглянути, нічого не розпаковуючи
 fr: Ouvrir dans Teka comme un dossier : voir les fichiers sans rien extraire
@@ -4980,3 +4976,30 @@ fr: Cette autorisation ne concerne que la lecture : fichiers ouverts et sélecti
 
 uk: Кошик не прийняв: {n}. Назавжди нічого не видалено.
 fr: Refusés par la Corbeille : {n}. Rien n’a été supprimé définitivement.
+
+uk: Вікно мерехтить чи блимає? Увімкнути сумісний вивід вікна
+fr: La fenêtre scintille ou clignote ? Activer l’affichage compatible
+
+uk: Обходить налаштування драйвера відеокарти, через які вікно може мерехтіти (G-SYNC, примусова вертикальна синхронізація).\nПотім це можна змінити: «Налаштування → Інтерфейс → Анімації й розташування».
+fr: Contourne les réglages du pilote graphique qui peuvent faire scintiller la fenêtre (G-SYNC, synchronisation verticale forcée).\nModifiable plus tard : Paramètres → Interface → Animations et disposition.
+
+uk: Ставте галочку, лише якщо бачите мерехтіння. Після «Готово» «Тека» перезапуститься.
+fr: Ne cochez que si vous voyez un scintillement. Après « Terminé », Teka redémarre.
+
+uk: Клацніть команду, а потім кнопку під списком. Клік по самому поєднанню — одразу натиснути нове (Esc — скасувати).
+fr: Cliquez sur une commande, puis sur un bouton sous la liste. Un clic sur la combinaison elle-même permet d’en saisir une nouvelle aussitôt (Échap annule).
+
+uk: Змінити
+fr: Modifier
+
+uk: За замовчуванням
+fr: Par défaut
+
+uk: Усі за замовчуванням
+fr: Tout par défaut
+
+uk: Клацніть команду у списку
+fr: Cliquez sur une commande dans la liste
+
+uk: Так уже є
+fr: C’est déjà le cas

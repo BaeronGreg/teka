@@ -1133,8 +1133,8 @@ uk: Назва колекції:
 en: Collection name:
 uk: Шаблон (кілька — через «;»), напр. *.jpg;*.png або звіт*
 en: Pattern (several — separated by “;”), e.g. *.jpg;*.png or report*
-uk: Змінити клавіші: Налаштування → Клавіші
-en: Change shortcuts: Settings → Keys
+uk: Змінити клавіші: Налаштування → Панелі інструментів → Клавіші
+en: Change shortcuts: Settings → Toolbars → Keys
 uk: Встановлена версія
 en: Installed version
 uk: Портативна версія
@@ -1225,8 +1225,8 @@ uk: Відкрийте теку призначення в іншій панел�
 en: Open the destination folder in the other pane
 uk: Невірна адреса: ftp://, sftp://, dav:// або davs://користувач@сервер/тека
 en: Invalid address: ftp://, sftp://, dav:// or davs://user@server/folder
-uk: Невідомий псевдонім «{s}» (свої — Налаштування → Псевдоніми тек)
-en: Unknown alias “{s}” (your own — Settings → Folder aliases)
+uk: Невідомий псевдонім «{s}» (свої — Налаштування → Запуск і навігація → Псевдоніми тек)
+en: Unknown alias “{s}” (your own — Settings → Startup and navigation → Folder aliases)
 uk: цей пк
 en: this pc
 uk: Шлях не знайдено: {s}
@@ -1927,8 +1927,8 @@ uk: Не вдалося стежити за кліками по робочому
 en: Could not watch desktop clicks
 uk: Ласкаво просимо до «Теки»
 en: Welcome to Teka
-uk: Кілька налаштувань інтеграції з Windows. Їх можна змінити будь-коли: Налаштування → Запуск і навігація → Система.
-en: A few Windows integration settings. You can change them at any time: Settings → Startup and navigation → System.
+uk: Кілька налаштувань інтеграції з Windows. Їх можна змінити будь-коли: Налаштування → Система → Windows і фоновий режим.
+en: A few Windows integration settings. You can change them at any time: Settings → System → Windows and background mode.
 uk: Заміна Провідника
 en: Replace File Explorer
 uk: Теки й диски (подвійним кліком, з меню «Пуск») і Win+E відкриватимуться в «Теці». Лише для вашого користувача, вимикається повністю.
@@ -2575,8 +2575,8 @@ uk: Ярлик на робочому столі
 en: Desktop shortcut
 uk: Тримати «Теку» у фоні: значок біля годинника, закриття вікна лише ховає її
 en: Keep Teka in the background: an icon by the clock, closing the window only hides it
-uk: Значок «Теки» з'являється в області сповіщень панелі задач. Клік по ньому показує вікно, правий клік — меню з пунктом «Вийти», який закриває «Теку» остаточно.\nПотім це можна змінити: «Налаштування → Система → Фоновий режим».
-en: The Teka icon appears in the taskbar notification area. Clicking it shows the window; right-click opens a menu with “Exit”, which closes Teka completely.\nYou can change this later: “Settings → System → Background mode”.
+uk: Значок «Теки» з'являється в області сповіщень панелі задач. Клік по ньому показує вікно, правий клік — меню з пунктом «Вийти», який закриває «Теку» остаточно.\nПотім це можна змінити: «Налаштування → Система → Windows і фоновий режим».
+en: The Teka icon appears in the taskbar notification area. Clicking it shows the window; right-click opens a menu with “Exit”, which closes Teka completely.\nYou can change this later: “Settings → System → Windows and background mode”.
 uk: Запускати разом з Windows (згорнутою у фон)
 en: Start with Windows (minimized to the background)
 uk: Встановити
@@ -3079,10 +3079,6 @@ uk: Діє для копіювання й переміщення «Теки» (F
 en: Applies to Teka copying and moving (F5/F6, drag and drop, paste). Undo with Ctrl+Z.
 uk: Знімати атрибут «лише читання» з копій (напр. файлів з CD/DVD)
 en: Clear the “read-only” attribute on copies (e.g. files from CD/DVD)
-uk: Клік по поєднанню — натисніть нове (Esc — скасувати).
-en: Click a combination, then press a new one (Esc cancels).
-uk: Усі типові
-en: All defaults
 uk: Пошук команди
 en: Search commands
 uk: Це поєднання вже має інша команда — спрацює та, що вище в списку
@@ -3984,8 +3980,8 @@ en: Calculate the size of a folder when the pointer stays on it
 uk: Архів захищено паролем — відкрийте його в архіваторі
 en: The archive is password-protected — open it in an archiver
 
-uk: Не вдалося запустити «{}» — перевірте «Налаштування → Видалення й архіви»
-en: Could not start “{}” — check Settings → Deleting and archives
+uk: Не вдалося запустити «{}» — перевірте «Налаштування → Операції з файлами → Видалення й архіви»
+en: Could not start “{}” — check Settings → File operations → Deleting and archives
 
 uk: Відкривати в «Теці» як теку: файли видно й можна переглянути, нічого не розпаковуючи
 en: Open in Teka as a folder: see and view the files without extracting anything
@@ -4980,3 +4976,30 @@ en: This permission is for reading only: open and selected files, folder content
 
 uk: Кошик не прийняв: {n}. Назавжди нічого не видалено.
 en: The Recycle Bin did not take: {n}. Nothing was deleted for good.
+
+uk: Вікно мерехтить чи блимає? Увімкнути сумісний вивід вікна
+en: The window flickers or blinks? Turn on compatible window output
+
+uk: Обходить налаштування драйвера відеокарти, через які вікно може мерехтіти (G-SYNC, примусова вертикальна синхронізація).\nПотім це можна змінити: «Налаштування → Інтерфейс → Анімації й розташування».
+en: Bypasses graphics driver settings that can make the window flicker (G-SYNC, forced vertical sync).\nYou can change this later: Settings → Interface → Animations and layout.
+
+uk: Ставте галочку, лише якщо бачите мерехтіння. Після «Готово» «Тека» перезапуститься.
+en: Tick this only if you see flickering. After “Done” Teka restarts.
+
+uk: Клацніть команду, а потім кнопку під списком. Клік по самому поєднанню — одразу натиснути нове (Esc — скасувати).
+en: Click a command, then a button below the list. Clicking the combination itself lets you press a new one at once (Esc cancels).
+
+uk: Змінити
+en: Change
+
+uk: За замовчуванням
+en: Default
+
+uk: Усі за замовчуванням
+en: All defaults
+
+uk: Клацніть команду у списку
+en: Click a command in the list
+
+uk: Так уже є
+en: It is so already

@@ -2,6 +2,17 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.52.1
+- **If the window flickers or blinks**: the installer and the window of the first start now have a checkbox that turns on “Compatible window output”. Before, one had to find it in the settings while the window was flickering.
+- **Settings → Toolbars → Keys**: click a command, and the buttons below the list act on it: *Change*, *No key*, *Default*. They are always in sight; the “✕” in every row is gone.
+- **Duration of animations** now applies to the folder tree and the preview pane too, not only to folders.
+- **The folder tree always stops at the open folder.** With folders holding thousands of subfolders, or on a slow disk, it could fly past, and the names could stay cut off on the right.
+- **Search (Ctrl+F)** and *Save layout…* select the previous text: what you type replaces it instead of being added to it.
+- The button *Two panes* no longer turns the second pane off when both are open.
+- *Command Prompt here* opens in a network folder (`\\server\folder`), and the consoles started as administrator open in a folder on a network drive. Before, they stayed in `System32`.
+- Screen readers find files in the thumbnail, list and tile views.
+- Hints name the full path to a settings page, for example *Settings → Toolbars → Keys* in the list of keyboard shortcuts; some of them led to a page that has moved.
+
 ### What's new in 0.52
 - **An assistant may change files, if you allow it** (*Settings → System → Other programs and assistants → Allow assistants to change files*, off by default). An assistant connected through MCP can then open a folder and select files in the window, create a folder, rename, copy, move and put files into the Recycle Bin.
   - Before every change Teka shows what is to be done, with full paths, and waits for *Allow* or *Refuse*; without an answer the request is refused. The question can be turned off for an assistant you trust completely.

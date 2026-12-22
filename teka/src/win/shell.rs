@@ -105,6 +105,16 @@ pub fn known_folder(id: &GUID) -> Option<PathBuf> {
     }
 }
 
+/// A copy for tests (`TEKA_TEST_LAUNCH=<file>`) writes down what it would start: no windows of other programs, no questions
+/// about administrator rights.
+#[cfg(debug_assertions)]
+fn recorded(verb: &str, file: &str, params: &str) -> bool {
+    use std::io::Write;
+    let Some(p) = std::env::var_os("TEKA_TEST_LAUNCH").filter(|_| crate::testapi::enabled()) else { return false };
+    let _ = std::fs::OpenOptions::new().create(true).append(true).open(p).and_then(|mut f| writeln!(f, "{verb}|{file}|{params}"));
+    true
+}
+
 /// Launch a file/program with a shell verb (“open”, “runas”…). true — succeeded.
 pub fn run_verb(verb: &str, file: &str, params: &str, dir: Option<&Path>) -> bool {
     shell_execute(verb, file, (!params.is_empty()).then_some(params), dir) > 32
@@ -112,6 +122,10 @@ pub fn run_verb(verb: &str, file: &str, params: &str, dir: Option<&Path>) -> boo
 
 /// The same as `run_verb`, but with an owner window (the UAC window appears above it).
 pub fn run_verb_owned(verb: &str, file: &str, params: &str, owner: *mut c_void) -> bool {
+    #[cfg(debug_assertions)]
+    if recorded(verb, file, params) {
+        return false;
+    }
     let (v, f, p) = (wide(verb), wide(file), wide(params));
     unsafe { ShellExecuteW(owner as _, v.as_ptr(), f.as_ptr(), p.as_ptr(), null(), SW_SHOWNORMAL) as isize > 32 }
 }
@@ -127,6 +141,10 @@ pub fn open_url(url: &str) {
 }
 
 pub(super) fn shell_execute(verb: &str, file: &str, params: Option<&str>, dir: Option<&Path>) -> isize {
+    #[cfg(debug_assertions)]
+    if recorded(verb, file, params.unwrap_or("")) {
+        return 33;
+    }
     let v = wide(verb);
     let f = wide(file);
     let p = params.map(wide);
@@ -179,7 +197,7 @@ pub fn open_with_bg(program: PathBuf, file: PathBuf) {
             return;
         }
         let mut e = OPEN_ERRORS.lock().unwrap();
-        e.push(crate::tr!("Не вдалося запустити «{}» — перевірте «Налаштування → Видалення й архіви»", program.display()));
+        e.push(crate::tr!("Не вдалося запустити «{}» — перевірте «Налаштування → Операції з файлами → Видалення й архіви»", program.display()));
         drop(e);
         let _ = open(&file);
         wake();
@@ -204,6 +222,10 @@ pub fn open_bg(path: impl FnOnce() -> Result<PathBuf, String> + Send + 'static) 
 }
 
 pub fn properties(path: &Path) {
+    #[cfg(debug_assertions)]
+    if recorded("properties", &path.to_string_lossy(), "") {
+        return;
+    }
     let verb = wide("properties");
     let file = wide(path);
     unsafe {

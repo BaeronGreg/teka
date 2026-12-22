@@ -220,6 +220,8 @@ pub struct SettingsWin {
     pub hotkey_error: Option<String>,
     /// A key press is expected for: a command id or “custom:N”.
     capture: Option<String>,
+    /// The command selected on the page “Keys”.
+    key_sel: Option<String>,
     key_filter: String,
     /// The applied values (changes take effect only after “Apply” or “OK”).
     applied: Settings,
@@ -298,6 +300,7 @@ impl SettingsWin {
             win_e: crate::system::win_e_replaced(),
             hotkey_error: None,
             capture: None,
+            key_sel: None,
             key_filter: String::new(),
             search: String::new(),
             index: Vec::new(),
@@ -476,6 +479,9 @@ impl SettingsWin {
         self.page_changed();
         let screen = ctx.content_rect();
         let size = egui::vec2(1000.0, 720.0).min(screen.size() - egui::vec2(40.0, 70.0));
+        // for the check of all settings: whole pages without scrolling
+        #[cfg(debug_assertions)]
+        let size = if std::env::var_os("TEKA_TALL").is_some() { egui::vec2(1000.0, screen.height() - 70.0) } else { size };
         egui::Window::new(crate::i18n::t("Налаштування — Тека"))
             .open(&mut open)
             .collapsible(false)

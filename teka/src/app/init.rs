@@ -409,6 +409,24 @@ impl App {
 
     /// “Done” in the first-run window.
     pub(super) fn finish_welcome(&mut self, ctx: &egui::Context, w: crate::background::Welcome) {
+        // a copy for tests must not touch the real autostart and Explorer replacement
+        #[cfg(debug_assertions)]
+        let real = !crate::testapi::enabled();
+        #[cfg(not(debug_assertions))]
+        let real = true;
+        if real {
+            self.welcome_windows(ctx, &w);
+        }
+        self.image_viewer = w.image_viewer;
+        let restart = w.gdi_output && !crate::present::enabled();
+        self.nav.gdi_output |= w.gdi_output;
+        self.save_config();
+        if restart {
+            crate::system::restart();
+        }
+    }
+
+    fn welcome_windows(&mut self, ctx: &egui::Context, w: &crate::background::Welcome) {
         if w.explorer != crate::system::explorer_replaced() {
             if let Err(e) = crate::system::set_explorer_replacement(w.explorer) {
                 self.status(e);
@@ -420,14 +438,12 @@ impl App {
             }
         }
         self.wine = if w.explorer { crate::background::WinEHook::start(ctx.clone()).ok() } else { None };
-        self.image_viewer = w.image_viewer;
         self.nav.autostart = w.autostart;
         self.nav.background = w.autostart;
         self.nav.desktop_dbl = w.desktop_dbl;
         if let Err(e) = self.apply_background(ctx, w.autostart, w.autostart, w.desktop_dbl, None) {
             self.status(e);
         }
-        self.save_config();
     }
 
     pub(super) fn save_config(&self) {

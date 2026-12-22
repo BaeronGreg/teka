@@ -389,6 +389,11 @@ impl Run<'_> {
         match cmd {
             "click" => self.click(a, 1, Modifiers::NONE).and(ok),
             "dclick" => self.click(a, 2, Modifiers::NONE).and(ok),
+            // xy:<x>,<y> — a click at a place of the window, in points: icons and arrows drawn by hand have no names
+            "xy" => {
+                let (x, y) = a.split_once(',').and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?))).ok_or("xy:<x>,<y>")?;
+                self.send(click(Pos2::new(x, y), 1, Modifiers::NONE)).and(ok)
+            }
             "ctrlclick" => self.click(a, 1, Modifiers { ctrl: true, command: true, ..Modifiers::NONE }).and(ok),
             "shiftclick" => self.click(a, 1, Modifiers::SHIFT).and(ok),
             "hover" => {

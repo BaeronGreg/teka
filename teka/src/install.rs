@@ -241,8 +241,9 @@ fn has_data(dir: &Path) -> bool {
 }
 
 /// Turn on background mode and/or autostart in the settings (the folder `dir` is `config::data_dir_for`) (leave
-/// alone what is off: on an update it is already the user's choice). The other settings are kept.
-pub fn apply_options(dir: &Path, background: bool, autostart: bool, update_check: bool, lang: &str) {
+/// alone what is off: on an update it is already the user's choice). `gdi_output` None — leave as it is. The other
+/// settings are kept.
+pub fn apply_options(dir: &Path, background: bool, autostart: bool, update_check: bool, gdi_output: Option<bool>, lang: &str) {
     let _ = std::fs::create_dir_all(dir);
     let p = dir.join("teka.json");
     let mut cfg: crate::config::Config = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
@@ -251,6 +252,9 @@ pub fn apply_options(dir: &Path, background: bool, autostart: bool, update_check
     // the only network request without the user's action is checking for updates on GitHub; the choice is in the
     // installer (0.44.4)
     cfg.nav.update_check = update_check;
+    if let Some(g) = gdi_output {
+        cfg.nav.gdi_output = g;
+    }
     cfg.nav.lang = lang.to_string();
     if let Ok(s) = serde_json::to_string_pretty(&cfg) {
         let _ = std::fs::write(p, s);
@@ -345,7 +349,7 @@ pub fn run_silent(args: &[String]) -> i32 {
         Ok(_) => {
             // a new installation — as in the window (background mode yes, autostart no); an update — as it was
             let (bg, update_check, lang) = cfg.map_or((true, true, String::new()), |c| (c.nav.background, c.nav.update_check, c.nav.lang));
-            apply_options(&crate::config::data_dir_for(&t.dir), bg, false, update_check, &lang);
+            apply_options(&crate::config::data_dir_for(&t.dir), bg, false, update_check, None, &lang);
             0
         }
         Err(_) => 1,
@@ -366,6 +370,8 @@ struct Setup {
     background: bool,
     autostart: bool,
     update_check: bool,
+    /// “Compatible window output”: whoever sees flickering sees it in this window already.
+    gdi_output: bool,
     launch: bool,
     /// Teka's language (a code from `i18n::LANGS`); empty — by the Windows language.
     lang: String,
@@ -395,6 +401,7 @@ impl Setup {
             background: cfg.as_ref().map_or(true, |c| c.nav.background),
             autostart: cfg.as_ref().is_some_and(|c| c.nav.autostart),
             update_check: cfg.as_ref().map_or(true, |c| c.nav.update_check),
+            gdi_output: cfg.as_ref().is_some_and(|c| c.nav.gdi_output),
             launch: true,
             old,
             error: None,
@@ -425,7 +432,7 @@ impl Setup {
         let t = Target { dir, lnks, key: uninstall_key().into() };
         match install_to(&src, &t, &crate::update::current()) {
             Ok(exe) => {
-                apply_options(&crate::config::data_dir_for(&t.dir), self.background, self.autostart, self.update_check, &self.lang);
+                apply_options(&crate::config::data_dir_for(&t.dir), self.background, self.autostart, self.update_check, Some(self.gdi_output), &self.lang);
                 self.error = None;
                 self.page = Page::Done(exe);
             }
@@ -491,8 +498,9 @@ impl eframe::App for Setup {
                     ui.checkbox(&mut self.start_menu, crate::i18n::t("Ярлик у меню «Пуск»"));
                     ui.checkbox(&mut self.desktop, crate::i18n::t("Ярлик на робочому столі"));
                     ui.checkbox(&mut self.background, crate::i18n::t("Тримати «Теку» у фоні: значок біля годинника, закриття вікна лише ховає її"))
-                        .on_hover_text(crate::i18n::t("Значок «Теки» з'являється в області сповіщень панелі задач. Клік по ньому показує вікно, правий клік — меню з пунктом «Вийти», який закриває «Теку» остаточно.\nПотім це можна змінити: «Налаштування → Система → Фоновий режим»."));
+                        .on_hover_text(crate::i18n::t("Значок «Теки» з'являється в області сповіщень панелі задач. Клік по ньому показує вікно, правий клік — меню з пунктом «Вийти», який закриває «Теку» остаточно.\nПотім це можна змінити: «Налаштування → Система → Windows і фоновий режим»."));
                     ui.checkbox(&mut self.autostart, crate::i18n::t("Запускати разом з Windows (згорнутою у фон)"));
+                    ui.checkbox(&mut self.gdi_output, crate::i18n::t("Вікно мерехтить чи блимає? Увімкнути сумісний вивід вікна")).on_hover_text(crate::i18n::t("Обходить налаштування драйвера відеокарти, через які вікно може мерехтіти (G-SYNC, примусова вертикальна синхронізація).\nПотім це можна змінити: «Налаштування → Інтерфейс → Анімації й розташування»."));
                     ui.checkbox(&mut self.update_check, crate::i18n::t("Перевіряти нові версії на GitHub під час запуску"));
                     ui.add(egui::Label::new(RichText::new(crate::i18n::t("Приватність: «Тека» не збирає й не надсилає даних про вас чи ваші файли. Без вашої дії вона звертається лише до GitHub — по опис нової версії (цей пункт; потім — «Налаштування → Запуск і навігація → Додому, запуск, вкладки»). Сервери й хмарні сховища — лише ті, що ви підключаєте самі.")).small().color(dim)).wrap());
                     if let Some(e) = &self.error {
@@ -569,7 +577,7 @@ pub fn run_setup() -> eframe::Result<()> {
     crate::win::com_init();
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::i18n::t("Встановлення «Теки»"))
-        .with_inner_size([600.0, 480.0])
+        .with_inner_size([600.0, 510.0])
         .with_resizable(false)
         .with_maximize_button(false)
         .with_icon(egui::IconData { rgba: crate::icons::app_icon(64), width: 64, height: 64 });
@@ -743,9 +751,13 @@ mod tests {
         assert_eq!(reg_get(&key, Some("UninstallString")), Some(format!("\"{}\" --uninstall", exe.display())));
         assert!(has_data(&t.dir));
         // the installer's parameters get into the settings, the other settings stay
-        apply_options(&t.dir, true, false, true, "pl");
+        apply_options(&t.dir, true, false, true, Some(true), "pl");
         let cfg: crate::config::Config = serde_json::from_str(&std::fs::read_to_string(t.dir.join("teka.json")).unwrap()).unwrap();
-        assert!(cfg.nav.background && !cfg.nav.autostart && !cfg.dual);
+        assert!(cfg.nav.background && !cfg.nav.autostart && !cfg.dual && cfg.nav.gdi_output);
+        // an update without the window leaves the choice alone
+        apply_options(&t.dir, true, false, true, None, "pl");
+        let cfg: crate::config::Config = serde_json::from_str(&std::fs::read_to_string(t.dir.join("teka.json")).unwrap()).unwrap();
+        assert!(cfg.nav.gdi_output);
         // installing again from the installed copy itself breaks nothing
         install_to(&exe, &t, "1.2.4").unwrap();
         assert_eq!(reg_get(&key, Some("DisplayVersion")).as_deref(), Some("1.2.4"));

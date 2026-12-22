@@ -558,7 +558,8 @@ impl FindPanel {
                 ui.horizontal(|ui| {
                     let r = field(ui, &mut s.name, 260.0, crate::i18n::t("*.jpg;звіт або частина назви"), enter, tf);
                     if std::mem::take(&mut self.focus) {
-                        r.request_focus();
+                        // the previous text is selected: what is typed replaces it
+                        crate::app::select_all(ui, &r, &s.name);
                         *tf = true;
                     }
                     if !s.history.is_empty() {

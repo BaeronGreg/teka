@@ -1051,6 +1051,8 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                         let rect = Rect::from_min_size(origin + vec2(ci as f32 * tile.x, y), tile).shrink(3.0);
                         let r = ui.interact(rect, Id::unique(("tile", tab.uid, ei)), Sense::click_and_drag());
                         let sel = tab.selected.contains(&e.path);
+                        // drawn by hand: without this screen readers find no files here
+                        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sel, &e.name));
                         if sel {
                             painter.rect_filled(rect, CornerRadius::same(4), ui.visuals().selection.bg_fill);
                         } else if r.hovered() {

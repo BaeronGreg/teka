@@ -343,12 +343,8 @@ impl App {
             }
             Action::ShellHere { ps, admin } => {
                 let dir = self.cur_dir(p).or_else(|| win::known_folder(&folders::PROFILE)).unwrap_or_else(|| PathBuf::from("C:\\"));
-                let d = dir.to_string_lossy().into_owned();
-                let (exe, args) = if ps {
-                    ("powershell.exe", format!("-NoExit -Command Set-Location -LiteralPath '{}'", d.replace('\'', "''")))
-                } else {
-                    ("cmd.exe", format!("/K cd /d \"{d}\""))
-                };
+                let dir = if admin { win::net_address(&dir) } else { dir };
+                let (exe, args) = shell_command(ps, &dir);
                 if !win::run_verb(if admin { "runas" } else { "open" }, exe, &args, Some(&dir)) {
                     self.status(crate::i18n::t("Не вдалося запустити оболонку"));
                 }

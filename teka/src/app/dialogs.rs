@@ -441,7 +441,7 @@ impl App {
                     ui.label(crate::i18n::t("Назва розкладки:"));
                     let r = ui.add(TextEdit::singleline(text).desired_width(320.0));
                     if *first {
-                        r.request_focus();
+                        crate::app::select_all(ui, &r, text);
                         *first = false;
                     }
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
@@ -880,14 +880,14 @@ impl App {
                             }
                         });
                     });
-                    ui.weak(crate::i18n::t("Змінити клавіші: Налаштування → Клавіші"));
+                    ui.weak(crate::i18n::t("Змінити клавіші: Налаштування → Панелі інструментів → Клавіші"));
                     ui.add_space(6.0);
                     if ui.button(crate::i18n::t("Закрити")).clicked() {
                         close = true;
                     }
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.52" } else { "Teka 0.52" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.52.1" } else { "Teka 0.52.1" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));

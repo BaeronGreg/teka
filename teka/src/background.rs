@@ -47,7 +47,14 @@ fn run_command() -> Option<String> {
 }
 
 /// Task Scheduler task for autostart (0.44.10).
-const TASK_NAME: &str = "Teka";
+fn task_name() -> &'static str {
+    // a copy for tests has a task of its own
+    #[cfg(debug_assertions)]
+    if crate::testapi::enabled() {
+        return "TekaTestLive";
+    }
+    "Teka"
+}
 
 /// Start Teka with Windows. Since 0.44.10 — with an “at log on” task: Windows runs it right after signing in, while
 /// programs from the Run key start with a delay and one by one, after Explorer (for one user Teka appeared a minute
@@ -55,11 +62,11 @@ const TASK_NAME: &str = "Teka";
 /// created — as before, the value “Teka” in HKCU\…\Run. Turning it off removes both.
 pub fn set_autostart(enable: bool) -> Result<(), String> {
     if !enable {
-        task_delete(TASK_NAME);
+        task_delete(task_name());
         return set_run_value(RUN_NAME, false);
     }
     let exe = std::env::current_exe().map_err(|_| crate::i18n::t("Не вдалося визначити шлях програми").to_string())?;
-    if task_exe(TASK_NAME).is_some_and(|e| same_path(&e, &exe)) || task_create(TASK_NAME, &exe).is_ok() {
+    if task_exe(task_name()).is_some_and(|e| same_path(&e, &exe)) || task_create(task_name(), &exe).is_ok() {
         // there is a task — a Run value would start Teka a second time (later)
         if run_value_is_ours(RUN_NAME) {
             crate::system::reg_delete_value(RUN_KEY, Some(RUN_NAME));
@@ -179,7 +186,7 @@ fn set_run_value(name: &str, enable: bool) -> Result<(), String> {
 /// portable, test or debug one) took over the autostart of the installed one.
 pub fn refresh_autostart() {
     let exe = std::env::current_exe().ok();
-    match task_exe(TASK_NAME) {
+    match task_exe(task_name()) {
         // the task is about this exe — only remove the old Run value if it is still there
         Some(e) if exe.as_deref().is_some_and(|x| same_path(&e, x)) => {
             if run_value_is_ours(RUN_NAME) {
@@ -213,7 +220,7 @@ fn run_value_dead(v: &str) -> bool {
 
 /// Whether autostart is registered for this very exe (the task or the Run value).
 pub fn autostart_enabled() -> bool {
-    let ours = std::env::current_exe().ok().is_some_and(|x| task_exe(TASK_NAME).is_some_and(|e| same_path(&e, &x)));
+    let ours = std::env::current_exe().ok().is_some_and(|x| task_exe(task_name()).is_some_and(|e| same_path(&e, &x)));
     ours || run_value_is_ours(RUN_NAME)
 }
 
@@ -665,12 +672,14 @@ pub struct Welcome {
     pub autostart: bool,
     pub desktop_dbl: bool,
     pub image_viewer: bool,
+    /// “Compatible window output”; takes effect after a restart, which follows at once.
+    pub gdi_output: bool,
 }
 
 impl Default for Welcome {
     fn default() -> Self {
         // the user turns the Explorer replacement on themselves — it changes the behaviour of the whole system
-        Welcome { explorer: false, autostart: true, desktop_dbl: true, image_viewer: true }
+        Welcome { explorer: false, autostart: true, desktop_dbl: true, image_viewer: true, gdi_output: crate::present::enabled() }
     }
 }
 
@@ -686,7 +695,7 @@ impl Welcome {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .default_width(560.0)
             .show(ctx, |ui| {
-                ui.label(crate::i18n::t("Кілька налаштувань інтеграції з Windows. Їх можна змінити будь-коли: Налаштування → Запуск і навігація → Система."));
+                ui.label(crate::i18n::t("Кілька налаштувань інтеграції з Windows. Їх можна змінити будь-коли: Налаштування → Система → Windows і фоновий режим."));
                 ui.add_space(10.0);
                 let item = |ui: &mut egui::Ui, v: &mut bool, title: &str, hint: &str| {
                     ui.checkbox(v, RichText::new(title).strong());
@@ -697,6 +706,10 @@ impl Welcome {
                 item(ui, &mut self.autostart, crate::i18n::t("Запускати разом з Windows"), crate::i18n::t("«Тека» стартує схованою: значок у треї, вікно відкривається миттєво. Закриття вікна лише ховає його (вийти — правий клік по значку → «Вийти»)."));
                 item(ui, &mut self.desktop_dbl, crate::i18n::t("Подвійний клік по робочому столу"), crate::i18n::t("Подвійний клік по порожньому місці робочого столу відкриває «Теку» (коли вона працює у фоні)."));
                 item(ui, &mut self.image_viewer, crate::i18n::t("Вбудований переглядач фото"), crate::i18n::t("Подвійний клік по зображенню відкриває переглядач «Теки» (інакше — програму Windows)."));
+                // chosen in the installer already: nothing to ask
+                if !crate::present::enabled() {
+                    item(ui, &mut self.gdi_output, crate::i18n::t("Вікно мерехтить чи блимає? Увімкнути сумісний вивід вікна"), crate::i18n::t("Ставте галочку, лише якщо бачите мерехтіння. Після «Готово» «Тека» перезапуститься."));
+                }
                 ui.separator();
                 ui.horizontal(|ui| {
                     if ui.button(RichText::new(crate::i18n::t("  Готово  ")).strong()).clicked() {

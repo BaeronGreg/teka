@@ -206,7 +206,7 @@ The full list with your changes: **Help → Keyboard shortcuts**.
 |---|---|
 | A pane shows “Reading…” for a long time | The drive is spinning up or answers slowly. You can keep using Teka |
 | The window froze or the program closed | **Help → Crash log** shows what happened. The log is not sent anywhere |
-| The window flickers or blinks | Settings… → Interface → Animations and layout → “Compatible window output”, then restart Teka |
+| The window flickers or blinks | Settings… → Interface → Animations and layout → “Compatible window output”, then restart Teka; also a checkbox in the installer |
 | The window closed but Teka is running | Background mode is on: the icon near the clock, right-click → “Exit Teka” |
 | No access to a folder | The **Admin** button on the toolbar |
 | Folders open in File Explorer | Settings… → System → Windows and background mode → Replace File Explorer |

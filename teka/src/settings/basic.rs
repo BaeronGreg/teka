@@ -3,58 +3,88 @@
 use super::*;
 
 impl SettingsWin {
+    /// A click selects a command, and the buttons under the list act on it (as in the lists with an order, `reorder.rs`).
+    /// The list scrolls by itself, so the buttons are always in sight.
     pub(super) fn keys_page(&mut self, ui: &mut egui::Ui) {
-        note(ui, crate::i18n::t("Клік по поєднанню — натисніть нове (Esc — скасувати)."));
-        ui.horizontal(|ui| {
-            ui.add(TextEdit::singleline(&mut self.key_filter).hint_text(crate::i18n::t("Пошук команди")).desired_width(230.0));
-            if ui.button(crate::i18n::t("Усі типові")).clicked() {
-                self.s.keys.clear();
+        use crate::keys::{binding, display, split, table, COMMANDS};
+        let t = crate::i18n::t;
+        let pl = crate::theme::pal();
+        note(ui, t("Клацніть команду, а потім кнопку під списком. Клік по самому поєднанню — одразу натиснути нове (Esc — скасувати)."));
+        ui.add(TextEdit::singleline(&mut self.key_filter).hint_text(t("Пошук команди")).desired_width(230.0));
+        ui.add_space(4.0);
+        let used = table(&self.s.keys);
+        let f = self.key_filter.to_lowercase();
+        let rows: Vec<_> = COMMANDS.iter().filter(|c| f.is_empty() || t(c.1).to_lowercase().contains(&f)).collect();
+        // what is left of the page above the row of buttons
+        let h = (ui.clip_rect().bottom() - ui.cursor().top() - 84.0).max(180.0);
+        egui::ScrollArea::vertical().id_salt("keys-list").max_height(h).auto_shrink([false, true]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (n, (id, label, _)) in rows.iter().enumerate() {
+                let sel = self.key_sel.as_deref() == Some(*id);
+                let (r, row) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), egui::Sense::click());
+                row.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, sel, t(label)));
+                let bg = if sel { Some(pl.accent.gamma_multiply(0.45)) } else if row.hovered() { Some(pl.hover) } else { (n % 2 == 1).then(|| ui.visuals().faint_bg_color) };
+                if let Some(bg) = bg {
+                    ui.painter().rect_filled(r, 4.0, bg);
+                }
+                let key = egui::Rect::from_min_max(egui::pos2(r.right() - 190.0, r.top() + 3.0), egui::pos2(r.right() - 8.0, r.bottom() - 3.0));
+                let name = egui::WidgetText::from(t(label)).into_galley(ui, Some(egui::TextWrapMode::Truncate), key.left() - r.left() - 16.0, egui::TextStyle::Body);
+                ui.painter().galley(egui::pos2(r.left() + 8.0, r.center().y - name.size().y / 2.0), name, pl.text);
+                let cur = binding(&self.s.keys, id);
+                // a conflict: another command has the same combination
+                let clash = split(cur).any(|c| used.get(&c).is_some_and(|o| o != id));
+                let mut rt = RichText::new(match self.capture.as_deref() == Some(*id) {
+                    true => t("натисніть…").to_string(),
+                    false if cur.is_empty() => "—".to_string(),
+                    false => display(cur),
+                });
+                if clash {
+                    rt = rt.color(pl.error);
+                }
+                let mut b = ui.put(key, egui::Button::new(rt));
+                if clash {
+                    b = b.on_hover_text(t("Це поєднання вже має інша команда — спрацює та, що вище в списку"));
+                }
+                if b.clicked() || row.double_clicked() {
+                    self.key_sel = Some(id.to_string());
+                    self.capture = Some(id.to_string());
+                } else if row.clicked() {
+                    self.key_sel = Some(id.to_string());
+                    self.capture = None;
+                }
             }
         });
-        ui.add_space(4.0);
-        let table = crate::keys::table(&self.s.keys);
-        let f = self.key_filter.to_lowercase();
-            egui::Grid::new("keys-grid").num_columns(4).spacing([10.0, 5.0]).striped(true).show(ui, |ui| {
-                for (id, label, def) in crate::keys::COMMANDS {
-                    let label = crate::i18n::t(label);
-                    if !f.is_empty() && !label.to_lowercase().contains(&f) {
-                        continue;
-                    }
-                    ui.label(label);
-                    let cur = crate::keys::binding(&self.s.keys, id).to_string();
-                    let txt = if self.capture.as_deref() == Some(*id) {
-                        crate::i18n::t("натисніть…").to_string()
-                    } else if cur.is_empty() {
-                        "—".to_string()
-                    } else {
-                        crate::keys::display(&cur)
-                    };
-                    // a conflict: another command has the same combination
-                    let clash = crate::keys::split(&cur).any(|c| table.get(&c).is_some_and(|o| o != id));
-                    let mut rt = RichText::new(txt);
-                    if clash {
-                        rt = rt.color(crate::theme::pal().error);
-                    }
-                    let r = ui.add(egui::Button::new(rt).min_size(egui::vec2(150.0, 0.0)));
-                    if clash {
-                        r.clone().on_hover_text(crate::i18n::t("Це поєднання вже має інша команда — спрацює та, що вище в списку"));
-                    }
-                    if r.clicked() {
-                        self.capture = Some(id.to_string());
-                    }
-                    if ui.small_button("✕").on_hover_text(crate::i18n::t("Без клавіші")).clicked() {
-                        self.s.keys.insert(id.to_string(), String::new());
-                    }
-                    if self.s.keys.contains_key(*id) {
-                        if ui.add(crate::menuicons::gbutton(ui, "↺").small()).on_hover_text(crate::tr!("Типово: {}", if def.is_empty() { "—".into() } else { crate::keys::display(def) })).clicked() {
-                            self.s.keys.remove(*id);
-                        }
-                    } else {
-                        ui.label("");
-                    }
-                    ui.end_row();
-                }
-            });
+        ui.add_space(6.0);
+        // only a command that is in the list now: with a filter it may be hidden
+        let sel = rows.iter().find(|c| self.key_sel.as_deref() == Some(c.0)).copied();
+        let own = sel.is_some_and(|c| self.s.keys.contains_key(c.0));
+        ui.horizontal(|ui| {
+            let button = |ui: &mut egui::Ui, on: bool, text: &str| {
+                let b = crate::menuicons::gbutton(ui, text);
+                ui.add_enabled(on, b).on_disabled_hover_text(if sel.is_none() { t("Клацніть команду у списку") } else { t("Так уже є") })
+            };
+            if button(ui, sel.is_some(), "✏ Змінити").clicked() {
+                self.capture = sel.map(|c| c.0.to_string());
+            }
+            if button(ui, sel.is_some_and(|c| !binding(&self.s.keys, c.0).is_empty()), "✕ Без клавіші").clicked() {
+                self.s.keys.insert(sel.unwrap().0.to_string(), String::new());
+                self.capture = None;
+            }
+            let r = button(ui, own, "↺ За замовчуванням");
+            let r = match sel {
+                Some(c) => r.on_hover_text(crate::tr!("Типово: {}", if c.2.is_empty() { "—".into() } else { display(c.2) })),
+                None => r,
+            };
+            if r.clicked() {
+                self.s.keys.remove(sel.unwrap().0);
+                self.capture = None;
+            }
+            ui.add_space(10.0);
+            if ui.add_enabled(!self.s.keys.is_empty(), egui::Button::new(t("Усі за замовчуванням"))).on_disabled_hover_text(t("Так уже є")).clicked() {
+                self.s.keys.clear();
+                self.capture = None;
+            }
+        });
     }
 
     pub(super) fn nav_page(&mut self, ui: &mut egui::Ui) {
