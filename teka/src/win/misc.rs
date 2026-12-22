@@ -322,6 +322,21 @@ pub fn largest_monitor_side() -> u32 {
     side
 }
 
+/// The window is shown and hidden at once, without the animation of Windows (DWM, attribute 3).
+pub fn no_transitions(hwnd: *mut c_void) {
+    let v: i32 = 1;
+    unsafe {
+        windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(hwnd as _, 3, &v as *const i32 as *const c_void, 4);
+    }
+}
+
+/// Wait until what has been drawn is on the screen.
+pub fn dwm_flush() {
+    unsafe {
+        windows_sys::Win32::Graphics::Dwm::DwmFlush();
+    }
+}
+
 /// Hide all the windows of this process, before the process ends. Windows fades a window out from its last picture,
 /// but the frame of a window whose process is gone is dropped at once: the content jumped up by the height of the
 /// title bar, and a white band stayed at the bottom and on the right (0.49.5).

@@ -223,6 +223,8 @@ All `app/*.rs` files are `use super::*; impl App { … }`: the fields of `App` a
 - `sync.rs`: `SyncWin.docked/table_h`, `body`, `panel`, `SyncOut::Dock`.
 - `imaging.rs`: `transform_crop`, `save_fmt`, `save_rgba`; `win.rs`: `clipboard_set_image` (CF_DIB).
 - `imgview.rs`: loading — `Pic` (picture + texture pixels made in the background), `load(path, side)`: photos in the size of the screen (`screen`), all the pixels — `need_full` → `got_full` (`whole`), `best`, `After` (copying/cropping that waits for them).
+- `archive.rs`: `Picked` (the selection), ZIP — `zip_extract`/`zip_one` (threads over `Shared`), `zip_create`/`zip_in_memory`, `PACKED`, `zip_options`; solid archives — `ahead` (a group of photos in one pass, `RECENT`), `seven::read_many`, `libarc::read_many`, `seven::Names` (a list file for long selections).
+- `preview.rs`: `PreviewHost` — a handler in its own thread: `Want`/`Control`, `run`, `load`, `State`; `uncover` — menus cut out of the document, `Curtain` — covers a document while it is being painted.
 - `docview.rs`: big texts — `split_rows`/`Row` and `rows_ui` (only the visible rows), `head` (4 MB without half a letter).
 - `imgview.rs`: selection (`sel`, `sel_drag`, `sel_mode`, `sel_px`), `rendered`, `copy`, `crop_save`, `note`; hex — `hex`, `load_doc`, `toggle_hex`.
 - `docview.rs`: `DocView::Hex`, `HexSrc`, `hex`, `hex_line`, `hex_read` (64 KB pieces); binary files without a handler → hex; a file with a text extension that does not decode as text → hex too (the Windows handler, e.g. Excel for `.csv`, draws nothing for it).

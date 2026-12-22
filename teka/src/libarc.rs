@@ -279,6 +279,16 @@ pub fn serve(args: &[String]) -> i32 {
                 };
                 items_here_with(arc, &mut part).and_then(|v| serde_json::to_vec(&v).map_err(|e| e.to_string()))
             }
+            // the files one by one as they come: the number in `names`, a zero, the content
+            "many" => {
+                let mut on = |i: usize, b: Vec<u8>| {
+                    let mut d = i.to_string().into_bytes();
+                    d.push(0);
+                    d.extend(b);
+                    let _ = o.write_all(&[2]).and_then(|_| o.write_all(&(d.len() as u64).to_le_bytes())).and_then(|_| o.write_all(&d)).and_then(|_| o.flush());
+                };
+                many_here(arc, &names, &mut on).map(|_| Vec::new())
+            }
             "read" => read_here(arc, names.first().map(String::as_str).unwrap_or("")),
             "extract" => extract_here(arc, &names, dest).and_then(|v| serde_json::to_vec(&v).map_err(|e| e.to_string())),
             _ => return 2,
@@ -324,6 +334,21 @@ pub fn read(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
         return read_here(arc, inner);
     }
     ask("read", arc, Path::new("."), &[inner.to_string()])
+}
+
+/// Several files in one pass (`archive::ahead`); false — not everything was read.
+pub fn read_many(arc: &Path, files: &[(String, u64)], on: &mut dyn FnMut(&str, Vec<u8>)) -> bool {
+    let names: Vec<String> = files.iter().map(|f| f.0.clone()).collect();
+    if cfg!(test) {
+        return many_here(arc, &names, &mut |i, b| on(&names[i], b)).is_ok();
+    }
+    let mut part = |d: &[u8]| {
+        let Some(z) = d.iter().position(|&c| c == 0) else { return };
+        if let Some(n) = std::str::from_utf8(&d[..z]).ok().and_then(|s| s.parse::<usize>().ok()).and_then(|i| names.get(i)) {
+            on(n, d[z + 1..].to_vec());
+        }
+    };
+    ask_with("many", arc, Path::new("."), &names, &mut part).is_ok()
 }
 
 /// Extract the selected items (an empty list — everything) into `dest`; returns the created top-level items.
@@ -519,15 +544,38 @@ fn read_here(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
     Err(crate::tr!("Не вдалося прочитати «{inner}» з архіву", inner))
 }
 
+fn many_here(arc: &Path, names: &[String], on: &mut dyn FnMut(usize, Vec<u8>)) -> Result<(), String> {
+    let mut want: std::collections::HashMap<&str, usize> = names.iter().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
+    let mut r = Reader::open(arc)?;
+    while !want.is_empty() {
+        let Some(it) = r.next()? else { break };
+        if it.is_dir {
+            continue;
+        }
+        let Some(i) = want.remove(it.name.as_str()) else { continue };
+        if it.locked {
+            return Err(locked());
+        }
+        let mut v = Vec::new();
+        r.read(|b| {
+            v.extend_from_slice(b);
+            Ok(())
+        })?;
+        on(i, v);
+    }
+    Ok(())
+}
+
 fn extract_here(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<PathBuf>, String> {
     use std::io::Write;
+    let picked = super::archive::Picked::new(selected);
     let mut r = Reader::open(arc)?;
     let mut tops: Vec<PathBuf> = Vec::new();
     while let Some(it) = r.next()? {
         if it.link {
             continue;
         }
-        let Some(rel) = super::archive::rel_for(&it.name, selected).filter(|r| safe(r)) else { continue };
+        let Some(rel) = picked.rel(&it.name).filter(|r| safe(r)) else { continue };
         if it.locked {
             return Err(locked());
         }

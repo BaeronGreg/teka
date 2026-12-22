@@ -136,20 +136,151 @@ pub fn read_bytes(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
     }
     let md = std::fs::metadata(arc).map_err(|e| crate::model::io_err(&e))?;
     let (len, time) = (md.len(), md.modified().ok());
-    let hit = RECENT.lock().unwrap().iter().find(|x| x.0 == arc && x.1 == len && x.2 == time && x.3 == inner).map(|x| x.4.clone());
-    if let Some(b) = hit {
+    let key = (arc.to_path_buf(), len, time);
+    ahead::wait(&key, inner);
+    if let Some(b) = recent(&key, inner) {
         return Ok(b.to_vec());
+    }
+    if crate::imaging::is_image(Path::new(inner)) && ahead::start(&key, inner) {
+        ahead::wait(&key, inner);
+        if let Some(b) = recent(&key, inner) {
+            return Ok(b.to_vec());
+        }
     }
     let b = read_fresh(arc, inner)?;
     if b.len() <= 64 << 20 {
-        let mut r = RECENT.lock().unwrap();
-        r.retain(|x| !(x.0 == arc && x.3 == inner));
-        r.push((arc.to_path_buf(), len, time, inner.to_string(), std::sync::Arc::new(b.clone())));
-        while r.iter().map(|x| x.4.len()).sum::<usize>() > 256 << 20 {
-            r.remove(0);
-        }
+        remember(&key, inner, b.clone());
     }
     Ok(b)
+}
+
+/// An archive as it was when read: path, size, time.
+type Key = (PathBuf, u64, Option<SystemTime>);
+
+fn recent(k: &Key, inner: &str) -> Option<std::sync::Arc<Vec<u8>>> {
+    RECENT.lock().unwrap().iter().find(|x| x.0 == k.0 && x.1 == k.1 && x.2 == k.2 && x.3 == inner).map(|x| x.4.clone())
+}
+
+fn remember(k: &Key, inner: &str, b: Vec<u8>) {
+    let mut r = RECENT.lock().unwrap();
+    r.retain(|x| !(x.0 == k.0 && x.3 == inner));
+    r.push((k.0.clone(), k.1, k.2, inner.to_string(), std::sync::Arc::new(b)));
+    while r.iter().map(|x| x.4.len()).sum::<usize>() > 256 << 20 {
+        r.remove(0);
+    }
+}
+
+/// Photos of a solid archive (7z, a solid RAR): getting any file out unpacks everything before it, so the photos of a
+/// folder are read in one pass, in groups. Each one is ready as soon as the pass has got to it; the next photos then
+/// come from memory (0.50: before, every photo of a 114 MB archive took up to 2.7 s).
+mod ahead {
+    use std::collections::HashSet;
+    use std::path::Path;
+    use std::sync::{Condvar, Mutex};
+
+    use super::{is_rar, is_zip, seven, Key};
+
+    /// The size of a group, bytes, and the length of its names (they go on the command line).
+    const GROUP: u64 = 96 << 20;
+    const NAMES: usize = 8000;
+
+    /// Photos that are being read now.
+    static BUSY: Mutex<Vec<(Key, HashSet<String>)>> = Mutex::new(Vec::new());
+    static GOT: Condvar = Condvar::new();
+
+    fn busy(b: &[(Key, HashSet<String>)], k: &Key, inner: &str) -> bool {
+        b.iter().any(|x| x.0 == *k && x.1.contains(inner))
+    }
+
+    /// Wait for a photo that is being read already.
+    pub fn wait(k: &Key, inner: &str) {
+        let mut b = BUSY.lock().unwrap();
+        while busy(&b, k, inner) {
+            b = GOT.wait(b).unwrap();
+        }
+    }
+
+    fn solid(arc: &Path) -> bool {
+        let tar = arc.extension().is_some_and(|e| e.eq_ignore_ascii_case("tar"));
+        !is_zip(arc) && !tar && (!is_rar(arc) || (seven::exe().is_some() && crate::rarlist::list(arc).map_or(true, |l| l.solid)))
+    }
+
+    /// The photos of the same folder that are read together with `inner`, in the order of the archive: (name, size).
+    pub(super) fn group(all: &[crate::rarlist::Row], inner: &str) -> Vec<(String, u64)> {
+        let dir = |n: &str| n.rsplit_once('/').map_or(String::new(), |x| x.0.to_string());
+        let home = dir(inner);
+        // names that differ only in case are one name for 7z — it would give both
+        let (mut seen, mut twice) = (HashSet::new(), HashSet::new());
+        for r in all {
+            let n = r.0.to_lowercase();
+            if !seen.insert(n.clone()) {
+                twice.insert(n);
+            }
+        }
+        let mut out: Vec<(String, u64)> = Vec::new();
+        let (mut size, mut names) = (0, 0);
+        for r in all {
+            if r.1 || r.2 == 0 || r.2 > 32 << 20 || dir(&r.0) != home || !crate::imaging::is_image(Path::new(&r.0)) || twice.contains(&r.0.to_lowercase()) {
+                continue;
+            }
+            if size + r.2 > GROUP || names + r.0.len() > NAMES {
+                if out.iter().any(|x| x.0 == inner) {
+                    break;
+                }
+                out.clear();
+                (size, names) = (0, 0);
+            }
+            size += r.2;
+            names += r.0.len() + 3;
+            out.push((r.0.clone(), r.2));
+        }
+        if out.iter().any(|x| x.0 == inner) { out } else { Vec::new() }
+    }
+
+    /// Start reading the group of `inner` in the background. False — it is read on its own.
+    pub fn start(k: &Key, inner: &str) -> bool {
+        if !solid(&k.0) {
+            return false;
+        }
+        let Ok(all) = super::cached(&k.0) else { return false };
+        let mut g = group(&all, inner);
+        {
+            let mut b = BUSY.lock().unwrap();
+            if busy(&b, k, inner) {
+                return true; // another thread has just started it
+            }
+            g.retain(|x| x.0 == inner || (!busy(&b, k, &x.0) && super::recent(k, &x.0).is_none()));
+            if g.len() < 2 {
+                return false;
+            }
+            b.push((k.clone(), g.iter().map(|x| x.0.clone()).collect()));
+        }
+        let k2 = k.clone();
+        std::thread::spawn(move || {
+            // whatever happens, nobody must wait for ever
+            struct Done(Key, HashSet<String>);
+            impl Drop for Done {
+                fn drop(&mut self) {
+                    BUSY.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| !(x.0 == self.0 && x.1.is_subset(&self.1)));
+                    GOT.notify_all();
+                }
+            }
+            let _done = Done(k2.clone(), g.iter().map(|x| x.0.clone()).collect());
+            let mut on = |name: &str, b: Vec<u8>| {
+                super::remember(&k2, name, b);
+                for x in BUSY.lock().unwrap().iter_mut().filter(|x| x.0 == k2) {
+                    x.1.remove(name);
+                }
+                GOT.notify_all();
+            };
+            let ok = if seven::exe().is_some() { seven::read_many(&k2.0, &g, &mut on) } else { crate::libarc::read_many(&k2.0, &g, &mut on) };
+            if !ok {
+                // the bytes may belong to other files: do not keep them
+                super::RECENT.lock().unwrap().retain(|x| !(x.0 == k2.0 && g.iter().any(|n| n.0 == x.3)));
+            }
+        });
+        true
+    }
 }
 
 fn read_fresh(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
@@ -389,45 +520,145 @@ fn unrar_extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Option<
     res
 }
 
-/// Where to extract the item `name`: a path relative to the folder of the selection; `None` — not selected.
-pub fn rel_for(name: &str, selected: &[String]) -> Option<String> {
-    let base = if selected.is_empty() {
-        String::new()
-    } else {
-        let s = selected.iter().find(|s| name == **s || name.starts_with(&format!("{}/", s.trim_end_matches('/'))))?;
-        s.rsplit_once('/').map(|(p, _)| format!("{p}/")).unwrap_or_default()
-    };
-    let rel = name.strip_prefix(&base).unwrap_or(name).trim_end_matches('/');
-    (!rel.is_empty()).then(|| rel.to_string())
+/// The selected items of an archive: a quick answer for every one of its names. The list was gone through for each name
+/// before, and 2000 files out of 60 thousand took 10 s (0.50).
+pub struct Picked(std::collections::HashSet<String>);
+
+impl Picked {
+    /// An empty list — the whole archive.
+    pub fn new(selected: &[String]) -> Self {
+        Picked(selected.iter().map(|s| s.trim_end_matches('/').to_string()).collect())
+    }
+
+    /// Where to extract the item `name`: a path relative to the folder of the selection; `None` — not selected.
+    pub fn rel(&self, name: &str) -> Option<String> {
+        let name = name.trim_end_matches('/');
+        let from = if self.0.is_empty() {
+            0
+        } else {
+            // the item itself or one of the folders it is in
+            let end = name.match_indices('/').map(|m| m.0).chain([name.len()]).find(|&e| self.0.contains(&name[..e]))?;
+            name[..end].rfind('/').map_or(0, |i| i + 1)
+        };
+        (from < name.len()).then(|| name[from..].to_string())
+    }
+}
+
+/// A file read by several threads at once, each from its own place.
+#[derive(Clone)]
+struct Shared {
+    f: std::sync::Arc<std::fs::File>,
+    pos: u64,
+    len: u64,
+}
+
+impl Read for Shared {
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+        let n = std::os::windows::fs::FileExt::seek_read(&*self.f, b, self.pos)?;
+        self.pos += n as u64;
+        Ok(n)
+    }
+}
+
+impl std::io::Seek for Shared {
+    fn seek(&mut self, s: std::io::SeekFrom) -> std::io::Result<u64> {
+        use std::io::SeekFrom::*;
+        let to = match s {
+            Start(n) => Some(n),
+            End(n) => self.len.checked_add_signed(n),
+            Current(n) => self.pos.checked_add_signed(n),
+        };
+        self.pos = to.ok_or(std::io::ErrorKind::InvalidInput)?;
+        Ok(self.pos)
+    }
+}
+
+/// Names that are one and the same file for Windows (“A.txt”, “a.txt”, “a.txt.”).
+fn same_file_key(rel: &str) -> String {
+    rel.split('/').map(|p| p.trim_end_matches(['.', ' '])).collect::<Vec<_>>().join("/").to_lowercase()
 }
 
 fn zip_extract(zip: &Path, selected: &[String], dest: &Path) -> Result<Option<Undo>, String> {
-    let mut a = open(zip)?;
-    let mut created_top: Vec<PathBuf> = Vec::new();
+    use std::collections::{HashMap, HashSet};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let f = std::fs::File::open(zip).map_err(|e| crate::model::io_err(&e))?;
+    let len = f.metadata().map_err(|e| crate::model::io_err(&e))?.len();
+    let a = zip::ZipArchive::new(Shared { f: std::sync::Arc::new(f), pos: 0, len }).map_err(io)?;
+    let picked = Picked::new(selected);
+    let mut tops: Vec<PathBuf> = Vec::new();
+    let (mut seen_tops, mut dirs) = (HashSet::new(), HashSet::new());
+    // file → its number in the archive; of files with the same name the last one stays
+    let mut files: HashMap<String, (usize, PathBuf)> = HashMap::new();
     for i in 0..a.len() {
-        let mut f = a.by_index(i).map_err(io)?;
-        let Some(safe) = f.enclosed_name() else { continue }; // protection from “../” in names
-        let name = safe.to_string_lossy().replace('\\', "/");
-        let Some(rel) = rel_for(&name, selected) else { continue };
+        let Some(raw) = a.name_for_index(i) else { continue };
+        let name = raw.replace('\\', "/");
+        let Some(rel) = picked.rel(&name) else { continue };
+        if !safe_name(&name) {
+            continue; // protection from “../” in names
+        }
         let out = dest.join(rel.replace('/', "\\"));
-        let top = dest.join(rel.split('/').next().unwrap_or(&rel));
-        if !top.exists() && !created_top.contains(&top) {
-            created_top.push(top);
+        let first = rel.split('/').next().unwrap_or(&rel);
+        if seen_tops.insert(first.to_lowercase()) {
+            let top = dest.join(first);
+            if !top.exists() {
+                tops.push(top);
+            }
         }
-        if f.is_dir() {
-            std::fs::create_dir_all(&out).map_err(|e| crate::model::io_err(&e))?;
-            continue;
+        let dir = if name.ends_with('/') { Some(out.as_path()) } else { out.parent() };
+        if let Some(d) = dir.filter(|d| !dirs.contains(*d)) {
+            std::fs::create_dir_all(d).map_err(|e| crate::model::io_err(&e))?;
+            dirs.insert(d.to_path_buf());
         }
-        if let Some(p) = out.parent() {
-            std::fs::create_dir_all(p).map_err(|e| crate::model::io_err(&e))?;
+        if !name.ends_with('/') {
+            files.insert(same_file_key(&rel), (i, out));
         }
-        let mut o = std::fs::File::create(&out).map_err(|e| format!("«{}»: {}", out.display(), crate::model::io_err(&e)))?;
-        std::io::copy(&mut f, &mut o).map_err(io)?;
-        drop(o);
-        let mt = to_time(f.last_modified());
-        let _ = win::set_times(&out, mt, None);
     }
-    Ok((!created_top.is_empty()).then_some(Undo::Recycle(created_top)))
+    let mut jobs: Vec<(usize, PathBuf)> = files.into_values().collect();
+    jobs.sort_unstable_by_key(|j| j.0); // as they lie in the archive
+    let next = AtomicUsize::new(0);
+    let failed: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    let work = |mut a: zip::ZipArchive<Shared>| {
+        while let Some((i, out)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+            if let Err(e) = zip_one(&mut a, *i, out) {
+                failed.lock().unwrap().get_or_insert(e);
+                next.store(jobs.len(), Ordering::Relaxed);
+                break;
+            }
+        }
+    };
+    // several threads — only when both disks do it well (not a hard disk or a USB stick)
+    let n = win::copy_threads_auto(zip, dest).min(jobs.len());
+    std::thread::scope(|s| {
+        for _ in 1..n {
+            s.spawn(|| work(a.clone()));
+        }
+        work(a.clone());
+    });
+    match failed.into_inner().unwrap() {
+        Some(e) => Err(e),
+        None => Ok((!tops.is_empty()).then_some(Undo::Recycle(tops))),
+    }
+}
+
+/// A path from an archive that stays inside the destination folder.
+fn safe_name(name: &str) -> bool {
+    use std::path::Component::*;
+    !name.contains('\0') && Path::new(name).components().all(|c| matches!(c, Normal(_) | CurDir))
+}
+
+fn zip_one(a: &mut zip::ZipArchive<Shared>, i: usize, out: &Path) -> Result<(), String> {
+    let fail = |e: std::io::Error| format!("«{}»: {}", out.display(), crate::model::io_err(&e));
+    let mut f = a.by_index(i).map_err(io)?;
+    let mut o = std::fs::File::create(out).map_err(fail)?;
+    if let Err(e) = std::io::copy(&mut f, &mut o) {
+        // a file read only partly would look like the real one
+        drop(o);
+        let _ = std::fs::remove_file(out);
+        return Err(fail(e));
+    }
+    drop(o);
+    let _ = win::set_times(out, to_time(f.last_modified()), None);
+    Ok(())
 }
 
 /// Extract one file into a temporary folder and return its path (for opening).
@@ -451,29 +682,119 @@ pub fn create(files: &[PathBuf], out: &Path) -> Result<Option<Undo>, String> {
     if !is_zip(out) {
         return seven::create(files, out);
     }
-    let f = std::fs::File::create(out).map_err(|e| crate::model::io_err(&e))?;
-    let mut w = zip::ZipWriter::new(f);
-    let opts = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated)
-        .large_file(true);
-    let mut buf = vec![0u8; 1 << 16];
-    let res: Result<(), String> = (|| {
-        for src in files {
-            let base = src.parent().unwrap_or(Path::new(""));
-            let mut stack = vec![src.clone()];
-            while let Some(p) = stack.pop() {
-                if p == out {
-                    continue;
-                }
-                let rel = p.strip_prefix(base).map_err(io)?.to_string_lossy().replace('\\', "/");
-                if p.is_dir() {
-                    w.add_directory(format!("{rel}/"), opts).map_err(io)?;
-                    let mut kids: Vec<PathBuf> = std::fs::read_dir(&p).map_err(|e| crate::model::io_err(&e))?.flatten().map(|e| e.path()).collect();
-                    kids.sort();
-                    stack.extend(kids.into_iter().rev());
+    let res = zip_create(files, out);
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(out);
+        return Err(e);
+    }
+    Ok(Some(Undo::Recycle(vec![out.to_path_buf()])))
+}
+
+/// Files that are compressed already: they are put into a ZIP as they are — a second compression took seconds and gave
+/// about one per cent.
+const PACKED: &[&str] = &[
+    "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "jxl", "mp4", "m4v", "mkv", "mov", "webm", "mp3", "m4a", "aac", "ogg", "opus", "flac", "wma", "wmv", "zip", "7z", "rar",
+    "gz", "tgz", "bz2", "xz", "txz", "zst", "cab", "jar", "apk", "epub", "docx", "xlsx", "pptx", "odt", "ods", "odp",
+];
+
+fn zip_options(p: &Path) -> zip::write::SimpleFileOptions {
+    let packed = p.extension().is_some_and(|e| PACKED.iter().any(|x| e.eq_ignore_ascii_case(x)));
+    let time = std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| {
+        let [y, mo, d, h, mi] = win::local_parts(t)?;
+        let s = t.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs() % 60;
+        zip::DateTime::from_date_and_time(y, mo as u8, d as u8, h as u8, mi as u8, s as u8).ok()
+    });
+    let o = zip::write::SimpleFileOptions::default().compression_method(if packed { zip::CompressionMethod::Stored } else { zip::CompressionMethod::Deflated });
+    // the time of the file: without it every file in the archive was from 1980 (0.50)
+    o.last_modified_time(time.unwrap_or_default())
+}
+
+/// Files up to this size are compressed in memory, several at once; bigger ones — one by one, right into the archive.
+const IN_MEMORY: u64 = 8 << 20;
+
+fn zip_create(files: &[PathBuf], out: &Path) -> Result<(), String> {
+    use std::sync::{Condvar, Mutex};
+    // (path, name in the archive, is it a folder, can it be compressed in memory)
+    let mut items: Vec<(PathBuf, String, bool, bool)> = Vec::new();
+    for src in files {
+        let base = src.parent().unwrap_or(Path::new(""));
+        let mut stack = vec![src.clone()];
+        while let Some(p) = stack.pop() {
+            if p == out {
+                continue;
+            }
+            let rel = p.strip_prefix(base).map_err(io)?.to_string_lossy().replace('\\', "/");
+            if p.is_dir() {
+                let mut kids: Vec<PathBuf> = std::fs::read_dir(&p).map_err(|e| crate::model::io_err(&e))?.flatten().map(|e| e.path()).collect();
+                kids.sort();
+                items.push((p, format!("{rel}/"), true, false));
+                stack.extend(kids.into_iter().rev());
+            } else {
+                let small = std::fs::metadata(&p).is_ok_and(|m| m.len() <= IN_MEMORY);
+                items.push((p, rel, false, small));
+            }
+        }
+    }
+    let small: Vec<usize> = (0..items.len()).filter(|&i| items[i].3).collect();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1)).clamp(1, 8).min(small.len());
+    // a hard disk reads one file at a time
+    let one_reader = (threads > 1 && files.first().is_some_and(|f| win::copy_threads_auto(f, out) < 2)).then(|| Mutex::new(()));
+    #[derive(Default)]
+    struct Line {
+        /// The next file to take and the number of files already written (positions in `small`).
+        next: usize,
+        written: usize,
+        stop: bool,
+        ready: std::collections::HashMap<usize, Result<Vec<u8>, String>>,
+    }
+    let (line, turn) = (Mutex::new(Line::default()), Condvar::new());
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let k = {
+                    let mut l = line.lock().unwrap();
+                    // no more than two files a thread wait in memory
+                    while !l.stop && l.next < small.len() && l.next >= l.written + threads * 2 {
+                        l = turn.wait(l).unwrap();
+                    }
+                    if l.stop || l.next >= small.len() {
+                        return;
+                    }
+                    l.next += 1;
+                    l.next - 1
+                };
+                let (p, name, ..) = &items[small[k]];
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| zip_in_memory(p, name, one_reader.as_ref()))).unwrap_or_else(|_| Err(io(p.display())));
+                line.lock().unwrap().ready.insert(k, r);
+                turn.notify_all();
+            });
+        }
+        let write = || -> Result<(), String> {
+            let f = std::fs::File::create(out).map_err(|e| crate::model::io_err(&e))?;
+            let mut w = zip::ZipWriter::new(std::io::BufWriter::with_capacity(1 << 20, f));
+            let mut k = 0;
+            for (p, name, dir, small) in &items {
+                if *dir {
+                    w.add_directory(name.as_str(), zip_options(p)).map_err(io)?;
+                } else if *small {
+                    let one = {
+                        let mut l = line.lock().unwrap();
+                        loop {
+                            match l.ready.remove(&k) {
+                                Some(r) => break r,
+                                None => l = turn.wait(l).unwrap(),
+                            }
+                        }
+                    }?;
+                    let mut a = zip::ZipArchive::new(std::io::Cursor::new(one)).map_err(io)?;
+                    w.raw_copy_file(a.by_index_raw(0).map_err(io)?).map_err(io)?;
+                    k += 1;
+                    line.lock().unwrap().written = k;
+                    turn.notify_all();
                 } else {
-                    w.start_file(rel, opts).map_err(io)?;
-                    let mut r = std::fs::File::open(&p).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
+                    w.start_file(name.as_str(), zip_options(p).large_file(true)).map_err(io)?;
+                    let mut r = std::fs::File::open(p).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?;
+                    let mut buf = vec![0u8; 1 << 18];
                     loop {
                         let n = r.read(&mut buf).map_err(io)?;
                         if n == 0 {
@@ -483,15 +804,25 @@ pub fn create(files: &[PathBuf], out: &Path) -> Result<Option<Undo>, String> {
                     }
                 }
             }
-        }
-        w.finish().map_err(io)?;
-        Ok(())
-    })();
-    if let Err(e) = res {
-        let _ = std::fs::remove_file(out);
-        return Err(e);
-    }
-    Ok(Some(Undo::Recycle(vec![out.to_path_buf()])))
+            w.finish().map_err(io)?.flush().map_err(io)
+        };
+        let res = write();
+        line.lock().unwrap().stop = true;
+        turn.notify_all();
+        res
+    })
+}
+
+/// A ZIP with one file: its compressed bytes are then copied into the common archive.
+fn zip_in_memory(p: &Path, name: &str, one_reader: Option<&std::sync::Mutex<()>>) -> Result<Vec<u8>, String> {
+    let data = {
+        let _g = one_reader.map(|m| m.lock().unwrap_or_else(|e| e.into_inner()));
+        std::fs::read(p).map_err(|e| format!("«{}»: {}", p.display(), crate::model::io_err(&e)))?
+    };
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::with_capacity(data.len() / 2 + 256)));
+    w.start_file(name, zip_options(p)).map_err(io)?;
+    w.write_all(&data).map_err(io)?;
+    Ok(w.finish().map_err(io)?.into_inner())
 }
 
 /// Archives through an external 7z.exe (7-Zip / NanaZip): `7z l -slt`, `7z x`, `7z a`.
@@ -637,6 +968,67 @@ mod seven {
         Ok(out.stdout)
     }
 
+    /// Several files in one pass: `7z e -so` gives them one after another in the order of the archive; where each one
+    /// ends is known from the sizes. False — the sizes did not match.
+    pub fn read_many(arc: &Path, files: &[(String, u64)], on: &mut dyn FnMut(&str, Vec<u8>)) -> bool {
+        use std::io::Read;
+        let Some(exe) = exe() else { return false };
+        let child = Command::new(exe)
+            .args([os("e"), os("-so"), os("-sccUTF-8"), os("-p"), os("--"), os(arc)])
+            .args(files.iter().map(|f| f.0.replace('/', "\\")))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+        let Ok(mut child) = child else { return false };
+        let Some(mut out) = child.stdout.take() else { return false };
+        let mut good = true;
+        for (name, size) in files {
+            let mut b = vec![0u8; *size as usize];
+            if out.read_exact(&mut b).is_err() {
+                good = false;
+                break;
+            }
+            on(name, b);
+        }
+        good = good && out.read(&mut [0u8; 1]).is_ok_and(|n| n == 0);
+        drop(out);
+        good & child.wait().is_ok_and(|s| s.success())
+    }
+
+    /// The names for 7z: a few go on the command line, many — in a file, because a command line in Windows is not
+    /// longer than 32 thousand characters. The file is deleted when the value is dropped.
+    struct Names(Vec<std::ffi::OsString>, Option<PathBuf>);
+
+    impl Names {
+        fn new(names: &[String]) -> Result<Self, String> {
+            if names.iter().map(|n| n.len() + 3).sum::<usize>() < 8000 {
+                return Ok(Names(names.iter().map(os).collect(), None));
+            }
+            static NO: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let f = std::env::temp_dir().join(format!("teka-names-{}-{}.txt", std::process::id(), NO.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+            std::fs::write(&f, names.join("\r\n")).map_err(|e| crate::model::io_err(&e))?;
+            Ok(Names(Vec::new(), Some(f)))
+        }
+
+        /// “-i@file” — before the “--”.
+        fn switch(&self) -> Vec<std::ffi::OsString> {
+            let Some(f) = &self.1 else { return Vec::new() };
+            let mut s = os("-i@");
+            s.push(f);
+            vec![os("-scsUTF-8"), s]
+        }
+    }
+
+    impl Drop for Names {
+        fn drop(&mut self) {
+            if let Some(f) = &self.1 {
+                let _ = std::fs::remove_file(f);
+            }
+        }
+    }
+
     /// Move `src` to `dst`; if the folder already exists — merge the content (files are replaced).
     fn move_merge(src: &Path, dst: &Path) -> Result<(), String> {
         if !dst.exists() {
@@ -663,10 +1055,11 @@ mod seven {
             let mut o = os("-o");
             o.push(&stage);
             o
-        }, os("--"), os(arc)];
-        for s in selected {
-            args.push(os(s.replace('/', "\\")));
-        }
+        }];
+        let names = Names::new(&selected.iter().map(|s| s.replace('/', "\\")).collect::<Vec<_>>())?;
+        args.extend(names.switch());
+        args.extend([os("--"), os(arc)]);
+        args.extend(names.0.iter().cloned());
         let res = run(&args, None).and_then(|_| place(&stage, selected, dest));
         let _ = std::fs::remove_dir_all(&stage);
         let created = res?;
@@ -695,10 +1088,12 @@ mod seven {
     /// Make an archive (the format follows the extension of `out`, e.g. .7z) from the files of one folder.
     pub fn create(files: &[PathBuf], out: &Path) -> Result<Option<Undo>, String> {
         let base = files.first().and_then(|f| f.parent()).ok_or(crate::i18n::t("Нічого стискати"))?;
-        let mut args = vec![os("a"), os("-sccUTF-8"), os("-y"), os("--"), os(out)];
-        for f in files {
-            args.push(os(f.strip_prefix(base).unwrap_or(f)));
-        }
+        let list: Vec<String> = files.iter().map(|f| f.strip_prefix(base).unwrap_or(f).to_string_lossy().into_owned()).collect();
+        let names = Names::new(&list)?;
+        let mut args = vec![os("a"), os("-sccUTF-8"), os("-y")];
+        args.extend(names.switch());
+        args.extend([os("--"), os(out)]);
+        args.extend(names.0.iter().cloned());
         if let Err(e) = run(&args, Some(base)) {
             let _ = std::fs::remove_file(out);
             return Err(e);
@@ -734,6 +1129,123 @@ mod tests {
         assert_eq!(read_bytes(&z, "Тека/б.txt").unwrap(), "другий".as_bytes());
         assert_eq!(virtual_parts(&z.join("Тека").join("б.txt")), Some((z.clone(), "Тека/б.txt".to_string())));
         assert_eq!(inner_of(&z, &z.join("Тека").join("б.txt")), "Тека/б.txt");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn picked_names() {
+        let p = Picked::new(&["a/b".into(), "a/c.txt".into(), "d/".into()]);
+        for (name, rel) in [("a/b/x/y.txt", Some("b/x/y.txt")), ("a/b/", Some("b")), ("a/c.txt", Some("c.txt")), ("a/c.txt2", None), ("a/bb", None), ("a/", None), ("d/", Some("d")), ("d/e", Some("d/e"))] {
+            assert_eq!(p.rel(name).as_deref(), rel, "{name}");
+        }
+        assert_eq!(Picked::new(&[]).rel("x/y/").as_deref(), Some("x/y"));
+        assert!(safe_name("a/b.txt") && !safe_name("../b") && !safe_name("a/../../b") && !safe_name("C:/x") && !safe_name("/x"));
+        assert_eq!(same_file_key("А/b. "), same_file_key("а/B"));
+    }
+
+    #[test]
+    fn photo_groups() {
+        let row = |n: &str, s: u64| (n.to_string(), false, s, None);
+        let mb = 1 << 20;
+        let all = [row("d/1.jpg", 30 * mb), row("d/2.jpg", 30 * mb), row("other/9.jpg", 1), row("d/x.txt", 5), row("d/3.jpg", 30 * mb), row("d/4.jpg", 30 * mb), row("d/5.JPG", 1), row("d/5.jpg", 1)];
+        let g = |n: &str| ahead::group(&all, n).into_iter().map(|x| x.0).collect::<Vec<_>>();
+        assert_eq!(g("d/2.jpg"), ["d/1.jpg", "d/2.jpg", "d/3.jpg"]);
+        assert_eq!(g("d/4.jpg"), ["d/4.jpg"]);
+        assert!(g("d/5.jpg").is_empty(), "two names that differ in case");
+    }
+
+    /// Photos of a solid archive from several threads at once, and a selection longer than a command line.
+    #[test]
+    fn solid_in_one_pass() {
+        if !seven_available() {
+            return;
+        }
+        let base = std::env::temp_dir().join(format!("teka-solid-{}", std::process::id()));
+        let src = base.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        let body = |i: usize| (0..5000 + i * 37).map(|k| (k * (i + 3) % 253) as u8).collect::<Vec<u8>>();
+        let name = |i: usize| format!("фото з довгою назвою для перевірки {i:04}.jpg");
+        for i in 0..600 {
+            std::fs::write(src.join(name(i)), body(i)).unwrap();
+        }
+        let z = base.join("s.7z");
+        create(&[src.clone()], &z).unwrap();
+        std::thread::scope(|s| {
+            for t in 0..4 {
+                let (z, body, name) = (&z, &body, &name);
+                s.spawn(move || for i in (t..600).step_by(41) {
+                    assert_eq!(read_bytes(z, &format!("src/{}", name(i))).unwrap(), body(i), "{i}");
+                });
+            }
+        });
+        let rows = items(&z).unwrap();
+        let g = ahead::group(&rows, &format!("src/{}", name(0)));
+        assert!(g.len() > 1);
+        let mut n = 0;
+        assert!(crate::libarc::read_many(&z, &g, &mut |x, b| {
+            n += 1;
+            let i: usize = x[x.len() - 8..x.len() - 4].parse().unwrap();
+            assert_eq!(b, body(i));
+        }));
+        assert_eq!(n, g.len());
+        let sel: Vec<String> = (0..500).map(|i| format!("src/{}", name(i))).collect();
+        let out = base.join("out");
+        extract(&z, &sel, &out).unwrap();
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 500);
+        assert_eq!(std::fs::read(out.join(name(499))).unwrap(), body(499));
+        // packing a long selection
+        let files: Vec<PathBuf> = (0..500).map(|i| src.join(name(i))).collect();
+        let z2 = base.join("s2.7z");
+        create(&files, &z2).unwrap();
+        assert_eq!(items(&z2).unwrap().len(), 500);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// Many files of different kinds: order, content, times, a file bigger than `IN_MEMORY`, names equal for Windows.
+    #[test]
+    fn zip_in_threads() {
+        let base = std::env::temp_dir().join(format!("teka-zipt-{}", std::process::id()));
+        let src = base.join("src");
+        std::fs::create_dir_all(src.join("sub").join("порожня")).unwrap();
+        let body = |i: usize| format!("файл {i} ").repeat(i % 50 * 40).into_bytes();
+        for i in 0..200 {
+            let ext = if i % 3 == 0 { "jpg" } else { "txt" };
+            std::fs::write(src.join(if i % 2 == 0 { "sub" } else { "" }).join(format!("ф{i:03}.{ext}")), body(i)).unwrap();
+        }
+        let big: Vec<u8> = (0..IN_MEMORY as usize + 12345).map(|i| (i % 251) as u8).collect();
+        std::fs::write(src.join("a-big.bin"), &big).unwrap();
+        let t = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        win::set_times(&src.join("ф001.txt"), Some(t), None).unwrap();
+        let z = base.join("x.zip");
+        create(&[src.clone()], &z).unwrap();
+        let names: Vec<String> = items(&z).unwrap().into_iter().map(|r| r.0).collect();
+        assert_eq!(names.len(), 200 + 1 + 3);
+        assert_eq!(names[..2], ["src".to_string(), "src/a-big.bin".to_string()]);
+        let out = base.join("out");
+        extract(&z, &["src".into()], &out).unwrap();
+        assert_eq!(std::fs::read(out.join("src").join("a-big.bin")).unwrap(), big);
+        assert!(out.join("src").join("sub").join("порожня").is_dir());
+        for i in 0..200 {
+            let ext = if i % 3 == 0 { "jpg" } else { "txt" };
+            assert_eq!(std::fs::read(out.join("src").join(if i % 2 == 0 { "sub" } else { "" }).join(format!("ф{i:03}.{ext}"))).unwrap(), body(i), "{i}");
+        }
+        let got = std::fs::metadata(out.join("src").join("ф001.txt")).unwrap().modified().unwrap();
+        assert!(got.duration_since(t).unwrap_or_else(|e| e.duration()).as_secs() <= 2, "the time of the file is kept");
+        // a missing file is an error, and no half-made archive stays
+        let bad = base.join("bad.zip");
+        assert!(create(&[src.join("немає.txt")], &bad).is_err() && !bad.exists());
+        // two names that are one file for Windows
+        let twice = base.join("twice.zip");
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&twice).unwrap());
+        for (n, b) in [("A.txt", "перший"), ("a.txt", "останній"), ("../evil.txt", "ні")] {
+            w.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(b.as_bytes()).unwrap();
+        }
+        w.finish().unwrap();
+        let o2 = base.join("o2");
+        extract(&twice, &[], &o2).unwrap();
+        assert_eq!(std::fs::read_to_string(o2.join("a.txt")).unwrap(), "останній");
+        assert!(!base.join("evil.txt").exists() && std::fs::read_dir(&o2).unwrap().count() == 1);
         std::fs::remove_dir_all(&base).unwrap();
     }
 

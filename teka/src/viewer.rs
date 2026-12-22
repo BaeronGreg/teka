@@ -98,8 +98,11 @@ impl Viewer {
             return None;
         };
         let mut save = None;
+        // the same width with and without the scroll bar: while the properties were being read, the bar came and went,
+        // and the document changed its width each time
+        let width = ui.available_width() - ui.spacing().scroll.allocated_width();
         ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
-            ui.set_max_width(ui.available_width());
+            ui.set_max_width(width);
             ui.add(egui::Label::new(RichText::new(&e.name).strong().size(16.0)).wrap());
             ui.add_space(4.0);
             let w = ui.available_width();
@@ -129,16 +132,27 @@ impl Viewer {
                     self.host = None;
                     let main = crate::system::main_window();
                     if !main.is_null() {
-                        match crate::preview::PreviewHost::open(main, &e.path, r) {
-                            Ok(hst) => self.host = Some(hst),
-                            Err(er) => self.host_err = Some((e.path.clone(), er)),
-                        }
+                        self.host = Some(crate::preview::PreviewHost::open(main, &e.path, r));
                     }
                 }
                 if let Some(hst) = &mut self.host {
                     hst.place(r);
                     hst.show(!overlay && vis.height() > 20.0);
+                    hst.uncover(ui.ctx(), vis);
                     self.used = true;
+                    match hst.state() {
+                        crate::preview::State::Ready => {}
+                        crate::preview::State::Loading if !hst.slow(ui.ctx()) => {}
+                        crate::preview::State::Loading => {
+                            // painted, not placed: `put` moved everything below the document
+                            egui::Spinner::new().paint_at(ui, egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(28.0)));
+                        }
+                        crate::preview::State::Failed(er) => {
+                            self.host_err = Some((e.path.clone(), er));
+                            self.host = None;
+                            ui.ctx().request_repaint();
+                        }
+                    }
                 }
                 ui.add_space(6.0);
             } else if !is_text {

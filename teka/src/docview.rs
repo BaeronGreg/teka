@@ -367,18 +367,26 @@ impl DocView {
                 }
                 let r = [(rect.min.x * ppp) as i32, (rect.min.y * ppp) as i32, (rect.max.x * ppp) as i32, (rect.max.y * ppp) as i32];
                 if host.is_none() && !hwnd.is_null() {
-                    match crate::preview::PreviewHost::open(hwnd, file, r) {
-                        Ok(h) => *host = Some(h),
-                        Err(e) => *error = Some(e),
-                    }
+                    *host = Some(crate::preview::PreviewHost::open(hwnd, file, r));
                 }
-                match host {
-                    Some(h) => {
-                        h.place(r);
-                        h.show(!hide);
+                let state = host.as_ref().map_or(crate::preview::State::Loading, |h| h.state());
+                if let Some(h) = host {
+                    h.place(r);
+                    h.show(!hide);
+                    h.uncover(ui.ctx(), rect);
+                }
+                match state {
+                    crate::preview::State::Ready => {}
+                    crate::preview::State::Failed(e) => {
+                        *host = None;
+                        *error = Some(e);
+                        ui.ctx().request_repaint();
                     }
-                    None => {
-                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, crate::i18n::t("Завантаження…"), FontId::proportional(15.0), Color32::GRAY);
+                    // (no host yet — the window has not got its new title)
+                    crate::preview::State::Loading if host.as_ref().is_none_or(|h| !h.slow(ui.ctx())) => {}
+                    crate::preview::State::Loading => {
+                        ui.put(egui::Rect::from_center_size(rect.center() - egui::vec2(0.0, 26.0), egui::Vec2::splat(28.0)), egui::Spinner::new());
+                        ui.painter().text(rect.center(), egui::Align2::CENTER_TOP, crate::i18n::t("Завантаження…"), FontId::proportional(15.0), Color32::GRAY);
                     }
                 }
             }

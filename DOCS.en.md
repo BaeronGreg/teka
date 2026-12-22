@@ -109,6 +109,15 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.50
+- **Archives are much faster**: extracting 2,000 selected files from a ZIP of 60,000 takes 0.5 s instead of 10; packing photos into a ZIP — 0.05 s instead of 2.4 (JPG, PNG, MP4 and other compressed files are no longer compressed a second time); packing many small files is about 3 times faster and extracting up to 4 times (several threads, on SSDs).
+- **Photos in 7z turn without waiting**: the photos of a folder are read in one pass, not each from the beginning of the archive. Going through 27 photos of a 114 MB archive takes about 5 s in all; before, a single one took up to 2.7 s.
+- **Word, Excel and PDF no longer stop the window**: a document opens in the background, and Teka stays responsive. Before, the window stood still for up to 1.4 s, and for another 0.4 s on every step to a document in the viewer.
+- **Documents appear in one step**: before, a PDF or a Word document was painted before your eyes — a black background with a small square in the corner, a white page, then the text. Now it is shown when it is ready.
+- **Documents in the preview pane do not twitch**, and menus that open over a document are visible.
+- **Files in a ZIP keep their dates**: in archives made by Teka every file was dated 1 January 1980.
+- **Long selections with 7z**: packing and extracting thousands of selected files no longer runs into the limit of a Windows command line.
+
 ### What's new in 0.49.5
 - **The folder tree is smooth on huge folders**: with 3,000 subfolders a frame takes 1.4 ms instead of 4.0, with several expanded branches of 1,000 folders — 1.7 ms instead of 5.7.
 - **The tree moves sideways to a deep folder**: before, on a very deep path the names were beyond the right edge and the tree looked empty.

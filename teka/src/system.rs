@@ -297,7 +297,7 @@ pub fn watch_end_session() {
 /// A window of this process with such a title (e.g. a viewer window).
 pub fn window_by_title(title: &str) -> *mut c_void {
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, InternalGetWindowText};
     struct Q {
         want: Vec<u16>,
         found: HWND,
@@ -308,7 +308,9 @@ pub fn window_by_title(title: &str) -> *mut c_void {
         GetWindowThreadProcessId(h, &mut pid);
         if pid == std::process::id() {
             let mut buf = [0u16; 1024];
-            let n = GetWindowTextW(h, buf.as_mut_ptr(), 1024).max(0) as usize;
+            // `GetWindowText` asks the window of another thread by a message and waits for it: each step in the viewer
+            // to a document cost two frames of 200 ms (until 0.50)
+            let n = InternalGetWindowText(h, buf.as_mut_ptr(), 1024).max(0) as usize;
             if buf[..n] == q.want[..] {
                 q.found = h;
                 return 0;
@@ -891,6 +893,7 @@ pub fn restart() -> ! {
 /// the window thread (the `shellwin` registrations are thread_local).
 pub fn quit_now() -> ! {
     crate::win::hide_windows();
+    crate::preview::close_all();
     crate::background::remove_tray();
     crate::archive::clean_temp(true);
     crate::shellwin::revoke_all();
