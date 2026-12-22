@@ -60,6 +60,10 @@ A debug build has an MCP server that drives a test copy of Teka: it starts the c
 
 The same steps work from the command line: start the exe with the variable `TEKA_TEST_API=1`, then `Teka.exe --do "click:Settings" tree "shot:C:\t.png"`. `TEKA_TEST_AT=x,y` is the place on the screen for second windows.
 
+More steps for windows: `dlg:<name>` opens a dialog that otherwise needs a server, a crash or an update (`App::test_dialog`), `focus` tells what has the keyboard, `xy:<x>,<y>` clicks at a place. Type into a field in the same `--do` call that opened it: the next call takes the focus away. A test copy cannot use the windows of Windows, so variables answer for them: `TEKA_TEST_PICK=<path>` (what “Browse…” gives), `TEKA_TEST_FREE=<file with a number>` (free space in bytes), `TEKA_TEST_REFUSE=1` (“No” to the question about administrator rights), `TEKA_TEST_LAUNCH=<file>` (programs are written down instead of started).
+
+The installer can be tried without touching the system: `TEKA_SETUP_TEST=<folder>` keeps its shortcuts there and its registry entry under `Software\TekaTest`.
+
 The copy keeps its settings in `teka.json` beside the exe and does not touch an installed Teka, but **it works on real files**: let it work in a folder made for tests. Menus of the right mouse button, dialogs of Windows and dragging cannot be driven this way.
 
 ## Translations
