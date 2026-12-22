@@ -1143,6 +1143,80 @@ mod tests {
         assert_eq!(same_file_key("А/b. "), same_file_key("а/B"));
     }
 
+    /// Real RAR archives, read only: `TEKA_RARS=<file with paths> cargo test real_rars -- --ignored --nocapture`. The list
+    /// and the content of several files must be the same by our parser, by 7z and by the Windows library.
+    #[test]
+    #[ignore]
+    fn real_rars() {
+        let Ok(list) = std::env::var("TEKA_RARS") else { return };
+        let start = std::time::Instant::now();
+        let (mut n, mut solid, mut read, mut bad, mut lib_no) = (0, 0, 0, 0, 0);
+        let mut slow = (0.0f64, String::new());
+        let base = std::env::temp_dir().join(format!("teka-rars-{}", std::process::id()));
+        for (k, p) in std::fs::read_to_string(list).unwrap().lines().map(PathBuf::from).enumerate() {
+            if start.elapsed().as_secs() > 70 {
+                println!("stopped by time at {k}");
+                break;
+            }
+            let (own, sev) = (crate::rarlist::list(&p), seven::items(&p));
+            let key = |v: &[crate::rarlist::Row]| {
+                let mut v: Vec<(String, u64)> = v.iter().filter(|r| !r.1).map(|r| (r.0.clone(), r.2)).collect();
+                v.sort();
+                v
+            };
+            let Ok(sev) = sev else {
+                println!("#{k}: 7z cannot list, own {}", own.is_ok());
+                continue;
+            };
+            n += 1;
+            match &own {
+                Ok(l) => {
+                    solid += l.solid as i32;
+                    if key(&l.rows) != key(&sev) {
+                        bad += 1;
+                        println!("#{k}: LISTS DIFFER own {} 7z {}", key(&l.rows).len(), key(&sev).len());
+                    }
+                }
+                Err(_) => println!("#{k}: own parser gave up, 7z is used"),
+            }
+            let files: Vec<&crate::rarlist::Row> = sev.iter().filter(|r| !r.1 && r.2 > 0 && r.2 < 24 << 20).collect();
+            let mut pick: Vec<usize> = if files.is_empty() { Vec::new() } else { vec![0, files.len() / 2, files.len() - 1] };
+            pick.dedup();
+            for i in pick {
+                let f = files[i];
+                let t = std::time::Instant::now();
+                let a = read_bytes(&p, &f.0);
+                let s = t.elapsed().as_secs_f64();
+                if s > slow.0 {
+                    slow = (s, format!("#{k} {} MB", std::fs::metadata(&p).unwrap().len() >> 20));
+                }
+                let b = seven::read(&p, &f.0);
+                read += 1;
+                if a.is_err() || a != b || a.as_ref().map(|v| v.len() as u64) != Ok(f.2) {
+                    bad += 1;
+                    println!("#{k}: READ differs: {:?} / {:?} of {}", a.as_ref().map(|v| v.len()), b.as_ref().map(|v| v.len()), f.2);
+                }
+                match crate::libarc::read(&p, &f.0) {
+                    Ok(c) if Ok(&c) == a.as_ref() => {}
+                    Ok(_) => {
+                        bad += 1;
+                        println!("#{k}: the Windows library gave OTHER bytes");
+                    }
+                    Err(_) => lib_no += 1,
+                }
+                let out = base.join(format!("{k}-{i}"));
+                let e = extract(&p, &[f.0.clone()], &out).map(|_| std::fs::read(out.join(f.0.rsplit('/').next().unwrap())).ok());
+                if e.as_ref().ok().and_then(|x| x.as_ref()) != a.as_ref().ok() {
+                    bad += 1;
+                    println!("#{k}: EXTRACTED differs {:?}", e.map(|x| x.map(|v| v.len())));
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
+        println!("archives {n}, solid {solid}, files read {read}, library could not {lib_no}, BAD {bad}, slowest {slow:.2?}, {:.0?}", start.elapsed());
+        assert_eq!(bad, 0);
+    }
+
     #[test]
     fn photo_groups() {
         let row = |n: &str, s: u64| (n.to_string(), false, s, None);
