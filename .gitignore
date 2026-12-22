@@ -12,6 +12,7 @@ teka-journal.csv
 known_hosts
 teka-cloud.dat
 teka-index.dat
+/lang/
 Резервні копії налаштувань/
 Backups/
 teka-broken-*.json

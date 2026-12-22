@@ -504,12 +504,24 @@ impl SettingsWin {
                 ui.add_space(8.0);
                 head(ui, crate::i18n::t("Помічники зі штучним інтелектом (MCP)"));
                 check(ui, &mut n.remote_mcp, crate::i18n::t("Дозволити помічникам бачити, що відкрито, і шукати файли"));
-                note(ui, crate::i18n::t("Лише читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Змінити файли чи прочитати їхній вміст помічник через «Теку» не може, але може шукати файли за текстом у них."));
+                note(ui, crate::i18n::t("Цей дозвіл — лише на читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Прочитати вміст файлів помічник через «Теку» не може, але може шукати файли за текстом у них."));
                 note(ui, crate::i18n::t("Назви файлів і тек з усіх дисків потраплять до помічника, а отже й до сервісу, на якому він працює. Сама «Тека» нічого в мережу не надсилає."));
+                ui.add_enabled_ui(n.remote_mcp, |ui| {
+                    check(ui, &mut n.remote_write, crate::i18n::t("Дозволити помічникам змінювати файли"));
+                    note(ui, crate::i18n::t("Створювати теки, перейменовувати, копіювати, переміщати й викидати в Кошик. Замінити наявний файл чи видалити назавжди помічник не може; теки Windows, програм і файли самої «Теки» для нього закриті. Усе записується в журнал операцій."));
+                    ui.add_enabled_ui(n.remote_write, |ui| {
+                        ui.indent("remote-ask", |ui| {
+                            check(ui, &mut n.remote_ask, crate::i18n::t("Питати мене перед кожною зміною"));
+                            if !n.remote_ask {
+                                ui.colored_label(crate::theme::pal().status, crate::i18n::t("Помічник змінюватиме файли без запитань. Його можуть збити з пантелику назви файлів і чужі тексти — вимикайте, лише якщо довіряєте йому повністю."));
+                            }
+                        });
+                    });
+                });
                 if ui.button(crate::i18n::t("Скопіювати налаштування для помічника")).on_hover_text(crate::remote::mcp_config()).clicked() {
                     ui.ctx().copy_text(crate::remote::mcp_config());
                 }
-                note(ui, crate::i18n::t("Обидва дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати»."));
+                note(ui, crate::i18n::t("Усі дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати»; якщо помічник уже під'єднаний, під'єднайте його знову."));
             }
             25 => {
                 head(ui, crate::i18n::t("Хмарні сховища"));
@@ -544,5 +556,102 @@ impl SettingsWin {
             }
             _ => {}
         }
+    }
+}
+
+/// What is typed for a new translation file.
+#[derive(Default)]
+pub struct OwnLang {
+    /// The code chosen from the list; “?” — another language, typed by hand.
+    pick: String,
+    code: String,
+    name: String,
+    error: Option<String>,
+}
+
+/// The part “Own translation” of the page “Language and scale” (`langfiles.rs`).
+pub fn translations(ui: &mut egui::Ui, o: &mut OwnLang, lang: &mut String, files: &[crate::langfiles::LangFile]) {
+    use crate::langfiles::OFFERED;
+    let t = crate::i18n::t;
+    head(ui, t("Свій переклад"));
+    note(ui, t("Додайте свою мову або виправте готову: «Тека» створить текстовий файл, де поруч стоять оригінал, англійський текст і місце для перекладу. Перекладати можна частинами, решта буде англійською. Після збереження файла зміни видно одразу."));
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        let built_in = || crate::i18n::LANGS.iter().skip(1).map(|l| (l.0, l.1));
+        let shown = match o.pick.as_str() {
+            "" => t("Виберіть мову…").to_string(),
+            "?" => t("Інша мова…").to_string(),
+            c => OFFERED.iter().copied().chain(built_in()).find(|l| l.0 == c).map_or(String::new(), |l| l.1.to_string()),
+        };
+        egui::ComboBox::from_id_salt("own-lang").selected_text(shown).width(220.0).height(420.0).show_ui(ui, |ui| {
+            let free = |c: &str| files.iter().all(|f| f.code != c);
+            for (c, n) in OFFERED.iter().copied().filter(|l| free(l.0)) {
+                // the names of Asian languages need their fonts
+                crate::cjk::note(n);
+                ui.selectable_value(&mut o.pick, c.to_string(), n);
+            }
+            ui.selectable_value(&mut o.pick, "?".to_string(), t("Інша мова…"));
+            ui.separator();
+            ui.weak(t("Виправити готову:"));
+            for (c, n) in built_in().filter(|l| free(l.0)) {
+                ui.selectable_value(&mut o.pick, c.to_string(), n);
+            }
+        });
+        if o.pick == "?" {
+            ui.add(TextEdit::singleline(&mut o.code).hint_text(t("код, напр. it")).desired_width(80.0));
+            ui.add(TextEdit::singleline(&mut o.name).hint_text(t("назва мови")).desired_width(130.0));
+        }
+        if ui.add_enabled(!o.pick.is_empty(), egui::Button::new(t("Створити файл"))).clicked() {
+            let (code, name) = match o.pick.as_str() {
+                "?" => (o.code.trim().to_string(), o.name.trim().to_string()),
+                c => (c.to_string(), OFFERED.iter().copied().chain(built_in()).find(|l| l.0 == c).map_or(String::new(), |l| l.1.to_string())),
+            };
+            match crate::langfiles::create(&code, &name) {
+                Ok(_) => {
+                    *o = OwnLang::default();
+                    *lang = code;
+                }
+                Err(e) => o.error = Some(e),
+            }
+        }
+    });
+    if let Some(e) = &o.error {
+        ui.colored_label(crate::theme::pal().error, e);
+    }
+    for f in files {
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&f.name).strong());
+            ui.weak(format!("lang\\{}.txt", f.code));
+            match &f.error {
+                Some(e) => ui.colored_label(crate::theme::pal().error, e),
+                None => ui.label(crate::tr!("перекладено {done} з {total}", f.done, f.total)),
+            };
+        });
+        ui.horizontal(|ui| {
+            if ui.button(t("Відкрити файл")).clicked() {
+                let p = f.path.clone();
+                crate::win::open_bg(move || Ok(p));
+            }
+            if ui.button(t("Показати теку")).clicked() {
+                let d = crate::langfiles::dir();
+                crate::win::open_bg(move || Ok(d));
+            }
+            let new = ui.add_enabled(f.absent > 0, egui::Button::new(t("Доповнити новими рядками")));
+            let new = if f.absent > 0 { new.on_hover_text(crate::tr!("У цій версії «Теки» є нові тексти: {n}. Ваш переклад збережеться, попередній файл лишиться поруч (.bak).", f.absent)) } else { new };
+            if new.clicked() {
+                o.error = crate::langfiles::update(f).err();
+            }
+        });
+        for (n, e) in f.issues.iter().take(5) {
+            ui.colored_label(crate::theme::pal().status, crate::tr!("рядок {n}: {e}", n, e));
+        }
+        if f.issues.len() > 5 {
+            ui.weak(crate::tr!("…і ще {n}. Ці рядки показуються англійською.", f.issues.len() - 5));
+        }
+    }
+    if !files.is_empty() {
+        ui.add_space(4.0);
+        note(ui, t("Готовим файлом можна поділитися: інша людина кладе його в теку lang поруч із налаштуваннями «Теки» й вибирає мову тут. Беріть чужі файли лише в тих, кому довіряєте: неправильний підпис на кнопці теж може нашкодити."));
     }
 }

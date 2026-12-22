@@ -2949,8 +2949,6 @@ uk: Збільшує текст, кнопки й значки разом. Роз
 en: Enlarges text, buttons and icons together. Text size in the file list only — Ctrl+wheel over Details.
 uk: Мова інтерфейсу
 en: Interface language
-uk: Мова меню, кнопок і повідомлень. Змінюється одразу після «Застосувати». Переклад ще неповний: частина вікон поки українською.
-en: Language of menus, buttons and messages. Changes right after “Apply”. The translation is not complete yet: some windows are still in Ukrainian.
 uk: Режим прапорців (галочка біля кожного файлу)
 en: Checkbox mode (a checkbox next to each file)
 uk: Підказки при наведенні на файл (тип, розмір, дати, мініатюра фото)
@@ -4663,19 +4661,11 @@ en: AI assistants (MCP)
 
 uk: Дозволити помічникам бачити, що відкрито, і шукати файли
 en: Allow assistants to see what is open and search for files
-
-uk: Лише читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Змінити файли чи прочитати їхній вміст помічник через «Теку» не може, але може шукати файли за текстом у них.
-en: Read only: open and selected files, folder contents (names, sizes, dates) and search. Through Teka an assistant cannot change files or read what is inside them, but it can search for files by the text in them.
-
 uk: Назви файлів і тек з усіх дисків потраплять до помічника, а отже й до сервісу, на якому він працює. Сама «Тека» нічого в мережу не надсилає.
 en: Names of files and folders from all drives can reach the assistant, and so the service it runs on. Teka itself sends nothing over the network.
 
 uk: Скопіювати налаштування для помічника
 en: Copy the settings for the assistant
-
-uk: Обидва дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати».
-en: Both permissions are off by default. Changes on this page take effect after “Apply”.
-
 uk: Видалити з сервера {what}?\nЦе не можна відмінити.
 en: Delete {what} from the server?\nThis cannot be undone.
 
@@ -4855,3 +4845,138 @@ en: @foreach is not closed (no @next)
 
 uk: Перший рядок — #rhai (або шлях до файлу .rhai).\nДані: dir(), other(), event() — \"button\"/\"start\"/\"enter\"/\"select\"/\"op\"/\"tab\"/\"new\", event_data() — подробиці (\"op\": title, ok, error, secs; \"select\": count; \"tab\": index, count, pane; \"new\": dir, files), selected() — шляхи виділених, files() — мапи name/path/ext/size/is_dir/modified/created; info(шлях), list(тека), exists, is_dir, read_text, file_name, stem, ext, parent, join(a, b), env(\"ім'я\"), now(), calc(\"вираз стовпця\", шлях), confirm(\"питання?\"), print(…) — у рядок стану.\nДії (виконуються після сценарію, через журнал): go, new_tab, left/right/other_pane, select(шлях або масив), select_pattern, select_all, clear_selection, filter, copy(шляхи, тека), move_to(шляхи, тека), rename(шлях, нова назва), recycle(шляхи), mkdir(шлях), run(програма, аргументи), command(\"id команди\"), status(текст).
 en: First line — #rhai (or the path to a .rhai file).\nData: dir(), other(), event() — \"button\"/\"start\"/\"enter\"/\"select\"/\"op\"/\"tab\"/\"new\", event_data() — details (\"op\": title, ok, error, secs; \"select\": count; \"tab\": index, count, pane; \"new\": dir, files), selected() — paths of the selected items, files() — maps name/path/ext/size/is_dir/modified/created; info(path), list(folder), exists, is_dir, read_text, file_name, stem, ext, parent, join(a, b), env(\"name\"), now(), calc(\"column expression\", path), confirm(\"question?\"), print(…) — to the status bar.\nActions (run after the script, through the operation log): go, new_tab, left/right/other_pane, select(path or array), select_pattern, select_all, clear_selection, filter, copy(paths, folder), move_to(paths, folder), rename(path, new name), recycle(paths), mkdir(path), run(program, arguments), command(\"command id\"), status(text).
+
+uk: зайві фігурні дужки { }
+en: extra curly braces { }
+
+uk: мають лишитися {list}
+en: {list} must stay
+
+uk: Збережіть файл у кодуванні UTF-8
+en: Save the file as UTF-8
+
+uk: Файл завеликий для перекладу
+en: The file is too large for a translation
+
+uk: Код мови — дві-три малі латинські літери, напр. it або pt-BR
+en: The language code is two or three small Latin letters, such as it or pt-BR
+
+uk: Файл для цієї мови вже є
+en: There is already a file for this language
+
+uk: Свій переклад
+en: Your own translation
+
+uk: Додайте свою мову або виправте готову: «Тека» створить текстовий файл, де поруч стоять оригінал, англійський текст і місце для перекладу. Перекладати можна частинами, решта буде англійською. Після збереження файла зміни видно одразу.
+en: Add your language or correct a built-in one: Teka makes a text file with the original, the English text and a place for the translation side by side. You can translate it bit by bit, the rest stays in English. Changes are visible as soon as the file is saved.
+
+uk: Виберіть мову…
+en: Choose a language…
+
+uk: Інша мова…
+en: Another language…
+
+uk: Виправити готову:
+en: Correct a built-in one:
+
+uk: код, напр. it
+en: code, e.g. it
+
+uk: назва мови
+en: language name
+
+uk: Створити файл
+en: Create a file
+
+uk: перекладено {done} з {total}
+en: {done} of {total} translated
+
+uk: Відкрити файл
+en: Open the file
+
+uk: Показати теку
+en: Show the folder
+
+uk: Доповнити новими рядками
+en: Add new lines
+
+uk: У цій версії «Теки» є нові тексти: {n}. Ваш переклад збережеться, попередній файл лишиться поруч (.bak).
+en: This version of Teka has new texts: {n}. Your translation stays, the previous file is kept beside it (.bak).
+
+uk: рядок {n}: {e}
+en: line {n}: {e}
+
+uk: …і ще {n}. Ці рядки показуються англійською.
+en: …and {n} more. These lines are shown in English.
+
+uk: Готовим файлом можна поділитися: інша людина кладе його в теку lang поруч із налаштуваннями «Теки» й вибирає мову тут. Беріть чужі файли лише в тих, кому довіряєте: неправильний підпис на кнопці теж може нашкодити.
+en: You can share a finished file: another person puts it into the folder lang beside Teka’s settings and chooses the language here. Take files only from people you trust: a wrong label on a button can do harm too.
+
+uk: Мова меню, кнопок і повідомлень. Змінюється одразу після «Застосувати».
+en: The language of menus, buttons and messages. Changes right after “Apply”.
+
+uk: Помічник просить дозволу
+en: An assistant asks for permission
+
+uk: Створити теку
+en: Create a folder
+
+uk: Копіювати: {n}
+en: Copy: {n}
+
+uk: Перемістити: {n}
+en: Move: {n}
+
+uk: Перемістити в Кошик: {n}
+en: Move to the Recycle Bin: {n}
+
+uk: Запит від: {who}
+en: Request from: {who}
+
+uk: Дозволяйте, лише якщо ви самі про це просили. Без відповіді запит буде відхилено.
+en: Allow this only if you asked for it yourself. Without an answer the request is refused.
+
+uk: Чекають ще запити: {n}
+en: More requests waiting: {n}
+
+uk: Відхилити
+en: Refuse
+
+uk: Дозволити
+en: Allow
+
+uk: Помічник: нова тека «{}»
+en: Assistant: new folder “{}”
+
+uk: Помічник: перейменування «{}» → «{n}»
+en: Assistant: rename “{}” → “{n}”
+
+uk: Помічник: копіювання {} → «{}»
+en: Assistant: copy {} → “{}”
+
+uk: Помічник: переміщення {} → «{}»
+en: Assistant: move {} → “{}”
+
+uk: Помічник: у Кошик {}
+en: Assistant: to the Recycle Bin {}
+
+uk: Дозволити помічникам змінювати файли
+en: Allow assistants to change files
+
+uk: Створювати теки, перейменовувати, копіювати, переміщати й викидати в Кошик. Замінити наявний файл чи видалити назавжди помічник не може; теки Windows, програм і файли самої «Теки» для нього закриті. Усе записується в журнал операцій.
+en: Create folders, rename, copy, move and put into the Recycle Bin. An assistant cannot replace an existing file or delete for good; the folders of Windows and of programs and the files of Teka itself are closed to it. Everything is written to the operation log.
+
+uk: Питати мене перед кожною зміною
+en: Ask me before every change
+
+uk: Помічник змінюватиме файли без запитань. Його можуть збити з пантелику назви файлів і чужі тексти — вимикайте, лише якщо довіряєте йому повністю.
+en: The assistant will change files without asking. File names and texts by strangers can mislead it — turn this off only if you trust it completely.
+
+uk: Усі дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати»; якщо помічник уже під'єднаний, під'єднайте його знову.
+en: All permissions are off by default. Changes on this page take effect after “Apply”; if an assistant is already connected, connect it again.
+
+uk: Цей дозвіл — лише на читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Прочитати вміст файлів помічник через «Теку» не може, але може шукати файли за текстом у них.
+en: This permission is for reading only: open and selected files, folder contents (names, sizes, dates) and search. Through Teka an assistant cannot read what is inside files, but it can search for files by the text in them.
+
+uk: Кошик не прийняв: {n}. Назавжди нічого не видалено.
+en: The Recycle Bin did not take: {n}. Nothing was deleted for good.

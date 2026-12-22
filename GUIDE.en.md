@@ -148,7 +148,7 @@ Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at 
 | Group | Page | What is there |
 |---|---|---|
 | **Interface** | Themes and accent | Dark, light, black (OLED) or your own theme, colors, background photos, import and export |
-| | Language and scale | Language, size of the whole interface |
+| | Language and scale | Language, size of the whole interface; your own translation |
 | | List font | Text size, monospaced font |
 | | Animations and layout | Animations, compatible window output, panes one above the other, tabs at the top, tab stacks |
 | **File list** | Display | Checkboxes, tooltips, drive buttons, clicks on icons, This PC, compact menu, hiding files by pattern |
@@ -174,7 +174,7 @@ Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at 
 | | Events (Rhai scripts) | Actions that run by themselves |
 | **System** | Windows and background mode | Replacing File Explorer, Win+E, starting with Windows, tray icon, administrator rights |
 | | Reset and backup | Save, move, restore or reset the settings; how often to back them up |
-| | Other programs and assistants | Commands for scripts and access for AI assistants (MCP), off by default |
+| | Other programs and assistants | Commands for scripts, access for AI assistants (MCP) and permission to change files; all off by default |
 
 ## Buttons, menus, scripts
 

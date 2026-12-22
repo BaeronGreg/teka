@@ -57,10 +57,12 @@ impl App {
                 out = self.find.ui(ui, &cx, &mut tf);
             });
         } else {
+            // the files stay in sight, whatever height was saved
+            let shown_most = (root.available_height() - 240.0).clamp(120.0, 600.0);
             let r = egui::Panel::bottom("find-panel")
                 .resizable(true)
-                .default_size(self.find_height.clamp(120.0, 600.0))
-                .size_range(120.0..=600.0)
+                .default_size(self.find_height.clamp(120.0, shown_most))
+                .size_range(120.0..=shown_most)
                 .frame(frame)
                 .show(root, |ui| {
                     out = self.find.ui(ui, &cx, &mut tf);
@@ -74,6 +76,7 @@ impl App {
                                 if let Some(w) = self.sync.as_mut().filter(|w| w.docked) {
                                     ui.separator();
                                     sout = w.panel(ui, ctx);
+                                    tf |= ctx.text_edit_focused();
                                 }
                             }
                             _ => {}
@@ -83,7 +86,7 @@ impl App {
             // the height is remembered only after dragging the border (not while expanding or on the first frame)
             let h = r.response.rect.height();
             if ctx.input(|i| i.pointer.any_down()) {
-                if (h - self.find_height).abs() > 1.0 {
+                if (h - self.find_height.clamp(120.0, shown_most)).abs() > 1.0 {
                     self.find_resize = Some(h);
                 }
             } else if let Some(h) = self.find_resize.take() {

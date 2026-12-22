@@ -184,7 +184,7 @@ pub fn unregister(key: &str) {
 }
 
 /// Files and folders with the user's settings and data (in the folder `config::data_dir`).
-const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
+pub const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
 const DATA_DIRS: &[&str] = &[crate::settings::BACKUP_DIR, "Резервні копії налаштувань"];
 
 /// A command for `cmd /c` that deletes the program after a short pause (so that this process has time to end). Only
@@ -385,7 +385,7 @@ impl Setup {
         let cfg: Option<crate::config::Config> = old_dir.as_ref().and_then(|d| std::fs::read_to_string(crate::config::data_dir_for(d).join("teka.json")).ok()).and_then(|s| serde_json::from_str(&s).ok());
         let had = reg_get(uninstall_key(), Some("Shortcuts")).unwrap_or_default().to_lowercase();
         let desk = desktop_lnk().map(|l| l.to_string_lossy().to_lowercase());
-        let lang = cfg.as_ref().map(|c| c.nav.lang.clone()).unwrap_or_default();
+        let lang = cfg.as_ref().map_or_else(test_lang, |c| c.nav.lang.clone());
         crate::i18n::set(&lang);
         Setup {
             lang,
@@ -466,7 +466,11 @@ impl eframe::App for Setup {
                     ui.add_space(8.0);
                     ui.label(crate::i18n::t("Тека для встановлення:"));
                     ui.horizontal(|ui| {
-                        let w = ui.available_width() - 96.0;
+                        // as much as the button leaves: “Durchsuchen…” is longer than “Browse…”, and everything was wider than the
+                        // window (until 0.52)
+                        let font = egui::TextStyle::Button.resolve(ui.style());
+                        let button = ui.painter().layout_no_wrap(crate::i18n::t("Огляд…").into(), font, egui::Color32::WHITE).size().x + 2.0 * ui.spacing().button_padding.x;
+                        let w = ui.available_width() - button - ui.spacing().item_spacing.x - 26.0;
                         ui.add(egui::TextEdit::singleline(&mut self.dir).desired_width(w));
                         if ui.button(crate::i18n::t("Огляд…")).clicked() {
                             if let Some(p) = pick_folder(Path::new(self.dir.trim())) {
@@ -553,18 +557,25 @@ fn language_combo(ui: &mut egui::Ui, lang: &mut String) -> bool {
     *lang != old
 }
 
+/// The language the window starts with: that of Windows (empty); in a debug build `TEKA_SETUP_LANG`, to look at the others.
+fn test_lang() -> String {
+    if cfg!(debug_assertions) { std::env::var("TEKA_SETUP_LANG").unwrap_or_default() } else { String::new() }
+}
+
 /// The installer: a separate small window (folder, shortcuts, background mode).
 pub fn run_setup() -> eframe::Result<()> {
-    crate::i18n::set("");
+    crate::i18n::set(&test_lang());
     crate::win::init();
     crate::win::com_init();
     let viewport = egui::ViewportBuilder::default()
         .with_title(crate::i18n::t("Встановлення «Теки»"))
-        .with_inner_size([580.0, 440.0])
+        .with_inner_size([600.0, 480.0])
         .with_resizable(false)
         .with_maximize_button(false)
         .with_icon(egui::IconData { rgba: crate::icons::app_icon(64), width: 64, height: 64 });
-    let options = eframe::NativeOptions { viewport, centered: true, ..Default::default() };
+    #[cfg(debug_assertions)]
+    let viewport = crate::testapi::builder(viewport);
+    let options = eframe::NativeOptions { centered: viewport.position.is_none(), viewport, ..Default::default() };
     eframe::run_native(crate::i18n::t("Встановлення «Теки»"), options, Box::new(|cc| Ok(Box::new(Setup::new(cc)))))
 }
 

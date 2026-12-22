@@ -97,6 +97,10 @@ Requires Windows 10 1903 or later (x64). Release files are built by GitHub Actio
    Tests: `cargo test` in the `teka` folder.
 
 ## Translations
+**For everybody:** *Settings → Interface → Language and scale → Your own translation* makes a text file that you can translate in Notepad; Teka shows it at once. If you would like your language to be built in, attach the file to an [issue](https://github.com/BaeronGreg/teka/issues).
+
+**For developers:**
+
 The source text in the code is Ukrainian and doubles as the translation key. Translations live in `teka/assets/lang/<code>.txt` as line pairs:
 ```text
 uk: Копіювати

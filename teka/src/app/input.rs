@@ -4,12 +4,25 @@
 use super::*;
 
 impl App {
+    /// Synchronization and duplicates are windows beside which one goes on working with files: they hold the keys only until
+    /// the panes are clicked. Synchronization docked at the bottom never does (its field sets `text_focus`).
+    pub(super) fn tool_window_has_keys(&mut self, ctx: &egui::Context) -> bool {
+        if !self.sync.as_ref().is_some_and(|w| !w.docked) && self.dupes.is_none() {
+            self.panes_clicked = false;
+            return false;
+        }
+        if let Some(p) = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.press_origin()).flatten()) {
+            self.panes_clicked = ctx.layer_id_at(p).is_none_or(|l| l.order == egui::Order::Background);
+        }
+        !self.panes_clicked
+    }
+
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context) {
         // egui does not pass Ctrl+V at all when there is no text in the clipboard — catch the key press ourselves.
         let v_down = win::key_down(0x11) && win::key_down(0x56);
         let v_edge = v_down && !self.paste_was_down;
         self.paste_was_down = v_down;
-        if self.dialog.is_some() || self.text_focus || self.sync.is_some() || self.dupes.is_some() || self.settings.is_some() || self.filter_win.is_some() {
+        if self.dialog.is_some() || self.text_focus || self.tool_window_has_keys(ctx) || self.settings.is_some() || self.filter_win.is_some() {
             return;
         }
         let (events, focused) = ctx.input(|i| (i.events.clone(), i.focused));

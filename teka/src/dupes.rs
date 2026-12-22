@@ -436,7 +436,7 @@ impl DupWin {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
         let mut err: Option<String> = None;
-        egui::Window::new(crate::i18n::t("Пошук дублікатів")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        egui::Window::new(crate::i18n::t("Пошук дублікатів")).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             ui.set_width(980.0);
             ui.horizontal(|ui| {
                 ui.label(crate::i18n::t("Де шукати:"));

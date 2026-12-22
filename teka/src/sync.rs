@@ -361,8 +361,6 @@ pub struct SyncWin {
     task_name: String,
     /// Shown as a tab of the bottom panel, not a separate window.
     pub docked: bool,
-    /// Height of the table in the bottom panel; in the window it follows the size of the window.
-    table_h: Option<f32>,
 }
 
 impl SyncWin {
@@ -419,7 +417,6 @@ impl SyncWin {
             filter: None,
             task_name: String::new(),
             docked: false,
-            table_h: None,
         };
         w.start_compare(ctx);
         w
@@ -514,9 +511,10 @@ impl SyncWin {
             .collapsible(false)
             .resizable(true)
             .default_size(egui::vec2(980.0, 560.0).min(ctx.content_rect().size() - egui::vec2(40.0, 70.0)))
+            // egui’s own choice is the corner, over the menu
+            .default_pos(ctx.content_rect().center() - egui::vec2(980.0, 560.0).min(ctx.content_rect().size() - egui::vec2(40.0, 70.0)) / 2.0)
             .min_size([820.0, 320.0])
             .show(ctx, |ui| {
-                self.table_h = None;
                 self.body(ui, ctx, busy, &mut out);
             });
         if !open {
@@ -535,8 +533,6 @@ impl SyncWin {
         if busy {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
-        // the header, options and summary take about 190 px
-        self.table_h = Some((ui.available_height() - 190.0).max(60.0));
         egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
             ui.set_min_width(900.0);
             self.body(ui, ctx, busy, &mut out);
@@ -715,7 +711,8 @@ impl SyncWin {
     fn table(&mut self, ui: &mut Ui) {
         // the room left without the table's header (22) and the row of buttons under it: with less taken off, the window and
         // the table would adjust to one another and grow endlessly
-        let h = self.table_h.unwrap_or_else(|| (ui.available_height() - 80.0).max(60.0));
+        // (the bottom panel did grow, up to its limit, while its header was taken for 190 px; 0.52)
+        let h = (ui.available_height() - if self.docked { 96.0 } else { 80.0 }).max(60.0);
         // all the width that is left goes to the names; resizable columns shrank to their contents instead
         const SIDE: f32 = 190.0;
         const ACTION: f32 = 110.0;

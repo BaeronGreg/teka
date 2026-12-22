@@ -29,7 +29,7 @@ app/chrome.rs: ▶ Продовжити
 app/chrome.rs: ★ Додати поточну теку
 app/chrome.rs: ⛶ Відкрити вікно копіювання
 app/chrome.rs: ✕ Скасувати
-app/dialogs.rs: Тека 0.51.2
+app/dialogs.rs: Тека 0.52
 app/dialogs.rs: ↺ Перевірити ще раз
 app/dialogs.rs: ↺ Повторити
 app/menubar.rs: PowerShell тут
@@ -575,6 +575,7 @@ keys.rs: Слайд-шоу (переглядач фото)
 keys.rs: Тека вище
 keys.rs: Термінал тут
 keys.rs: Фільтр і пошук у теці
+langfiles.rs: Български
 list.rs: Інструменти
 list.rs: Атрибути й дати…
 list.rs: Без значка

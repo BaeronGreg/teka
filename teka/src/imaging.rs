@@ -59,13 +59,14 @@ fn orientation(frame: &IWICBitmapFrameDecode) -> WICBitmapTransformOptions {
             if reader.GetMetadataByName(PCWSTR(w.as_ptr()), &mut pv).is_ok() {
                 let v = pv.Anonymous.Anonymous.Anonymous.uiVal;
                 let _ = PropVariantClear(&mut pv);
+                // WIC mirrors first and turns after that (5 and 7 were the wrong way round until 0.52)
                 return match v {
                     2 => WICBitmapTransformFlipHorizontal,
                     3 => WICBitmapTransformRotate180,
                     4 => WICBitmapTransformFlipVertical,
-                    5 => WICBitmapTransformOptions(WICBitmapTransformRotate90.0 | WICBitmapTransformFlipHorizontal.0),
+                    5 => WICBitmapTransformOptions(WICBitmapTransformRotate270.0 | WICBitmapTransformFlipHorizontal.0),
                     6 => WICBitmapTransformRotate90,
-                    7 => WICBitmapTransformOptions(WICBitmapTransformRotate270.0 | WICBitmapTransformFlipHorizontal.0),
+                    7 => WICBitmapTransformOptions(WICBitmapTransformRotate90.0 | WICBitmapTransformFlipHorizontal.0),
                     8 => WICBitmapTransformRotate270,
                     _ => WICBitmapTransformRotate0,
                 };
@@ -82,9 +83,8 @@ unsafe fn to_srgb(f: &IWICImagingFactory, frame: &IWICBitmapFrameDecode, src: &I
     unsafe {
         let mut n = 0u32;
         frame.GetColorContexts(&mut [], &mut n).ok()?;
-        if n == 0 {
-            return None;
-        }
+        // the JPEG XL decoder says 0 here and gives the profile only when there is a place for it
+        n = n.max(1);
         let mut ctx: Vec<Option<IWICColorContext>> = Vec::new();
         for _ in 0..n.min(8) {
             ctx.push(Some(f.CreateColorContext().ok()?));
@@ -512,11 +512,17 @@ pub fn convert(src: &Path, o: &ConvOpts) -> Result<std::path::PathBuf, String> {
             sc.Initialize(&srcb, nw, nh, WICBitmapInterpolationModeFant).map_err(err)?;
             srcb = sc.cast().map_err(err)?;
         }
+        // the copy gets no profile: without this wide-gamut photos (iPhone) came out pale (until 0.52)
+        if let Some(c) = to_srgb(&f, &frame, &srcb) {
+            srcb = c;
+        }
         // rotation: EXIF + the additional one
         let exif = orientation(&frame);
         let extra = [WICBitmapTransformRotate0, WICBitmapTransformRotate90, WICBitmapTransformRotate180, WICBitmapTransformRotate270][(o.rotate % 4) as usize];
         for t in [exif, extra] {
             if t != WICBitmapTransformRotate0 {
+                // through memory: see `read`
+                srcb = f.CreateBitmapFromSource(&srcb, WICBitmapCacheOnLoad).map_err(err)?.cast().map_err(err)?;
                 let fr = f.CreateBitmapFlipRotator().map_err(err)?;
                 fr.Initialize(&srcb, t).map_err(err)?;
                 srcb = fr.cast().map_err(err)?;
@@ -876,6 +882,49 @@ mod tests {
         [h, table, data].concat()
     }
 
+    /// `TEKA_IMG=<photo with a rotation>`: how long a conversion takes.
+    #[test]
+    #[ignore]
+    fn convert_time() {
+        crate::win::com_init();
+        let o = ConvOpts { fmt: 0, quality: 90, max_side: 0, percent: 100, rotate: 0, dest: Some(std::env::temp_dir()), suffix: "-ct".into() };
+        let t = std::time::Instant::now();
+        let out = convert(Path::new(&std::env::var("TEKA_IMG").unwrap()), &o).unwrap();
+        println!("converted in {:?}", t.elapsed());
+        let _ = std::fs::remove_file(out);
+    }
+
+    /// All eight values of the rotation tag, on a small TIFF of 3×2 pixels.
+    #[test]
+    fn all_rotations() {
+        crate::win::com_init();
+        let (w, h) = (3usize, 2usize);
+        let px = |x: usize, y: usize| [(40 + x * 90) as u8, (60 + y * 150) as u8, 200u8];
+        for o in 1..=8u16 {
+            let mut t: Vec<u8> = b"II*\0".to_vec();
+            t.extend(26u32.to_le_bytes()); // the directory: after 18 bytes of pixels
+            (0..h).for_each(|y| (0..w).for_each(|x| t.extend(px(x, y))));
+            let tags: [(u16, u16, u32, u32); 10] = [(256, 3, 1, w as u32), (257, 3, 1, h as u32), (258, 3, 1, 8), (259, 3, 1, 1), (262, 3, 1, 2), (273, 4, 1, 8), (274, 3, 1, o as u32), (277, 3, 1, 3), (278, 3, 1, h as u32), (279, 4, 1, 18)];
+            t.extend((tags.len() as u16).to_le_bytes());
+            for (a, b, n, v) in tags {
+                t.extend(a.to_le_bytes());
+                t.extend(b.to_le_bytes());
+                t.extend(n.to_le_bytes());
+                t.extend(v.to_le_bytes());
+            }
+            t.extend([0; 4]);
+            let i = decode_bytes(&t, None).unwrap();
+            for y in 0..h {
+                for x in 0..w {
+                    let (r, b) = (w - 1 - x, h - 1 - y);
+                    let (a, z) = [(x, y), (r, y), (r, b), (x, b), (y, x), (b, x), (b, r), (y, r)][o as usize - 1];
+                    let k = (z * i.width as usize + a) * 4;
+                    assert_eq!(i.rgba[k..k + 3], px(x, y), "rotation {o}, pixel {x},{y}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn icc_profile_to_srgb() {
         // grey 128 in a linear profile is a lighter grey in sRGB (≈ 188); without a profile it stays 128
@@ -907,7 +956,13 @@ mod tests {
         }
         let img = decode_file(&p, None).unwrap();
         let v = img.rgba[0];
+        // a converted copy has no profile, so its colours must be converted too
+        let o = ConvOpts { fmt: 1, quality: 90, max_side: 0, percent: 100, rotate: 0, dest: None, suffix: "-c".into() };
+        let out = convert(&p, &o).unwrap();
+        let cv = decode_file(&out, None).unwrap().rgba[0];
         let _ = std::fs::remove_file(&p);
+        let _ = std::fs::remove_file(&out);
+        assert!((180..=196).contains(&cv), "converted copy: {cv}");
         assert!((180..=196).contains(&v), "сірий після перетворення: {v}");
         assert!(is_srgb_profile(b"..desc....sRGB IEC61966-2.1"));
         assert!(!is_srgb_profile(b"..desc....Display P3"));

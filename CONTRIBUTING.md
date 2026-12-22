@@ -48,6 +48,20 @@ CI runs the same tests for pull requests that change more than documentation.
 
 Some features touch the system: the installer, Explorer replacement, autostart. Test them carefully; the debug build has a sandbox for the installer, described in CLAUDE.md.
 
+## Testing with an assistant (debug build)
+A debug build has an MCP server that drives a test copy of Teka: it starts the copy, clicks, types, runs commands, reads the window as text and takes pictures, without the real mouse and without taking the focus. A published build never has these tools: it reads and, if the user has allowed it, asks for changes of files one by one.
+
+1. Build: `cargo build` in `teka` (the exe is in the `debug` folder of the target directory).
+2. Connect it, for example to Claude Code (replace the path):
+   ```powershell
+   claude mcp add teka-test --scope user -e TEKA_TEST_API=1 -- "C:\path\to\target\debug\Teka.exe" --mcp
+   ```
+3. In a new chat ask it to start the test copy. The tools are `test_start`, `test_do` (a list of steps) and `test_quit`; the steps are described in the tool itself and in `teka/src/testapi.rs`.
+
+The same steps work from the command line: start the exe with the variable `TEKA_TEST_API=1`, then `Teka.exe --do "click:Settings" tree "shot:C:\t.png"`. `TEKA_TEST_AT=x,y` is the place on the screen for second windows.
+
+The copy keeps its settings in `teka.json` beside the exe and does not touch an installed Teka, but **it works on real files**: let it work in a folder made for tests. Menus of the right mouse button, dialogs of Windows and dragging cannot be driven this way.
+
 ## Translations
 Translations live in `teka/assets/lang/<code>.txt`. The “Translations” section of the [README](README.md) explains the format and how to add a language. Corrections to existing translations are welcome too.
 

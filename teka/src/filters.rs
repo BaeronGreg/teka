@@ -600,7 +600,7 @@ impl FilterWin {
     pub fn ui(&mut self, ctx: &egui::Context) -> Option<FilterOut> {
         let mut out = None;
         let mut open = true;
-        egui::Window::new(crate::i18n::t("Бібліотека фільтрів")).open(&mut open).resizable(false).show(ctx, |ui| {
+        egui::Window::new(crate::i18n::t("Бібліотека фільтрів")).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).open(&mut open).resizable(false).show(ctx, |ui| {
             // fixed height of the working part: otherwise the vertical separator stretches the window and hides the
             // buttons
             ui.allocate_ui_with_layout(egui::vec2(760.0, 380.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {

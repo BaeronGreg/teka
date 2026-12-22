@@ -109,6 +109,28 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.52
+- **An assistant may change files, if you allow it** (*Settings → System → Other programs and assistants → Allow assistants to change files*, off by default). An assistant connected through MCP can then open a folder and select files in the window, create a folder, rename, copy, move and put files into the Recycle Bin.
+  - Before every change Teka shows what is to be done, with full paths, and waits for *Allow* or *Refuse*; without an answer the request is refused. The question can be turned off for an assistant you trust completely.
+  - An assistant cannot replace an existing file or delete for good. The folders of Windows and of programs, autostart, network addresses and Teka's own files are closed to it, also when the question is turned off. If Teka runs as administrator, assistants change nothing.
+  - Everything is written to the operation log. Ctrl+Z takes back everything except the Recycle Bin; from there files are restored by hand.
+  - A file too big for the Recycle Bin is not touched: Windows would delete it for good.
+- **Undoing a move** is done by Teka itself, without the copy window of Windows.
+- **F2, Delete and other keys work beside the synchronization window.** With synchronization in the bottom panel they did nothing at all; with a separate window of synchronization or duplicate search they now work after a click on the file list (#15).
+- **The bottom panel no longer covers the files**: with synchronization in it, it grew until only a strip was left of the lists.
+- The windows of synchronization, duplicate search and the filter library open in the middle, not in the corner over the menu.
+- **Converting images**: photos taken upright are converted in a fraction of a second; a large one could take minutes. Photos with wide colours (iPhone, Adobe RGB) no longer come out pale.
+- **Photos turned and mirrored at once** (rotation 5 and 7 in EXIF) were shown upside down.
+- **JPEG XL**: colours follow the profile of the picture.
+- **Your own translation of Teka** (*Settings → Interface → Language and scale → Your own translation*). Choose a language and press *Create a file*: Teka makes a text file with the original, the English text and a place for the translation side by side.
+  - Translate as much as you like: the rest stays in English, and the page shows how much is done.
+  - A saved file is shown at once, without a restart. A line that has lost a part such as `{name}` is named with its number and shown in English.
+  - A built-in language can be corrected in the same way: only the lines you fill in are changed.
+  - After an update of Teka *Add new lines* puts the new texts into the file; your translation stays.
+  - Files are in the folder `lang` beside the settings. To share one, give the file to another person, who puts it into the same folder.
+- Languages written from right to left (Arabic, Hebrew) are not supported yet.
+- **Installer window**: everything fits in German and French; before, the text was cut at the edge or lay over the buttons.
+
 ### What's new in 0.51.2
 - **No more Ukrainian texts in other languages.** All texts were checked, on the screen and in the code, and those missing are now translated into English, German, Spanish, French and Polish: the list of keyboard shortcuts, “counting…” in the copy window, grouping, filter fields and attributes, precision of the duplicate search, examples and errors of custom columns, errors of scripts and of PSD/TGA files, the help on Rhai, the header of the operation log and others.
 - The crash log is always written in English, so that it can be sent as it is.

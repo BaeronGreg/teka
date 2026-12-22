@@ -2949,8 +2949,6 @@ uk: Збільшує текст, кнопки й значки разом. Роз
 de: Vergrößert Text, Schaltflächen und Symbole gemeinsam. Textgröße nur in der Dateiliste — Ctrl+Mausrad über Details.
 uk: Мова інтерфейсу
 de: Sprache der Oberfläche
-uk: Мова меню, кнопок і повідомлень. Змінюється одразу після «Застосувати». Переклад ще неповний: частина вікон поки українською.
-de: Sprache von Menüs, Schaltflächen und Meldungen. Ändert sich direkt nach „Übernehmen“. Die Übersetzung ist noch nicht vollständig: Einige Fenster sind noch auf Ukrainisch.
 uk: Режим прапорців (галочка біля кожного файлу)
 de: Kontrollkästchen-Modus (ein Kontrollkästchen neben jeder Datei)
 uk: Підказки при наведенні на файл (тип, розмір, дати, мініатюра фото)
@@ -4663,19 +4661,11 @@ de: KI-Assistenten (MCP)
 
 uk: Дозволити помічникам бачити, що відкрито, і шукати файли
 de: Assistenten erlauben, Geöffnetes zu sehen und Dateien zu suchen
-
-uk: Лише читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Змінити файли чи прочитати їхній вміст помічник через «Теку» не може, але може шукати файли за текстом у них.
-de: Nur Lesen: geöffnete und ausgewählte Dateien, Ordnerinhalte (Namen, Größen, Daten) und Suche. Über Teka kann ein Assistent Dateien weder ändern noch ihren Inhalt lesen, aber nach Dateien anhand des Textes darin suchen.
-
 uk: Назви файлів і тек з усіх дисків потраплять до помічника, а отже й до сервісу, на якому він працює. Сама «Тека» нічого в мережу не надсилає.
 de: Namen von Dateien und Ordnern aller Laufwerke können zum Assistenten gelangen und damit zu dem Dienst, auf dem er läuft. Teka selbst sendet nichts über das Netzwerk.
 
 uk: Скопіювати налаштування для помічника
 de: Einstellungen für den Assistenten kopieren
-
-uk: Обидва дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати».
-de: Beide Berechtigungen sind standardmäßig aus. Änderungen auf dieser Seite wirken nach „Übernehmen“.
-
 uk: Видалити з сервера {what}?\nЦе не можна відмінити.
 de: {what} vom Server löschen?\nDas kann nicht rückgängig gemacht werden.
 
@@ -4855,3 +4845,138 @@ de: @foreach ist nicht geschlossen (kein @next)
 
 uk: Перший рядок — #rhai (або шлях до файлу .rhai).\nДані: dir(), other(), event() — \"button\"/\"start\"/\"enter\"/\"select\"/\"op\"/\"tab\"/\"new\", event_data() — подробиці (\"op\": title, ok, error, secs; \"select\": count; \"tab\": index, count, pane; \"new\": dir, files), selected() — шляхи виділених, files() — мапи name/path/ext/size/is_dir/modified/created; info(шлях), list(тека), exists, is_dir, read_text, file_name, stem, ext, parent, join(a, b), env(\"ім'я\"), now(), calc(\"вираз стовпця\", шлях), confirm(\"питання?\"), print(…) — у рядок стану.\nДії (виконуються після сценарію, через журнал): go, new_tab, left/right/other_pane, select(шлях або масив), select_pattern, select_all, clear_selection, filter, copy(шляхи, тека), move_to(шляхи, тека), rename(шлях, нова назва), recycle(шляхи), mkdir(шлях), run(програма, аргументи), command(\"id команди\"), status(текст).
 de: Erste Zeile — #rhai (oder der Pfad zu einer .rhai-Datei).\nDaten: dir(), other(), event() — \"button\"/\"start\"/\"enter\"/\"select\"/\"op\"/\"tab\"/\"new\", event_data() — Einzelheiten (\"op\": title, ok, error, secs; \"select\": count; \"tab\": index, count, pane; \"new\": dir, files), selected() — Pfade der ausgewählten Elemente, files() — Maps name/path/ext/size/is_dir/modified/created; info(Pfad), list(Ordner), exists, is_dir, read_text, file_name, stem, ext, parent, join(a, b), env(\"Name\"), now(), calc(\"Spaltenausdruck\", Pfad), confirm(\"Frage?\"), print(…) — in die Statusleiste.\nAktionen (werden nach dem Skript ausgeführt, über das Protokoll): go, new_tab, left/right/other_pane, select(Pfad oder Array), select_pattern, select_all, clear_selection, filter, copy(Pfade, Ordner), move_to(Pfade, Ordner), rename(Pfad, neuer Name), recycle(Pfade), mkdir(Pfad), run(Programm, Argumente), command(\"Befehls-ID\"), status(Text).
+
+uk: зайві фігурні дужки { }
+de: überflüssige geschweifte Klammern { }
+
+uk: мають лишитися {list}
+de: {list} muss erhalten bleiben
+
+uk: Збережіть файл у кодуванні UTF-8
+de: Speichern Sie die Datei als UTF-8
+
+uk: Файл завеликий для перекладу
+de: Die Datei ist zu groß für eine Übersetzung
+
+uk: Код мови — дві-три малі латинські літери, напр. it або pt-BR
+de: Der Sprachcode besteht aus zwei oder drei kleinen lateinischen Buchstaben, z. B. it oder pt-BR
+
+uk: Файл для цієї мови вже є
+de: Für diese Sprache gibt es bereits eine Datei
+
+uk: Свій переклад
+de: Eigene Übersetzung
+
+uk: Додайте свою мову або виправте готову: «Тека» створить текстовий файл, де поруч стоять оригінал, англійський текст і місце для перекладу. Перекладати можна частинами, решта буде англійською. Після збереження файла зміни видно одразу.
+de: Fügen Sie Ihre Sprache hinzu oder verbessern Sie eine vorhandene: Teka erstellt eine Textdatei, in der Original, englischer Text und Platz für die Übersetzung untereinanderstehen. Sie können schrittweise übersetzen, der Rest bleibt englisch. Änderungen sind sichtbar, sobald die Datei gespeichert ist.
+
+uk: Виберіть мову…
+de: Sprache wählen…
+
+uk: Інша мова…
+de: Andere Sprache…
+
+uk: Виправити готову:
+de: Vorhandene verbessern:
+
+uk: код, напр. it
+de: Code, z. B. it
+
+uk: назва мови
+de: Name der Sprache
+
+uk: Створити файл
+de: Datei erstellen
+
+uk: перекладено {done} з {total}
+de: {done} von {total} übersetzt
+
+uk: Відкрити файл
+de: Datei öffnen
+
+uk: Показати теку
+de: Ordner anzeigen
+
+uk: Доповнити новими рядками
+de: Neue Zeilen ergänzen
+
+uk: У цій версії «Теки» є нові тексти: {n}. Ваш переклад збережеться, попередній файл лишиться поруч (.bak).
+de: Diese Teka-Version enthält neue Texte: {n}. Ihre Übersetzung bleibt erhalten, die vorherige Datei bleibt daneben (.bak).
+
+uk: рядок {n}: {e}
+de: Zeile {n}: {e}
+
+uk: …і ще {n}. Ці рядки показуються англійською.
+de: …und {n} weitere. Diese Zeilen werden englisch angezeigt.
+
+uk: Готовим файлом можна поділитися: інша людина кладе його в теку lang поруч із налаштуваннями «Теки» й вибирає мову тут. Беріть чужі файли лише в тих, кому довіряєте: неправильний підпис на кнопці теж може нашкодити.
+de: Eine fertige Datei können Sie weitergeben: Die andere Person legt sie in den Ordner lang neben den Teka-Einstellungen und wählt hier die Sprache. Nehmen Sie Dateien nur von Personen, denen Sie vertrauen: Auch eine falsche Beschriftung kann schaden.
+
+uk: Мова меню, кнопок і повідомлень. Змінюється одразу після «Застосувати».
+de: Sprache der Menüs, Schaltflächen und Meldungen. Ändert sich sofort nach „Übernehmen“.
+
+uk: Помічник просить дозволу
+de: Ein Assistent bittet um Erlaubnis
+
+uk: Створити теку
+de: Ordner erstellen
+
+uk: Копіювати: {n}
+de: Kopieren: {n}
+
+uk: Перемістити: {n}
+de: Verschieben: {n}
+
+uk: Перемістити в Кошик: {n}
+de: In den Papierkorb verschieben: {n}
+
+uk: Запит від: {who}
+de: Anfrage von: {who}
+
+uk: Дозволяйте, лише якщо ви самі про це просили. Без відповіді запит буде відхилено.
+de: Erlauben Sie dies nur, wenn Sie selbst darum gebeten haben. Ohne Antwort wird die Anfrage abgelehnt.
+
+uk: Чекають ще запити: {n}
+de: Weitere wartende Anfragen: {n}
+
+uk: Відхилити
+de: Ablehnen
+
+uk: Дозволити
+de: Erlauben
+
+uk: Помічник: нова тека «{}»
+de: Assistent: neuer Ordner „{}“
+
+uk: Помічник: перейменування «{}» → «{n}»
+de: Assistent: Umbenennen „{}“ → „{n}“
+
+uk: Помічник: копіювання {} → «{}»
+de: Assistent: Kopieren {} → „{}“
+
+uk: Помічник: переміщення {} → «{}»
+de: Assistent: Verschieben {} → „{}“
+
+uk: Помічник: у Кошик {}
+de: Assistent: in den Papierkorb {}
+
+uk: Дозволити помічникам змінювати файли
+de: Assistenten erlauben, Dateien zu ändern
+
+uk: Створювати теки, перейменовувати, копіювати, переміщати й викидати в Кошик. Замінити наявний файл чи видалити назавжди помічник не може; теки Windows, програм і файли самої «Теки» для нього закриті. Усе записується в журнал операцій.
+de: Ordner erstellen, umbenennen, kopieren, verschieben und in den Papierkorb legen. Ein Assistent kann keine vorhandene Datei ersetzen und nichts endgültig löschen; die Ordner von Windows und Programmen sowie die Dateien von Teka selbst sind für ihn gesperrt. Alles wird im Vorgangsprotokoll festgehalten.
+
+uk: Питати мене перед кожною зміною
+de: Vor jeder Änderung fragen
+
+uk: Помічник змінюватиме файли без запитань. Його можуть збити з пантелику назви файлів і чужі тексти — вимикайте, лише якщо довіряєте йому повністю.
+de: Der Assistent ändert Dateien ohne Rückfrage. Dateinamen und fremde Texte können ihn in die Irre führen — nur ausschalten, wenn Sie ihm völlig vertrauen.
+
+uk: Усі дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати»; якщо помічник уже під'єднаний, під'єднайте його знову.
+de: Alle Berechtigungen sind standardmäßig aus. Änderungen auf dieser Seite wirken nach „Übernehmen“; ist ein Assistent bereits verbunden, verbinden Sie ihn neu.
+
+uk: Цей дозвіл — лише на читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Прочитати вміст файлів помічник через «Теку» не може, але може шукати файли за текстом у них.
+de: Diese Berechtigung gilt nur für das Lesen: geöffnete und ausgewählte Dateien, Ordnerinhalte (Namen, Größen, Daten) und Suche. Über Teka kann ein Assistent den Inhalt von Dateien nicht lesen, aber nach Dateien anhand des Textes darin suchen.
+
+uk: Кошик не прийняв: {n}. Назавжди нічого не видалено.
+de: Vom Papierkorb nicht angenommen: {n}. Nichts wurde endgültig gelöscht.

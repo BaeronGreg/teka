@@ -47,7 +47,8 @@ impl Undo {
                     }
                 }
                 for (dir, files) in groups {
-                    win::file_op(FileOp::Move, &files, Some(&dir))?;
+                    // by Teka itself: Windows would open its own window and its own questions
+                    crate::copier::run(files, dir, true)?;
                 }
                 Ok(())
             }

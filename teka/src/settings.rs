@@ -239,6 +239,8 @@ pub struct SettingsWin {
     index_new: String,
     /// A message about saving or opening a theme file.
     theme_msg: String,
+    /// “Own translation”: what is typed for a new file.
+    own_lang: extra::OwnLang,
 }
 
 /// Settings pages grouped by topic: (group, name, search words, page number).
@@ -288,6 +290,7 @@ const GROUPS: &[(&str, &str)] = &[
 impl SettingsWin {
     pub fn new(s: Settings) -> Self {
         SettingsWin {
+            own_lang: Default::default(),
             applied: s.clone(),
             s,
             page: 0,
@@ -399,6 +402,8 @@ impl SettingsWin {
             28 => {
                 n.remote_api = dn.remote_api;
                 n.remote_mcp = dn.remote_mcp;
+                n.remote_write = dn.remote_write;
+                n.remote_ask = dn.remote_ask;
             }
             15 => {
                 s.folder_sizes = d.folder_sizes;
@@ -1125,19 +1130,25 @@ impl SettingsWin {
                 });
                 note(ui, crate::i18n::t("Збільшує текст, кнопки й значки разом. Розмір тексту лише в списку файлів — Ctrl+коліщатко над «Деталями»."));
                 head(ui, crate::i18n::t("Мова інтерфейсу"));
+                let files = crate::langfiles::list();
                 let shown = |code: &str| -> String {
                     match crate::i18n::LANGS.iter().find(|l| l.0 == code) {
                         Some(l) => l.1.to_string(),
+                        None if !code.is_empty() => files.iter().find(|f| f.code == code).map_or(code.to_string(), |f| f.name.clone()),
                         None => format!("{} ({})", crate::i18n::t("Як у Windows"), crate::i18n::LANGS.iter().find(|l| l.0 == crate::i18n::system_lang()).map_or("", |l| l.1)),
                     }
                 };
-                egui::ComboBox::from_id_salt("ui-lang").selected_text(shown(&n.lang)).width(220.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("ui-lang").selected_text(shown(&n.lang)).width(220.0).height(420.0).show_ui(ui, |ui| {
                     ui.selectable_value(&mut n.lang, String::new(), shown(""));
                     for l in crate::i18n::LANGS {
                         ui.selectable_value(&mut n.lang, l.0.to_string(), l.1);
                     }
+                    for f in files.iter().filter(|f| crate::i18n::LANGS.iter().all(|l| l.0 != f.code)) {
+                        ui.selectable_value(&mut n.lang, f.code.clone(), format!("{}  ·  {} / {}", f.name, f.done, f.total));
+                    }
                 });
-                note(ui, crate::i18n::t("Мова меню, кнопок і повідомлень. Змінюється одразу після «Застосувати». Переклад ще неповний: частина вікон поки українською."));
+                note(ui, crate::i18n::t("Мова меню, кнопок і повідомлень. Змінюється одразу після «Застосувати»."));
+                extra::translations(ui, &mut self.own_lang, &mut n.lang, &files);
             }
             7 => {
                 head(ui, crate::i18n::t("Список файлів"));

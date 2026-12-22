@@ -75,6 +75,7 @@ impl App {
         crate::jobs::set_log(Some(crate::config::path().with_file_name("teka-journal.csv")));
         crate::tools::set_labels(&cfg.nav.label_defs);
         crate::i18n::set(&cfg.nav.lang);
+        crate::langfiles::start(cc.egui_ctx.clone());
         crate::preview::set_dark(cfg.nav.doc_dark);
         crate::evalcol::set_cols(&cfg.nav.custom_cols);
         crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
@@ -271,6 +272,8 @@ impl App {
             welcome,
             inbox,
             ext_paths: Vec::new(),
+            asks: Default::default(),
+            panes_clicked: false,
             tabs_sig: 0,
             settings: None,
             layouts: cfg.layouts.clone(),

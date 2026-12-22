@@ -37,6 +37,122 @@ pub fn recycle_quiet(from: &[PathBuf]) -> Result<(), String> {
     }
 }
 
+/// Refuses what Windows would delete for good instead of putting it into the Recycle Bin.
+#[windows::core::implement(windows::Win32::UI::Shell::IFileOperationProgressSink)]
+struct OnlyRecycle;
+
+mod only_recycle {
+    use windows::core::{Ref, Result, HRESULT, PCWSTR};
+    use windows::Win32::UI::Shell::{IFileOperationProgressSink_Impl, IShellItem, TSF_DELETE_RECYCLE_IF_POSSIBLE};
+    type Item<'a> = Ref<'a, IShellItem>;
+
+    impl IFileOperationProgressSink_Impl for super::OnlyRecycle_Impl {
+        fn PreDeleteItem(&self, flags: u32, _: Item) -> Result<()> {
+            if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 == 0 {
+                return Err(HRESULT(0x8000_4004_u32 as i32).into()); // E_ABORT
+            }
+            Ok(())
+        }
+        fn StartOperations(&self) -> Result<()> { Ok(()) }
+        fn FinishOperations(&self, _: HRESULT) -> Result<()> { Ok(()) }
+        fn PreRenameItem(&self, _: u32, _: Item, _: &PCWSTR) -> Result<()> { Ok(()) }
+        fn PostRenameItem(&self, _: u32, _: Item, _: &PCWSTR, _: HRESULT, _: Item) -> Result<()> { Ok(()) }
+        fn PreMoveItem(&self, _: u32, _: Item, _: Item, _: &PCWSTR) -> Result<()> { Ok(()) }
+        fn PostMoveItem(&self, _: u32, _: Item, _: Item, _: &PCWSTR, _: HRESULT, _: Item) -> Result<()> { Ok(()) }
+        fn PreCopyItem(&self, _: u32, _: Item, _: Item, _: &PCWSTR) -> Result<()> { Ok(()) }
+        fn PostCopyItem(&self, _: u32, _: Item, _: Item, _: &PCWSTR, _: HRESULT, _: Item) -> Result<()> { Ok(()) }
+        fn PostDeleteItem(&self, _: u32, _: Item, _: HRESULT, _: Item) -> Result<()> { Ok(()) }
+        fn PreNewItem(&self, _: u32, _: Item, _: &PCWSTR) -> Result<()> { Ok(()) }
+        fn PostNewItem(&self, _: u32, _: Item, _: &PCWSTR, _: &PCWSTR, _: u32, _: HRESULT, _: Item) -> Result<()> { Ok(()) }
+        fn UpdateProgress(&self, _: u32, _: u32) -> Result<()> { Ok(()) }
+        fn ResetTimer(&self) -> Result<()> { Ok(()) }
+        fn PauseTimer(&self) -> Result<()> { Ok(()) }
+        fn ResumeTimer(&self) -> Result<()> { Ok(()) }
+    }
+}
+
+/// How many bytes the Recycle Bin of this drive takes; None — there is none, it is turned off, or it cannot be told.
+fn bin_room(p: &Path) -> Option<u64> {
+    use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW};
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let mut root = [0u16; 300];
+    let mut vol = [0u16; 64];
+    let mut size = 0u64;
+    unsafe {
+        if GetVolumePathNameW(wide(p).as_ptr(), root.as_mut_ptr(), 300) == 0 || GetDriveTypeW(root.as_ptr()) != 3 || GetVolumeNameForVolumeMountPointW(root.as_ptr(), vol.as_mut_ptr(), 64) == 0 || GetDiskFreeSpaceExW(root.as_ptr(), null_mut(), &mut size, null_mut()) == 0 {
+            return None;
+        }
+    }
+    let vol = String::from_utf16_lossy(&vol);
+    let id = &vol[vol.find('{')?..=vol.find('}')?];
+    let key = wide(&format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{id}"));
+    let read = |name: &str| {
+        let (mut v, mut n) = (0u32, 4u32);
+        (unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), wide(name).as_ptr(), RRF_RT_REG_DWORD, null_mut(), &mut v as *mut u32 as _, &mut n) } == 0).then_some(v)
+    };
+    if read("NukeOnDelete") == Some(1) {
+        return None;
+    }
+    // no record until the bin of the drive is first used; Windows then takes about 5 %
+    Some(read("MaxCapacity").map_or(size / 25, |mb| (mb as u64) << 20))
+}
+
+/// Whether everything fits into the bin at once. What does not, Windows deletes for good, without a word when questions are
+/// off and in spite of `TSF_DELETE_RECYCLE_IF_POSSIBLE` (checked with a sparse file). Paths that are too long too.
+fn fits_bin(from: &[PathBuf]) -> bool {
+    fn add(p: &Path, sum: &mut u64) -> Option<()> {
+        let m = std::fs::symlink_metadata(p).ok()?;
+        if wide(p).len() > 240 {
+            return None;
+        }
+        if m.is_dir() && !m.file_type().is_symlink() {
+            for e in std::fs::read_dir(p).ok()? {
+                add(&e.ok()?.path(), sum)?;
+            }
+        } else {
+            *sum = sum.saturating_add(m.len());
+        }
+        Some(())
+    }
+    let mut sum = 0;
+    from.iter().all(|p| add(p, &mut sum).is_some() && p.parent().and_then(bin_room).is_some_and(|room| sum < room))
+}
+
+/// To the Recycle Bin or not at all, without windows of Windows (for assistants). `file_op` lets Windows ask “delete for
+/// good?” when a file does not fit into the bin; here that is an error.
+pub fn recycle_only(from: &[PathBuf]) -> Result<(), String> {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    use windows::Win32::UI::Shell::{FileOperation, IFileOperation, IFileOperationProgressSink, IShellItem, SHCreateItemFromParsingName, FILEOPERATION_FLAGS, FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE};
+    let refused = |n: usize| Err(crate::tr!("Кошик не прийняв: {n}. Назавжди нічого не видалено.", n));
+    if !fits_bin(from) {
+        return refused(from.len());
+    }
+    let run = || -> windows::core::Result<bool> {
+        unsafe {
+            let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+            // FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+            op.SetOperationFlags(FILEOPERATION_FLAGS(0x0040 | 0x0010 | 0x0004 | 0x0400) | FOFX_RECYCLEONDELETE | FOFX_EARLYFAILURE)?;
+            let sink: IFileOperationProgressSink = OnlyRecycle.into();
+            for p in from {
+                let w = wide(p);
+                let item: IShellItem = SHCreateItemFromParsingName(windows::core::PCWSTR(w.as_ptr()), None)?;
+                op.DeleteItem(&item, &sink)?;
+            }
+            op.PerformOperations()?;
+            Ok(op.GetAnyOperationsAborted()?.as_bool())
+        }
+    };
+    unsafe { CoInitializeEx(null(), 2) };
+    let r = run();
+    unsafe { CoUninitialize() };
+    let left = from.iter().filter(|p| std::fs::symlink_metadata(p).is_ok()).count();
+    match r {
+        Ok(false) if left == 0 => Ok(()),
+        Err(e) if left == from.len() && e.code().0 as u32 != 0x8000_4004 => Err(e.message()),
+        _ => refused(left),
+    }
+}
+
 /// A blocking call of SHFileOperationW (shows the standard Windows progress and questions). Call from a separate
 /// thread.
 pub fn file_op(op: FileOp, from: &[PathBuf], to: Option<&Path>) -> Result<(), String> {

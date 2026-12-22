@@ -111,6 +111,22 @@ mod tests {
         std::fs::create_dir_all(&b).unwrap();
         let f = a.join("файл.txt");
         std::fs::write(&f, "привіт").unwrap();
+        // for assistants: into the bin, or nothing at all when the bin cannot take it
+        let (small, big) = (a.join("small.txt"), a.join("big.bin"));
+        std::fs::write(&small, "s").unwrap();
+        std::fs::write(&big, "").unwrap();
+        let r = recycle_only(&[small.clone()]);
+        assert_eq!(r.is_ok(), !small.exists(), "{r:?}");
+        // a build server may have no bin
+        assert!(r.is_ok() || std::env::var_os("CI").is_some(), "{r:?}");
+        let sparse = std::process::Command::new("fsutil").args(["sparse", "setflag"]).arg(&big).output().is_ok_and(|o| o.status.success());
+        if sparse && std::fs::OpenOptions::new().write(true).open(&big).unwrap().set_len(8 << 40).is_ok() {
+            assert!(recycle_only(&[big.clone()]).is_err());
+            assert!(big.exists(), "deleted for good");
+        } else {
+            println!("no sparse files here");
+        }
+        std::fs::remove_file(&big).unwrap();
         file_op(FileOp::Copy, &[f.clone()], Some(&b)).unwrap();
         assert!(b.join("файл.txt").exists() && f.exists());
         // a copy into the same folder — Windows renames it (“file - Copy.txt”)

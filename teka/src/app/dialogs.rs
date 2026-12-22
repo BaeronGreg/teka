@@ -173,6 +173,7 @@ impl App {
                 let big = |ui: &mut Ui, icon: &'static str, tone: crate::menuicons::Tone, title: &str, sub: String| -> bool {
                     let w = bw;
                     let (r, resp) = ui.allocate_exact_size(vec2(w, 50.0), Sense::click());
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
                     let hov = resp.hovered();
                     ui.painter().rect(r, 6.0, if hov { pl.hover } else { pl.list_bg }, egui::Stroke::new(1.0, if hov { pl.accent } else { pl.line }), egui::StrokeKind::Inside);
                     if let Some(tx) = crate::menuicons::icon(ui.ctx(), icon, tone) {
@@ -886,7 +887,7 @@ impl App {
                     }
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.51.2" } else { "Teka 0.51.2" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.52" } else { "Teka 0.52" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер українською."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Копіювання, переміщення й видалення —"));

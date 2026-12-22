@@ -15,6 +15,8 @@ mod menubar;
 mod update;
 mod wins;
 mod events;
+mod asks;
+pub use asks::PATIENCE;
 mod load;
 mod find;
 mod input;
@@ -107,6 +109,8 @@ pub struct App {
     /// Crash log window: (text, whether it is a crash of the previous run) — 0.44.4
     crash_report: Option<(String, bool)>,
     text_focus: bool,
+    /// The last click was on the panes, not on a tool window lying over them: then the keys are for the files.
+    panes_clicked: bool,
     paste_was_down: bool,
     window: Option<(f32, f32, bool)>,
     formats: Formats,
@@ -234,6 +238,8 @@ pub struct App {
     inbox: Arc<Mutex<Vec<String>>>,
     /// Paths from outside for the second window that was used last (`ui_win`) — opened in its own frame (0.44.8).
     ext_paths: Vec<PathBuf>,
+    /// Changes that an assistant asks for, waiting for the user (`asks.rs`).
+    asks: std::collections::VecDeque<asks::Ask>,
     /// Fingerprint of the main window's tabs for `autosave_tabs`.
     tabs_sig: u64,
     settings: Option<crate::settings::SettingsWin>,

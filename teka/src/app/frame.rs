@@ -322,7 +322,7 @@ impl App {
                 let e = if tab.loc == Loc::ThisPc { None } else { tab.cursor_entry() };
                 let pending = e.is_some_and(|e| e.is_dir && self.sizes.is_wanted(&e.path));
                 let mut tf = false;
-                let overlay = self.dialog.is_some() || self.settings.is_some() || self.sync.is_some() || self.dupes.is_some() || self.props.is_some() || self.backup_win.is_some();
+                let overlay = self.dialog.is_some() || self.settings.is_some() || self.sync.as_ref().is_some_and(|w| !w.docked) || self.dupes.is_some() || self.props.is_some() || self.backup_win.is_some();
                 let save = self.viewer.ui(ui, e, &mut self.thumbs, pending, &mut tf, overlay);
                 self.text_focus |= tf;
                 if let Some(m) = save {
@@ -630,7 +630,8 @@ impl App {
 
 
         // Buttons must not keep the focus: Enter/Space must go to the file list.
-        if self.dialog.is_none() && self.sync.is_none() && self.dupes.is_none() && self.props.is_none() && self.backup_win.is_none() && self.settings.is_none() && self.filter_win.is_none() && !self.text_focus {
+        let tool = self.tool_window_has_keys(ctx);
+        if self.dialog.is_none() && !tool && self.props.is_none() && self.backup_win.is_none() && self.settings.is_none() && self.filter_win.is_none() && !self.text_focus {
             if let Some(id) = ctx.memory(|m| m.focused()) {
                 ctx.memory_mut(|m| m.surrender_focus(id));
             }
@@ -707,6 +708,7 @@ impl App {
 
     pub(super) fn tool_windows(&mut self, ctx: &egui::Context) {
         self.dialogs(ctx);
+        self.ask_ui(ctx);
         if let Some(w) = self.sync.as_mut().filter(|w| !w.docked) {
             if let Some(o) = w.ui(ctx) {
                 self.sync_out(o);

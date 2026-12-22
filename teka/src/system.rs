@@ -343,6 +343,12 @@ pub fn take_shown() -> bool {
     SHOWN.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether the main window is hidden (background mode): a question in it would not be seen.
+pub fn main_hidden() -> bool {
+    let h = main_window();
+    !h.is_null() && unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(h as _) } == 0
+}
+
 /// Draw attention: flash the main window's button in the taskbar until it is opened (only when Teka is not in front
 /// — e.g. copying waits for an answer).
 pub fn flash_main() {
@@ -438,6 +444,28 @@ fn find_main_window() -> *mut c_void {
         EnumWindows(Some(cb), &mut found as *mut HWND as LPARAM);
     }
     found as *mut c_void
+}
+
+/// Show the hidden main window without taking the focus: the user may be typing in another program.
+pub fn show_quietly(ctx: &egui::Context) {
+    use winit::platform::windows::NEVER_ACTIVATE;
+    use std::sync::atomic::Ordering::Relaxed;
+    let h = main_window();
+    if h.is_null() {
+        return;
+    }
+    let before = NEVER_ACTIVATE.swap(true, Relaxed);
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(h as _, 8) }; // SW_SHOWNA
+    SHOWN.store(true, Relaxed);
+    ctx.request_repaint();
+    flash_main();
+    if !before {
+        // egui repeats “visible” in the next frames; after that everything is as usual
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            NEVER_ACTIVATE.store(false, Relaxed);
+        });
+    }
 }
 
 /// `bring_to_front` in a separate thread: Win32 calls to a window wait for its thread, and if that is busy the pipe

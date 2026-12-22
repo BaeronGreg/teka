@@ -472,6 +472,11 @@ impl Run<'_> {
             // texts — everything painted since the last time, a JSON line for each
             "texts" => Ok(with(|s| std::mem::take(&mut s.texts)).into_iter().map(|t| json!(t).to_string()).collect::<Vec<_>>().join("\n")),
             "cut" => Ok(with(|s| std::mem::take(&mut s.cut)).into_iter().map(|t| json!(t).to_string()).collect::<Vec<_>>().join("\n")),
+            // at:<element> — its middle in pixels of the window's content, for checks with the real mouse
+            "at" => {
+                let c = self.one(a)?.rect.center() * self.ctx.input_for(self.win, |i| i.pixels_per_point());
+                Ok(format!("{:.0} {:.0}", c.x, c.y))
+            }
             "state" => Ok((self.ask)(json!({"cmd": "state"})).to_string()),
             // win:<part of the title> — another window; win: — the main one
             "win" => {

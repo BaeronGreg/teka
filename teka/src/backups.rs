@@ -281,13 +281,21 @@ pub fn make_portable(dest: &Path, groups: &[&str]) -> Result<PathBuf, String> {
             o.insert("welcomed".into(), Value::Bool(true));
             // autostart, background mode, access for other programs and the Explorer replacement concern this PC
             if let Some(n) = o.get_mut("nav").and_then(|n| n.as_object_mut()) {
-                for k in ["autostart", "background", "desktop_dbl", "remote_api", "remote_mcp", "explorer_except_on", "explorer_except"] {
+                for k in ["autostart", "background", "desktop_dbl", "remote_api", "remote_mcp", "remote_write", "explorer_except_on", "explorer_except"] {
                     n.remove(k);
                 }
             }
         }
         let text = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
         std::fs::write(&cfg, text).map_err(|e| crate::tr!("Не вдалося записати teka.json: {}", crate::model::io_err(&e)))?;
+    }
+    // the user's translations go along
+    if !groups.is_empty() {
+        let _ = std::fs::create_dir_all(dir.join("lang"));
+        for f in std::fs::read_dir(crate::langfiles::dir()).into_iter().flatten().flatten().filter(|f| f.path().extension().is_some_and(|x| x == "txt")) {
+            let _ = std::fs::copy(f.path(), dir.join("lang").join(f.file_name()));
+        }
+        let _ = std::fs::remove_dir(dir.join("lang")); // only if it is empty
     }
     Ok(to)
 }
