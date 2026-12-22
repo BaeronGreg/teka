@@ -109,6 +109,11 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.50.5
+- **Folder synchronization always opens its window**: with the same folder in both panes it only showed a line at the top, which was often cut off. Now both folders can be chosen in the window itself.
+- **The synchronization window can be resized**, and a wider window gives its width to the file names.
+- **Synchronization deletes only what is surely extra**: a folder that could not be read (a disconnected drive, no access) is skipped with a warning; before, “Mirror to the right” took it for empty and offered to delete everything on the other side. The same goes for files that are hidden or filtered out on one side only.
+
 ### What's new in 0.50.4
 - **The folder tree is no longer thrown to its beginning**: 0.50.3 broke scrolling past a folder that also stands higher in the tree, such as your user folder, which is “Home” at the top. The arrow keys in the tree go past such folders as well.
 - **The favorites bar shows the folders' own icons**, also in its menus; before, every folder was yellow.

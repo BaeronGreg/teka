@@ -1285,8 +1285,8 @@ uk: Завдання «{}»: теку не знайдено
 fr: Tâche « {} » : dossier introuvable
 uk: Власної кнопки «{l}» більше немає
 fr: Le bouton personnalisé « {l} » n’existe plus
-uk: Для синхронізації відкрийте дві різні теки в лівій і правій панелях
-fr: Pour synchroniser, ouvrez deux dossiers différents dans les volets gauche et droit
+uk: Виберіть дві різні теки, щоб порівняти їх
+fr: Choisissez deux dossiers différents pour les comparer
 uk: До колекції «{name}» додано: {}
 fr: Ajouté à la collection « {name} » : {}
 uk: Нова колекція {n}
@@ -4633,3 +4633,6 @@ fr: Nouveau document texte
 
 uk: Створення «{}» на сервері
 fr: Création de « {} » sur le serveur
+
+uk: ⚠ Не вдалося прочитати: {}. Там нічого не буде скопійовано чи видалено.
+fr: ⚠ Lecture impossible : {}. Rien n’y sera copié ni supprimé.

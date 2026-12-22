@@ -1285,8 +1285,8 @@ uk: Завдання «{}»: теку не знайдено
 en: Task “{}”: folder not found
 uk: Власної кнопки «{l}» більше немає
 en: Custom button “{l}” no longer exists
-uk: Для синхронізації відкрийте дві різні теки в лівій і правій панелях
-en: To synchronize, open two different folders in the left and right panes
+uk: Виберіть дві різні теки, щоб порівняти їх
+en: Choose two different folders to compare them
 uk: До колекції «{name}» додано: {}
 en: Added to collection “{name}”: {}
 uk: Нова колекція {n}
@@ -4633,3 +4633,6 @@ en: New text document
 
 uk: Створення «{}» на сервері
 en: Creating “{}” on the server
+
+uk: ⚠ Не вдалося прочитати: {}. Там нічого не буде скопійовано чи видалено.
+en: ⚠ Could not read: {}. Nothing there will be copied or deleted.

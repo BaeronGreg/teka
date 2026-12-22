@@ -92,10 +92,10 @@ impl App {
             }
             Action::OpenSync => {
                 let (l, r) = (self.cur_dir(p), self.cur_dir(1 - p));
-                match (self.dual, l, r) {
-                    (true, Some(l), Some(r)) if l != r => self.sync = Some(SyncWin::new(l, r, self.show_hidden, self.filters.clone(), ctx)),
-                    _ => self.status(crate::i18n::t("Для синхронізації відкрийте дві різні теки в лівій і правій панелях")),
-                }
+                // always the window: folders that do not suit are chosen in it. A line in the status bar was cut off, and it
+                // looked as if nothing happened (#14)
+                let r = r.filter(|_| self.dual).filter(|r| Some(r) != l.as_ref());
+                self.sync = Some(SyncWin::new(l.unwrap_or_default(), r.unwrap_or_default(), self.show_hidden, self.filters.clone(), ctx));
             }
             Action::OpenDupes => {
                 let root = match &self.tab(p).loc {

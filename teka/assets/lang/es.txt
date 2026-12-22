@@ -1285,8 +1285,8 @@ uk: Завдання «{}»: теку не знайдено
 es: Tarea «{}»: carpeta no encontrada
 uk: Власної кнопки «{l}» більше немає
 es: El botón propio «{l}» ya no existe
-uk: Для синхронізації відкрийте дві різні теки в лівій і правій панелях
-es: Para sincronizar, abra dos carpetas distintas en los paneles izquierdo y derecho
+uk: Виберіть дві різні теки, щоб порівняти їх
+es: Elija dos carpetas distintas para compararlas
 uk: До колекції «{name}» додано: {}
 es: Añadido a la colección «{name}»: {}
 uk: Нова колекція {n}
@@ -4633,3 +4633,6 @@ es: Nuevo documento de texto
 
 uk: Створення «{}» на сервері
 es: Creando «{}» en el servidor
+
+uk: ⚠ Не вдалося прочитати: {}. Там нічого не буде скопійовано чи видалено.
+es: ⚠ No se pudo leer: {}. Allí no se copiará ni se eliminará nada.
