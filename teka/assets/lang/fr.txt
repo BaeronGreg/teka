@@ -4675,3 +4675,183 @@ fr: Copier la configuration pour l’assistant
 
 uk: Обидва дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати».
 fr: Les deux autorisations sont désactivées par défaut. Les modifications de cette page prennent effet après « Appliquer ».
+
+uk: Видалити з сервера {what}?\nЦе не можна відмінити.
+fr: Supprimer {what} du serveur ?\nCette action est irréversible.
+
+uk: підрахунок…
+fr: calcul en cours…
+
+uk: Не можна скопіювати «{}» саму в себе
+fr: « {} » ne peut pas être copié dans lui-même
+
+uk: {} … і ще {} помилок
+fr: {} … et {} autres erreurs
+
+uk: файл обрізаний
+fr: le fichier est tronqué
+
+uk: не PSD
+fr: ce n’est pas un PSD
+
+uk: PSD: невідома версія {ver}
+fr: PSD : version inconnue {ver}
+
+uk: PSD: неправильний розмір
+fr: PSD : taille incorrecte
+
+uk: PSD: глибина {depth} біт не підтримується
+fr: PSD : profondeur de {depth} bits non prise en charge
+
+uk: PSD: колірний режим {m} не підтримується
+fr: PSD : mode de couleur {m} non pris en charge
+
+uk: PSD: стиснення {c} (ZIP) не підтримується
+fr: PSD : compression {c} (ZIP) non prise en charge
+
+uk: TGA: файл обрізаний
+fr: TGA : le fichier est tronqué
+
+uk: TGA: тип {kind} не підтримується
+fr: TGA : type {kind} non pris en charge
+
+uk: TGA: неправильний заголовок
+fr: TGA : en-tête incorrect
+
+uk: не вдалося запустити «{prog}»: {e}
+fr: impossible de lancer « {prog} » : {e}
+
+uk: «{prog}»: перевищено 30 с
+fr: « {prog} » : plus de 30 s
+
+uk: «{prog}» не створив зображення
+fr: « {prog} » n’a pas créé d’image
+
+uk: Неправильне число «{t}»
+fr: Nombre incorrect « {t} »
+
+uk: Рядок не закрито лапками
+fr: Guillemet fermant manquant
+
+uk: Незрозумілий символ «{ch}»
+fr: Caractère inconnu « {ch} »
+
+uk: Бракує «)»
+fr: « ) » manquante
+
+uk: Невідома функція «{w}»
+fr: Fonction inconnue « {w} »
+
+uk: Бракує «)» після аргументів «{w}»
+fr: « ) » manquante après les arguments de « {w} »
+
+uk: «{w}» потребує аргументів: {n}
+fr: « {w} » nécessite des arguments : {n}
+
+uk: Неправильний regex: {}
+fr: Regex incorrecte : {}
+
+uk: Невідоме слово «{w}»
+fr: Mot inconnu « {w} »
+
+uk: Неочікуване «{}»
+fr: « {} » inattendu
+
+uk: Вираз обірвано
+fr: L’expression est incomplète
+
+uk: Порожній вираз
+fr: Expression vide
+
+uk: Зайве «{}»
+fr: « {} » en trop
+
+uk: Стовпець {}
+fr: Colonne {}
+
+uk: (вилучений стовпець)
+fr: (colonne supprimée)
+
+uk: Розмір, МБ
+fr: Taille, Mo
+
+uk: Число з назви
+fr: Nombre tiré du nom
+
+uk: Рік зміни
+fr: Année de modification
+
+uk: Днів від зміни
+fr: Jours depuis la modification
+
+uk: Велике/мале
+fr: Grand/petit
+
+uk: великий
+fr: grand
+
+uk: середній
+fr: moyen
+
+uk: малий
+fr: petit
+
+uk: так
+fr: oui
+
+uk: Довжина назви
+fr: Longueur du nom
+
+uk: не вдалося прочитати {path}: {e}
+fr: impossible de lire {path} : {e}
+
+uk: перевищено 10 с
+fr: plus de 10 s
+
+uk: read_text: файл більший за 8 МБ
+fr: read_text : le fichier dépasse 8 Mo
+
+uk: Тека — сценарій
+fr: Teka — script
+
+uk: command: невідома команда «{id}»
+fr: command : commande inconnue « {id} »
+
+uk: Рядок {}: «@{cmd}» потребує аргументу
+fr: Ligne {} : « @{cmd} » nécessite un argument
+
+uk: Рядок {}: @pane left / right / other
+fr: Ligne {} : @pane left / right / other
+
+uk: Рядок {}: @set ім'я = значення
+fr: Ligne {} : @set nom = valeur
+
+uk: Рядок {}: @else без @if
+fr: Ligne {} : @else sans @if
+
+uk: Рядок {}: @endif без @if
+fr: Ligne {} : @endif sans @if
+
+uk: Рядок {}: вкладені @foreach не підтримуються
+fr: Ligne {} : les @foreach imbriqués ne sont pas pris en charge
+
+uk: Рядок {}: @next без @foreach
+fr: Ligne {} : @next sans @foreach
+
+uk: Рядок {}: {e}
+fr: Ligne {} : {e}
+
+uk: Рядок {}: невідома команда «@{other}»
+fr: Ligne {} : commande inconnue « @{other} »
+
+uk: Сценарій порожній
+fr: Le script est vide
+
+uk: Не закрито @if (немає @endif)
+fr: @if non fermé (pas de @endif)
+
+uk: Не закрито @foreach (немає @next)
+fr: @foreach non fermé (pas de @next)
+
+uk: Перший рядок — #rhai (або шлях до файлу .rhai).\nДані: dir(), other(), event() — \"button\"/\"start\"/\"enter\"/\"select\"/\"op\"/\"tab\"/\"new\", event_data() — подробиці (\"op\": title, ok, error, secs; \"select\": count; \"tab\": index, count, pane; \"new\": dir, files), selected() — шляхи виділених, files() — мапи name/path/ext/size/is_dir/modified/created; info(шлях), list(тека), exists, is_dir, read_text, file_name, stem, ext, parent, join(a, b), env(\"ім'я\"), now(), calc(\"вираз стовпця\", шлях), confirm(\"питання?\"), print(…) — у рядок стану.\nДії (виконуються після сценарію, через журнал): go, new_tab, left/right/other_pane, select(шлях або масив), select_pattern, select_all, clear_selection, filter, copy(шляхи, тека), move_to(шляхи, тека), rename(шлях, нова назва), recycle(шляхи), mkdir(шлях), run(програма, аргументи), command(\"id команди\"), status(текст).
+fr: Première ligne — #rhai (ou le chemin d’un fichier .rhai).\nDonnées : dir(), other(), event() — \"button\"/\"start\"/\"enter\"/\"select\"/\"op\"/\"tab\"/\"new\", event_data() — détails (\"op\": title, ok, error, secs; \"select\": count; \"tab\": index, count, pane; \"new\": dir, files), selected() — chemins des éléments sélectionnés, files() — maps name/path/ext/size/is_dir/modified/created; info(chemin), list(dossier), exists, is_dir, read_text, file_name, stem, ext, parent, join(a, b), env(\"nom\"), now(), calc(\"expression de colonne\", chemin), confirm(\"question ?\"), print(…) — dans la barre d’état.\nActions (exécutées après le script, via le journal) : go, new_tab, left/right/other_pane, select(chemin ou tableau), select_pattern, select_all, clear_selection, filter, copy(chemins, dossier), move_to(chemins, dossier), rename(chemin, nouveau nom), recycle(chemins), mkdir(chemin), run(programme, arguments), command(\"id de commande\"), status(texte).

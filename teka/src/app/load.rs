@@ -460,7 +460,7 @@ impl App {
                     }
                 }
                 tab.manual = tab.loc.dir().and_then(|d| self.manual_orders.get(&d.to_string_lossy().to_lowercase())).cloned().unwrap_or_default();
-                crate::crashlog::doing(format!("читання: {}", tab.loc.title()));
+                crate::crashlog::doing(format!("reading: {}", tab.loc.title()));
                 tab.load(hidden, &mut self.types);
                 // global filters: these patterns are never shown
                 let pats: Vec<String> = self.nav.hide_patterns.split(';').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect();

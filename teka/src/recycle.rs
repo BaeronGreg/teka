@@ -224,7 +224,7 @@ pub fn empty() -> Result<(), String> {
     if hr >= 0 || hr as u32 == 0x8000_FFFF {
         Ok(())
     } else {
-        Err(crate::tr!("Не вдалося очистити Кошик (0x{:08X})", hr as u32))
+        Err(crate::tr!("Не вдалося очистити Кошик (0x{:08X})", format!("{:08X}", hr as u32)))
     }
 }
 

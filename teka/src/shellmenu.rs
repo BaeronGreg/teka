@@ -496,7 +496,7 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, new_in: Option<&Path>,
                     let before = made_in.and_then(names_in);
                     match cm.InvokeCommand(&info as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO) {
                         // 0x800704C7 — cancelled by the user
-                        Err(e) if e.code().0 != 0x8007_04C7_u32 as i32 => Err(format!("Команду меню не виконано (0x{:08X})", e.code().0 as u32)),
+                        Err(e) if e.code().0 != 0x8007_04C7_u32 as i32 => Err(crate::tr!("Команду меню не виконано (0x{:08X})", format!("{:08X}", e.code().0 as u32))),
                         _ => {
                             let mut fresh: Vec<_> = match (&before, made_in.and_then(names_in)) {
                                 (Some(b), Some(now)) => now.into_iter().filter(|n| !b.contains(n)).collect(),
@@ -641,7 +641,7 @@ pub fn drop_menu(files: &[PathBuf], dest: Option<&Path>, items: Vec<MI>) -> Resu
             };
             result = match cm.InvokeCommand(&info as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO) {
                 // 0x800704C7 — cancelled by the user
-                Err(e) if e.code().0 != 0x8007_04C7_u32 as i32 => Err(format!("Команду меню не виконано (0x{:08X})", e.code().0 as u32)),
+                Err(e) if e.code().0 != 0x8007_04C7_u32 as i32 => Err(crate::tr!("Команду меню не виконано (0x{:08X})", format!("{:08X}", e.code().0 as u32))),
                 _ => Ok(Picked::Invoked),
             };
         }

@@ -76,8 +76,7 @@ impl App {
                     });
                 }
                 (FileOp::Delete | FileOp::Recycle, _) => {
-                    self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Видалення з сервера").into(), text: format!("Видалити з сервера {what}?
-Це не можна відмінити."), danger: true, then: ConfirmThen::ServerDelete(items, what) });
+                    self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Видалення з сервера").into(), text: crate::tr!("Видалити з сервера {what}?\nЦе не можна відмінити.", what), danger: true, then: ConfirmThen::ServerDelete(items, what) });
                 }
                 _ => self.status(crate::i18n::t("З FTP можна завантажувати на диск, перейменовувати й видаляти")),
             }

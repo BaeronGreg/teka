@@ -709,7 +709,7 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
             if matches!(g, GroupKey::None | GroupKey::Letter) {
                 continue;
             }
-            if ui.button(dot(fmt.group == g, n)).clicked() {
+            if ui.button(dot(fmt.group == g, crate::i18n::t(n))).clicked() {
                 a.push(Action::SetGroup(pi, g));
                 ui.close();
             }
@@ -736,7 +736,7 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
         ui.separator();
         let grouped = fmt.group != GroupKey::None;
         for (i, n) in GroupKey::ORDERS.iter().enumerate() {
-            if ui.add_enabled(grouped, Button::new(dot(fmt.group_order == i as u8, n))).clicked() {
+            if ui.add_enabled(grouped, Button::new(dot(fmt.group_order == i as u8, crate::i18n::t(n)))).clicked() {
                 a.push(Action::GroupOrder(pi, i as u8));
                 ui.close();
             }
@@ -792,7 +792,7 @@ pub fn print_html(tab: &crate::pane::Tab, sizes: &DirSizes, only: &std::collecti
     let when = crate::model::fmt_time(Some(std::time::SystemTime::now()));
     let what = if only.is_empty() { crate::tr!("елементів: {n}", n) } else { crate::tr!("виділено: {n}", n) };
     let html = format!(
-        r#"<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>{t} — Тека</title>
+        r#"<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><title>{t} — {app}</title>
 <style>
 body{{font:13px "Segoe UI",sans-serif;margin:18px;color:#111}}
 h1{{font-size:16px;margin:0 0 2px}} .m{{color:#666;margin-bottom:10px}}
@@ -807,6 +807,8 @@ th{{border-bottom:2px solid #888;background:#f2f2f2}} td.r{{text-align:right;whi
 </body></html>"#,
         t = esc(&title),
         w = esc(&what),
+        lang = crate::i18n::code(),
+        app = crate::i18n::app_name(),
     );
     (html, n)
 }

@@ -503,7 +503,7 @@ impl SettingsWin {
                 });
             });
             // on the left: the search and the page groups
-            egui::Panel::left("prefs-cats").resizable(false).exact_size(250.0).show(ui, |ui| {
+            egui::Panel::left("prefs-cats").resizable(false).exact_size(320.0).show(ui, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.add_space(2.0);
@@ -883,7 +883,7 @@ impl SettingsWin {
                 note(ui, crate::i18n::t("{path} — вибрані файли (у лапках) · {name} — назва першого · {dir} — поточна тека"));
                 note(ui, crate::i18n::t("Сценарій: «Програма» з «@» — команди по рядку: @go шлях · @newtab · @pane other · @select *.jpg · @copyto {other} · @moveto · @filter · @run програма · @status · @refresh та інші команди з «Клавіш»"));
                 egui::CollapsingHeader::new(RichText::new(crate::i18n::t("Сценарії Rhai (повноцінна мова) — довідка")).small()).id_salt("rhai-help").show(ui, |ui| {
-                    ui.label(RichText::new(crate::rhaiscript::HELP).small().color(crate::theme::pal().dim));
+                    ui.label(RichText::new(crate::i18n::t(crate::rhaiscript::HELP)).small().color(crate::theme::pal().dim));
                 });
                 ui.add_space(4.0);
                 let mut remove = None;

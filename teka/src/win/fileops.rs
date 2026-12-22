@@ -64,7 +64,7 @@ pub fn file_op(op: FileOp, from: &[PathBuf], to: Option<&Path>) -> Result<(), St
         if r == 0 || s.fAnyOperationsAborted != 0 {
             Ok(())
         } else {
-            Err(format!("Операцію не виконано (код 0x{r:X})"))
+            Err(crate::tr!("Операцію не виконано (код 0x{r:X})", format!("{:X}", r)))
         }
     }
 }
@@ -94,7 +94,7 @@ pub fn copy_pairs(pairs: &[(PathBuf, PathBuf)]) -> Result<(), String> {
         if r == 0 || s.fAnyOperationsAborted != 0 {
             Ok(())
         } else {
-            Err(format!("Копіювання не виконано (код 0x{r:X})"))
+            Err(crate::tr!("Копіювання не виконано (код 0x{r:X})", format!("{:X}", r)))
         }
     }
 }

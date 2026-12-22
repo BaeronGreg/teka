@@ -723,7 +723,7 @@ impl App {
                         ui.separator();
                         crate::menuicons::submenu(ui, "Власні панелі", |ui| {
                             for (i, (n, vis, place)) in bar_names.iter().enumerate() {
-                                let t = format!("{}  ({})", n, crate::userbars::PLACES.get(*place as usize).copied().unwrap_or(""));
+                                let t = format!("{}  ({})", n, crate::i18n::t(crate::userbars::PLACES.get(*place as usize).copied().unwrap_or("")));
                                 mi(ui, a, &check(*vis, &t), "", Action::ToggleUserBar(i));
                             }
                             if !bar_names.is_empty() {

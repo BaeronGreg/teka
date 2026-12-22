@@ -176,7 +176,7 @@ pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool>
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("fmt-group").selected_text(f.group.title()).width(180.0).show_ui(ui, |ui| {
                 for (g, n) in GroupKey::ALL {
-                    ui.selectable_value(&mut f.group, g, n);
+                    ui.selectable_value(&mut f.group, g, crate::i18n::t(n));
                 }
                 ui.separator();
                 for k in crate::columns::all_keys() {

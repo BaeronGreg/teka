@@ -451,10 +451,10 @@ impl DupWin {
                 ui.radio_value(&mut self.opts.method, Method::NameSize, crate::i18n::t("назвою й розміром"));
                 ui.radio_value(&mut self.opts.method, Method::Name, crate::i18n::t("назвою"));
                 if self.opts.method == Method::Content {
-                    let cur = PRECISIONS.iter().find(|p| p.0 == self.opts.precision_mb).map_or(crate::i18n::t("увесь файл"), |p| p.1);
+                    let cur = PRECISIONS.iter().find(|p| p.0 == self.opts.precision_mb).map_or(crate::i18n::t("увесь файл"), |p| crate::i18n::t(p.1));
                     egui::ComboBox::from_id_salt("dup-prec").selected_text(cur).show_ui(ui, |ui| {
                         for (v, n) in PRECISIONS {
-                            ui.selectable_value(&mut self.opts.precision_mb, v, n);
+                            ui.selectable_value(&mut self.opts.precision_mb, v, crate::i18n::t(n));
                         }
                     })
                     .response

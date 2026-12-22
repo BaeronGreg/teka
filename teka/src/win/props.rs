@@ -152,11 +152,11 @@ pub fn write_meta(path: &Path, vals: &[(usize, String)]) -> Result<(), String> {
             let _ = ManuallyDrop::new(pv);
             drop(w);
             if let Err(e) = r {
-                return Err(format!("Поле «{name}» не можна змінити для цього файлу (0x{:08X})", e.code().0 as u32));
+                return Err(crate::tr!("Поле «{name}» не можна змінити для цього файлу (0x{:08X})", name, format!("{:08X}", e.code().0 as u32)));
             }
         }
         ps.Commit()
-            .map_err(|e| format!("Не вдалося зберегти властивості (0x{:08X}) — можливо, файл відкрито в іншій програмі", e.code().0 as u32))
+            .map_err(|e| crate::tr!("Не вдалося зберегти властивості (0x{:08X}) — можливо, файл відкрито в іншій програмі", format!("{:08X}", e.code().0 as u32)))
     }
 }
 

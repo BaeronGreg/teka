@@ -1,0 +1,1033 @@
+app/act_files.rs: Копіювати сюди
+app/act_files.rs: Перемістити сюди
+app/act_files.rs: Створити ярлики тут
+app/act_nav.rs: цей пк
+app/apply.rs: дія без обробника
+app/chrome.rs: Вирізати в буфер
+app/chrome.rs: Гарячі клавіші
+app/chrome.rs: Де що шукати (довідник)
+app/chrome.rs: Журнал збоїв
+app/chrome.rs: Копіювати в буфер
+app/chrome.rs: Копіювати в іншу панель
+app/chrome.rs: Копіювати з фільтром…
+app/chrome.rs: Копіювати назви
+app/chrome.rs: Копіювати шлях
+app/chrome.rs: Кошик
+app/chrome.rs: Назавжди
+app/chrome.rs: Перевірити оновлення
+app/chrome.rs: Перемістити в іншу панель
+app/chrome.rs: Перемістити з фільтром…
+app/chrome.rs: Прибрати з обраного
+app/chrome.rs: Про програму
+app/chrome.rs: Розпакувати в іншу панель
+app/chrome.rs: Розпакувати сюди
+app/chrome.rs: Стиснути вибране…
+app/chrome.rs: У Кошик
+app/chrome.rs: Цей ПК
+app/chrome.rs: ⏸ Пауза
+app/chrome.rs: ▶ Продовжити
+app/chrome.rs: ★ Додати поточну теку
+app/chrome.rs: ⛶ Відкрити вікно копіювання
+app/chrome.rs: ✕ Скасувати
+app/dialogs.rs: Тека 0.51.2
+app/dialogs.rs: ↺ Перевірити ще раз
+app/dialogs.rs: ↺ Повторити
+app/menubar.rs: PowerShell тут
+app/menubar.rs: PowerShell тут (адміністратор)
+app/menubar.rs: Інвертувати виділення
+app/menubar.rs: Інструменти
+app/menubar.rs: Адресна книга…
+app/menubar.rs: Бібліотека фільтрів…
+app/menubar.rs: Вигляд
+app/menubar.rs: Видалити
+app/menubar.rs: Виділити все
+app/menubar.rs: Виділити відмінні (розмір чи дата)
+app/menubar.rs: Виділити за умовами… (розмір, дата, атрибути)
+app/menubar.rs: Виділити за фільтром
+app/menubar.rs: Виділити за шаблоном…
+app/menubar.rs: Виділити новіші
+app/menubar.rs: Виділити однакові
+app/menubar.rs: Виділити інше
+app/menubar.rs: Виділити, яких немає в іншій панелі
+app/menubar.rs: Вирізати
+app/menubar.rs: Вихід із «Теки»
+app/menubar.rs: Власні панелі
+app/menubar.rs: Властивості
+app/menubar.rs: Вставити
+app/menubar.rs: Відключити мережевий диск…
+app/menubar.rs: Відкрити в Провіднику
+app/menubar.rs: Відновити закриту вкладку
+app/menubar.rs: Гарячі клавіші
+app/menubar.rs: Дві панелі
+app/menubar.rs: Дерево тек
+app/menubar.rs: Додати до адресної книги
+app/menubar.rs: Друк списку файлів…
+app/menubar.rs: Експорт у CSV…
+app/menubar.rs: Журнал операцій
+app/menubar.rs: Журнал операцій…
+app/menubar.rs: Забути збережений формат
+app/menubar.rs: Завдання синхронізації
+app/menubar.rs: Закрити вкладку
+app/menubar.rs: Закрити це вікно
+app/menubar.rs: Запам'ятати для теки й підтек
+app/menubar.rs: Запам'ятати формат для цієї теки
+app/menubar.rs: Зберегти поточну як…
+app/menubar.rs: Зберегти розкладку…
+app/menubar.rs: Зведення типів файлів…
+app/menubar.rs: Знайти дублікати…
+app/menubar.rs: Зняти виділення
+app/menubar.rs: Зняти виділення за фільтром
+app/menubar.rs: Зняти виділення за шаблоном…
+app/menubar.rs: Зробити типовим для всіх тек
+app/menubar.rs: Командний рядок тут
+app/menubar.rs: Командний рядок тут (адміністратор)
+app/menubar.rs: Копіювати
+app/menubar.rs: Копіювати назви
+app/menubar.rs: Копіювати повні шляхи
+app/menubar.rs: Копіювати інше
+app/menubar.rs: Мініатюри (Ctrl+2) / таблиця (Ctrl+1)
+app/menubar.rs: Налаштування
+app/menubar.rs: Налаштування…
+app/menubar.rs: Налаштувати панелі й меню…
+app/menubar.rs: Налаштувати пункти меню…
+app/menubar.rs: Нова вкладка
+app/menubar.rs: Нова тека
+app/menubar.rs: Нове вікно
+app/menubar.rs: Обчислити розміри тек
+app/menubar.rs: Одна над одною
+app/menubar.rs: Одна панель
+app/menubar.rs: Оновити
+app/menubar.rs: Пакетне перейменування…
+app/menubar.rs: Панель керування
+app/menubar.rs: Панель обраного
+app/menubar.rs: Панель перегляду
+app/menubar.rs: Панель перегляду (F3)
+app/menubar.rs: Панель пошуку
+app/menubar.rs: Панелі
+app/menubar.rs: Панелі пов'язані: перехід у підтеку чи вгору повторюється в іншій панелі. Клік — розв'язати (Ctrl+Alt+L)
+app/menubar.rs: Перезапустити від імені адміністратора
+app/menubar.rs: Перейменувати
+app/menubar.rs: Перейти в іншу панель
+app/menubar.rs: Перетворити зображення…
+app/menubar.rs: Плоский вигляд
+app/menubar.rs: Плоский вигляд (усі файли підтек)
+app/menubar.rs: Пов'язати панелі
+app/menubar.rs: Пов'язати панелі: гортати обидві разом (Ctrl+Alt+L)
+app/menubar.rs: Поміняти панелі місцями
+app/menubar.rs: Порожні теки
+app/menubar.rs: Порівняти з іншою панеллю
+app/menubar.rs: Правка
+app/menubar.rs: Приховані файли
+app/menubar.rs: Приховані файли (Ctrl+H)
+app/menubar.rs: Про програму
+app/menubar.rs: Підключити мережевий диск…
+app/menubar.rs: Підключитися…
+app/menubar.rs: Редагувати шлях
+app/menubar.rs: Режим Power (виділення не скидається)
+app/menubar.rs: Режим прапорців
+app/menubar.rs: Резервні копії налаштувань…
+app/menubar.rs: Розкладки
+app/menubar.rs: Розміри тек
+app/menubar.rs: Розміри тек завжди
+app/menubar.rs: Сервери
+app/menubar.rs: Синхронізувати теки…
+app/menubar.rs: Скасувати дію
+app/menubar.rs: Скинути до типового
+app/menubar.rs: Слайд-шоу (переглядач фото)
+app/menubar.rs: Список для Excel
+app/menubar.rs: Тека
+app/menubar.rs: Термінал тут
+app/menubar.rs: У наступну групу (підменю чи меню)
+app/menubar.rs: У попередню групу (підменю чи меню)
+app/menubar.rs: Файл
+app/menubar.rs: Файли того ж типу
+app/menubar.rs: Фільтр і пошук у теці
+app/menubar.rs: ↺ Типові
+app/menubar.rs: ⏶ Вище
+app/menubar.rs: ⏷ Нижче
+app/menubar.rs: ★ Додати в обране
+app/menubar.rs: ✎ Редагування меню
+app/menubar.rs: ✔ Готово
+app/util.rs: Ctrl+коліщатко
+app/util.rs: Shift+правий клік
+app/util.rs: Відкрити
+app/util.rs: Зняти виділення / очистити фільтр
+app/util.rs: Контекстне меню: пункти Windows і програм (7-Zip, «Надіслати»…) + пункти «Теки»
+app/util.rs: Копіювати / вирізати / вставити (сумісно з Провідником)
+app/util.rs: Копіювати в іншу панель або теку (Shift — перемістити)
+app/util.rs: Літери
+app/util.rs: Наступна вкладка
+app/util.rs: Перейти в іншу панель
+app/util.rs: Перетягування
+app/util.rs: Показати «Теку» з будь-якої програми (якщо увімкнено в налаштуваннях)
+app/util.rs: Правий клік / Shift+F10
+app/util.rs: Розгорнути / згорнути теку прямо в списку
+app/util.rs: Розмір мініатюр
+app/util.rs: Те саме з розширеними пунктами Windows
+app/util.rs: У кошик / назавжди
+app/util.rs: Швидкий перехід за назвою
+backups.rs: Інші налаштування (тема, формати тек, поведінка)
+backups.rs: Вкладки, вікна й розкладки
+backups.rs: Кнопки, панелі, меню й клавіші
+backups.rs: Мітки, значки стану й колекції
+backups.rs: Сервери й хмарні сховища
+backups.rs: Фільтри, пошук і завдання синхронізації
+backupwin.rs: Відновити
+backupwin.rs: Відновити…
+backupwin.rs: Записати
+backupwin.rs: Зберегти
+backupwin.rs: Звідки відновити
+backupwin.rs: Куди записати
+backupwin.rs: Куди зберегти
+backupwin.rs: Лишити як є
+backupwin.rs: На флешку
+backupwin.rs: Налаштування з копії застосуються одразу; поточні перед цим збережуться копією.
+backupwin.rs: Опис
+backupwin.rs: Скинути
+backupwin.rs: Скинути все до заводських?
+backupwin.rs: Скинути налаштування
+backupwin.rs: Скинути решту налаштувань до заводських?
+backupwin.rs: Скинути…
+backupwin.rs: Так, відновити
+backupwin.rs: Так, скинути
+backupwin.rs: Що взяти з собою
+backupwin.rs: Що відновити
+backupwin.rs: Що зберегти
+columns.rs: Автори
+columns.rs: Авторські права
+columns.rs: Альбом
+columns.rs: Бітрейт
+columns.rs: Бітрейт відео
+columns.rs: Версія продукту
+columns.rs: Версія файлу
+columns.rs: Виконавець
+columns.rs: Виробник камери
+columns.rs: Висота
+columns.rs: Висота кадру
+columns.rs: Витримка
+columns.rs: Власник
+columns.rs: Власні
+columns.rs: Відео
+columns.rs: Глибина кольору
+columns.rs: Дата зйомки
+columns.rs: Дата й час
+columns.rs: Документи
+columns.rs: Діафрагма
+columns.rs: Жанр
+columns.rs: Загальні
+columns.rs: Заголовок
+columns.rs: Канали
+columns.rs: Компанія
+columns.rs: Контрольні суми
+columns.rs: Метадані фото
+columns.rs: Модель камери
+columns.rs: Музика
+columns.rs: Назва й шлях
+columns.rs: Опис
+columns.rs: Опис файлу
+columns.rs: Останній автор
+columns.rs: Оцінка
+columns.rs: Програми
+columns.rs: Продукт
+columns.rs: Роздільність
+columns.rs: Розмір і кількість
+columns.rs: Розміри
+columns.rs: Розміри зображень
+columns.rs: Рік
+columns.rs: Слів
+columns.rs: Сторінок
+columns.rs: Теги
+columns.rs: Тема
+columns.rs: Тривалість
+columns.rs: Фокусна відстань
+columns.rs: Частота дискретизації
+columns.rs: Частота кадрів
+columns.rs: Ширина
+columns.rs: Ширина кадру
+columns.rs: № доріжки
+copywin.rs: ↺ Повторити пропущені
+copywin.rs: ⏷ Сховати
+copywin.rs: ⏸ Пауза
+copywin.rs: ▶ Продовжити
+copywin.rs: ✕ Скасувати
+copywin.rs: 📋 Копіювати список
+crashlog.rs: тривало
+ctxmenu.rs: C:\Зразок
+ctxmenu.rs: Інструменти
+ctxmenu.rs: Атрибути й дати…
+ctxmenu.rs: Без значка
+ctxmenu.rs: Без мітки
+ctxmenu.rs: Великі
+ctxmenu.rs: Величезні
+ctxmenu.rs: Вибрані файли й теки
+ctxmenu.rs: Вибрати іншу програму
+ctxmenu.rs: Вигляд
+ctxmenu.rs: Видалити з сервера
+ctxmenu.rs: Видалити назавжди
+ctxmenu.rs: Виділити все
+ctxmenu.rs: Виділити за шаблоном…
+ctxmenu.rs: Вставити
+ctxmenu.rs: Відкрити
+ctxmenu.rs: Відкрити «Мережу» в Провіднику
+ctxmenu.rs: Відкрити Кошик у Провіднику
+ctxmenu.rs: Відкрити архів як теку
+ctxmenu.rs: Відкрити в Провіднику
+ctxmenu.rs: Відкрити в новій вкладці
+ctxmenu.rs: Відкрити в іншій панелі
+ctxmenu.rs: Відкрити за допомогою
+ctxmenu.rs: Відкрити теку з файлом
+ctxmenu.rs: Відкрити термінал тут
+ctxmenu.rs: Відновити
+ctxmenu.rs: Групувати за
+ctxmenu.rs: Деталі\tCtrl+1
+ctxmenu.rs: Диск у «Цей ПК»
+ctxmenu.rs: Додати в обране
+ctxmenu.rs: Додати теку в обране
+ctxmenu.rs: Дуже великі
+ctxmenu.rs: Експортувати в CSV…
+ctxmenu.rs: За стовпцем
+ctxmenu.rs: Завантажити в іншу панель
+ctxmenu.rs: Зведення типів файлів…
+ctxmenu.rs: Зворотний порядок
+ctxmenu.rs: Згорнути все, крім шляху
+ctxmenu.rs: Згорнути всі групи
+ctxmenu.rs: Знайти дублікати на диску…
+ctxmenu.rs: Знайти файли тут…
+ctxmenu.rs: Значок стану
+ctxmenu.rs: Зразок
+ctxmenu.rs: Колекція
+ctxmenu.rs: Копіювати в іншу панель
+ctxmenu.rs: Копіювати назви
+ctxmenu.rs: Копіювати повні шляхи
+ctxmenu.rs: Копіювати список (для Excel)
+ctxmenu.rs: Копіювати шлях
+ctxmenu.rs: Малі
+ctxmenu.rs: Мініатюри\tCtrl+2
+ctxmenu.rs: Мітка
+ctxmenu.rs: Нова колекція з вибраних…
+ctxmenu.rs: Нова тека
+ctxmenu.rs: Об'єднати частини
+ctxmenu.rs: Обчислити розмір
+ctxmenu.rs: Оновити
+ctxmenu.rs: Очистити Кошик
+ctxmenu.rs: Пакетне перейменування…
+ctxmenu.rs: Переглянути в «Теці»
+ctxmenu.rs: Перейменувати
+ctxmenu.rs: Перейменувати\tF2
+ctxmenu.rs: Перемістити в іншу панель
+ctxmenu.rs: Перетворити зображення…
+ctxmenu.rs: Плоский вигляд (усі файли підтек)\tCtrl+Shift+E
+ctxmenu.rs: Порожнє місце теки
+ctxmenu.rs: Прибрати з колекції
+ctxmenu.rs: Прибрати з обраного
+ctxmenu.rs: Прибрати мережевий диск
+ctxmenu.rs: Підключити мережевий диск…
+ctxmenu.rs: Підключити як диск…
+ctxmenu.rs: Розбити файл на частини…
+ctxmenu.rs: Розгорнути всі групи
+ctxmenu.rs: Розмір мініатюр
+ctxmenu.rs: Розпакувати в іншу панель
+ctxmenu.rs: Розпакувати весь архів в іншу панель
+ctxmenu.rs: Розпакувати сюди (у теку з назвою архіву)
+ctxmenu.rs: Середні
+ctxmenu.rs: Сортувати за
+ctxmenu.rs: Список
+ctxmenu.rs: Створити
+ctxmenu.rs: Створити посилання в іншій панелі
+ctxmenu.rs: Стиснути в архів…
+ctxmenu.rs: Стовпці
+ctxmenu.rs: Тека
+ctxmenu.rs: Тека в дереві
+ctxmenu.rs: Текстовий документ
+ctxmenu.rs: Формат теки…
+ctxmenu.rs: Ще «Теки»
+ctxmenu.rs: архів.zip
+ctxmenu.rs: фото.jpg
+docview.rs: Інші (через обробники перегляду Windows)
+docview.rs: Веб-сторінки
+docview.rs: Документи Word
+docview.rs: Презентації PowerPoint
+docview.rs: Таблиці Excel
+docview.rs: Текст і код
+dupes.rs: перші 1 МБ
+dupes.rs: перші 10 МБ
+dupes.rs: перші 100 МБ
+dupes.rs: увесь файл
+evalcol.rs: C:\Фото\Фото_2024_0042.jpg
+evalcol.rs: regex(назва, \"\\d+\")
+evalcol.rs: regex_заміна
+evalcol.rs: Велике/мале
+evalcol.rs: Днів від зміни
+evalcol.rs: Довжина назви
+evalcol.rs: Розмір, КБ
+evalcol.rs: Розмір, МБ
+evalcol.rs: Розширення великими
+evalcol.rs: Рік зміни
+evalcol.rs: Файл JPG
+evalcol.rs: Фото_2024_0042.jpg
+evalcol.rs: Число з назви
+evalcol.rs: або
+evalcol.rs: атрибути
+evalcol.rs: батько
+evalcol.rs: вгору
+evalcol.rs: великі
+evalcol.rs: вниз
+evalcol.rs: відкрито
+evalcol.rs: глибина
+evalcol.rs: година
+evalcol.rs: дата
+evalcol.rs: день
+evalcol.rs: день_тижня
+evalcol.rs: днів
+evalcol.rs: днів(змінено)
+evalcol.rs: довжина
+evalcol.rs: довжина(назва)
+evalcol.rs: закінчується
+evalcol.rs: заміна
+evalcol.rs: зараз
+evalcol.rs: збіг
+evalcol.rs: змінено
+evalcol.rs: ліворуч
+evalcol.rs: макс
+evalcol.rs: малі
+evalcol.rs: модуль
+evalcol.rs: мін
+evalcol.rs: містить
+evalcol.rs: місяць
+evalcol.rs: мітка
+evalcol.rs: назва
+evalcol.rs: не
+evalcol.rs: ні
+evalcol.rs: обрізати
+evalcol.rs: округлити
+evalcol.rs: округлити(розмір / 1024)
+evalcol.rs: округлити(розмір / 1048576, 1)
+evalcol.rs: основа
+evalcol.rs: перше
+evalcol.rs: порожнє
+evalcol.rs: починається
+evalcol.rs: праворуч
+evalcol.rs: розмір
+evalcol.rs: розмір_текст
+evalcol.rs: розширення
+evalcol.rs: рік
+evalcol.rs: рік(змінено)
+evalcol.rs: стан
+evalcol.rs: створено
+evalcol.rs: та
+evalcol.rs: так
+evalcol.rs: тека
+evalcol.rs: текст
+evalcol.rs: тип
+evalcol.rs: частина
+evalcol.rs: число
+evalcol.rs: шлях
+evalcol.rs: якщо
+evalcol.rs: якщо(розмір > 100 * 1048576, \"великий\", якщо(розмір > 1048576, \"середній\", \"малий\"))
+evalcol.rs: якщо(тека, \"тека\", великі(розширення))
+evalcol.rs: і
+filters.rs: Архівний
+filters.rs: Атрибути
+filters.rs: Зашифрований
+filters.rs: Змінено
+filters.rs: Значок стану
+filters.rs: Лише читання
+filters.rs: Мітка
+filters.rs: Назва
+filters.rs: Прихований
+filters.rs: Розмір
+filters.rs: Розширення
+filters.rs: Системний
+filters.rs: Створено
+filters.rs: Стиснений
+filters.rs: Текст у файлі
+filters.rs: Тип (файл/тека)
+filters.rs: Шлях
+filters.rs: б
+filters.rs: без значка
+filters.rs: без мітки
+filters.rs: будь-яка мітка
+filters.rs: будь-який значок
+filters.rs: більше за
+filters.rs: відповідає
+filters.rs: г
+filters.rs: гб
+filters.rs: давніше ніж (днів)
+filters.rs: до
+filters.rs: дорівнює
+filters.rs: за останні (днів)
+filters.rs: к
+filters.rs: кб
+filters.rs: м
+filters.rs: має
+filters.rs: мб
+filters.rs: менше за
+filters.rs: між
+filters.rs: містить
+filters.rs: не відповідає
+filters.rs: не має
+filters.rs: не містить
+filters.rs: після
+filters.rs: рег. вираз
+filters.rs: тб
+filters.rs: тека
+filters.rs: файл
+filters.rs: є значок
+filters.rs: є мітка
+findpanel.rs: Ігнорувати
+findpanel.rs: Інша панель
+findpanel.rs: Активна панель
+findpanel.rs: Б
+findpanel.rs: Більше за
+findpanel.rs: ГБ
+findpanel.rs: До
+findpanel.rs: За останні (днів)
+findpanel.rs: КБ
+findpanel.rs: Колекція
+findpanel.rs: Лише теки
+findpanel.rs: Лише файли
+findpanel.rs: МБ
+findpanel.rs: Менше за
+findpanel.rs: Між
+findpanel.rs: Нова вкладка
+findpanel.rs: Новіші за
+findpanel.rs: Після
+findpanel.rs: Рівно
+findpanel.rs: Старіші за
+findpanel.rs: Файли й теки
+format.rs: Без групування
+format.rs: Дата зміни
+format.rs: За зростанням
+format.rs: За кількістю елементів
+format.rs: За спаданням
+format.rs: Мітка
+format.rs: Перша літера
+format.rs: Розмір
+format.rs: Теки / файли
+format.rs: Тип
+ftp.rs: Потрібен пароль
+ftp.rs: Підключення до сервера…
+i18n.rs: Тека
+i18n.rs: Українська
+imgview.rs: Колір фону
+imgview.rs: білий
+imgview.rs: темний
+imgview.rs: чорний
+imgview.rs: шахівка
+install.rs: Резервні копії налаштувань
+install.rs: Тека.lnk
+jobs.rs: Дата;Час;Тривалість, с;Операція;Подробиці;Результат
+keys.rs: FTP: адресна книга
+keys.rs: FTP: підключитися
+keys.rs: Інвертувати виділення
+keys.rs: Вигляд: мініатюри
+keys.rs: Вигляд: плитки
+keys.rs: Вигляд: список
+keys.rs: Вигляд: таблиця
+keys.rs: Виділити все
+keys.rs: Виділити відмінності між панелями
+keys.rs: Виділити за умовами
+keys.rs: Виділити за шаблоном
+keys.rs: Виділити порожні теки
+keys.rs: Властивості
+keys.rs: Вперед
+keys.rs: Відключити мережевий диск
+keys.rs: Відкрити в Провіднику
+keys.rs: Відмінити
+keys.rs: Відновити закриту вкладку
+keys.rs: Дві панелі / одна
+keys.rs: Дерево тек
+keys.rs: Дерево: згорнути все, крім шляху
+keys.rs: Домашня тека
+keys.rs: Друк списку файлів
+keys.rs: Журнал операцій (нижня панель)
+keys.rs: Закрити вкладку
+keys.rs: Закрити вікно
+keys.rs: Зняти виділення за шаблоном
+keys.rs: Кнопки дисків
+keys.rs: Копіювати в іншу панель
+keys.rs: Копіювати шлях
+keys.rs: Назад
+keys.rs: Налаштування
+keys.rs: Наступна вкладка
+keys.rs: Нова вкладка
+keys.rs: Нова тека
+keys.rs: Нове вікно
+keys.rs: Оновити
+keys.rs: Пакетне перейменування
+keys.rs: Панель перегляду
+keys.rs: Панель пошуку
+keys.rs: Панелі одна над одною / поруч
+keys.rs: Переглянути у вбудованому переглядачі
+keys.rs: Перейменувати
+keys.rs: Перемістити в іншу панель
+keys.rs: Плоский вигляд
+keys.rs: Пов'язати панелі (гортати разом)
+keys.rs: Поміняти панелі місцями
+keys.rs: Попередня вкладка
+keys.rs: Пошук дублікатів
+keys.rs: Приховані файли
+keys.rs: Підключити мережевий диск
+keys.rs: Редагувати шлях
+keys.rs: Режим Power (виділення не скидається)
+keys.rs: Синхронізація тек
+keys.rs: Слайд-шоу (переглядач фото)
+keys.rs: Тека вище
+keys.rs: Термінал тут
+keys.rs: Фільтр і пошук у теці
+list.rs: Інструменти
+list.rs: Атрибути й дати…
+list.rs: Без значка
+list.rs: Без мітки
+list.rs: Великі значки в «Деталях»
+list.rs: Групувати за
+list.rs: Деталі
+list.rs: Забути збережений формат
+list.rs: Зберегти формат для теки й підтек
+list.rs: Зберегти формат для цієї теки
+list.rs: Зворотний порядок
+list.rs: Значок стану
+list.rs: Колекція
+list.rs: Мініатюри
+list.rs: Мітка
+list.rs: Об'єднати частини
+list.rs: Плитки
+list.rs: Прибрати з колекції
+list.rs: Розбити файл на частини…
+list.rs: Розмір мініатюр
+list.rs: Сортувати за
+list.rs: Список
+list.rs: Створити посилання (в іншій панелі)
+list.rs: Стовпець мініатюр
+list.rs: Стовпці
+list.rs: Формат теки…
+list.rs: ➕ Нова колекція з вибраних…
+main.rs: тестова паніка (TEKA_CRASH_TEST)
+menuicons.rs: PowerShell тут
+menuicons.rs: PowerShell тут (адміністратор)
+menuicons.rs: Інвертувати виділення
+menuicons.rs: Інструменти
+menuicons.rs: Адресна книга
+menuicons.rs: Атрибути й дати
+menuicons.rs: Без значка
+menuicons.rs: Без мітки
+menuicons.rs: Бібліотека фільтрів
+menuicons.rs: Великі значки в «Деталях»
+menuicons.rs: Видалити
+menuicons.rs: Видалити групу
+menuicons.rs: Виділити все
+menuicons.rs: Виділити відмінні (розмір чи дата)
+menuicons.rs: Виділити за умовами… (розмір, дата, атрибути)
+menuicons.rs: Виділити за фільтром
+menuicons.rs: Виділити за шаблоном
+menuicons.rs: Виділити новіші
+menuicons.rs: Виділити однакові
+menuicons.rs: Виділити інше
+menuicons.rs: Виділити, яких немає в іншій панелі
+menuicons.rs: Вирізати
+menuicons.rs: Вирізати в буфер
+menuicons.rs: Вихід із «Теки»
+menuicons.rs: Власні панелі
+menuicons.rs: Властивості
+menuicons.rs: Вставити
+menuicons.rs: Відключити мережевий диск
+menuicons.rs: Відкрити (замість вкладок панелі)
+menuicons.rs: Відкрити батьківську теку у вкладці
+menuicons.rs: Відкрити в Провіднику
+menuicons.rs: Відкрити в іншій панелі
+menuicons.rs: Відновити закриту вкладку
+menuicons.rs: Гарячі клавіші
+menuicons.rs: Групи вкладок
+menuicons.rs: Групувати за
+menuicons.rs: Дві панелі
+menuicons.rs: Дерево тек
+menuicons.rs: Деталі
+menuicons.rs: Додати в обране
+menuicons.rs: Додати до адресної книги
+menuicons.rs: Додати до вкладок панелі
+menuicons.rs: Додати до стосу
+menuicons.rs: Додати поточну теку
+menuicons.rs: Друк списку файлів
+menuicons.rs: Дублювати в іншій панелі
+menuicons.rs: Дублювати вкладку
+menuicons.rs: Експорт у CSV
+menuicons.rs: Журнал збоїв
+menuicons.rs: Журнал операцій
+menuicons.rs: Забути збережений формат
+menuicons.rs: Завдання синхронізації
+menuicons.rs: Закрити вкладки ліворуч
+menuicons.rs: Закрити вкладки праворуч
+menuicons.rs: Закрити вкладку
+menuicons.rs: Закрити це вікно
+menuicons.rs: Закрити інші вкладки
+menuicons.rs: Закріпити вкладку 🔒
+menuicons.rs: Запам'ятати для теки й підтек
+menuicons.rs: Запам'ятати формат для цієї теки
+menuicons.rs: Зберегти вкладки панелі як групу
+menuicons.rs: Зберегти поточну як
+menuicons.rs: Зберегти розкладку
+menuicons.rs: Зберегти формат для теки й підтек
+menuicons.rs: Зберегти формат для цієї теки
+menuicons.rs: Зведення типів файлів
+menuicons.rs: Зворотний порядок
+menuicons.rs: Знайти дублікати
+menuicons.rs: Значок стану
+menuicons.rs: Зняти виділення
+menuicons.rs: Зняти виділення за фільтром
+menuicons.rs: Зняти виділення за шаблоном
+menuicons.rs: Зробити типовим для всіх тек
+menuicons.rs: Колекція
+menuicons.rs: Колір вкладки
+menuicons.rs: Колір фону
+menuicons.rs: Командний рядок тут
+menuicons.rs: Командний рядок тут (адміністратор)
+menuicons.rs: Копіювати
+menuicons.rs: Копіювати в буфер
+menuicons.rs: Копіювати в іншу панель
+menuicons.rs: Копіювати з фільтром
+menuicons.rs: Копіювати назви
+menuicons.rs: Копіювати повні шляхи
+menuicons.rs: Копіювати шлях
+menuicons.rs: Копіювати інше
+menuicons.rs: Кошик
+menuicons.rs: Мініатюри
+menuicons.rs: Мітка
+menuicons.rs: Назавжди
+menuicons.rs: Налаштування
+menuicons.rs: Налаштувати панелі й меню
+menuicons.rs: Налаштувати пункти меню
+menuicons.rs: Нова вкладка
+menuicons.rs: Нова колекція з вибраних
+menuicons.rs: Нова тека
+menuicons.rs: Нове вікно
+menuicons.rs: Об'єднати частини
+menuicons.rs: Обчислити розміри тек
+menuicons.rs: Одна над одною
+menuicons.rs: Оновити
+menuicons.rs: Пакетне перейменування
+menuicons.rs: Панель керування
+menuicons.rs: Панель обраного
+menuicons.rs: Панель перегляду
+menuicons.rs: Панель пошуку
+menuicons.rs: Перевірити оновлення
+menuicons.rs: Перезапустити від імені адміністратора
+menuicons.rs: Перейменувати
+menuicons.rs: Перейменувати вкладку
+menuicons.rs: Перейти в іншу панель
+menuicons.rs: Перемістити в іншу панель
+menuicons.rs: Перемістити з фільтром
+menuicons.rs: Перетворити зображення
+menuicons.rs: Плитки
+menuicons.rs: Плоский вигляд
+menuicons.rs: Плоский вигляд (усі файли підтек)
+menuicons.rs: Пов'язати панелі
+menuicons.rs: Поміняти панелі місцями
+menuicons.rs: Порожні теки
+menuicons.rs: Порівняти з іншою панеллю
+menuicons.rs: Прибрати з колекції
+menuicons.rs: Прибрати з обраного
+menuicons.rs: Прибрати зі стосу
+menuicons.rs: Прибрати мережевий диск
+menuicons.rs: Приховані файли
+menuicons.rs: Про програму
+menuicons.rs: Підключити мережевий диск
+menuicons.rs: Підключити як диск
+menuicons.rs: Підключитися
+menuicons.rs: Редагувати шлях
+menuicons.rs: Режим Power (виділення не скидається)
+menuicons.rs: Режим прапорців
+menuicons.rs: Резервні копії налаштувань
+menuicons.rs: Розбити файл на частини
+menuicons.rs: Розкладки
+menuicons.rs: Розмір мініатюр
+menuicons.rs: Розміри тек
+menuicons.rs: Розміри тек завжди
+menuicons.rs: Розпакувати в іншу панель
+menuicons.rs: Розпакувати сюди
+menuicons.rs: Розібрати стос
+menuicons.rs: Синхронізувати теки
+menuicons.rs: Скасувати дію
+menuicons.rs: Скинути до типового
+menuicons.rs: Слайд-шоу (переглядач фото)
+menuicons.rs: Сортувати за
+menuicons.rs: Список
+menuicons.rs: Список для Excel
+menuicons.rs: Створити посилання (в іншій панелі)
+menuicons.rs: Стиснути вибране
+menuicons.rs: Стовпець мініатюр
+menuicons.rs: Стовпці
+menuicons.rs: Термінал тут
+menuicons.rs: Типова ширина стовпців
+menuicons.rs: У Кошик
+menuicons.rs: Файли того ж типу
+menuicons.rs: Формат теки
+menuicons.rs: Фільтр і пошук у теці
+menuicons.rs: Цей ПК
+model.rs: Б
+model.rs: ГБ
+model.rs: КБ
+model.rs: МБ
+model.rs: ТБ
+pane.rs: Читання…
+panel.rs: Видалити групу
+panel.rs: Відкрити (замість вкладок панелі)
+panel.rs: Відкрити батьківську теку у вкладці
+panel.rs: Відкрити в іншій панелі
+panel.rs: Відновити закриту вкладку
+panel.rs: Групи вкладок
+panel.rs: Додати до вкладок панелі
+panel.rs: Додати до стосу
+panel.rs: Дублювати в іншій панелі
+panel.rs: Дублювати вкладку
+panel.rs: Закрити вкладки ліворуч
+panel.rs: Закрити вкладки праворуч
+panel.rs: Закрити вкладку
+panel.rs: Закрити інші вкладки
+panel.rs: Закріпити вкладку 🔒
+panel.rs: Зберегти вкладки панелі як групу…
+panel.rs: Зворотний порядок
+panel.rs: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок
+panel.rs: Клік — гортати вкладки праворуч, утримання — список усіх вкладок
+panel.rs: Колір вкладки
+panel.rs: Немає підтек
+panel.rs: Нова вкладка
+panel.rs: Перейменувати вкладку…
+panel.rs: Прибрати зі стосу
+panel.rs: Розібрати стос
+panel.rs: Сортувати за
+panel.rs: Типова ширина стовпців
+rename.rs: * і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки
+rename.rs: Безпечні для інтернету
+rename.rs: ВСІ ВЕЛИКІ
+rename.rs: Вираз:
+rename.rs: Дата й час на початку
+rename.rs: Замінити на:
+rename.rs: Знайти й замінити
+rename.rs: Знайти:
+rename.rs: Кожне Слово З Великої
+rename.rs: Нова назва:
+rename.rs: Пронумерувати файли
+rename.rs: Підкреслення → пробіли
+rename.rs: Регулярний вираз
+rename.rs: Стара назва:
+rename.rs: Унікальні назви
+rename.rs: Шаблон з * і ?
+rename.rs: Як у реченні
+rename.rs: усі малі
+rhaiscript.rs: Перший рядок — #rhai (або шлях до файлу .rhai).\n\⏎Дані: dir(), other(), event() — \"button\"/\"start\"/\"enter\"/\"select\"/\"op\"/\"tab\"/\"new\", event_data() — подробиці (\"op\": title, ok, error, secs; \"select\": count; \"tab\": index, count, pane; \"new\": dir, files), selected() — шляхи виділених, files() — мапи name/path/ext/size/is_dir/modified/created; info(шлях), list(тека), exists, is_dir, read_text, file_name, stem, ext, parent, join(a, b), env(\"ім'я\"), now(), calc(\"вираз стовпця\", шлях), confirm(\"питання?\"), print(…) — у рядок стану.\n\⏎Дії (виконуються після сценарію, через журнал): go, new_tab, left/right/other_pane, select(шлях або масив), select_pattern, select_all, clear_selection, filter, copy(шляхи, тека), move_to(шляхи, тека), rename(шлях, нова назва), recycle(шляхи), mkdir(шлях), run(програма, аргументи), command(\"id команди\"), status(текст).
+script.rs: виділити_де
+script.rs: далі
+script.rs: для_кожного
+script.rs: ліва
+script.rs: перейменувати
+script.rs: права
+script.rs: інша
+settings.rs: Windows і фоновий режим
+settings.rs: ctrl+alt+e глобальна клавіша провідник заміна адміністратор фон трей автозапуск windows робочий стіл
+settings.rs: mcp api json командний рядок команди скрипт автоматизація помічник ші claude autohotkey керування ззовні
+settings.rs: power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути цей пк диски відсотки глобальні фільтри приховати контекстне меню правий клік
+settings.rs: Індекс файлів для пошуку
+settings.rs: Інтерфейс
+settings.rs: Інші програми й помічники
+settings.rs: Адмін
+settings.rs: Анімації й розташування
+settings.rs: Архів ▾
+settings.rs: Видалення й архіви
+settings.rs: Видалити ▾
+settings.rs: Визначення міток
+settings.rs: Власна
+settings.rs: Власні кнопки й сценарії
+settings.rs: Власні панелі й меню
+settings.rs: Власні стовпці
+settings.rs: Властивості
+settings.rs: Відображення
+settings.rs: Готовий кадр виводиться як у звичайних програмах Windows, в обхід налаштувань драйвера відеокарти (G-SYNC, вертикальна синхронізація, накладки). Діє після перезапуску «Теки».
+settings.rs: Дерево тек
+settings.rs: Додому, запуск, вкладки
+settings.rs: Запуск і навігація
+settings.rs: Зовнішні декодери
+settings.rs: Клавіші
+settings.rs: Кнопки панелі
+settings.rs: Контекстне меню
+settings.rs: Копіювання
+settings.rs: Копіювати ▾
+settings.rs: Ліва панель:
+settings.rs: Мова й масштаб
+settings.rs: Мітки
+settings.rs: Нова тека
+settings.rs: Операції з файлами
+settings.rs: Панелі інструментів
+settings.rs: Переглядач
+settings.rs: Перейменувати
+settings.rs: Перемістити ▾
+settings.rs: Події (сценарії Rhai)
+settings.rs: Пошук
+settings.rs: Права панель:
+settings.rs: Псевдоніми тек
+settings.rs: Резервні копії налаштувань
+settings.rs: Розміри тек
+settings.rs: Світла
+settings.rs: Система
+settings.rs: Скидання й резервна копія
+settings.rs: Слайд-шоу
+settings.rs: Список файлів
+settings.rs: Теми й акцент
+settings.rs: Темна
+settings.rs: Термінал
+settings.rs: Типи файлів
+settings.rs: Формати тек
+settings.rs: Фото й документи
+settings.rs: Фото:
+settings.rs: Хмарні сховища
+settings.rs: Чорна (OLED)
+settings.rs: Шрифт списку
+settings.rs: Щоб зміна подіяла, натисніть «Застосувати» і перезапустіть «Теку».
+settings.rs: Як у Windows
+settings.rs: анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні закрити хрестик плюс нова мерехтіння миготіння gdi opengl nvidia g-sync вивід вікна
+settings.rs: власні кнопки програма аргументи сценарій скрипт меню
+settings.rs: власні стовпці вираз формула evaluator regex обчислення стовпець
+settings.rs: гарячі клавіші поєднання перепризначити
+settings.rs: декодер плагін формат мініатюри imagemagick ffmpeg inkscape heic відео
+settings.rs: дерево розгортати шлях згортати цей пк значок клік гілка розділи порядок сховати бібліотеки
+settings.rs: додому домашня кнопка запуск старт нова вкладка
+settings.rs: кнопки панель інструментів порядок розмір
+settings.rs: контекстне меню правий клік пункти сховати порядок переставити
+settings.rs: копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут швидкість потоки кеш вікно прогрес хід
+settings.rs: кошик видалення підтвердження архіви zip 7z копіювання переміщення питати
+settings.rs: мова language масштаб розмір шрифт збільшити зменшити
+settings.rs: мітка мітки колір назви кружечок фільтр
+settings.rs: мітка мітки назва колір свої власні визначення
+settings.rs: панелі інструментів плаваюча ліворуч знизу меню команди кнопки власні
+settings.rs: переглядач фото зображення документи pdf markdown office word excel формати розширення програма відкривати фон шахівка поверх накладка f10
+settings.rs: події сценарій rhai запуск вхід у теку автоматично виділення операція вкладка нові файли
+settings.rs: псевдонім псевдоніми alias коротка назва тека шлях
+settings.rs: розмір розміри тек обчислювати автоматично мережа флешка
+settings.rs: скинути заводські типові резервна копія експорт імпорт відновити флешка портативна backup
+settings.rs: тема темна світла акцент колір кольори
+settings.rs: типи файлів розширення програма відкривати подвійний клік підказка file types
+settings.rs: формат сортування стовпці ширини закріпити зберегти теку тека запам'ятати вигляд
+settings.rs: хмара хмарні google drive onedrive dropbox oauth ідентифікатор клієнта вхід
+settings.rs: шрифт розмір моноширинний список текст
+settings.rs: індекс індексація індексувати пошук миттєвий швидкий everything диски назви файлів
+settings/basic.rs: лише перед оновленням
+settings/basic.rs: раз на 2 тижні
+settings/basic.rs: раз на 3 дні
+settings/basic.rs: щодня
+settings/basic.rs: щомісяця
+settings/basic.rs: щотижня
+settings/extra.rs: Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама.
+settings/extra.rs: Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює.
+settings/reorder.rs: ⏴ Лівіше
+settings/reorder.rs: ⏵ Правіше
+settings/reorder.rs: ⏶ Вище
+settings/reorder.rs: ⏷ Нижче
+sftp.rs: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
+shellmenu.rs: відкрити за допомогою
+shellmenu.rs: открыть с помощью
+sync.rs: Ліворуч:
+sync.rs: Праворуч:
+textmenu.rs: ВСІ ВЕЛИКІ
+textmenu.rs: Кожне Слово З Великої
+textmenu.rs: Перше слово з великої
+textmenu.rs: Розширення великими
+textmenu.rs: розширення малими
+textmenu.rs: усі малі
+theme.rs: Бірюзовий
+theme.rs: Виділення
+theme.rs: Другорядний текст
+theme.rs: Заголовок вікна
+theme.rs: Заповнення диска
+theme.rs: Зелений
+theme.rs: Кнопки
+theme.rs: Лінії й межі
+theme.rs: Панель інструментів
+theme.rs: Поле шляху активної панелі
+theme.rs: Помаранчевий
+theme.rs: Помилки
+theme.rs: Попередження
+theme.rs: Прапорці, перемикачі, повзунки
+theme.rs: Приховані файли
+theme.rs: Підсвітка під курсором
+theme.rs: Рожевий
+theme.rs: Рядок шляху
+theme.rs: Рядок шляху активної панелі
+theme.rs: Синій
+theme.rs: Смуга вкладок
+theme.rs: Смуга заповнення диска
+theme.rs: Смуги рядків і групи
+theme.rs: Текст
+theme.rs: Тло вікна
+theme.rs: Тло дерева тек
+theme.rs: Тло діалогів і меню
+theme.rs: Тло полів введення
+theme.rs: Тло списку файлів
+theme.rs: Фіолетовий
+theme.rs: Червоний
+tools.rs: Архівний
+tools.rs: В роботі
+tools.rs: Важливе
+tools.rs: Відхилено
+tools.rs: ГБ
+tools.rs: Готово
+tools.rs: Жовта
+tools.rs: Зелена
+tools.rs: КБ
+tools.rs: Лише для читання
+tools.rs: МБ
+tools.rs: Питання
+tools.rs: Помаранчева
+tools.rs: Прапорець
+tools.rs: Прихований
+tools.rs: Синя
+tools.rs: Системний
+tools.rs: Сіра
+tools.rs: Фіолетова
+tools.rs: Червона
+tree.rs: (порожньо)
+tree.rs: Бібліотеки
+tree.rs: Головна
+tree.rs: Колекції
+tree.rs: Кошик
+tree.rs: Мережа
+tree.rs: Обране
+tree.rs: Робочий стіл
+tree.rs: Сервери
+tree.rs: Хмарні сховища
+tree.rs: Цей ПК
+userbars.rs: Зверху
+userbars.rs: Знизу
+userbars.rs: Ліворуч
+userbars.rs: Меню в рядку меню
+userbars.rs: Плаваюча
+viewer.rs: Ім'я
+viewer.rs: Ім'я папки
+viewer.rs: Ім'я файлу
+viewer.rs: Атрибути
+viewer.rs: Вид
+viewer.rs: Вміст створено
+viewer.rs: Дата
+viewer.rs: Дата доступу
+viewer.rs: Дата звернення
+viewer.rs: Дата змінення
+viewer.rs: Дата створення
+viewer.rs: Дата імпортування
+viewer.rs: Комп'ютер
+viewer.rs: Назва елемента
+viewer.rs: Папка
+viewer.rs: Розмір
+viewer.rs: Розташування
+viewer.rs: Розташування папки
+viewer.rs: Розширення файлу
+viewer.rs: Спільний ресурс
+viewer.rs: Стан спільного доступу
+viewer.rs: Тип
+viewer.rs: Тип елемента
+viewer.rs: Тип файлів
+viewer.rs: Шлях
+viewer.rs: Шлях до папки
+win/props.rs: Автори
+win/props.rs: Коментар
+win/props.rs: Назва
+win/props.rs: Оцінка
+win/props.rs: Теги
+win/props.rs: Тема

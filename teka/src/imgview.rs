@@ -986,7 +986,7 @@ impl ImgView {
                     ui.separator();
                     crate::menuicons::submenu(ui, "Колір фону", |ui| {
                         for (i, n) in BG_NAMES.iter().enumerate() {
-                            mi(ui, &mut cmd, on(self.bg as usize == i), Tone::Text, n, if i == 0 { crate::i18n::t("B — наступний") } else { "" }, true, Cmd::Bg(i as u8));
+                            mi(ui, &mut cmd, on(self.bg as usize == i), Tone::Text, crate::i18n::t(n), if i == 0 { crate::i18n::t("B — наступний") } else { "" }, true, Cmd::Bg(i as u8));
                         }
                     });
                     mi(ui, &mut cmd, if self.info { "check" } else { "info" }, Tone::Blue, crate::i18n::t("Дані файла поверх фото"), "F10", true, Cmd::Info);

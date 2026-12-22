@@ -90,7 +90,7 @@ pub fn parse(src: &str) -> Result<Vec<Step>, String> {
             Some((c, a)) => (c, a.trim().to_string()),
             None => (line, String::new()),
         };
-        let need = |a: &String| if a.is_empty() { Err(format!("Рядок {}: «@{cmd}» потребує аргументу", n + 1)) } else { Ok(()) };
+        let need = |a: &String| if a.is_empty() { Err(crate::tr!("Рядок {}: «@{cmd}» потребує аргументу", n + 1, cmd)) } else { Ok(()) };
         let step = match cmd.to_lowercase().as_str() {
             "go" | "cd" => {
                 need(&arg)?;
@@ -101,7 +101,7 @@ pub fn parse(src: &str) -> Result<Vec<Step>, String> {
                 "left" | "ліва" => Side::Left,
                 "right" | "права" => Side::Right,
                 "other" | "інша" | "" => Side::Other,
-                _ => return Err(format!("Рядок {}: @pane left / right / other", n + 1)),
+                _ => return Err(crate::tr!("Рядок {}: @pane left / right / other", n + 1)),
             }),
             "select" => {
                 need(&arg)?;
@@ -129,7 +129,7 @@ pub fn parse(src: &str) -> Result<Vec<Step>, String> {
             }
             "status" => Step::Status(arg),
             "set" => {
-                let (k, v) = arg.split_once('=').ok_or_else(|| format!("Рядок {}: @set ім'я = значення", n + 1))?;
+                let (k, v) = arg.split_once('=').ok_or_else(|| crate::tr!("Рядок {}: @set ім'я = значення", n + 1))?;
                 Step::Set(k.trim().trim_start_matches('$').to_string(), v.trim().to_string())
             }
             "if" => {
@@ -139,13 +139,13 @@ pub fn parse(src: &str) -> Result<Vec<Step>, String> {
             }
             "else" => {
                 if depth == 0 {
-                    return Err(format!("Рядок {}: @else без @if", n + 1));
+                    return Err(crate::tr!("Рядок {}: @else без @if", n + 1));
                 }
                 Step::Else
             }
             "endif" => {
                 if depth == 0 {
-                    return Err(format!("Рядок {}: @endif без @if", n + 1));
+                    return Err(crate::tr!("Рядок {}: @endif без @if", n + 1));
                 }
                 depth -= 1;
                 Step::EndIf
@@ -153,14 +153,14 @@ pub fn parse(src: &str) -> Result<Vec<Step>, String> {
             "confirm" => Step::Confirm(arg),
             "foreach" | "для_кожного" => {
                 if loops > 0 {
-                    return Err(format!("Рядок {}: вкладені @foreach не підтримуються", n + 1));
+                    return Err(crate::tr!("Рядок {}: вкладені @foreach не підтримуються", n + 1));
                 }
                 loops += 1;
                 Step::ForEach
             }
             "next" | "далі" => {
                 if loops == 0 {
-                    return Err(format!("Рядок {}: @next без @foreach", n + 1));
+                    return Err(crate::tr!("Рядок {}: @next без @foreach", n + 1));
                 }
                 loops -= 1;
                 Step::Next
@@ -169,7 +169,7 @@ pub fn parse(src: &str) -> Result<Vec<Step>, String> {
                 need(&arg)?;
                 // an expression with substitutions is checked only at run time
                 if !arg.contains('{') {
-                    crate::evalcol::compile(&arg).map_err(|e| format!("Рядок {}: {e}", n + 1))?;
+                    crate::evalcol::compile(&arg).map_err(|e| crate::tr!("Рядок {}: {e}", n + 1, e))?;
                 }
                 Step::SelectWhere(arg)
             }
@@ -179,19 +179,19 @@ pub fn parse(src: &str) -> Result<Vec<Step>, String> {
             }
             other => match command_id(other) {
                 Some(c) => Step::Cmd(c),
-                None => return Err(format!("Рядок {}: невідома команда «@{other}»", n + 1)),
+                None => return Err(crate::tr!("Рядок {}: невідома команда «@{other}»", n + 1, other)),
             },
         };
         v.push(step);
     }
     if v.is_empty() {
-        return Err("Сценарій порожній".into());
+        return Err(crate::i18n::t("Сценарій порожній").into());
     }
     if depth > 0 {
-        return Err("Не закрито @if (немає @endif)".into());
+        return Err(crate::i18n::t("Не закрито @if (немає @endif)").into());
     }
     if loops > 0 {
-        return Err("Не закрито @foreach (немає @next)".into());
+        return Err(crate::i18n::t("Не закрито @foreach (немає @next)").into());
     }
     Ok(v)
 }

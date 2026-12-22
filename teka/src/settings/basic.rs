@@ -69,7 +69,7 @@ impl SettingsWin {
         if n.home == 3 {
             ui.horizontal(|ui| {
                 ui.label(crate::i18n::t("Тека:"));
-                ui.add(TextEdit::singleline(&mut n.home_path).hint_text(r"D:\Робота").desired_width(320.0));
+                ui.add(TextEdit::singleline(&mut n.home_path).hint_text(crate::i18n::t(r"D:\Робота")).desired_width(320.0));
             });
         }
         head(ui, crate::i18n::t("Під час запуску «Теки»"));

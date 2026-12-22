@@ -83,6 +83,21 @@ fn unescape(s: &str) -> String {
     out
 }
 
+/// Number of the language in use.
+fn cur() -> u8 {
+    #[cfg(test)]
+    if let Some(l) = ONLY_HERE.get() {
+        return l;
+    }
+    CUR.load(Relaxed)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Another language for one test only: the tests run side by side and compare Ukrainian texts.
+    static ONLY_HERE: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
+}
+
 /// The language code from the settings: empty — by the Windows language.
 pub fn set(code: &str) {
     let code = if code.is_empty() { system_lang() } else { code };
@@ -97,12 +112,12 @@ pub fn app_name() -> &'static str {
 
 /// Whether the language is Ukrainian now.
 pub fn is_uk() -> bool {
-    CUR.load(Relaxed) == 0
+    cur() == 0
 }
 
 /// Code of the current language.
 pub fn code() -> &'static str {
-    LANGS[CUR.load(Relaxed) as usize].0
+    LANGS[cur() as usize].0
 }
 
 /// Whether the decimal separator is a comma (all languages except English).
@@ -137,7 +152,7 @@ pub fn matches_windows() -> bool {
 
 /// Translation of a text (or the text itself).
 pub fn t(s: &str) -> &str {
-    let i = CUR.load(Relaxed) as usize;
+    let i = cur() as usize;
     if i == 0 {
         return s;
     }
@@ -351,6 +366,81 @@ mod tests {
         missing.sort();
         missing.dedup();
         assert!(missing.is_empty(), "немає перекладу ({}):\n{}", missing.len(), missing.join("\n"));
+    }
+
+    /// The items of the right-click menus: they are drawn by Windows, so a look at Teka's own window does not see them.
+    /// `shellmenu` translates an item by its whole text (the key after a tab — separately).
+    #[test]
+    fn context_menus_are_translated() {
+        let mut missing = std::collections::BTreeSet::new();
+        for (i, lang) in LANGS.iter().enumerate().skip(1) {
+            ONLY_HERE.set(Some(i as u8));
+            for (kind, _) in crate::ctxmenu::KINDS {
+                for s in crate::ctxmenu::texts(kind) {
+                    if t(&s).chars().any(|c| ('\u{400}'..'\u{530}').contains(&c)) {
+                        missing.insert(format!("{} {kind}: {s}", lang.0));
+                    }
+                }
+            }
+        }
+        ONLY_HERE.set(None);
+        assert!(missing.is_empty(), "{missing:#?}");
+    }
+
+    /// Every text with Ukrainian letters in the code is either inside `t("…")` / `tr!("…")`, or listed in
+    /// `assets/lang/outside.txt` (keys and tables that are translated where they are shown, names that scripts accept, search
+    /// words). A new one outside fails here: wrap it, or — when the place that shows it translates it — add it to the list:
+    /// `TEKA_OUTSIDE=write cargo test outside_texts`, and read the difference. Until 0.51.1 such texts stayed Ukrainian in
+    /// all languages and nothing noticed it.
+    #[test]
+    fn outside_texts() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut found = std::collections::BTreeSet::new();
+        let mut stack = vec![root.join("src")];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let text = std::fs::read_to_string(&p).unwrap().replace("\r\n", "\n");
+                    // the tests of a file are at its end
+                    let end = regex::Regex::new(r"#\[cfg\(test\)\]\s*(pub )?mod ").unwrap().find(&text).map_or(text.len(), |m| m.start());
+                    let name = p.strip_prefix(root.join("src")).unwrap().to_string_lossy().replace('\\', "/");
+                    for s in outside(&text[..end]) {
+                        found.insert(format!("{name}: {}", s.replace('\n', "⏎")));
+                    }
+                }
+            }
+        }
+        let list = root.join("assets/lang/outside.txt");
+        if std::env::var("TEKA_OUTSIDE").is_ok_and(|v| v == "write") {
+            std::fs::write(&list, found.iter().map(|s| format!("{s}\n")).collect::<String>()).unwrap();
+        }
+        let known: std::collections::BTreeSet<String> = std::fs::read_to_string(&list).unwrap_or_default().lines().map(String::from).collect();
+        let new: Vec<_> = found.difference(&known).cloned().collect();
+        assert!(new.is_empty(), "поза перекладом ({}):\n{}", new.len(), new.join("\n"));
+    }
+
+    /// String literals with Ukrainian letters that are not the first argument of `t` or `tr!`.
+    fn outside(text: &str) -> Vec<String> {
+        let lit = regex::Regex::new(r##"(?s)//[^\n]*|'(?:\\.[^']*|[^\\'])'|\br#"(.*?)"#|\br"([^"]*)"|"((?:[^"\\]|\\.)*)""##).unwrap();
+        let mut out = Vec::new();
+        for c in lit.captures_iter(text) {
+            let Some(s) = c.get(1).or(c.get(2)).or(c.get(3)) else { continue };
+            let before = text[..c.get(0).unwrap().start()].trim_end();
+            let call = before.ends_with("tr!(") || before.strip_suffix("t(").is_some_and(|b| !b.ends_with(|c: char| c.is_alphanumeric() || c == '_'));
+            if !call && s.as_str().chars().any(|c| ('\u{400}'..'\u{530}').contains(&c)) {
+                out.push(s.as_str().to_string());
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn finds_outside_texts() {
+        let src = "a(\"Привіт\"); t(\"Так\"); crate::tr!(\n \"Є {n}\", n); // \"ні\"\nformat!(\"Файл {x}\"); let c = '\"'; b(r\"D:\\Робота\");";
+        assert_eq!(outside(src), ["Привіт", "Файл {x}", "D:\\Робота"]);
     }
 
     /// Strings in `t("…")` and `tr!("…"` (with `\n` expanded).

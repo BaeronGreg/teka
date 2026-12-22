@@ -570,6 +570,60 @@ fn sample_entry(dir: &Path, name: &str, is_dir: bool) -> crate::model::Entry {
 /// All item names of a kind (from different cases of the selection) in the default order — for the settings page.
 /// `customs` — labels of the custom buttons shown in the context menu (only for files and the background).
 pub fn catalog(kind: &str, customs: &[String]) -> Vec<String> {
+    let mut lists = samples(kind);
+    let c: Vec<(usize, String)> = customs.iter().cloned().enumerate().collect();
+    lists.push(with_custom(Vec::new(), &c, None));
+    let mut v: Vec<String> = Vec::new();
+    for l in &lists {
+        for mi in l {
+            if let Some(t) = label_of(mi) {
+                if !v.iter().any(|x| x == t) {
+                    v.push(t.to_string());
+                }
+            }
+        }
+    }
+    v
+}
+
+/// Every text of the menus of a kind, with the submenus and the menus of archives, servers, the Recycle Bin and the network.
+#[cfg(test)]
+pub fn texts(kind: &str) -> Vec<String> {
+    fn walk(v: &[MI], out: &mut Vec<String>) {
+        for m in v {
+            if let MI::Item { key, .. } = m {
+                out.push(key.clone());
+            }
+            if let MI::Sub(_, sub) = m {
+                walk(sub, out);
+            }
+            // the names of programs come from Windows
+            if !matches!(m, MI::App { .. }) {
+                out.extend(label_of(m).map(String::from));
+            }
+        }
+    }
+    let mut lists = samples(kind);
+    let dir = Path::new(r"C:\Зразок");
+    for loc in [Loc::Archive(dir.join("a.zip"), String::new()), Loc::Ftp("ftp://u@h".into(), "/".into()), Loc::Recycle, Loc::Network(None), Loc::Network(Some(r"\\s".into())), Loc::ThisPc] {
+        let e = sample_entry(dir, "a.txt", false);
+        let mut t = Tab::new(loc, FolderFormat::default());
+        t.selected = [e.path.clone()].into();
+        t.entries = vec![e];
+        t.resort();
+        match kind {
+            "sel" => lists.push(selection_items_full(0, &t, &[])),
+            "bg" => lists.push(background_items(0, &t, None)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    lists.iter().for_each(|l| walk(l, &mut out));
+    out
+}
+
+/// The menus of a kind for made-up files.
+fn samples(kind: &str) -> Vec<Vec<MI>> {
     let dir = Path::new(r"C:\Зразок");
     let mut lists: Vec<Vec<MI>> = Vec::new();
     match kind {
@@ -595,19 +649,7 @@ pub fn catalog(kind: &str, customs: &[String]) -> Vec<String> {
             lists.push(tree_items_full(0, dir, true));
         }
     }
-    let c: Vec<(usize, String)> = customs.iter().cloned().enumerate().collect();
-    lists.push(with_custom(Vec::new(), &c, None));
-    let mut v: Vec<String> = Vec::new();
-    for l in &lists {
-        for mi in l {
-            if let Some(t) = label_of(mi) {
-                if !v.iter().any(|x| x == t) {
-                    v.push(t.to_string());
-                }
-            }
-        }
-    }
-    v
+    lists
 }
 
 #[cfg(test)]

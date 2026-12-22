@@ -54,7 +54,7 @@ impl Val {
             Val::Null => String::new(),
             Val::Num(n) => fmt_num(*n),
             Val::Str(s) => s.clone(),
-            Val::Bool(b) => (if *b { "так" } else { "ні" }).into(),
+            Val::Bool(b) => crate::i18n::t(if *b { "так" } else { "ні" }).into(),
             Val::Date(s) => crate::model::fmt_time(to_time(*s)),
         }
     }
@@ -221,14 +221,14 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
                 i += 1;
             }
             let t: String = c[st..i].iter().collect();
-            v.push(Tok::Num(t.parse().map_err(|_| format!("Неправильне число «{t}»"))?));
+            v.push(Tok::Num(t.parse().map_err(|_| crate::tr!("Неправильне число «{t}»", t))?));
         } else if ch == '"' || ch == '\'' || ch == '«' {
             let close = if ch == '«' { '»' } else { ch };
             i += 1;
             let mut t = String::new();
             loop {
                 match c.get(i) {
-                    None => return Err("Рядок не закрито лапками".into()),
+                    None => return Err(crate::i18n::t("Рядок не закрито лапками").into()),
                     Some('\\') if c.get(i + 1) == Some(&close) => {
                         t.push(close);
                         i += 2;
@@ -272,7 +272,7 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
                 '>' => Tok::Op(">"),
                 '=' => Tok::Op("=="),
                 '!' => Tok::Op("!"),
-                _ => return Err(format!("Незрозумілий символ «{ch}»")),
+                _ => return Err(crate::tr!("Незрозумілий символ «{ch}»", ch)),
             });
         }
     }
@@ -359,14 +359,14 @@ impl P {
                 let e = self.expr(0)?;
                 match self.next() {
                     Some(Tok::RParen) => Ok(e),
-                    _ => Err("Бракує «)»".into()),
+                    _ => Err(crate::i18n::t("Бракує «)»").into()),
                 }
             }
             Some(Tok::Id(w)) => {
                 let lw = w.to_lowercase();
                 if self.peek() == Some(&Tok::LParen) {
                     self.i += 1;
-                    let fi = FUNCS.iter().position(|f| f.0 == lw || f.1 == lw).ok_or_else(|| format!("Невідома функція «{w}»"))?;
+                    let fi = FUNCS.iter().position(|f| f.0 == lw || f.1 == lw).ok_or_else(|| crate::tr!("Невідома функція «{w}»", w))?;
                     let mut args = Vec::new();
                     if self.peek() == Some(&Tok::RParen) {
                         self.i += 1;
@@ -376,18 +376,18 @@ impl P {
                             match self.next() {
                                 Some(Tok::Comma) => continue,
                                 Some(Tok::RParen) => break,
-                                _ => return Err(format!("Бракує «)» після аргументів «{w}»")),
+                                _ => return Err(crate::tr!("Бракує «)» після аргументів «{w}»", w)),
                             }
                         }
                     }
                     let (_, en, lo, hi) = FUNCS[fi];
                     if args.len() < lo || args.len() > hi {
                         let n = if lo == hi { lo.to_string() } else { format!("{lo}–{hi}") };
-                        return Err(format!("«{w}» потребує аргументів: {n}"));
+                        return Err(crate::tr!("«{w}» потребує аргументів: {n}", w, n));
                     }
                     let re = match (en, args.get(1)) {
                         ("regex" | "matches" | "regex_replace", Some(Expr::Lit(Val::Str(p)))) => {
-                            Some(regex::Regex::new(p).map_err(|e| format!("Неправильний regex: {}", e.to_string().lines().last().unwrap_or("")))?)
+                            Some(regex::Regex::new(p).map_err(|e| crate::tr!("Неправильний regex: {}", e.to_string().lines().last().unwrap_or("")))?)
                         }
                         _ => None,
                     };
@@ -398,10 +398,10 @@ impl P {
                     "ні" | "false" => return Ok(Expr::Lit(Val::Bool(false))),
                     _ => {}
                 }
-                VARS.iter().find(|v| v.0 == lw || v.1 == lw).map(|v| Expr::Var(v.2)).ok_or_else(|| format!("Невідоме слово «{w}»"))
+                VARS.iter().find(|v| v.0 == lw || v.1 == lw).map(|v| Expr::Var(v.2)).ok_or_else(|| crate::tr!("Невідоме слово «{w}»", w))
             }
-            Some(t) => Err(format!("Неочікуване «{}»", tok_text(&t))),
-            None => Err("Вираз обірвано".into()),
+            Some(t) => Err(crate::tr!("Неочікуване «{}»", tok_text(&t))),
+            None => Err(crate::i18n::t("Вираз обірвано").into()),
         }
     }
 }
@@ -425,12 +425,12 @@ pub struct Compiled(Expr);
 pub fn compile(src: &str) -> Result<Compiled, String> {
     let t = lex(src)?;
     if t.is_empty() {
-        return Err("Порожній вираз".into());
+        return Err(crate::i18n::t("Порожній вираз").into());
     }
     let mut p = P { t, i: 0 };
     let e = p.expr(0)?;
     if let Some(t) = p.peek() {
-        return Err(format!("Зайве «{}»", tok_text(t)));
+        return Err(crate::tr!("Зайве «{}»", tok_text(t)));
     }
     Ok(Compiled(e))
 }
@@ -466,9 +466,9 @@ fn var(v: Var, e: &Entry) -> Val {
         Var::Parent => s(&e.path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()),
         Var::Type => s(&e.type_name),
         Var::Label if e.label == 0 => s(""),
-        Var::Label => s(crate::tools::label_name(e.label)),
+        Var::Label => s(crate::i18n::t(crate::tools::label_name(e.label))),
         Var::Status if e.status == 0 => s(""),
-        Var::Status => s(crate::tools::status_name(e.status)),
+        Var::Status => s(crate::i18n::t(crate::tools::status_name(e.status))),
         Var::Attrs => s(&crate::model::attrs_str(e.attrs)),
         Var::Depth => Val::Num(e.depth as f64),
         Var::Now => from_time(Some(SystemTime::now())),
@@ -660,7 +660,7 @@ pub fn set_cols(defs: &[CustomCol]) {
     *v = defs
         .iter()
         .map(|d| {
-            let name = if d.name.trim().is_empty() { format!("Стовпець {}", d.id) } else { d.name.trim().to_string() };
+            let name = if d.name.trim().is_empty() { crate::tr!("Стовпець {}", d.id) } else { d.name.trim().to_string() };
             let name = old.iter().copied().find(|o| *o == name).unwrap_or_else(|| Box::leak(name.into_boxed_str()));
             Col { id: d.id, name, right: d.right, expr: compile(&d.expr).ok() }
         })
@@ -673,7 +673,7 @@ pub fn ids() -> Vec<u16> {
 }
 
 pub fn title(id: u16) -> &'static str {
-    COLS.read().unwrap().iter().find(|c| c.id == id).map_or("(вилучений стовпець)", |c| c.name)
+    COLS.read().unwrap().iter().find(|c| c.id == id).map_or(crate::i18n::t("(вилучений стовпець)"), |c| c.name)
 }
 
 pub fn right(id: u16) -> bool {
@@ -707,10 +707,38 @@ pub const EXAMPLES: &[(&str, &str, bool)] = &[
     ("Довжина назви", "довжина(назва)", true),
 ];
 
+/// An example in the language of the interface: not in Ukrainian — with the English names, and the texts in quotes translated.
+pub fn example(expr: &str) -> String {
+    if crate::i18n::is_uk() {
+        return expr.to_string();
+    }
+    let word = |w: &str| VARS.iter().find(|v| v.0 == w).map(|v| v.1).or_else(|| FUNCS.iter().find(|f| f.0 == w).map(|f| f.1)).unwrap_or(w).to_string();
+    let mut out = String::new();
+    for (i, part) in expr.split('"').enumerate() {
+        if i > 0 {
+            out.push('"');
+        }
+        if i % 2 == 1 {
+            out += crate::i18n::t(part);
+            continue;
+        }
+        let mut w = String::new();
+        for c in part.chars().chain(['\0']) {
+            if c.is_alphanumeric() || c == '_' {
+                w.push(c);
+            } else {
+                out += &word(&std::mem::take(&mut w));
+                out.extend((c != '\0').then_some(c));
+            }
+        }
+    }
+    out
+}
+
 /// Value of an expression for the example “Фото_2024_0042.jpg” (3.5 MB, changed 3 days ago) or the error text.
 pub fn sample(src: &str) -> Result<String, String> {
     if src.trim().is_empty() {
-        return Err("Порожній вираз".into());
+        return Err(crate::i18n::t("Порожній вираз").into());
     }
     let c = compile(src)?;
     let now = SystemTime::now();

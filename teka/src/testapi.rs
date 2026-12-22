@@ -61,6 +61,10 @@ struct Shared {
     /// A script is running: the real mouse and keyboard are ignored.
     running: bool,
     wins: HashMap<ViewportId, Win>,
+    /// Every painted text, for finding what is not translated (`texts`).
+    texts: std::collections::BTreeSet<String>,
+    /// Those of them that did not fit: shortened with “…” or cut by the edge of their place (`cut`).
+    cut: std::collections::BTreeSet<String>,
 }
 
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
@@ -122,12 +126,30 @@ impl egui::Plugin for Hook {
             v
         });
         with(|s| {
+            out.shapes.iter().for_each(|c| painted(&c.shape, c.clip_rect, s));
             let w = s.wins.entry(id).or_default();
             w.passes += 1;
             if let Some(i) = items {
                 w.items = i;
             }
         });
+    }
+}
+
+fn painted(s: &egui::Shape, clip: Rect, out: &mut Shared) {
+    match s {
+        egui::Shape::Vec(v) => v.iter().for_each(|s| painted(s, clip, out)),
+        egui::Shape::Text(t) => {
+            let (text, r) = (&t.galley.job.text, t.visual_bounding_rect());
+            if !out.texts.contains(text) {
+                out.texts.insert(text.clone());
+            }
+            let seen = r.bottom() > clip.top() && r.top() < clip.bottom() && r.left() < clip.right();
+            if seen && (t.galley.elided || r.right() > clip.right() + 1.5) && !out.cut.contains(text) {
+                out.cut.insert(text.clone());
+            }
+        }
+        _ => {}
     }
 }
 
@@ -447,6 +469,9 @@ impl Run<'_> {
                 let n = passes() - n;
                 Ok(format!("{n} frames{}", if n > 5 { format!(": {}", who.into_iter().collect::<Vec<_>>().join("; ")) } else { String::new() }))
             }
+            // texts — everything painted since the last time, a JSON line for each
+            "texts" => Ok(with(|s| std::mem::take(&mut s.texts)).into_iter().map(|t| json!(t).to_string()).collect::<Vec<_>>().join("\n")),
+            "cut" => Ok(with(|s| std::mem::take(&mut s.cut)).into_iter().map(|t| json!(t).to_string()).collect::<Vec<_>>().join("\n")),
             "state" => Ok((self.ask)(json!({"cmd": "state"})).to_string()),
             // win:<part of the title> — another window; win: — the main one
             "win" => {

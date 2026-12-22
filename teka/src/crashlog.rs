@@ -33,12 +33,12 @@ pub fn install() {
             .or_else(|| info.payload().downcast_ref::<String>().cloned())
             .unwrap_or_else(|| "?".into());
         let place = info.location().map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())).unwrap_or_default();
-        let mut text = format!("Паніка в потоці «{}»: {msg}\nМісце: {place}\n", thread.name().unwrap_or("?"));
+        let mut text = format!("Panic in thread “{}”: {msg}\nPlace: {place}\n", thread.name().unwrap_or("?"));
         // a release build has no symbols (strip) — the list of frames gives nothing then
         let bt = std::backtrace::Backtrace::force_capture().to_string();
         let ours: Vec<&str> = bt.lines().filter(|l| l.contains("teka::")).take(30).collect();
         if !ours.is_empty() {
-            text.push_str("Стек:\n");
+            text.push_str("Stack:\n");
             for l in ours {
                 text.push_str(l.trim());
                 text.push('\n');
@@ -58,17 +58,17 @@ unsafe extern "system" fn on_exception(info: *const windows_sys::Win32::System::
     use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleExW};
     const FROM_ADDRESS: u32 = 0x4; // GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
     const UNCHANGED_REFCOUNT: u32 = 0x2;
-    let mut text = String::from("Аварійне завершення (виняток Windows)\n");
+    let mut text = String::from("Crash (Windows exception)\n");
     if let Some(rec) = info.as_ref().and_then(|i| i.ExceptionRecord.as_ref()) {
         let addr = rec.ExceptionAddress as usize;
-        text.push_str(&format!("Код: 0x{:08X}, адреса 0x{addr:X}\n", rec.ExceptionCode as u32));
+        text.push_str(&format!("Code: 0x{:08X}, address 0x{addr:X}\n", rec.ExceptionCode as u32));
         let mut m = std::ptr::null_mut();
         if GetModuleHandleExW(FROM_ADDRESS | UNCHANGED_REFCOUNT, addr as *const u16, &mut m) != 0 {
             let mut buf = [0u16; 260];
             let n = GetModuleFileNameW(m, buf.as_mut_ptr(), buf.len() as u32) as usize;
             let name = String::from_utf16_lossy(&buf[..n]);
             let name = name.rsplit('\\').next().unwrap_or("").to_string();
-            text.push_str(&format!("Модуль: {name} + 0x{:X}\n", addr - m as usize));
+            text.push_str(&format!("Module: {name} + 0x{:X}\n", addr - m as usize));
         }
     }
     record(&text);
@@ -129,7 +129,7 @@ pub fn watch_hangs() {
         }
         // separate from the entry: the window thread holds this lock no longer than it takes to write a line
         let what = DOING.try_lock().map(|g| g.clone()).unwrap_or_default();
-        let entry = format!("{}Вікно не відповідає понад 2 с\nОстання дія: {}\nСтек потоку вікна (модуль + зсув):\n{}\n", header(), if what.is_empty() { "—" } else { &what }, window_stack(h));
+        let entry = format!("{}The window has not responded for over 2 s\nLast action: {}\nStack of the window thread (module + offset):\n{}\n", header(), if what.is_empty() { "—" } else { &what }, window_stack(h));
         append(&entry);
         let mut marked = false;
         while !responds(h, 500) {
@@ -141,7 +141,7 @@ pub fn watch_hangs() {
         }
         // Teka is alive — nothing to show to the next start
         let _ = std::fs::remove_file(new_path());
-        append(&format!("Вікно знову відповідає, зависання тривало {:.1} с\n\n", t.elapsed().as_secs_f32()));
+        append(&format!("The window responds again, the hang lasted {:.1} s\n\n", t.elapsed().as_secs_f32()));
     });
 }
 
@@ -209,7 +209,7 @@ fn module_at(addr: usize) -> Option<(String, usize)> {
 
 fn header() -> String {
     let now = crate::win::local_time_string(std::time::SystemTime::now()).unwrap_or_default();
-    format!("=== {now} · Тека {} · {} ===\n", crate::update::current(), std::env::consts::ARCH)
+    format!("=== {now} · Teka {} · {} ===\n", crate::update::current(), std::env::consts::ARCH)
 }
 
 /// Append an entry to the log and the mark for the next start.
@@ -271,7 +271,7 @@ impl RepaintWatch {
             let mut v: Vec<_> = self.causes.iter().collect();
             v.sort_by(|a, b| b.1.cmp(a.1));
             let list: String = v.iter().take(20).map(|(k, n)| format!("  {n} × {k}\n")).collect();
-            note(&format!("Безперервні кадри без вводу: {} кадрів за {secs} с\nЗапити перемальовування:\n{list}", self.frames));
+            note(&format!("Endless frames without input: {} frames in {secs} s\nRepaint requests:\n{list}", self.frames));
             self.since = None;
             self.frames = 0;
             self.causes.clear();
@@ -433,6 +433,6 @@ mod tests {
     fn panic_hook_writes_entry() {
         // the entry goes to the data folder of the test exe; check only the format of the header
         let h = super::header();
-        assert!(h.starts_with("=== ") && h.contains("Тека "));
+        assert!(h.starts_with("=== ") && h.contains("Teka "));
     }
 }

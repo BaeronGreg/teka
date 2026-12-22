@@ -447,17 +447,12 @@ pub fn glabel(ui: &mut Ui, s: &str, color: Option<Color32>, text: impl FnOnce(&s
 
 const SIZE: f32 = 16.0;
 
-/// The picture in the icon column: an icon, an empty place (so that the labels line up) and the highlight of what is
-/// on.
-fn slot(tex: Option<TextureId>, on: bool) -> Image<'static> {
-    let mut im = match tex {
+/// The picture in the icon column: an icon or an empty place (so that the labels line up).
+fn slot(tex: Option<TextureId>) -> Image<'static> {
+    match tex {
         Some(t) => Image::new(egui::load::SizedTexture::new(t, vec2(SIZE, SIZE))),
         None => Image::new(egui::load::SizedTexture::new(TextureId::default(), vec2(SIZE, SIZE))).tint(Color32::TRANSPARENT),
-    };
-    if on {
-        im = im.bg_fill(crate::theme::pal().accent.gamma_multiply(0.45)).corner_radius(3);
     }
-    im
 }
 
 /// Icon for an item: from the set by the label, otherwise the one passed (`fallback`), for an item that is on and
@@ -474,7 +469,18 @@ pub fn item(ui: &mut Ui, enabled: bool, ic: Option<TextureId>, label: &str, shor
     let (state, text) = split_check(label);
     let on = state == Some(true);
     let tex = pick(ui.ctx(), text, ic, on);
-    ui.add_enabled(enabled, Button::image_and_text(slot(tex, on), shown(tex, crate::i18n::t(text))).shortcut_text(crate::i18n::t(shortcut)))
+    let under = ui.painter().add(egui::Shape::Noop);
+    let r = ui.add_enabled(enabled, Button::image_and_text(slot(tex), shown(tex, crate::i18n::t(text))).shortcut_text(crate::i18n::t(shortcut)));
+    if on {
+        // What is on: a tile with room around the icon, as the pressed buttons of the menu bar have it. A background of the
+        // picture itself ended right at its edge and looked like a flaw (until 0.51.2)
+        let middle = egui::pos2(r.rect.left() + ui.spacing().button_padding.x + SIZE / 2.0, r.rect.center().y);
+        let tile = egui::Rect::from_center_size(middle, vec2(SIZE + 6.0, SIZE + 6.0));
+        let accent = crate::theme::pal().accent;
+        ui.painter().set(under, egui::Shape::rect_filled(tile, 5.0, accent.gamma_multiply(0.35)));
+        ui.painter().rect_stroke(tile, 5.0, egui::Stroke::new(1.0_f32, accent.gamma_multiply(0.8)), egui::StrokeKind::Inside);
+    }
+    r
 }
 
 /// The label next to an icon: without the symbol at the start (“★ Add to favorites”), otherwise there are two icons
@@ -489,7 +495,7 @@ fn shown(tex: Option<TextureId>, s: &str) -> &str {
 /// A submenu with an icon in the same column as the items.
 pub fn submenu<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
     let tex = pick(ui.ctx(), title, None, false);
-    ui.menu_image_text_button(slot(tex, false), shown(tex, crate::i18n::t(title)), add)
+    ui.menu_image_text_button(slot(tex), shown(tex, crate::i18n::t(title)), add)
 }
 
 #[cfg(test)]

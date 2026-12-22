@@ -38,7 +38,7 @@ pub fn source(program: &str) -> Result<String, String> {
         return Ok(p.to_string());
     }
     let path = crate::win::expand_env(p.trim_matches('"'));
-    std::fs::read_to_string(&path).map_err(|e| format!("не вдалося прочитати {path}: {e}"))
+    std::fs::read_to_string(&path).map_err(|e| crate::tr!("не вдалося прочитати {path}: {e}", path, e))
 }
 
 fn s(x: &ImmutableString) -> String {
@@ -89,7 +89,7 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
     eng.set_max_string_size(16 << 20);
     eng.set_max_array_size(1_000_000);
     let started = std::time::Instant::now();
-    eng.on_progress(move |_| (started.elapsed().as_secs() >= 10).then(|| Dynamic::from("перевищено 10 с")));
+    eng.on_progress(move |_| (started.elapsed().as_secs() >= 10).then(|| Dynamic::from(crate::i18n::t("перевищено 10 с"))));
     {
         let out = out.clone();
         eng.on_print(move |t| out.borrow_mut().push(t.to_string()));
@@ -137,7 +137,7 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
     eng.register_fn("read_text", |p: ImmutableString| -> Result<String, Box<EvalAltResult>> {
         let md = std::fs::metadata(p.as_str()).map_err(|e| format!("read_text: {e}"))?;
         if md.len() > 8 << 20 {
-            return Err("read_text: файл більший за 8 МБ".into());
+            return Err(crate::i18n::t("read_text: файл більший за 8 МБ").into());
         }
         let b = std::fs::read(p.as_str()).map_err(|e| format!("read_text: {e}"))?;
         Ok(String::from_utf8_lossy(&b).into_owned())
@@ -149,7 +149,7 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
     eng.register_fn("join", |a: ImmutableString, b: ImmutableString| Path::new(a.as_str()).join(b.as_str()).to_string_lossy().into_owned());
     eng.register_fn("env", |k: ImmutableString| std::env::var(k.as_str()).unwrap_or_default());
     eng.register_fn("now", || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64));
-    eng.register_fn("confirm", |t: ImmutableString| crate::win::confirm("Тека — сценарій", &t));
+    eng.register_fn("confirm", |t: ImmutableString| crate::win::confirm(crate::i18n::t("Тека — сценарій"), &t));
     // ---- actions (carried out after the script) ----
     macro_rules! op {
         ($name:literal, |$($a:ident : $t:ty),*| $body:expr) => {{
@@ -183,7 +183,7 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
                     ops.borrow_mut().push(Step::Cmd(c));
                     Ok(())
                 }
-                None => Err(format!("command: невідома команда «{id}»").into()),
+                None => Err(crate::tr!("command: невідома команда «{id}»", id).into()),
             }
         });
     }

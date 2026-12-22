@@ -33,7 +33,7 @@ impl SettingsWin {
                                     let p = crate::win::expand_env(t.program.trim());
                                     std::path::Path::new(&p).is_file() || !p.contains('\\')
                                 };
-                                let r = ui.add_sized([360.0, 22.0], TextEdit::singleline(&mut t.program).hint_text(r"C:\Program Files\…\program.exe (порожньо — як у Windows)"));
+                                let r = ui.add_sized([360.0, 22.0], TextEdit::singleline(&mut t.program).hint_text(crate::i18n::t(r"C:\Program Files\…\program.exe (порожньо — як у Windows)")));
                                 if !ok {
                                     r.on_hover_text(crate::i18n::t("Такого файлу немає"));
                                 }
@@ -347,9 +347,10 @@ impl SettingsWin {
                     }
                     ui.menu_button(crate::i18n::t("Приклади ▾"), |ui| {
                         for (name, expr, right) in crate::evalcol::EXAMPLES {
+                            let (name, expr) = (crate::i18n::t(name), crate::evalcol::example(expr));
                             if ui.button(format!("{name}:  {expr}")).clicked() {
                                 let id = n.custom_cols.iter().map(|c| c.id).max().map_or(1, |m| m + 1);
-                                n.custom_cols.push(crate::evalcol::CustomCol { id, name: name.to_string(), expr: expr.to_string(), right: *right });
+                                n.custom_cols.push(crate::evalcol::CustomCol { id, name: name.to_string(), expr, right: *right });
                                 ui.close();
                             }
                         }
@@ -373,7 +374,7 @@ impl SettingsWin {
                     for (i, (a, p)) in n.aliases.iter_mut().enumerate() {
                         ui.add_sized([140.0, 22.0], TextEdit::singleline(a).hint_text(crate::i18n::t("робота")));
                         let ok = p.trim().is_empty() || std::path::Path::new(&crate::win::expand_env(p.trim())).is_dir();
-                        let r = ui.add_sized([360.0, 22.0], TextEdit::singleline(p).hint_text(r"D:\Робота"));
+                        let r = ui.add_sized([360.0, 22.0], TextEdit::singleline(p).hint_text(crate::i18n::t(r"D:\Робота")));
                         if !ok {
                             r.on_hover_text(crate::i18n::t("Такої теки немає"));
                         }

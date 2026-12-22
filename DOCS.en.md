@@ -109,6 +109,12 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.51.2
+- **No more Ukrainian texts in other languages.** All texts were checked, on the screen and in the code, and those missing are now translated into English, German, Spanish, French and Polish: the list of keyboard shortcuts, “counting…” in the copy window, grouping, filter fields and attributes, precision of the duplicate search, examples and errors of custom columns, errors of scripts and of PSD/TGA files, the help on Rhai, the header of the operation log and others.
+- The crash log is always written in English, so that it can be sent as it is.
+- Batch rename fits into a low window, its hint is no longer cut off; the names of the settings pages are shown in full.
+- Menu items that are on are marked with a neat tile around the icon instead of a dark square right at its edges.
+
 ### What's new in 0.51.1
 - **All scroll bars look the same**: in the folder tree, lists, documents, settings and dialogs. They have a place of their own and no longer cover names when the pointer is over them.
 - **No needless bars.** The folder tree showed a bar over its whole height when everything almost fitted, and a list showed one at the bottom for the sake of a few pixels; now the “Name” column gets a little narrower instead.

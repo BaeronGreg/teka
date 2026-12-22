@@ -131,6 +131,11 @@ pub enum Outcome {
     Cancel,
 }
 
+/// Height of the list of names: lower in a low window, or the title and the buttons would be off the screen.
+fn list_h(ui: &Ui) -> f32 {
+    (ui.ctx().content_rect().height() - 540.0).clamp(90.0, 300.0)
+}
+
 const HELP: &str = "* і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки";
 
 impl BatchRename {
@@ -408,7 +413,7 @@ impl BatchRename {
         let mut load = None;
         let mut del = None;
         let all: Vec<(Option<usize>, Preset)> = builtins().into_iter().map(|x| (None, x)).chain(self.presets.iter().cloned().enumerate().map(|(i, x)| (Some(i), x))).collect();
-        ScrollArea::vertical().id_salt("rn-presets").max_height(430.0).min_scrolled_height(430.0).auto_shrink([false, false]).show(ui, |ui| {
+        ScrollArea::vertical().id_salt("rn-presets").max_height(list_h(ui) + 130.0).min_scrolled_height(list_h(ui) + 130.0).auto_shrink([false, false]).show(ui, |ui| {
             for (own, pr) in all {
                 let shown = if own.is_some() { pr.name.clone() } else { t(&pr.name).to_string() };
                 if !f.is_empty() && !shown.to_lowercase().contains(&f) {
@@ -476,7 +481,11 @@ impl BatchRename {
             }
             ui.end_row();
             ui.label("");
-            ui.label(RichText::new(t(HELP)).small().color(pal.dim));
+            // in the width of the list below: in one line it was cut at the edge
+            ui.vertical(|ui| {
+                ui.set_width(600.0);
+                ui.add(egui::Label::new(RichText::new(t(HELP)).small().color(pal.dim)).wrap());
+            });
             ui.end_row();
             ui.label("");
             ui.horizontal(|ui| {
@@ -547,7 +556,7 @@ impl BatchRename {
                 cell(ui, col, egui::Label::new(RichText::new(t("Нова назва")).strong()));
             });
             ui.separator();
-            ScrollArea::vertical().id_salt("rn-rows").max_height(300.0).min_scrolled_height(300.0).auto_shrink([false, false]).show(ui, |ui| {
+            ScrollArea::vertical().id_salt("rn-rows").max_height(list_h(ui)).min_scrolled_height(list_h(ui)).auto_shrink([false, false]).show(ui, |ui| {
                 for r in &self.rows {
                     if hide && r.on && matches!(r.new, Ok(None)) {
                         continue;

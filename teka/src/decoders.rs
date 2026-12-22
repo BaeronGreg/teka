@@ -89,7 +89,7 @@ struct Rd<'a> {
 
 impl<'a> Rd<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
-        let e = self.p.checked_add(n).filter(|&e| e <= self.d.len()).ok_or("файл обрізаний")?;
+        let e = self.p.checked_add(n).filter(|&e| e <= self.d.len()).ok_or(crate::i18n::t("файл обрізаний"))?;
         let s = &self.d[self.p..e];
         self.p = e;
         Ok(s)
@@ -133,11 +133,11 @@ fn packbits(src: &[u8], out: &mut Vec<u8>, want: usize) {
 pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let mut r = Rd { d: data, p: 0 };
     if r.take(4)? != b"8BPS" {
-        return Err("не PSD".into());
+        return Err(crate::i18n::t("не PSD").into());
     }
     let ver = r.u16()?;
     if ver != 1 && ver != 2 {
-        return Err(format!("PSD: невідома версія {ver}"));
+        return Err(crate::tr!("PSD: невідома версія {ver}", ver));
     }
     let big = ver == 2;
     r.take(6)?;
@@ -147,10 +147,10 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let depth = r.u16()?;
     let mode = r.u16()?;
     if w == 0 || h == 0 || w > 300_000 || h > 300_000 || (w as u64 * h as u64) > 400_000_000 {
-        return Err("PSD: неправильний розмір".into());
+        return Err(crate::i18n::t("PSD: неправильний розмір").into());
     }
     if !matches!(depth, 1 | 8 | 16 | 32) {
-        return Err(format!("PSD: глибина {depth} біт не підтримується"));
+        return Err(crate::tr!("PSD: глибина {depth} біт не підтримується", depth));
     }
     let cmlen = r.u32()? as usize;
     let palette = r.take(cmlen)?.to_vec();
@@ -181,7 +181,7 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
         3 | 9 => 3,
         4 => 4,
         7 => channels.min(3),
-        m => return Err(format!("PSD: колірний режим {m} не підтримується")),
+        m => return Err(crate::tr!("PSD: колірний режим {m} не підтримується", m)),
     };
     let base = base.min(channels);
     let use_alpha = channels > base && alpha_first;
@@ -208,7 +208,7 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
                 planes.push(pl);
             }
         }
-        c => return Err(format!("PSD: стиснення {c} (ZIP) не підтримується")),
+        c => return Err(crate::tr!("PSD: стиснення {c} (ZIP) не підтримується", c)),
     }
     // a channel value 0..255
     let val = |pl: &[u8], i: usize| -> u8 {
@@ -294,17 +294,17 @@ fn lab_to_rgb(l: f32, a: f32, b: f32) -> [u8; 3] {
 /// TGA (uncompressed and RLE; a colour map, 8/15/16/24/32 bits) → (width, height, RGBA).
 pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     if d.len() < 18 {
-        return Err("TGA: файл обрізаний".into());
+        return Err(crate::i18n::t("TGA: файл обрізаний").into());
     }
     let le = |i: usize| u16::from_le_bytes([d[i], d[i + 1]]) as usize;
     let (idlen, cmtype, kind) = (d[0] as usize, d[1], d[2]);
     let (cm_first, cm_len, cm_bits) = (le(3), le(5), d[7] as usize);
     let (w, h, bpp, desc) = (le(12), le(14), d[16] as usize, d[17]);
     if !matches!(kind, 1 | 2 | 3 | 9 | 10 | 11) {
-        return Err(format!("TGA: тип {kind} не підтримується"));
+        return Err(crate::tr!("TGA: тип {kind} не підтримується", kind));
     }
     if w == 0 || h == 0 || !matches!(bpp, 8 | 15 | 16 | 24 | 32) {
-        return Err("TGA: неправильний заголовок".into());
+        return Err(crate::i18n::t("TGA: неправильний заголовок").into());
     }
     let mut p = 18 + idlen;
     let px = |b: &[u8], bits: usize| -> [u8; 4] {
@@ -324,7 +324,7 @@ pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     if cmtype == 1 {
         let eb = cm_bits.div_ceil(8);
         let len = cm_len * eb;
-        let src = d.get(p..p + len).ok_or("TGA: файл обрізаний")?;
+        let src = d.get(p..p + len).ok_or(crate::i18n::t("TGA: файл обрізаний"))?;
         cmap = src.chunks_exact(eb).map(|c| px(c, cm_bits)).collect();
         p += len;
     }
@@ -351,7 +351,7 @@ pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
         }
         raw.resize(n * pb, 0);
     } else {
-        raw.extend_from_slice(d.get(p..p + n * pb).ok_or("TGA: файл обрізаний")?);
+        raw.extend_from_slice(d.get(p..p + n * pb).ok_or(crate::i18n::t("TGA: файл обрізаний"))?);
     }
     let alpha_bits = desc & 15;
     let top = desc & 0x20 != 0;
@@ -452,7 +452,7 @@ pub fn run_ext(d: &ExtDecoder, path: &Path, max: Option<u32>) -> Result<Image, S
         .stderr(std::process::Stdio::null())
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .spawn()
-        .map_err(|e| format!("не вдалося запустити «{prog}»: {e}"))?;
+        .map_err(|e| crate::tr!("не вдалося запустити «{prog}»: {e}", prog, e))?;
     let t0 = std::time::Instant::now();
     loop {
         match child.try_wait() {
@@ -460,14 +460,14 @@ pub fn run_ext(d: &ExtDecoder, path: &Path, max: Option<u32>) -> Result<Image, S
             Ok(None) if t0.elapsed().as_secs() >= 30 => {
                 let _ = child.kill();
                 let _ = std::fs::remove_file(&out);
-                return Err(format!("«{prog}»: перевищено 30 с"));
+                return Err(crate::tr!("«{prog}»: перевищено 30 с", prog));
             }
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(30)),
             Err(e) => return Err(e.to_string()),
         }
     }
     if !out.is_file() {
-        return Err(format!("«{prog}» не створив зображення"));
+        return Err(crate::tr!("«{prog}» не створив зображення", prog));
     }
     let r = crate::imaging::decode_file(&out, max);
     let _ = std::fs::remove_file(&out);

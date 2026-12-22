@@ -616,7 +616,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
         files_done: AtomicU64::new(0),
         paused: AtomicBool::new(false),
         cancel: AtomicBool::new(false),
-        current: Mutex::new("підрахунок…".into()),
+        current: Mutex::new(crate::i18n::t("підрахунок…").into()),
         active: Mutex::new(Vec::new()),
         threads: AtomicU64::new(1),
         from: paths.first().and_then(|s| s.parent()).map(|d| d.display().to_string()).unwrap_or_default(),
@@ -694,7 +694,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
             continue; // moving into the same folder — do nothing
         }
         if dest.starts_with(s) {
-            run.errors.push(format!("Не можна скопіювати «{}» саму в себе", s.display()));
+            run.errors.push(crate::tr!("Не можна скопіювати «{}» саму в себе", s.display()));
             continue;
         }
         let is_dir = s.is_dir();
@@ -751,12 +751,12 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
     }
     repaint();
     if p.cancel.load(Ordering::Relaxed) && run.errors.is_empty() {
-        run.errors.push("Скасовано".into());
+        run.errors.push(crate::i18n::t("Скасовано").into());
     }
     if !run.errors.is_empty() {
         let n = run.errors.len();
         let first: Vec<String> = run.errors.into_iter().take(3).collect();
-        return Err(if n > 3 { format!("{} … і ще {} помилок", first.join("; "), n - 3) } else { first.join("; ") });
+        return Err(if n > 3 { crate::tr!("{} … і ще {} помилок", first.join("; "), n - 3) } else { first.join("; ") });
     }
     Ok(if mv {
         (!moved.is_empty()).then_some(Undo::MoveBack(moved))
