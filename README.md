@@ -43,6 +43,8 @@ The portable `Teka.exe` keeps its settings in `teka.json` next to it; the instal
 - Dark, light and black (OLED) themes and a theme editor: start from one colour, add background photos, share themes as files.
 - Dragging with the right mouse button asks what to do; network drives can be mapped and disconnected; optional two-level tab stacks.
 - Scripts: simple `@commands` and the Rhai language, event scripts (startup, entering a folder, selection, tab, new files, finished operation).
+- For AI assistants (optional, off by default): an MCP server that lists and finds files and, if you allow it, changes them, asking you before each change; commands for scripts, AutoHotkey and Stream Deck.
+- Your own translation: a text file made by Teka, shown as soon as you save it.
 - Customizable menus and toolbars: hide, reorder and move built-in menu items, custom buttons, toolbars and menus; several windows (Ctrl+N).
 - Windows integration (all optional): replace File Explorer for folders and Win+E, background mode with a tray icon, start with Windows, double-click on the desktop.
 - Updates from GitHub Releases.

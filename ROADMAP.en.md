@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.46.25** (2026-12-16). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.52** (2026-12-22). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -18,11 +18,11 @@ Difficulty: **E** easy · **M** medium · **H** hard.
 | Search and filters | filter, global filters (0.13), the search panel (0.14): linked to the pane, several folders, exclusions, archives, diacritics, date/time/size, presets, refining, output to a tab/pane/collection; a filter library with AND/OR conditions (0.19–0.20); Everything; a built-in file index (0.38, off by default) |
 | Operations | own copy engine with progress, pause and a replace dialog (0.12), queue and log, Ctrl+Z, copying with a filter (0.14), batch rename, links, attributes and dates, splitting/joining |
 | Archives and network | ZIP built in, 7z/RAR/ISO… through 7-Zip/NanaZip, photos in archives without extracting; FTP and SFTP with an address book and resuming (0.27), mapping network drives (0.48), WebDAV and Nextcloud (0.35–0.36), Google Drive, OneDrive, Dropbox (0.37) |
-| Viewers | a separate photo window (zoom, rotation, slideshow, wallpaper, GIF, SVG), Office/PDF/Markdown documents through Windows preview handlers, text and code |
+| Viewers | a separate photo window (zoom, rotation, slideshow, wallpaper, GIF, SVG), Office/PDF/Markdown documents through Windows preview handlers, text and code; the viewer opens on the monitor used last, JPEG XL, raw photos and a dozen rarer formats (0.51) |
 | Tools | folder synchronization, duplicates, labels, collections, metadata (reading and writing), image conversion, file type summary, CSV export |
 | Settings | a window with categories and search, themes and accent color, keyboard shortcuts, toolbar button order (0.14), custom toolbars and menus (0.29), editing the built-in and context menus (0.30–0.35), file types (0.27), settings backups (0.23), dark Windows menus |
-| Scripts and extensions | custom buttons and scripts (`@if`, `@foreach`, expressions), the Rhai language and events (0.30–0.33), custom columns with expressions (0.28), PSD/TGA decoders and external decoders (0.30–0.31) |
-| Window and system | several windows (0.28), background mode with a tray icon, autostart, double-click on the desktop (0.26), Lucide icons everywhere (0.37.2–0.39), updates from GitHub (0.39), an installer and uninstalling through Installed apps (0.40), six interface languages (0.42) |
+| Scripts and extensions | custom buttons and scripts (`@if`, `@foreach`, expressions), the Rhai language and events (0.30–0.33), custom columns with expressions (0.28), PSD/TGA decoders and external decoders (0.30–0.31); commands for other programs and an MCP server for AI assistants (0.51), which may also change files with the user's consent (0.52) |
+| Window and system | several windows (0.28), background mode with a tray icon, autostart, double-click on the desktop (0.26), Lucide icons everywhere (0.37.2–0.39), updates from GitHub (0.39), an installer and uninstalling through Installed apps (0.40), six interface languages (0.42); translations made by users (0.52) |
 
 ---
 
@@ -37,21 +37,25 @@ Everything from the original plan (columns, filters, synchronization, duplicates
 | ✅ 0.49.3 **Right-button dragging with a menu; Alt+Tab while dragging** — issues #12, #11 | M | `shellmenu::drop_menu`, `App::drag_out` |
 | ✅ 0.49.3 **Everything without es.exe** (issue #10) — names from the index of a running Everything | M | `everything.rs`, `search::take_candidates` |
 | ✅ 0.48.1 **Smooth tree on big branches** — the tree only processes the rows in view (a folder with 2000 subfolders: frame 88 → 14 ms in debug) | M | Left, if ever needed: a flat list of visible rows instead of nested nodes ✅ 0.49.5: rows out of view are one block (3000 subfolders: frame 4.0 → 1.4 ms), the tree moves sideways to a deep folder by itself. |
-| **Interface languages** — English, Polish, German, Spanish, French ✅ 0.42; property column names from Windows ✅ 0.43; language choice in the installer window and the window title ✅ 0.44.19; left: proofreading the translations by native speakers | M | A new language — see STRUCTURE.en.md “A new language” |
+| **Interface languages** — English, Polish, German, Spanish, French ✅ 0.42; property column names from Windows ✅ 0.43; language choice in the installer window and the window title ✅ 0.44.19; users' own translations as files ✅ 0.52; left: proofreading by native speakers, right-to-left languages | M | A new language — see STRUCTURE.en.md “A new language” |
 | **English documentation** ✅ 0.42: README, CHANGELOG, DOCS.en.md, STRUCTURE.en.md, ROADMAP.en.md; left — keeping both languages up to date after every version | E | Ukrainian is the primary language; update the English files together with it |
 | **A GitHub page with Teka screenshots and GIFs**: the main screenshot in the README ✅ 0.42, animations of two panes, search and the viewer ✅ 0.43 (`docs/*.gif`); optionally left: properties and the context menu — they show programs installed on the PC, so record them only on a clean system | M | Record only in a test environment: a debug build with its own `teka.json`, a folder with made-up files; no user names in paths, no real drives, folders, network addresses, cloud accounts, mail or tabs of other programs; review every frame before publishing and strip image metadata |
 | Installer: installing “for all users” (an HKLM entry, shared shortcuts) | M | Now the program entry and shortcuts are for the user who installed it |
-| Cloud: testing with the real services | M | 0.37 was tested only on a mock server; needs client IDs |
+| Cloud: testing with the real services | M | Google Drive is checked against the real service; OneDrive and Dropbox only on a mock server: they need client IDs |
 | Cloud: exporting Google documents ✅ 0.44.19 (checked on a mock server); left: Google shared drives, SharePoint | M | Optional |
 
 Limitation: of the cloud services, only Google Drive, OneDrive, Dropbox and Nextcloud are supported (the owner's decision).
 
 ### Not planned (for now)
-Secure erase and wiping free space, crash logs, password-encrypted backups (if needed).
+Secure erase and wiping free space, password-encrypted backups (if needed).
 
 ---
 
 ## History of completed plans
+- 0.52: assistants may change files if the user allows it (`change.rs`, `app/asks.rs`); translations made by users (`langfiles.rs`); keys beside the synchronization window, image conversion, an MCP server in debug builds for testing.
+- 0.51: commands for other programs and the MCP server (`remote.rs`), more picture formats, the viewer on the monitor used last, one look for scroll bars, no Ukrainian texts left in other languages.
+- 0.50: archives without other programs and much faster, documents in a thread of their own, dark documents, safer synchronization.
+- 0.49: theme editor and background photos, right-button dragging, Everything without es.exe, “Compatible window output”.
 - 0.48: mapping and disconnecting network drives from Teka (`win::map_drive`, `win::unmap_drive`).
 - 0.47.1: network drives are under “This PC” in the tree again, unconnected drives are shown, “Sign in to the server…”.
 - 0.47: several folders opened at once always reach the running Teka (the single-instance pipe).

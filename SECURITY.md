@@ -21,6 +21,7 @@ Teka is maintained by volunteers in their free time, so we cannot promise a fixe
 - **Servers and cloud storage** — FTP, SFTP, WebDAV, sign-in and stored access keys.
 - **Files from others** — archives, images and documents that Teka opens or previews.
 - **Communication between Teka processes** — the local pipe.
+- **Assistants and other programs** — commands and the MCP server: doing without permission what the user has not allowed, getting around the question before a change of files, or reaching the places closed to assistants.
 
 ## Good to know
 - Release files are not digitally signed yet, so Windows SmartScreen may show a warning. That alone is not a vulnerability. Download Teka only from this repository's releases.
