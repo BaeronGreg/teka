@@ -132,6 +132,17 @@ pub fn set_drives_waker(ctx: eframe::egui::Context) {
     let _ = NET_WAKER.set(ctx);
 }
 
+/// Whether the path is on a drive letter that is not there now (a stick taken out, a drive not ready yet). Reads only the
+/// mask of the letters.
+pub fn drive_absent(p: &Path) -> bool {
+    let s = p.to_string_lossy();
+    let mut c = s.chars();
+    match (c.next().map(|l| l.to_ascii_uppercase()), c.next()) {
+        (Some(l @ 'A'..='Z'), Some(':')) => (unsafe { GetLogicalDrives() }) & (1 << (l as u32 - 'A' as u32)) == 0,
+        _ => false,
+    }
+}
+
 /// Watch whether a drive letter appears or disappears (a USB stick, a network drive connected elsewhere or
 /// disconnected in a Windows window): `GetLogicalDrives` only reads the mask and does not wake the drives. Call
 /// once.

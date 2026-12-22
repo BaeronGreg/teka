@@ -136,7 +136,9 @@ impl Loc {
             return Loc::Ftp(site.base, path);
         }
         // do not check a network folder and a folder of a sleeping drive: the list is read in the background anyway
-        if s.is_empty() || !crate::win::is_dir_quick(Path::new(s)).unwrap_or(true) {
+        // The drive itself is missing (a stick, a drive not ready when Teka starts with Windows): the tab keeps its folder
+        // and is read when the drive appears. Before, it became “This PC” for good
+        if s.is_empty() || !(crate::win::drive_absent(Path::new(s)) || crate::win::is_dir_quick(Path::new(s)).unwrap_or(true)) {
             Loc::ThisPc
         } else {
             Loc::Dir(PathBuf::from(s))

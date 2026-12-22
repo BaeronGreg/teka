@@ -452,6 +452,12 @@ impl eframe::App for App {
         #[cfg(debug_assertions)]
         let _steps = FrameSteps::new();
         if win::take_drives_changed() {
+            // tabs that could not be read because their drive was missing
+            for t in crate::app::wins::all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
+                if t.error.is_some() && matches!(&t.loc, Loc::Dir(d) if !win::is_net_path(d) && !win::drive_absent(d)) {
+                    t.loaded = false;
+                }
+            }
             self.drives = win::drives_known();
             // the computer is on the network again — open the folders that could not be read
             for t in crate::app::wins::all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
