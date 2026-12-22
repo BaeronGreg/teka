@@ -85,8 +85,10 @@ pub struct Tree {
     sel: Option<PathBuf>,
     /// Folder nodes in display order (previous frame).
     visible: Shown,
-    /// Expanded folders: a node outside the view is drawn only if it is here or needed for another reason.
-    open: std::collections::HashSet<PathBuf>,
+    /// Expanded folders: a node outside the view is drawn only if it is here or needed for another reason. By the node, not
+    /// by the path: a folder may stand in the tree twice (“Downloads” on its drive and in “Libraries”), and the collapsed one
+    /// used to cancel the expanded one — its rows vanished out of view, and the tree was thrown back (until 0.50.3).
+    open: std::collections::HashMap<egui::Id, PathBuf>,
     /// How far the tree is scrolled sideways so that the name of a deep folder is in view (see `side_shift`).
     pub shift: f32,
     /// Of the rows in view in this frame: the left edge of the leftmost one; whether the current folder is among them.
@@ -96,6 +98,26 @@ pub struct Tree {
     pub wide: f32,
     /// The user has moved the tree sideways: it stays there until the pane goes to another folder.
     pub by_hand: bool,
+    /// The last folder on a drive: its branch stays while the pane is on a server or in a collection. A hidden folder on the
+    /// way (AppData) used to vanish with thousands of rows, and the tree jumped (0.50.3).
+    last_dir: Option<PathBuf>,
+    last_lc: Option<PathBuf>,
+    /// The server of the address book the pane is on, and until when to bring its row into view.
+    site: Option<String>,
+    site_until: Option<std::time::Instant>,
+    site_center: Option<bool>,
+    /// The topmost row in view and its place in the content: when rows appear or vanish above it (a busy Temp), the tree is
+    /// scrolled by as much, and nothing moves on the screen.
+    anchor: Option<(PathBuf, f32)>,
+    anchor_now: Option<(PathBuf, f32)>,
+    /// Where the anchor of the last frame is in this one.
+    anchor_seen: Option<(PathBuf, f32)>,
+    /// Where the content begins on the screen in this frame.
+    top_y: f32,
+    /// How much to scroll because of the rows above.
+    pub shift_y: f32,
+    /// The place the tree must be scrolled to in the next frame.
+    pub offset_y: Option<f32>,
     /// The sideways offset already given to the scroll area (`frame.rs`).
     pub shift_shown: f32,
     /// Expand in the next frame (for “*”: all visible descendants).
@@ -260,10 +282,15 @@ pub fn side_shift(x: f32, width: f32) -> f32 {
 }
 
 impl Tree {
+    #[cfg(debug_assertions)]
+    pub fn going(&self) -> bool {
+        self.reveal.is_some() || self.scroll_req.is_some()
+    }
+
     pub fn clear(&mut self) {
-        self.cache.clear();
-        self.stale.clear();
-        self.reading.clear();
+        // read again in the background; until then the old list stays, or the branch would vanish for a moment and the tree
+        // would jump
+        self.stale.extend(self.cache.keys().cloned());
     }
 
     pub fn invalidate(&mut self, dirs: &std::collections::HashSet<PathBuf>) {
@@ -409,7 +436,26 @@ impl Tree {
             self.reveal_drawn = false;
             self.by_hand = false;
             self.synced = cur_dir.clone();
+            if cur_dir.is_some() {
+                self.last_dir = cur_dir.clone();
+                self.last_lc = cur_dir.as_deref().map(lc);
+            }
         }
+        // the wheel is stronger than going to a folder that is still being read
+        if self.reveal.is_some() && ui.input(|i| i.smooth_scroll_delta().y != 0.0) && ui.rect_contains_pointer(ui.clip_rect()) {
+            self.reveal = None;
+        }
+        let site = match cx.current {
+            Some(Loc::Ftp(b, p)) => site_of(cx.sites, &format!("{b}{p}")),
+            _ => None,
+        };
+        if site != self.site {
+            self.site_until = (cx.follow && site.is_some()).then(|| std::time::Instant::now() + std::time::Duration::from_millis(300));
+            self.site_center = None;
+            self.site = site;
+        }
+        self.top_y = ui.cursor().top();
+        self.anchor_now = None;
         self.reveal_lc = self.reveal.as_deref().map(lc);
         self.cur_lc = cur_dir.as_deref().map(lc);
         // going to “This PC” (the “Home” button and so on): collapse all folders and scroll to “This PC”
@@ -418,6 +464,7 @@ impl Tree {
         let start = self.layout_open.is_empty() && !cx.layout.is_empty();
         if is_pc && !self.was_pc && cx.collapse_pc && !start {
             self.collapse_except(ui.ctx(), None);
+            (self.last_dir, self.last_lc) = (None, None);
             self.scroll_pc = 20;
         }
         self.was_pc = is_pc;
@@ -463,6 +510,18 @@ impl Tree {
             }
         }
         self.layout_open = layout.iter().map(|s| (s.id.clone(), s.open)).collect();
+        if self.site_until.is_some_and(|t| std::time::Instant::now() < t) {
+            ui.ctx().request_repaint();
+        } else {
+            self.site_until = None;
+        }
+        // rows have appeared or vanished above: scroll by as much — not while the tree goes somewhere itself
+        self.shift_y = match (&self.anchor, &self.anchor_seen) {
+            (Some((a, y)), Some((b, z))) if a == b && self.scroll_req.is_none() && self.reveal.is_none() && self.scroll_pc == 0 => z - y,
+            _ => 0.0,
+        };
+        self.anchor = self.anchor_now.take();
+        self.anchor_seen = None;
         // the branch has been shown — do not force it open any more (the user can collapse it)
         if self.reveal.is_some() {
             if self.reveal_until.is_some_and(|t| std::time::Instant::now() < t) {
@@ -603,6 +662,7 @@ impl Tree {
                 let ic = cx.icons.stock(&ctx, SI_WORLD);
                 // servers from the address book: FTP, SFTP, WebDAV — the type is in the tooltip and in grey after
                 // the name (0.36)
+                let force = if self.site_until.is_some() { Some(true) } else { force };
                 group(ui, force, ic, crate::i18n::t("Сервери"), "ftp", open, |ui| {
                     // a folder of another computer mapped as a drive
                     self.in_drives = true;
@@ -612,9 +672,17 @@ impl Tree {
                     }
                     self.in_drives = false;
                     for s in cx.sites.to_vec() {
-                        let cur = matches!(cx.current, Some(Loc::Ftp(b, p)) if format!("{b}{p}") == s.url);
+                        let cur = self.site.as_deref() == Some(s.url.as_str());
                         let kind = crate::ftp::kind_label(&s.url);
-                        if item(ui, ic, &format!("{}  · {kind}", s.name), cur).on_hover_text(&s.url).clicked() {
+                        let r = item(ui, ic, &format!("{}  · {kind}", s.name), cur);
+                        if cur && self.site_until.is_some() {
+                            // like a folder: only when it is out of view, decided once
+                            let out = r.rect.bottom() < self.view_y.0 || r.rect.top() > self.view_y.1;
+                            if *self.site_center.get_or_insert(out) {
+                                self.scroll_req = Some((r.rect, Some(egui::Align::Center)));
+                            }
+                        }
+                        if r.on_hover_text(&s.url).clicked() {
                             cx.actions.push(Action::GoPath(cx.pane, s.url.clone()));
                         }
                     }
@@ -641,6 +709,8 @@ impl Tree {
             if !st.is_open() {
                 st.set_open(true);
                 st.store(ui.ctx());
+                // at once: a branch of thousands of rows would push the tree about while it grows
+                ui.ctx().animate_bool_with_time(id, true, 0.0);
             }
         }
         let scroll_here = reveal_end;
@@ -670,6 +740,13 @@ impl Tree {
         CollapsingState::load_with_default_open(ui.ctx(), id, open)
             .show_header(ui, |ui| {
                 let r = item(ui, ic, label, cur);
+                let y = r.rect.top() - self.top_y;
+                if self.anchor.as_ref().is_some_and(|a| a.0 == path) && self.anchor_seen.is_none() {
+                    self.anchor_seen = Some((path.to_path_buf(), y));
+                }
+                if self.anchor_now.is_none() && self.in_drives && r.rect.top() >= self.view_y.0 && r.rect.top() < self.view_y.1 {
+                    self.anchor_now = Some((path.to_path_buf(), y));
+                }
                 if r.rect.bottom() > self.view_y.0 && r.rect.top() < self.view_y.1 {
                     self.left_x = self.left_x.min(r.rect.left());
                     self.cur_seen |= cur || self.sel.as_deref() == Some(path);
@@ -754,9 +831,9 @@ impl Tree {
                 // the path to the pane's folder goes through a hidden folder (AppData…) — show it while the pane is
                 // there (doing it only during the expansion does not work: the folder disappeared, the branch got
                 // shorter, the scrolling jumped away)
-                let on_path = self.in_drives && self.cur_lc.as_ref().is_some_and(|c| c.starts_with(&path_lc) && *c != path_lc);
+                let on_path = self.in_drives && self.last_lc.as_ref().is_some_and(|c| c.starts_with(&path_lc) && *c != path_lc);
                 if on_path {
-                    if let Some(next) = self.synced.as_deref().and_then(|r| r.components().nth(path.components().count())) {
+                    if let Some(next) = self.last_dir.as_deref().and_then(|r| r.components().nth(path.components().count())) {
                         let child = path.join(next);
                         let name_lc = next.as_os_str().to_string_lossy().to_lowercase();
                         if !subs.iter().any(|(n, _)| same_name(n, &name_lc)) {
@@ -769,7 +846,7 @@ impl Tree {
                 let next_lc = |p: &Option<PathBuf>| {
                     p.as_ref().filter(|r| r.starts_with(&path_lc)).and_then(|r| r.components().nth(depth)).map(|c| c.as_os_str().to_owned())
                 };
-                let keep: Vec<String> = [next_lc(&self.reveal_lc), next_lc(&self.cur_lc)].into_iter().flatten().map(|k| k.to_string_lossy().into_owned()).collect();
+                let keep: Vec<String> = [next_lc(&self.reveal_lc), next_lc(&self.last_lc)].into_iter().flatten().map(|k| k.to_string_lossy().into_owned()).collect();
                 let spacing = ui.spacing().item_spacing.y;
                 // subfolders that are drawn even outside the view: expanded, on the way to a folder to be shown, under
                 // the keyboard cursor, about to be expanded
@@ -777,9 +854,12 @@ impl Tree {
                 let named: Vec<String> = self
                     .open
                     .iter()
+                    .filter(|(id, p)| **id == node_id(ui.scope_id(), p, false))
+                    .map(|(_, p)| p)
                     .chain(&self.sel)
                     .chain(&self.expand_next)
                     .chain(&self.expand_all)
+                    .chain(self.anchor.as_ref().map(|a| &a.0))
                     .filter(|p| p.parent() == Some(path))
                     .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
                     .collect();
@@ -821,11 +901,9 @@ impl Tree {
             st.store(ui.ctx());
         }
         if is_shown_open(ui.ctx(), id) {
-            if !self.open.contains(path) {
-                self.open.insert(path.to_path_buf());
-            }
+            self.open.entry(id).or_insert_with(|| path.to_path_buf());
         } else {
-            self.open.remove(path);
+            self.open.remove(&id);
         }
     }
 
@@ -837,9 +915,26 @@ impl Tree {
         let y0 = ui.cursor().min.y;
         self.node(ui, cx, p, &n, ic, false, false);
         if !is_shown_open(ui.ctx(), id) {
-            self.row_h = (ui.cursor().min.y - y0 - spacing).max(1.0);
+            let h = (ui.cursor().min.y - y0 - spacing).max(1.0);
+            #[cfg(debug_assertions)]
+            if h != self.row_h {
+                crate::trace::step(&format!("tree row {} -> {h}: {name}", self.row_h));
+            }
+            self.row_h = h;
         }
     }
+}
+
+/// The entry of the address book an address belongs to: the address itself or a folder inside; of several — the deepest.
+fn site_of(sites: &[crate::config::FtpSite], at: &str) -> Option<String> {
+    sites
+        .iter()
+        .filter(|s| {
+            let u = s.url.trim_end_matches('/');
+            at.strip_prefix(u).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+        .max_by_key(|s| s.url.len())
+        .map(|s| s.url.clone())
 }
 
 /// Is the node expanded, or still being collapsed by the animation?
@@ -971,6 +1066,18 @@ mod tests {
         }
         assert_eq!(s.get(plain.len()), None);
         assert_eq!(s.position(Path::new("C:\\x\\d99")), None);
+    }
+
+    /// The row of a server is found in its subfolders too, and with or without a slash at the end.
+    #[test]
+    fn server_row() {
+        let s = |u: &str| crate::config::FtpSite { name: u.into(), url: u.into() };
+        let l = [s("gdrive://Мій"), s("ftp://a@h/"), s("ftp://a@h/docs")];
+        assert_eq!(site_of(&l, "gdrive://Мій/").as_deref(), Some("gdrive://Мій"));
+        assert_eq!(site_of(&l, "gdrive://Мій/a/b").as_deref(), Some("gdrive://Мій"));
+        assert_eq!(site_of(&l, "ftp://a@h/docs/x").as_deref(), Some("ftp://a@h/docs"));
+        assert_eq!(site_of(&l, "ftp://a@h/docs2").as_deref(), Some("ftp://a@h/"));
+        assert_eq!(site_of(&l, "gdrive://Мійх/"), None);
     }
 
     #[test]

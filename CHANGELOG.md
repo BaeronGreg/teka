@@ -2,6 +2,11 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.50.3
+- **The folder tree scrolls to the end and stays there**: if a folder stood in the tree twice (Downloads on its drive and in Libraries) and was expanded in one place, its rows vanished as soon as they left the view, and the tree was thrown back.
+- **The tree knows where Google Drive is**: when a tab with a cloud or a server is open, the tree goes to its row and highlights it. Before, the branch of the last folder could vanish, and the tree stopped anywhere.
+- **Nothing moves when folders appear or vanish above**: the rows you are looking at stay in their place. A branch with thousands of folders opens at once, without a run through all of them.
+
 ### What's new in 0.50.2
 - **New ▸ on servers and in clouds**: a folder or a text document, with a right click on an empty place or on a file. The menu of Windows does not work there, so Teka has its own.
 - **The names in the folder tree are not cut any more**: after a visit to a deep folder the tree stayed moved sideways, and the names on the left were cut. Now it goes back by itself, and a thin bar at the bottom moves it when names do not fit (Shift + wheel too).

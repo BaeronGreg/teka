@@ -41,7 +41,11 @@ impl App {
                 // The names are shortened with “…” to the panel's width, and the panel does not grow (0.46.7). Sideways:
                 // the tree goes to a deep folder by itself; Shift+wheel and a thin bar at the bottom, only while the
                 // rows in view do not fit (0.50.2)
-                let out = ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+                let mut area = ScrollArea::vertical().auto_shrink([false; 2]);
+                if let Some(y) = self.tree.offset_y.take() {
+                    area = area.vertical_scroll_offset(y);
+                }
+                let out = area.show(ui, |ui| {
                 let view_y = (ui.clip_rect().top(), ui.clip_rect().bottom());
                 // a deep folder: the tree moves sideways so that its name is in view (`tree::side_shift`)
                 let width = ui.available_width();
@@ -90,10 +94,8 @@ impl App {
                     crate::tree::widest();
                     self.tree.ui(ui, &mut cx);
                     self.tree.wide = (crate::tree::widest() - left + 6.0).max(0.0);
-                    if self.tree.wide > width {
-                        // the last row must not lie under the bar
-                        ui.add_space(12.0);
-                    }
+                    // the last row must not lie under the bar; always, or the height would change with the rows in view
+                    ui.add_space(12.0);
                     if let Some((r, _)) = &self.tree.scroll_req {
                         let x = r.left() - left;
                         // the view moves only when the name is out of it
@@ -106,15 +108,30 @@ impl App {
                         let x = if self.tree.left_x < f32::MAX { self.tree.left_x - left } else { 0.0 };
                         self.tree.shift = self.tree.shift.min(crate::tree::side_shift(x, width));
                     }
-                    // nothing to look at further to the right
-                    self.tree.shift = self.tree.shift.min((self.tree.wide - width).max(0.0));
+                    // nothing to look at further to the right (not in a frame whose rows are about to be scrolled away)
+                    if self.tree.shift_y == 0.0 {
+                        self.tree.shift = self.tree.shift.min((self.tree.wide - width).max(0.0));
+                    }
                 });
                 // scrolling to a node — here, in the vertical area (see `Tree::scroll_req`)
                 if let Some((r, align)) = self.tree.scroll_req.take() {
-                    ui.scroll_to_rect(r, align);
+                    // far away — at once: rushing past thousands of rows only flickers
+                    let far = r.top() < view_y.0 - (view_y.1 - view_y.0) || r.bottom() > view_y.1 + (view_y.1 - view_y.0);
+                    let way = if far { egui::style::ScrollAnimation::none() } else { ui.style().scroll_animation };
+                    ui.scroll_to_rect_animation(r, align, way);
                 }
                 width
                 });
+                let dy = std::mem::take(&mut self.tree.shift_y);
+                #[cfg(debug_assertions)]
+                if std::env::var_os("TEKA_TREE_LOG").is_some() {
+                    let w = ui.input(|i| i.smooth_scroll_delta().y);
+                    crate::trace::step(&format!("tree y {:.0} of {:.0} wheel {w:.1} dy {dy:.1} shift {:.0} wide {:.0} reveal {}", out.state.unclamped_offset().y, out.content_size.y, self.tree.shift, self.tree.wide, self.tree.going()));
+                }
+                if dy.abs() > 0.5 {
+                    self.tree.offset_y = Some((out.state.unclamped_offset().y + dy).max(0.0));
+                    ui.ctx().request_repaint();
+                }
                 self.tree_side_bar(ui, out.inner_rect, out.inner);
                 // a click outside the tree — the keys go to the file list again
                 let rect = ui.max_rect();
