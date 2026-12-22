@@ -1535,6 +1535,9 @@ pub(crate) unsafe fn set_skip_taskbar(hwnd: HWND, skip: bool) {
 }
 
 unsafe fn force_window_active(handle: HWND) {
+    if crate::platform::windows::NEVER_ACTIVATE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     // In some situation, calling SetForegroundWindow could not bring up the window,
     // This is a little hack which can "steal" the foreground window permission
     // We only call this function in the window creation, so it should be fine.

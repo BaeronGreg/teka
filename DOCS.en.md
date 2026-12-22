@@ -109,6 +109,11 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.51.1
+- **All scroll bars look the same**: in the folder tree, lists, documents, settings and dialogs. They have a place of their own and no longer cover names when the pointer is over them.
+- **No needless bars.** The folder tree showed a bar over its whole height when everything almost fitted, and a list showed one at the bottom for the sake of a few pixels; now the “Name” column gets a little narrower instead.
+- **Less load with several windows**: with the folder tree open in two windows Teka could redraw them without end and keep the processor busy.
+
 ### What's new in 0.51
 - **The viewer opens on the monitor where you closed it last**, photos and documents alike, also after Teka is restarted. If that monitor is no longer connected, Windows chooses the place as before.
 - On any monitor the viewer window now stays within its edges and grows from its centre; before, this worked on the main one only.

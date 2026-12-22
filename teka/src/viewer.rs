@@ -149,7 +149,8 @@ impl Viewer {
                         crate::preview::State::Ready => {
                             self.still.clear();
                             self.before.clear();
-                            hst.bar(ui, vis);
+                            let on = ui.visuals().panel_fill;
+                            hst.bar(ui, vis, on);
                         }
                         crate::preview::State::Loading if picture => {}
                         crate::preview::State::Loading if !hst.slow(ui.ctx()) => {}

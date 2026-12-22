@@ -607,18 +607,51 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
     // the same colours for both egui modes (otherwise a change of the Windows theme would switch to an unstyled set)
     ctx.all_styles_mut(|s| {
         s.visuals = v.clone();
-        // the scrollbars are thick and always visible: 8 px at rest (with their own room, so as not to cover the
-        // text), 14 px under the pointer; the handle is in the text colour, translucent
+        // one look for all scroll bars (0.51.1), see `BAR_*`: always visible, in a room of their own, and even under
+        // the pointer they do not cover the text (until 0.51 they grew to 14 px over the names)
         let sc = &mut s.spacing.scroll;
-        sc.floating_width = 8.0;
-        sc.floating_allocated_width = 8.0;
-        sc.bar_width = 14.0;
-        sc.handle_min_length = 28.0;
+        sc.floating_width = BAR_REST;
+        sc.floating_allocated_width = BAR_ROOM;
+        sc.bar_width = BAR_HOT;
+        sc.bar_outer_margin = BAR_GAP;
+        sc.handle_min_length = BAR_MIN;
         sc.foreground_color = true;
-        sc.dormant_handle_opacity = 0.45;
-        sc.active_handle_opacity = 0.6;
-        sc.interact_handle_opacity = 0.8;
+        sc.dormant_handle_opacity = BAR_ALPHA.0;
+        sc.active_handle_opacity = BAR_ALPHA.0;
+        sc.interact_handle_opacity = BAR_ALPHA.1;
+        sc.dormant_background_opacity = 0.0;
+        sc.active_background_opacity = 0.0;
+        sc.interact_background_opacity = 0.0;
     });
+}
+
+/// Scroll bars: the room beside the content, the width at rest and under the pointer, the gap to the edge, the
+/// shortest handle. The bars that Teka draws itself (documents, sideways in the tree) take the same through `bar`.
+pub const BAR_ROOM: f32 = 12.0;
+pub const BAR_REST: f32 = 7.0;
+pub const BAR_HOT: f32 = 9.0;
+pub const BAR_GAP: f32 = 2.0;
+pub const BAR_MIN: f32 = 28.0;
+/// The handle is in the text colour, translucent: at rest and under the pointer.
+const BAR_ALPHA: (f32, f32) = (0.45, 0.7);
+
+/// Draw the handle of an own scroll bar in `strip` (the room of the bar): from `from`, `len` points long, on the background `on`.
+pub fn bar(ui: &egui::Ui, strip: egui::Rect, vertical: bool, from: f32, len: f32, hot: bool, on: Color32) {
+    let t = ui.ctx().animate_bool_responsive(ui.scope_id().with(("own-bar", vertical)), hot);
+    let w = egui::lerp(BAR_REST..=BAR_HOT, t);
+    let r = if vertical {
+        egui::Rect::from_min_size(egui::pos2(strip.right() - BAR_GAP - w, from), egui::vec2(w, len))
+    } else {
+        egui::Rect::from_min_size(egui::pos2(from, strip.bottom() - BAR_GAP - w), egui::vec2(len, w))
+    };
+    let k = &ui.visuals().widgets;
+    let mut c = if hot { k.hovered.fg_stroke.color } else { k.inactive.fg_stroke.color };
+    // around a document it may be dark in the light theme and the other way round
+    if (c.intensity() - on.intensity()).abs() < 0.35 {
+        c = if on.intensity() < 0.5 { Color32::from_gray(230) } else { Color32::from_gray(30) };
+    }
+    let c = c.gamma_multiply(if hot { BAR_ALPHA.1 } else { BAR_ALPHA.0 });
+    ui.painter().rect_filled(r, w / 2.0, c);
 }
 
 /// A theme file (`*.teka-theme.json`): name, base, colours "#rrggbb" by the keys `KEYS`.

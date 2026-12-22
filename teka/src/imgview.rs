@@ -606,6 +606,8 @@ impl ImgView {
             Some(p) => builder.with_position(p),
             None => builder,
         };
+        #[cfg(debug_assertions)]
+        let builder = crate::testapi::builder(builder);
         let vid = self.vid();
         ctx.show_viewport_immediate(vid, builder, |ui, _| {
             let vctx = ui.ctx().clone();
@@ -633,13 +635,7 @@ impl ImgView {
                     .frame(egui::Frame::default().fill(pl.toolbar).inner_margin(Margin::symmetric(6, 2)))
                     .show(ui, |ui| self.status(ui));
             }
-            let fill = match self.bg {
-                1 => Color32::BLACK,
-                2 => Color32::WHITE,
-                _ if self.full => Color32::BLACK,
-                _ if crate::theme::is_own() => crate::theme::pal().list_bg,
-                _ => Color32::from_gray(24),
-            };
+            let fill = self.fill();
             egui::CentralPanel::default().frame(egui::Frame::default().fill(fill)).show(ui, |ui| self.canvas(ui));
         });
         if self.hwnd == 0 {
@@ -1118,11 +1114,23 @@ impl ImgView {
         });
     }
 
+    /// The background around a photo or a document.
+    fn fill(&self) -> Color32 {
+        match self.bg {
+            1 => Color32::BLACK,
+            2 => Color32::WHITE,
+            _ if self.full => Color32::BLACK,
+            _ if crate::theme::is_own() => crate::theme::pal().list_bg,
+            _ => Color32::from_gray(24),
+        }
+    }
+
     fn canvas(&mut self, ui: &mut egui::Ui) {
+        let on = self.fill();
         if let Some(d) = &mut self.doc {
             let title = self.files.get(self.idx).map(|p| p.display().to_string()).unwrap_or_default();
             let hwnd = crate::system::window_by_title(&title);
-            d.ui(ui, hwnd, self.rename.is_some());
+            d.ui(ui, hwnd, self.rename.is_some(), on);
             return;
         }
         let rect = ui.max_rect();

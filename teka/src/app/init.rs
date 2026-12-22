@@ -63,6 +63,8 @@ impl App {
         // opening a second one
         let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(startup));
         crate::system::start_server(cc.egui_ctx.clone(), inbox.clone());
+        #[cfg(debug_assertions)]
+        crate::testapi::install(&cc.egui_ctx);
         win::set_drives_waker(cc.egui_ctx.clone());
         crate::trace::step("pipe");
         setup_style(&cc.egui_ctx);

@@ -335,8 +335,8 @@ impl DocView {
         }
     }
 
-    /// Show in `rect`; `hwnd` — the viewer window (for the handler), `hide` — hide the handler's window.
-    pub fn ui(&mut self, ui: &mut Ui, hwnd: *mut core::ffi::c_void, hide: bool) {
+    /// Show in `rect`; `hwnd` — the viewer window (for the handler), `hide` — hide the handler's window, `on` — the background.
+    pub fn ui(&mut self, ui: &mut Ui, hwnd: *mut core::ffi::c_void, hide: bool, on: egui::Color32) {
         let rect = ui.max_rect();
         if let DocView::Loading { path, hex, rx } = self {
             use std::sync::mpsc::TryRecvError;
@@ -391,7 +391,7 @@ impl DocView {
                         still.clear();
                         before.clear();
                         if let Some(h) = host {
-                            h.bar(ui, area);
+                            h.bar(ui, area, on);
                         }
                     }
                     crate::preview::State::Failed(e) => {

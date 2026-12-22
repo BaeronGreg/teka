@@ -57,7 +57,7 @@ impl App {
                     self.tree.by_hand = true;
                 }
                 let time = if self.tree.by_hand { 0.0 } else { 0.15 };
-                let shift = ui.ctx().animate_value_with_time(egui::Id::unique("tree-shift"), self.tree.shift, time);
+                let shift = ui.ctx().animate_value_with_time(ui.scope_id().with("tree-shift"), self.tree.shift, time);
                 let mut area = ScrollArea::horizontal().id_salt("tree-h").auto_shrink([false, true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).scroll_source(egui::scroll_area::ScrollSource::NONE);
                 if shift != self.tree.shift_shown {
                     self.tree.shift_shown = shift;
@@ -94,8 +94,12 @@ impl App {
                     crate::tree::widest();
                     self.tree.ui(ui, &mut cx);
                     self.tree.wide = (crate::tree::widest() - left + 6.0).max(0.0);
-                    // the last row must not lie under the bar; always, or the height would change with the rows in view
-                    ui.add_space(12.0);
+                    // the last row must not lie under the sideways bar. Not when everything fits: the room alone made
+                    // the tree “longer” than the panel, with a bar over the whole height (until 0.51.1)
+                    let (rows, view) = (ui.min_rect().height(), view_y.1 - view_y.0);
+                    if rows > view || (self.tree.wide - width >= 2.0 && rows + crate::theme::BAR_ROOM > view) {
+                        ui.add_space(crate::theme::BAR_ROOM);
+                    }
                     if let Some((r, _)) = &self.tree.scroll_req {
                         let x = r.left() - left;
                         // the view moves only when the name is out of it
@@ -142,15 +146,15 @@ impl App {
         self.show_tree = open;
     }
 
-    /// The thin bar under the tree: only while names in view do not fit.
+    /// The sideways bar under the tree: only while names in view do not fit.
     fn tree_side_bar(&mut self, ui: &mut egui::Ui, area: egui::Rect, width: f32) {
         let room = self.tree.wide - width;
         if room < 2.0 {
             return;
         }
-        let strip = egui::Rect::from_min_max(egui::pos2(area.left(), area.bottom() - 10.0), egui::pos2(area.left() + width, area.bottom()));
+        let strip = egui::Rect::from_min_max(egui::pos2(area.left(), area.bottom() - crate::theme::BAR_ROOM), egui::pos2(area.left() + width, area.bottom()));
         let r = ui.interact(strip, ui.scope_id().with("tree-side"), egui::Sense::click_and_drag());
-        let len = (strip.width() * width / self.tree.wide).max(24.0);
+        let len = (strip.width() * width / self.tree.wide).max(crate::theme::BAR_MIN);
         let way = (strip.width() - len).max(1.0);
         if r.dragged() {
             self.tree.shift = (self.tree.shift + r.drag_delta().x * room / way).clamp(0.0, room);
@@ -160,11 +164,8 @@ impl App {
             self.tree.by_hand = true;
         }
         let hot = r.hovered() || r.dragged();
-        let h = if hot { 7.0 } else { 5.0 };
-        let handle = egui::Rect::from_min_size(egui::pos2(strip.left() + way * (self.tree.shift / room).clamp(0.0, 1.0), strip.bottom() - h - 1.0), egui::vec2(len, h));
-        let c = crate::theme::pal().dim;
         ui.painter().rect_filled(strip, 0.0, crate::theme::pal().side);
-        ui.painter().rect_filled(handle, h / 2.0, if hot { c } else { c.gamma_multiply(0.7) });
+        crate::theme::bar(ui, strip, false, strip.left() + way * (self.tree.shift / room).clamp(0.0, 1.0), len, hot, crate::theme::pal().side);
     }
 
     /// Progress of the move animation for both panes; notices a change of place.

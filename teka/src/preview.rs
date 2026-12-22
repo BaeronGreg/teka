@@ -476,14 +476,14 @@ impl PreviewHost {
         self.ctl.lock().state.clone()
     }
 
-    /// The scroll bar of Teka at the right edge of `area` (points).
-    pub fn bar(&mut self, ui: &mut eframe::egui::Ui, area: eframe::egui::Rect) {
+    /// The scroll bar of Teka at the right edge of `area` (points), on the background `on`.
+    pub fn bar(&mut self, ui: &mut eframe::egui::Ui, area: eframe::egui::Rect, on: eframe::egui::Color32) {
         use eframe::egui::{pos2, vec2, Rect, Sense};
         let Some(s) = self.ctl.lock().scroll else { return };
-        let strip = Rect::from_min_max(pos2(area.right() - 14.0, area.top()), area.right_bottom()).shrink2(vec2(2.0, 2.0));
-        let r = ui.interact(strip.expand2(vec2(2.0, 0.0)), ui.scope_id().with("doc-scroll"), Sense::click_and_drag());
+        let strip = Rect::from_min_max(pos2(area.right() - crate::theme::BAR_ROOM, area.top()), area.right_bottom()).shrink2(vec2(0.0, 2.0));
+        let r = ui.interact(strip, ui.scope_id().with("doc-scroll"), Sense::click_and_drag());
         let all = (s.max - s.min).max(1) as f32;
-        let len = (strip.height() * s.page as f32 / all).max(28.0);
+        let len = (strip.height() * s.page as f32 / all).max(crate::theme::BAR_MIN);
         let (room, last) = ((strip.height() - len).max(1.0), (s.max - s.min - s.page).max(1) as f32);
         let id = r.id.with("grab");
         // while dragged the handle follows the mouse, not the document that comes after it
@@ -509,10 +509,7 @@ impl PreviewHost {
         if !r.is_pointer_button_down_on() {
             ui.data_mut(|d| d.remove_temp::<f32>(id));
         }
-        let v = ui.style().interact(&r);
-        let w = if r.hovered() || r.dragged() { 9.0 } else { 7.0 };
-        let handle = Rect::from_min_size(pos2(strip.right() - w, top), vec2(w, len));
-        ui.painter().rect_filled(handle, w / 2.0, if r.hovered() || r.dragged() { v.fg_stroke.color.gamma_multiply(0.75) } else { crate::theme::pal().dim.gamma_multiply(0.8) });
+        crate::theme::bar(ui, strip, true, top, len, r.hovered() || r.dragged(), on);
     }
 
     /// Whether it is time to say that the document is loading. Most are ready in 0.1–0.2 s: a spinner only flashed.

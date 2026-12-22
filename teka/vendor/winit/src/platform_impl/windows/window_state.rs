@@ -328,6 +328,8 @@ impl WindowFlags {
             let flag = if !self.contains(WindowFlags::MARKER_ACTIVATE) {
                 self.set(WindowFlags::MARKER_ACTIVATE, true);
                 SW_SHOWNOACTIVATE
+            } else if crate::platform::windows::NEVER_ACTIVATE.load(std::sync::atomic::Ordering::Relaxed) {
+                windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNA
             } else {
                 SW_SHOW
             };

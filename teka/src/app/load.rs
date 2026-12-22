@@ -24,6 +24,14 @@ impl App {
     /// Requests of other programs (`remote.rs`). Called from `logic`: a hidden window answers too.
     pub(super) fn poll_remote(&mut self, ctx: &egui::Context) {
         for r in crate::remote::take_requests() {
+            #[cfg(debug_assertions)]
+            if r.body["cmd"] == "test-command" {
+                let a = r.body["id"].as_str().and_then(|id| self.command(id));
+                let _ = r.reply.send(if a.is_some() { serde_json::json!({"ok": true}) } else { serde_json::json!({"error": "no such command"}) });
+                self.actions.extend(a);
+                ctx.request_repaint();
+                continue;
+            }
             let answer = if r.body["cmd"] == "open" { self.remote_open(&r.body, ctx) } else { self.remote_state() };
             let _ = r.reply.send(answer);
         }

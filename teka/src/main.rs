@@ -2,6 +2,8 @@
 
 mod app;
 mod backdrop;
+#[cfg(debug_assertions)]
+mod testapi;
 mod textmenu;
 mod dragout;
 mod archive;
@@ -92,6 +94,10 @@ fn main() -> eframe::Result<()> {
     if args.iter().any(|a| a == "--mcp") {
         remote::run_mcp();
         return Ok(());
+    }
+    #[cfg(debug_assertions)]
+    if args.get(1).is_some_and(|a| a == "--do") {
+        std::process::exit(remote::run_steps(&args[2..]));
     }
     if let Some(code) = remote::run_command(&args) {
         std::process::exit(code);
@@ -194,6 +200,8 @@ fn main() -> eframe::Result<()> {
         // (autostart in the background hides it again, the tray icon stays)
         .with_visible(false)
         .with_icon(egui::IconData { rgba: icons::app_icon(64), width: 64, height: 64 });
+    #[cfg(debug_assertions)]
+    let viewport = testapi::builder(viewport);
     // OpenGL (glow). The trial DirectX 12 (0.44.4) was removed in 0.44.6: the ghosting while resizing was there with
     // it too — a program profile in the NVIDIA panel removes it (see CLAUDE.md).
     trace::step("main: settings loaded, creating the window");

@@ -34,10 +34,22 @@ pub fn take_requests() -> Vec<Request> {
 pub fn sync(nav: &crate::config::NavPrefs, ctx: &eframe::egui::Context) {
     API.store(nav.remote_api, Ordering::Relaxed);
     MCP.store(nav.remote_mcp, Ordering::Relaxed);
-    if nav.remote_api || nav.remote_mcp {
+    let mut on = nav.remote_api || nav.remote_mcp;
+    if cfg!(debug_assertions) {
+        on |= test_api();
+    }
+    if on {
         static STARTED: std::sync::Once = std::sync::Once::new();
         STARTED.call_once(|| serve(ctx.clone()));
     }
+}
+
+/// Whether this copy may be driven by tests (`testapi.rs`); never in a published build.
+fn test_api() -> bool {
+    #[cfg(debug_assertions)]
+    return crate::testapi::enabled();
+    #[cfg(not(debug_assertions))]
+    false
 }
 
 fn pipe_name() -> Vec<u16> {
@@ -129,14 +141,23 @@ fn allowed(cmd: &str, api: bool, mcp: bool) -> bool {
 
 fn ask_window(body: Value, ctx: &eframe::egui::Context) -> Value {
     let cmd = body["cmd"].as_str().unwrap_or("").to_string();
+    #[cfg(debug_assertions)]
+    if cmd == "test" && test_api() {
+        let steps: Vec<String> = body["steps"].as_array().into_iter().flatten().filter_map(|s| s.as_str()).map(String::from).collect();
+        return crate::testapi::run(&steps, ctx, &|b| ask(b, ctx));
+    }
     if !allowed(&cmd, API.load(Ordering::Relaxed), MCP.load(Ordering::Relaxed)) {
         return json!({"error": "off"});
     }
-    let (tx, rx) = mpsc::channel();
-    QUEUE.lock().unwrap().push(Request { body, reply: tx });
     if cmd == "open" {
         crate::system::show_async(ctx);
     }
+    ask(body, ctx)
+}
+
+fn ask(body: Value, ctx: &eframe::egui::Context) -> Value {
+    let (tx, rx) = mpsc::channel();
+    QUEUE.lock().unwrap().push(Request { body, reply: tx });
     ctx.request_repaint();
     rx.recv_timeout(Duration::from_secs(4)).unwrap_or_else(|_| json!({"error": "busy"}))
 }
@@ -208,6 +229,9 @@ pub fn window_state(panes: &[Pane; 2], active: usize, dual: bool) -> Value {
 
 // ---- The client: a separate launch of Teka.exe ----
 
+/// How long an ordinary request waits for the answer.
+const REPLY: Duration = Duration::from_secs(6);
+
 #[derive(Debug, PartialEq)]
 enum Fail {
     NotRunning,
@@ -215,7 +239,7 @@ enum Fail {
     NoReply,
 }
 
-fn request(body: &Value) -> Result<Value, Fail> {
+fn request(body: &Value, wait: Duration) -> Result<Value, Fail> {
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{CreateFileW, ReadFile, WriteFile, OPEN_EXISTING};
     use windows_sys::Win32::System::Pipes::{PeekNamedPipe, WaitNamedPipeW};
@@ -247,7 +271,7 @@ fn request(body: &Value) -> Result<Value, Fail> {
     let t0 = Instant::now();
     let mut buf = vec![0u8; 65536];
     // a Teka that hung on exit keeps its pipe but never answers — do not wait for it without end
-    while out.last() != Some(&b'\n') && t0.elapsed() < Duration::from_secs(6) {
+    while out.last() != Some(&b'\n') && t0.elapsed() < wait {
         let (mut avail, mut n) = (0u32, 0u32);
         if unsafe { PeekNamedPipe(h, null_mut(), 0, null_mut(), &mut avail, null_mut()) } == 0 {
             break;
@@ -365,7 +389,7 @@ pub fn run_command(args: &[String]) -> Option<i32> {
             return Some(1);
         }
     };
-    let (text, code) = match request(&body) {
+    let (text, code) = match request(&body, REPLY) {
         Ok(v) => {
             say(&ascii(&v), false);
             return Some(0);
@@ -376,6 +400,27 @@ pub fn run_command(args: &[String]) -> Option<i32> {
     };
     say(text, true);
     Some(code)
+}
+
+/// `--do <step> …`: drive a test copy (`testapi.rs`). The exit code: 0 — all steps done, 1 — one failed, 2 — no such copy.
+#[cfg(debug_assertions)]
+pub fn run_steps(steps: &[String]) -> i32 {
+    match request(&json!({"cmd": "test", "steps": steps}), Duration::from_secs(100)) {
+        Ok(v) => {
+            v["out"].as_array().into_iter().flatten().filter_map(|t| t.as_str()).for_each(|t| say(t, false));
+            match v["failed"].as_str() {
+                Some(e) => {
+                    say(e, false);
+                    1
+                }
+                None => 0,
+            }
+        }
+        Err(e) => {
+            say(&format!("no test copy of this exe is running with TEKA_TEST_API=1 ({e:?})"), true);
+            2
+        }
+    }
 }
 
 // ---- The MCP server ----
@@ -524,7 +569,7 @@ fn call_tool(name: &str, a: &Value) -> Result<Value, String> {
 }
 
 fn state() -> Result<Value, String> {
-    let mut v = request(&json!({"cmd": "state"})).map_err(|e| match e {
+    let mut v = request(&json!({"cmd": "state"}), REPLY).map_err(|e| match e {
         Fail::NotRunning => "Teka is not running.".to_string(),
         Fail::Off => "Access for assistants is turned off in Teka.".into(),
         Fail::NoReply => "Teka does not reply now, try again later.".into(),

@@ -479,6 +479,12 @@ pub fn window_under_cursor() -> *mut c_void {
 
 /// Show one of Teka's windows and bring it to the foreground.
 pub fn raise_window(h: *mut c_void) {
+    // a test copy does not take the focus from the one who works at the computer
+    #[cfg(debug_assertions)]
+    if crate::testapi::enabled() {
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(h as _, 8) }; // SW_SHOWNA
+        return;
+    }
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow,

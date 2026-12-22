@@ -219,6 +219,8 @@ impl App {
                 .with_inner_size([1200.0, 760.0])
                 .with_min_inner_size([640.0, 400.0])
                 .with_icon(egui::IconData { rgba: crate::icons::app_icon(64), width: 64, height: 64 });
+            #[cfg(debug_assertions)]
+            let builder = crate::testapi::builder(builder);
             let mut themed = self.parked.as_ref().is_some_and(|w| w.title_themed);
             let closing = ctx.show_viewport_immediate(vid, builder, |root, _| {
                 let vctx = root.ctx().clone();

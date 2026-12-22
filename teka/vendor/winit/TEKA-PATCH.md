@@ -12,3 +12,7 @@ same window again while the call is in progress; the nested handler then waited 
 Change 2 (Teka 0.49.3): `platform::windows::LAST_DRAG_KEY_STATE` keeps `grfKeyState` of the last `DragEnter`
 (`drop_handler.rs`), so Teka knows that files are dragged in with the right button. Keep it as long as winit's
 drag events do not report the button.
+
+Change 3 (Teka 0.51.1): `platform::windows::NEVER_ACTIVATE` — windows are shown with `SW_SHOWNA` and `force_window_active`
+does nothing. Set only in test copies (`src/testapi.rs`), so that a test does not take the focus from the person who works
+at the computer; false in every published build.

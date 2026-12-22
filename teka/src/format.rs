@@ -140,7 +140,9 @@ impl FolderFormat {
         }
         let others: f32 = cols.iter().filter(|k| **k != SortKey::Name).map(|k| self.width_of(*k)).sum();
         // TableBuilder adds a gap between columns (≈ 8 px)
-        (avail - others - extra - 8.0 * cols.len() as f32).max(200.0)
+        let room = avail - others - extra - 8.0 * cols.len() as f32;
+        // a little narrower than usual rather than a scroll bar for the sake of a few pixels (0.51.1)
+        if room < 160.0 { 200.0 } else { room }
     }
 
     pub fn set_width(&mut self, k: SortKey, w: f32) {

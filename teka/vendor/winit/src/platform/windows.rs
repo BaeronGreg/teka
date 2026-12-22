@@ -12,6 +12,9 @@ use crate::event_loop::EventLoopBuilder;
 use crate::monitor::MonitorHandle;
 use crate::window::{BadIcon, Icon, Window, WindowAttributes};
 
+/// Teka patch: windows are shown without activation and never asked to the front (test copies of Teka).
+pub static NEVER_ACTIVATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Teka patch: `grfKeyState` of the last OLE drag that entered a window (MK_RBUTTON = 2).
 /// winit's own events do not say which mouse button drags the files.
 pub static LAST_DRAG_KEY_STATE: std::sync::atomic::AtomicU32 =
