@@ -84,16 +84,18 @@ jobs:
       # Signing (SignPath Foundation). Active when the repository settings have the variables
       # SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_POLICY_SLUG and the secret SIGNPATH_API_TOKEN;
       # without them the release is not signed, as before. Every request is approved by hand on signpath.io.
+      # Release only (push): pull requests and manual runs do not wait for approval. The SignPath artifact
+      # configuration is .signpath/artifact-configuration.xml (version as in the exe properties).
       - uses: actions/upload-artifact@v6
         id: unsigned
-        if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: github.event_name == 'push' && steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
         with:
           name: Teka-unsigned-${{ steps.ver.outputs.version }}
           path: Teka.exe
           if-no-files-found: error
 
       - name: Sign (SignPath)
-        if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: github.event_name == 'push' && steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: SignPath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -104,9 +106,11 @@ jobs:
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signed
+          parameters: |
+            version: "${{ steps.ver.outputs.version }}.0"
 
       - name: Signed Teka.exe
-        if: steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        if: github.event_name == 'push' && steps.need.outputs.build == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
         run: |
           $f = Get-ChildItem signed -Recurse -Filter Teka.exe | Select-Object -First 1
           if (-not $f) { throw 'SignPath did not return Teka.exe' }

@@ -202,7 +202,9 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
             let mut next = create();
             while let Some(h) = next.or_else(&create) {
             unsafe {
-                let ok = ConnectNamedPipe(h, null_mut()) != 0 || std::io::Error::last_os_error().raw_os_error() == Some(535);
+                // the client may have connected before ConnectNamedPipe: 535 (ERROR_PIPE_CONNECTED) — it is on the line,
+                // 232 (ERROR_NO_DATA) — it has already written and closed the pipe, but the data can still be read
+                let ok = ConnectNamedPipe(h, null_mut()) != 0 || matches!(std::io::Error::last_os_error().raw_os_error(), Some(535 | 232));
                 if ok {
                     let mut buf = vec![0u8; 8192];
                     let mut n = 0u32;
