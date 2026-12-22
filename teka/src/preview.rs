@@ -368,6 +368,13 @@ fn host_colors() -> (u32, u32) {
     }
 }
 
+/// The paper of a dark document (COLORREF): the background of a dark theme — black in the black one. A light theme has
+/// none, and light text on it could not be read: dark grey there.
+fn dark_paper(back: u32) -> u32 {
+    let [r, g, b, _] = back.to_le_bytes().map(u32::from);
+    if (r * 299 + g * 587 + b * 114) / 1000 > 90 { 0x181818 } else { back }
+}
+
 unsafe extern "system" fn host_proc(h: HWND, m: u32, wp: windows::Win32::Foundation::WPARAM, lp: windows::Win32::Foundation::LPARAM) -> windows::Win32::Foundation::LRESULT {
     use windows::Win32::Graphics::Gdi::*;
     if matches!(m, WM_PAINT | WM_ERASEBKGND) {
@@ -856,7 +863,7 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
                 if !visible {
                     d.hide();
                 } else {
-                    match d.draw(rect, &cut.1, host_colors().0, crate::darkdoc::Doc::of(path)) {
+                    match d.draw(rect, &cut.1, dark_paper(host_colors().0), crate::darkdoc::Doc::of(path)) {
                         Ok(drawn) => {
                             open &= drawn;
                             if open {
@@ -1223,6 +1230,13 @@ unsafe fn load(ctl: &Control, parent: HWND, path: &Path) -> Result<(HWND, IPrevi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Dark documents: the colour of a dark theme as it is, dark grey in a light one.
+    #[test]
+    fn paper_of_dark_documents() {
+        assert_eq!((dark_paper(0), dark_paper(0x181818), dark_paper(0x402010)), (0, 0x181818, 0x402010));
+        assert_eq!((dark_paper(0xFFFFFF), dark_paper(0xD0E8F5)), (0x181818, 0x181818));
+    }
 
     #[test]
     fn pictures_of_documents() {

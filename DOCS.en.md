@@ -110,7 +110,7 @@ Menu, button and setting names below are given as they appear in the English int
 ## Version history (what's new)
 
 ### What's new in 0.50.1
-- **Dark documents**: Word, Excel and PDF can be shown with light text on dark — View → Dark document in the viewer or the D key; also in Settings → Viewer. Links stay blue, red stays red, photos stay as they are. Off by default. Needs Windows 11.
+- **Dark documents**: Word, Excel and PDF can be shown with light text on dark — View → Dark document in the viewer or the D key; also in Settings → Viewer. Links stay blue, red stays red, photos stay as they are; in the black (OLED) theme the page is pure black, and own themes give it their background. Off by default. Needs Windows 11.
 - **One scroll bar for all documents**: Word, Excel and PDF have the same bar at the right edge of the viewer. Before, each had its own, and Word's stood in the middle of the window.
 - **New ▸ in the menu of files too**: a text document, a Word file, a folder — with a right click on any file, not only on an empty place, which a full folder does not have. The new file is selected, and you can type its name at once.
 - **An open viewer no longer loads the processor**: with any photo or document open, Teka kept painting without a stop and took more than one processor core. Now it takes nothing while you are just looking. The same is fixed for the second windows of Teka.
