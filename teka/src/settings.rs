@@ -1164,7 +1164,7 @@ impl SettingsWin {
                 note(ui, crate::i18n::t("Лише на дисках NTFS; час зміни файлу не змінюється. Без цього мітки пам'ятаються лише за шляхом у teka.json."));
                 head(ui, crate::i18n::t("Мітки"));
                 for (name, c) in crate::tools::labels() {
-                    ui.label(RichText::new(format!("●  {name}")).color(c));
+                    ui.label(RichText::new(format!("●  {}", crate::i18n::t(name))).color(c));
                 }
                 note(ui, crate::i18n::t("Назви й кольори міток змінюються на сторінці «Визначення міток»."));
                 note(ui, crate::i18n::t("Мітка ставиться правим кліком → «Мітка» або в меню «Інструменти». Щоб мітити файли автоматично за умовами — Інструменти → Бібліотека фільтрів → «Мітити файли, що підходять»."));
@@ -1317,9 +1317,9 @@ impl SettingsWin {
                 let mut defs = if n.label_defs.len() == defaults.len() { n.label_defs.clone() } else { defaults.clone() };
                 egui::Grid::new("label-defs").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
                     for (i, (name, rgb)) in defs.iter_mut().enumerate() {
-                        let shown = if name.trim().is_empty() { crate::tools::LABELS[i].0.to_string() } else { name.clone() };
+                        let shown = if name.trim().is_empty() { crate::i18n::t(crate::tools::LABELS[i].0).to_string() } else { name.clone() };
                         ui.label(RichText::new(format!("●  {shown}")).color(Color32::from_rgb(rgb[0], rgb[1], rgb[2])));
-                        ui.add_sized([200.0, 22.0], TextEdit::singleline(name).hint_text(crate::tools::LABELS[i].0));
+                        ui.add_sized([200.0, 22.0], TextEdit::singleline(name).hint_text(crate::i18n::t(crate::tools::LABELS[i].0)));
                         ui.color_edit_button_srgb(rgb);
                         if ui.add(crate::menuicons::gbutton(ui, "↺").small()).on_hover_text(crate::i18n::t("Типова назва й колір")).clicked() {
                             *name = String::new();

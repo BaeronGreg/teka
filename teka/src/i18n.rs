@@ -312,6 +312,17 @@ mod tests {
     }
 
     /// Every string wrapped in `t("…")`/`tr!("…")` in the code has an English translation.
+    /// Names from tables are not seen by `english_is_complete`; they are translated where they are shown.
+    #[test]
+    fn names_of_labels_are_translated() {
+        for l in &LANGS[1..] {
+            let m = parse(l.0, &unpack(l.2));
+            for n in crate::tools::LABELS.iter().map(|x| x.0).chain(crate::tools::STATUSES.iter().map(|x| x.1)) {
+                assert!(m.contains_key(n), "{}: {n}", l.0);
+            }
+        }
+    }
+
     #[test]
     fn english_is_complete() {
         let en = parse("en", &unpack(LANGS[1].2));

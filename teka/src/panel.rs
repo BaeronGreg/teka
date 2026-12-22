@@ -923,7 +923,7 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                 crate::menuicons::submenu(ui, "Колір вкладки", |ui| {
                     for (k, (n, c)) in crate::tools::labels().iter().enumerate() {
                         let on = t.color == k as u8 + 1;
-                        if ui.button(RichText::new(format!("{} ●  {n}", if on { "✓" } else { "  " })).color(*c)).clicked() {
+                        if ui.button(RichText::new(format!("{} ●  {}", if on { "✓" } else { "  " }, crate::i18n::t(n))).color(*c)).clicked() {
                             a.push(Action::SetTabColor(pi, i, k as u8 + 1));
                             ui.close();
                         }

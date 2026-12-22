@@ -5,6 +5,8 @@ English release notes. The release description on GitHub is taken from the “Wh
 ### What's new in 0.50.4
 - **The folder tree is no longer thrown to its beginning**: 0.50.3 broke scrolling past a folder that also stands higher in the tree, such as your user folder, which is “Home” at the top. The arrow keys in the tree go past such folders as well.
 - **The favorites bar shows the folders' own icons**, also in its menus; before, every folder was yellow.
+- **The title bar follows the theme at once**: after switching to the black theme it stayed grey until the next start.
+- **Label and status names are translated** in all languages; they were shown in Ukrainian in some menus.
 
 ### What's new in 0.50.3
 - **The folder tree scrolls to the end and stays there**: if a folder stood in the tree twice (Downloads on its drive and in Libraries) and was expanded in one place, its rows vanished as soon as they left the view, and the tree was thrown back.

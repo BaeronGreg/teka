@@ -564,12 +564,14 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
     // Windows menus and the title bar match the theme
     crate::win::set_dark_menus(dark);
     DARK.store(dark, std::sync::atomic::Ordering::Relaxed);
+    // first the palette: the title bar takes its colour from it (until 0.50.4 it kept the one of the previous theme until
+    // the next start)
+    if let Ok(mut w) = PAL.write() {
+        *w = Some(p);
+    }
     let h = crate::system::main_window();
     if !h.is_null() {
         crate::win::set_dark_titlebar(h, dark);
-    }
-    if let Ok(mut w) = PAL.write() {
-        *w = Some(p);
     }
     let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.panel_fill = p.panel;

@@ -825,9 +825,9 @@ fn cell_text(k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) -> St
         SortKey::Accessed => fmt_time(e.accessed),
         SortKey::Ext => e.ext.clone(),
         SortKey::Attrs => attrs_str(e.attrs),
-        SortKey::Label => crate::tools::label_color(e.label).map(|_| format!("● {}", crate::tools::label_name(e.label))).unwrap_or_default(),
+        SortKey::Label => crate::tools::label_color(e.label).map(|_| format!("● {}", crate::i18n::t(crate::tools::label_name(e.label)))).unwrap_or_default(),
         // three spaces at the start — room for the icon (for the automatic column width)
-        SortKey::Status if e.status > 0 => format!("     {}", crate::tools::status_name(e.status)),
+        SortKey::Status if e.status > 0 => format!("     {}", crate::i18n::t(crate::tools::status_name(e.status))),
         SortKey::Status | SortKey::DriveFree | SortKey::DriveUsed | SortKey::FileSys => String::new(),
         SortKey::Location => {
             let parent = e.path.parent().unwrap_or(Path::new(""));
@@ -904,12 +904,12 @@ pub(crate) fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: O
                 if let Some(t) = crate::menuicons::icon(ui.ctx(), ic, tone) {
                     ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(14.0, 14.0))));
                 }
-                ui.add(Label::new(crate::tools::status_name(e.status)).selectable(false).truncate());
+                ui.add(Label::new(crate::i18n::t(crate::tools::status_name(e.status))).selectable(false).truncate());
             }
         }
         SortKey::Label => {
             if let Some(c) = crate::tools::label_color(e.label) {
-                ui.add(Label::new(RichText::new(format!("● {}", crate::tools::label_name(e.label))).color(c)).selectable(false));
+                ui.add(Label::new(RichText::new(format!("● {}", crate::i18n::t(crate::tools::label_name(e.label)))).color(c)).selectable(false));
             }
         }
         SortKey::Location => {
@@ -1407,7 +1407,7 @@ pub fn click_select(tab: &mut Tab, vi: usize, m: Modifiers, secondary: bool) {
 pub fn file_tools_menu(ui: &mut Ui, a: &mut Vec<Action>, colls: &[String], in_coll: bool, e: Option<&Entry>) {
     crate::menuicons::submenu(ui, "Мітка", |ui| {
         for (i, (n, c)) in crate::tools::labels().iter().enumerate() {
-            if ui.add(Button::new(RichText::new(format!("●  {n}")).color(*c))).clicked() {
+            if ui.add(Button::new(RichText::new(format!("●  {}", crate::i18n::t(n))).color(*c))).clicked() {
                 a.push(Action::SetLabel(i as u8 + 1));
                 ui.close();
             }

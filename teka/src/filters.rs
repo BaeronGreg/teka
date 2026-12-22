@@ -530,12 +530,12 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
                 });
             }
             Op::LabelIs if c.field == Field::Status => {
-                egui::ComboBox::from_id_salt("status").selected_text(if c.a.is_empty() { crate::i18n::t("виберіть…") } else { c.a.as_str() }).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("status").selected_text(if c.a.is_empty() { crate::i18n::t("виберіть…") } else { crate::i18n::t(c.a.as_str()) }).show_ui(ui, |ui| {
                     for (i, (g, n)) in crate::tools::STATUSES.into_iter().enumerate() {
                         let on = c.a == n;
                         let b = match crate::menuicons::icon(ui.ctx(), g, crate::tools::STATUS_TONES[i]) {
-                            Some(t) => egui::Button::image_and_text(egui::Image::new(egui::load::SizedTexture::new(t, egui::vec2(14.0, 14.0))), n),
-                            None => egui::Button::new(n),
+                            Some(t) => egui::Button::image_and_text(egui::Image::new(egui::load::SizedTexture::new(t, egui::vec2(14.0, 14.0))), crate::i18n::t(n)),
+                            None => egui::Button::new(crate::i18n::t(n)),
                         };
                         if ui.add(b.selected(on).frame_when_inactive(on)).clicked() {
                             c.a = n.to_string();
@@ -545,9 +545,9 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
                 });
             }
             Op::LabelIs => {
-                egui::ComboBox::from_id_salt("label").selected_text(if c.a.is_empty() { crate::i18n::t("виберіть…") } else { c.a.as_str() }).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("label").selected_text(if c.a.is_empty() { crate::i18n::t("виберіть…") } else { crate::i18n::t(c.a.as_str()) }).show_ui(ui, |ui| {
                     for (n, col) in crate::tools::labels() {
-                        if ui.selectable_label(c.a == n, RichText::new(format!("● {n}")).color(col)).clicked() {
+                        if ui.selectable_label(c.a == n, RichText::new(format!("● {}", crate::i18n::t(n))).color(col)).clicked() {
                             c.a = n.to_string();
                             *changed = true;
                         }
@@ -638,11 +638,11 @@ impl FilterWin {
                         });
                         ui.horizontal(|ui| {
                             ui.label(crate::i18n::t("Мітити файли, що підходять:"));
-                            let cur = if f.label == 0 { crate::i18n::t("ні").to_string() } else { crate::tools::label_name(f.label).to_string() };
+                            let cur = if f.label == 0 { crate::i18n::t("ні").to_string() } else { crate::i18n::t(crate::tools::label_name(f.label)).to_string() };
                             egui::ComboBox::from_id_salt("flabel").selected_text(cur).show_ui(ui, |ui| {
                                 ui.selectable_value(&mut f.label, 0, crate::i18n::t("ні"));
                                 for (k, (n, c)) in crate::tools::labels().iter().enumerate() {
-                                    ui.selectable_value(&mut f.label, k as u8 + 1, RichText::new(format!("● {n}")).color(*c));
+                                    ui.selectable_value(&mut f.label, k as u8 + 1, RichText::new(format!("● {}", crate::i18n::t(n))).color(*c));
                                 }
                             });
                         })

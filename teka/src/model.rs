@@ -603,7 +603,7 @@ pub fn group_of(e: &Entry, g: crate::format::GroupKey, today: Option<i64>) -> (u
         },
         G::Label => match e.label {
             0 => (99, crate::i18n::t("Без мітки").into()),
-            l => (l as u32, crate::tools::label_name(l).into()),
+            l => (l as u32, crate::i18n::t(crate::tools::label_name(l)).into()),
         },
         G::Size => match e.size_val() {
             None => (0, crate::i18n::t("Теки").into()),
@@ -622,7 +622,7 @@ pub fn group_of(e: &Entry, g: crate::format::GroupKey, today: Option<i64>) -> (u
             SortKey::Label => group_of(e, G::Label, today),
             SortKey::Status => match e.status {
                 0 => (99, crate::i18n::t("Без значка").into()),
-                s => (s as u32, crate::tools::status_name(s).to_string()),
+                s => (s as u32, crate::i18n::t(crate::tools::status_name(s)).to_string()),
             },
             SortKey::Modified | SortKey::Age => date_group(e.modified, today),
             SortKey::Created => date_group(e.created, today),
