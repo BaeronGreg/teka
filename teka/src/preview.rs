@@ -64,6 +64,48 @@ pub struct PreviewHost {
     pub path: PathBuf,
     ctl: Arc<Control>,
     born: std::time::Instant,
+    /// Closing waits until the file is free.
+    wait: bool,
+}
+
+/// The document that was here before: it stays on the screen until the next one can take its place, so that nothing
+/// flashes between them (0.50).
+#[derive(Default)]
+pub struct Before {
+    host: Option<PreviewHost>,
+    rect: Option<[i32; 4]>,
+    frames: u8,
+}
+
+impl Before {
+    /// `host` — the document of this place; one that has not got on the screen yet leaves the one before it.
+    pub fn take(&mut self, host: Option<PreviewHost>) {
+        if let Some(h) = host.filter(|h| h.state() == State::Ready) {
+            self.clear();
+            self.host = Some(h);
+        }
+        (self.rect, self.frames) = (None, 0);
+    }
+
+    /// Every frame. `picture` — the picture of the new document is drawn under the old one: it is enough to wait until it
+    /// is on the screen.
+    pub fn frame(&mut self, ctx: &eframe::egui::Context, r: [i32; 4], hide: bool, picture: bool) {
+        let Some(h) = &mut self.host else { return };
+        h.show(!hide);
+        h.uncover(ctx, None);
+        self.frames += picture as u8;
+        if *self.rect.get_or_insert(r) != r || self.frames > 2 {
+            self.clear();
+        } else if picture {
+            ctx.request_repaint();
+        }
+    }
+
+    pub fn clear(&mut self) {
+        if let Some(mut h) = self.host.take() {
+            h.wait = false; // nobody needs the file of a document already left
+        }
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -97,6 +139,84 @@ struct Want {
 /// The message by which the window thread says that `Want` has changed.
 const LOOK: u32 = WM_APP + 1;
 
+/// The look of a document that has been shown: the next time its picture is there at once, and the live document takes
+/// its place when it is ready (0.50). Only in memory — the content of documents is not written anywhere.
+pub struct Shot {
+    path: PathBuf,
+    /// Size and time of the file, and the background of the theme: another version or theme is another picture.
+    file: (u64, Option<std::time::SystemTime>),
+    back: u32,
+    w: i32,
+    h: i32,
+    /// Rows from the top, 0xAARRGGBB, opaque.
+    px: Vec<u32>,
+}
+
+static SHOTS: Mutex<Vec<Arc<Shot>>> = Mutex::new(Vec::new());
+const SHOTS_MAX: usize = 64 << 20;
+
+/// `wait` — the caller may wait for the drive (not the window thread).
+fn file_mark(path: &Path, wait: bool) -> Option<(u64, Option<std::time::SystemTime>)> {
+    if crate::win::is_net_path(path) {
+        return None;
+    }
+    let p = path.to_path_buf();
+    let ask = move || std::fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok()));
+    // a hard disk may be asleep
+    if wait || !crate::win::is_slow_path(path) { ask() } else { crate::win::quick(path, ask).flatten() }
+}
+
+/// The picture of the document for a place of this size (pixels).
+pub fn shot(path: &Path, w: i32, h: i32, wait: bool) -> Option<Arc<Shot>> {
+    let find = |s: &Arc<Shot>| s.path == path && (s.w, s.h) == (w, h) && s.back == host_colors().0;
+    let s = SHOTS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|s| find(s)).cloned()?;
+    (file_mark(path, wait) == Some(s.file)).then_some(s)
+}
+
+/// Keep a picture; the oldest ones go when there are too many.
+fn keep(s: Shot) {
+    let mut all = SHOTS.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|x| x.path != s.path);
+    all.push(Arc::new(s));
+    while all.iter().map(|x| x.px.len() * 4).sum::<usize>() > SHOTS_MAX {
+        all.remove(0);
+    }
+}
+
+/// A picture on the screen while the document loads: looked for once for every file and size.
+#[derive(Default)]
+pub struct Still {
+    key: Option<(PathBuf, i32, i32)>,
+    tex: Option<eframe::egui::TextureHandle>,
+}
+
+impl Still {
+    /// Draw it in `rect` (points), `r` — the same in pixels. False — there is no picture.
+    pub fn draw(&mut self, ui: &eframe::egui::Ui, path: &Path, rect: eframe::egui::Rect, r: [i32; 4]) -> bool {
+        use eframe::egui::{pos2, Color32, ColorImage, Rect, TextureOptions, Vec2};
+        let key = (path.to_path_buf(), r[2] - r[0], r[3] - r[1]);
+        if self.key.as_ref() != Some(&key) {
+            self.tex = shot(path, key.1, key.2, false).map(|s| {
+                let px = s.px.iter().map(|p| Color32::from_rgb((p >> 16) as u8, (p >> 8) as u8, *p as u8)).collect();
+                ui.ctx().load_texture("document", ColorImage::new([s.w as usize, s.h as usize], px), TextureOptions::NEAREST)
+            });
+            self.key = Some(key);
+        }
+        let Some(t) = &self.tex else { return false };
+        // exactly pixel for pixel, as the live document will lie
+        let ppp = ui.ctx().pixels_per_point();
+        let at = Rect::from_min_size(pos2(r[0] as f32 / ppp, r[1] as f32 / ppp), Vec2::new(t.size()[0] as f32, t.size()[1] as f32) / ppp);
+        ui.painter_at(rect.expand(1.0)).image(t.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        true
+    }
+
+    /// The live document is on the screen: the picture is not needed any more.
+    pub fn clear(&mut self) {
+        self.tex = None;
+        self.key = None;
+    }
+}
+
 /// Colours of the backing (COLORREF: 0x00BBGGRR): the viewer background and the theme's text.
 fn host_colors() -> (u32, u32) {
     let rgb = |c: eframe::egui::Color32| c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16;
@@ -111,7 +231,27 @@ fn host_colors() -> (u32, u32) {
 }
 
 unsafe extern "system" fn host_proc(h: HWND, m: u32, wp: windows::Win32::Foundation::WPARAM, lp: windows::Win32::Foundation::LPARAM) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::Graphics::Gdi::*;
+    if matches!(m, WM_PAINT | WM_ERASEBKGND) {
+        let pic = PICTURE.with(|p| p.borrow().as_ref().filter(|p| p.0 == h.0 as isize).map(|p| p.1.clone()));
+        if let Some(s) = pic {
+            if m == WM_PAINT {
+                unsafe {
+                    let mut ps = PAINTSTRUCT::default();
+                    let dc = BeginPaint(h, &mut ps);
+                    SetDIBitsToDevice(dc, 0, 0, s.w as u32, s.h as u32, 0, 0, 0, s.h as u32, s.px.as_ptr() as *const _, &Curtain::header(s.w, s.h), DIB_RGB_COLORS);
+                    let _ = EndPaint(h, &ps);
+                }
+            }
+            return windows::Win32::Foundation::LRESULT(if m == WM_PAINT { 0 } else { 1 });
+        }
+    }
     unsafe { DefWindowProcW(h, m, wp, lp) }
+}
+
+thread_local! {
+    /// The curtain of this thread and the picture on it.
+    static PICTURE: std::cell::RefCell<Option<(isize, Arc<Shot>)>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Class of the backing window with the theme's background (registered separately for each theme — the class brush
@@ -184,7 +324,7 @@ impl PreviewHost {
                 windows::Win32::System::Ole::OleUninitialize();
             }
         });
-        PreviewHost { path: path.to_path_buf(), ctl, born: std::time::Instant::now() }
+        PreviewHost { path: path.to_path_buf(), ctl, born: std::time::Instant::now(), wait: true }
     }
 
     pub fn state(&self) -> State {
@@ -202,9 +342,14 @@ impl PreviewHost {
     }
 
     /// Leave the menus that are open over `rect` (points) uncovered.
-    pub fn uncover(&mut self, ctx: &eframe::egui::Context, rect: eframe::egui::Rect) {
-        use eframe::egui::{Order, Rect};
+    /// None — over the place where the document is already.
+    pub fn uncover(&mut self, ctx: &eframe::egui::Context, rect: Option<eframe::egui::Rect>) {
+        use eframe::egui::{pos2, Order, Rect};
         let ppp = ctx.pixels_per_point();
+        let rect = rect.unwrap_or_else(|| {
+            let r = self.ctl.lock().rect.map(|v| v as f32 / ppp);
+            Rect::from_min_max(pos2(r[0], r[1]), pos2(r[2], r[3]))
+        });
         let mut holes: Vec<[i32; 4]> = ctx.memory(|m| {
             let over: Vec<Rect> = m.areas().visible_layer_ids().into_iter().filter(|l| matches!(l.order, Order::Foreground | Order::Tooltip)).filter_map(|l| m.area_rect(l.id)).collect();
             over.into_iter()
@@ -271,7 +416,7 @@ impl Drop for PreviewHost {
             w.child != 0
         };
         self.ctl.look();
-        if !loaded {
+        if !loaded || !self.wait {
             return; // still loading: it closes itself as soon as it can
         }
         // the file may be about to be deleted or renamed
@@ -317,6 +462,8 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
         // creates the thread's message queue
         let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
         ctl.thread.store(GetCurrentThreadId(), Ordering::SeqCst);
+        // before loading: the file must not have changed since
+        let mark = file_mark(path, true);
         let shown = {
             // One at a time: flipping through a folder of documents with an arrow held down must not start dozens of
             // copies of Excel — those already passed are closed before they begin
@@ -336,7 +483,20 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
         };
         let mut now: ([i32; 4], Option<bool>) = ([0; 4], None);
         let mut curtain = Some(Curtain::new(parent));
+        if let (Some(c), Some(s)) = (curtain.as_mut(), { let r = ctl.lock().rect; shot(path, r[2] - r[0], r[3] - r[1], true) }) {
+            c.draw(s);
+        } else if let Some(c) = curtain.as_mut() {
+            // nothing to show yet: what is there now stays, for example the document before
+            let r = ctl.lock().rect;
+            let (w, h) = (r[2] - r[0], r[3] - r[1]);
+            let _ = SetWindowPos(child, None, r[0], r[1], w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+            if let Some(px) = Curtain::pixels(child, w, h) {
+                c.draw(Arc::new(Shot { path: PathBuf::new(), file: Default::default(), back: 0, w, h, px }));
+                c.known = false;
+            }
+        }
         let timer = SetTimer(None, 0, 30, None);
+        let mut revealed: Option<std::time::Instant> = None;
         let mut cut: ([i32; 4], Vec<[i32; 4]>) = ([0; 4], Vec::new());
         loop {
             let (rect, visible, holes, close) = {
@@ -368,25 +528,44 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
             }
             if now.1 != Some(visible) {
                 now.1 = Some(visible);
-                if let Some(c) = curtain.as_ref() {
+                if let Some(c) = curtain.as_mut() {
                     // first the curtain gets on the screen, then the document under it: shown together, the document was
                     // seen for one frame
+                    crate::win::cloak(c.wnd.0, true);
                     c.place(parent, visible.then_some(rect));
                     if visible {
                         let _ = windows::Win32::Graphics::Gdi::UpdateWindow(c.wnd);
+                        crate::win::cloak(c.wnd.0, false);
                         crate::win::dwm_flush();
                         crate::win::dwm_flush();
                     }
                 }
+                if visible {
+                    // over the document before: that one is still here and may be narrower
+                    let _ = SetWindowPos(child, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
                 let _ = ShowWindow(child, if visible { SW_SHOWNA } else { SW_HIDE });
+                if visible && curtain.is_some() {
+                    Curtain::wipe(child, rect[2] - rect[0], rect[3] - rect[1]);
+                }
             }
-            if let Some(c) = curtain.as_ref() {
+            if revealed.is_some_and(|t| t.elapsed().as_millis() > 150) {
+                revealed = None;
+                let _ = KillTimer(None, timer);
+                let (w, h) = (rect[2] - rect[0], rect[3] - rect[1]);
+                if let (true, Some(file)) = (visible && cut.1.is_empty(), mark) {
+                    if let Some(px) = Curtain::pixels(child, w, h) {
+                        keep(Shot { path: path.to_path_buf(), file, back: host_colors().0, w, h, px });
+                    }
+                }
+            }
+            if let Some(c) = curtain.as_mut() {
                 c.place(parent, visible.then_some(rect)); // the window may have been moved
             }
             // an open menu must not be under the curtain
             if visible && curtain.as_mut().is_some_and(|c| !cut.1.is_empty() || c.painted(child, rect)) {
                 curtain = None;
-                let _ = KillTimer(None, timer);
+                revealed = Some(std::time::Instant::now()); // the timer goes on: the picture is taken a little later
                 ctl.lock().state = State::Ready;
                 crate::win::wake();
             }
@@ -418,6 +597,11 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
 /// its own: Windows makes a child window transparent only for programs with a manifest.
 struct Curtain {
     wnd: HWND,
+    /// It shows a picture of this size: any other size is covered with the plain colour.
+    drawn: Option<(i32, i32)>,
+    /// The picture is of this very document.
+    known: bool,
+    said: bool,
     from: std::time::Instant,
     last: Vec<u32>,
     same: u8,
@@ -437,12 +621,108 @@ impl Curtain {
             crate::win::no_transitions(w.0);
             w
         };
-        Curtain { wnd, from: now, last: Vec::new(), same: 0, looked: now }
+        Curtain { wnd, drawn: None, known: false, said: false, from: now, last: Vec::new(), same: 0, looked: now }
+    }
+
+    /// The curtain with the picture of the document instead of the plain colour (`host_proc` paints it). Not a layered
+    /// window, although that is simpler: Word and Excel do not paint under one.
+    fn draw(&mut self, s: Arc<Shot>) {
+        self.drawn = Some((s.w, s.h));
+        self.known = true;
+        PICTURE.with(|p| *p.borrow_mut() = Some((self.wnd.0 as isize, s)));
+    }
+
+    /// A line in the middle of the curtain: the document takes long.
+    unsafe fn say(&self, text: &str, w: i32, h: i32) {
+        use windows::Win32::Graphics::Gdi::*;
+        use windows::Win32::UI::HiDpi::GetDpiForWindow;
+        unsafe {
+            let k = GetDpiForWindow(self.wnd).max(96) as i32;
+            let px = |v: i32| v * k / 96;
+            let dc = GetDC(Some(self.wnd));
+            let name = self::w("Segoe UI");
+            let font = CreateFontW(-px(15), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, PCWSTR(name.as_ptr()));
+            let old = SelectObject(dc, font.into());
+            let (bg, fg) = host_colors();
+            let mut t: Vec<u16> = text.encode_utf16().collect();
+            let mut size = windows::Win32::Foundation::SIZE::default();
+            let _ = GetTextExtentPoint32W(dc, &t, &mut size);
+            let (bw, bh) = (size.cx + px(36), size.cy + px(18));
+            let mut r = RECT { left: (w - bw) / 2, top: (h - bh) / 2, right: (w + bw) / 2, bottom: (h + bh) / 2 };
+            let br = CreateSolidBrush(COLORREF(bg));
+            FillRect(dc, &r, br);
+            let _ = DeleteObject(br.into());
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, COLORREF(fg));
+            DrawTextW(dc, &mut t, &mut r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            SelectObject(dc, old);
+            let _ = DeleteObject(font.into());
+            ReleaseDC(Some(self.wnd), dc);
+        }
+    }
+
+    fn header(w: i32, h: i32) -> windows::Win32::Graphics::Gdi::BITMAPINFO {
+        use windows::Win32::Graphics::Gdi::*;
+        let mut bi = BITMAPINFO::default();
+        bi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() };
+        bi
+    }
+
+    /// The document as it is on the screen now; None — something lies over it. The surface of the window is not enough:
+    /// it may have been painted only in part, or keep what was there before.
+    unsafe fn pixels(child: HWND, w: i32, h: i32) -> Option<Vec<u32>> {
+        use windows::Win32::Foundation::POINT;
+        use windows::Win32::Graphics::Gdi::*;
+        if w < 32 || h < 32 {
+            return None;
+        }
+        unsafe {
+            let mut at = POINT::default();
+            let _ = ClientToScreen(child, &mut at);
+            let root = GetAncestor(child, GA_ROOT);
+            let clear = || (0..=12).all(|i| (0..=12).all(|k| GetAncestor(WindowFromPoint(POINT { x: at.x + 1 + (w - 3) * i / 12, y: at.y + 1 + (h - 3) * k / 12 }), GA_ROOT) == root));
+            if !clear() {
+                return None;
+            }
+            let mut px = vec![0u32; (w * h) as usize];
+            let screen = GetDC(None);
+            let dc = CreateCompatibleDC(Some(screen));
+            let bmp = CreateCompatibleBitmap(screen, w, h);
+            let old = SelectObject(dc, bmp.into());
+            let _ = BitBlt(dc, 0, 0, w, h, Some(screen), at.x, at.y, SRCCOPY);
+            SelectObject(dc, old);
+            GetDIBits(dc, bmp, 0, h as u32, Some(px.as_mut_ptr() as *mut _), &mut Self::header(w, h), DIB_RGB_COLORS);
+            let _ = DeleteObject(bmp.into());
+            let _ = DeleteDC(dc);
+            ReleaseDC(None, screen);
+            px.iter_mut().for_each(|p| *p |= 0xFF00_0000);
+            (clear() && px.iter().any(|p| *p != px[0])).then_some(px)
+        }
+    }
+
+    /// Paint the place of the document with the plain colour, the windows inside too: the pixels of the document that was
+    /// here before stayed, and it was taken for the new one.
+    unsafe fn wipe(child: HWND, w: i32, h: i32) {
+        use windows::Win32::Graphics::Gdi::*;
+        unsafe {
+            let dc = GetDCEx(Some(child), None, DCX_CACHE);
+            let br = CreateSolidBrush(COLORREF(host_colors().0));
+            FillRect(dc, &RECT { left: 0, top: 0, right: w, bottom: h }, br);
+            let _ = DeleteObject(br.into());
+            ReleaseDC(Some(child), dc);
+            let _ = RedrawWindow(Some(child), None, None, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+        }
     }
 
     /// Cover `rect` of the client area of `owner`; None — hide.
-    unsafe fn place(&self, owner: HWND, rect: Option<[i32; 4]>) {
+    unsafe fn place(&mut self, owner: HWND, rect: Option<[i32; 4]>) {
         unsafe {
+            if self.drawn.is_some() && rect.is_some_and(|r| Some((r[2] - r[0], r[3] - r[1])) != self.drawn) {
+                // the window has been resized meanwhile
+                PICTURE.with(|p| *p.borrow_mut() = None);
+                let _ = windows::Win32::Graphics::Gdi::InvalidateRect(Some(self.wnd), None, true);
+                self.drawn = None;
+            }
             let Some(r) = rect else {
                 let _ = ShowWindow(self.wnd, SW_HIDE);
                 return;
@@ -461,36 +741,63 @@ impl Curtain {
         if self.looked.elapsed().as_millis() < 25 {
             return false; // other messages
         }
+        if !self.known && !self.said && self.from.elapsed().as_millis() > 200 {
+            self.said = true;
+            unsafe { self.say(crate::i18n::t("Завантаження…"), rect[2] - rect[0], rect[3] - rect[1]) };
+        }
         let (w, h) = (rect[2] - rect[0], rect[3] - rect[1]);
-        let (loading, browser) = unsafe { Self::inside(child) };
+        let (loading, browser, office) = unsafe { Self::inside(child) };
+        if office {
+            // Word, Excel and PowerPoint paint by the graphics card, so the surface stays empty, and asking the window makes
+            // them paint anew. When they are ready, the page takes them 50–100 ms; under a picture there is no hurry
+            return self.from.elapsed().as_millis() > if self.known { 300 } else { 130 };
+        }
         // what is drawn by the graphics card (a browser in Markdown and HTML) is not on the surface: ask the window.
         // Only it: the others paint everything anew for that, and Word took a second longer
         let pic = unsafe { Self::picture(child, w, h, browser) };
-        let plain = pic.iter().all(|p| *p == pic[0]);
+        // a frame or a scroll bar on an empty window is not a document yet
+        let plain = pic.iter().filter(|p| **p != pic[pic.len() / 2 + 7]).count() < 60 || pic.iter().all(|p| *p == pic[0]);
         self.looked = std::time::Instant::now();
         self.same = if !plain && !loading && pic == self.last { self.same + 1 } else { 0 };
         self.last = pic;
         self.same >= 2
     }
 
-    /// What is inside the window: a visible progress bar (the handler is still loading), a browser.
-    unsafe fn inside(child: HWND) -> (bool, bool) {
+    /// What is inside the window: a visible progress bar (the handler is still loading), a browser, a program of
+    /// Office.
+    unsafe fn inside(child: HWND) -> (bool, bool, bool) {
         unsafe extern "system" fn one(h: HWND, l: LPARAM) -> windows::core::BOOL {
             unsafe {
-                let out = &mut *(l.0 as *mut (bool, bool));
+                let out = &mut *(l.0 as *mut (bool, bool, bool));
                 let mut b = [0u16; 128];
                 let n = GetClassNameW(h, &mut b).max(0) as usize;
                 let c = String::from_utf16_lossy(&b[..n]).to_lowercase();
                 out.0 |= c.contains("progress") && IsWindowVisible(h).as_bool();
                 out.1 |= c.contains("chrome_");
+                out.2 |= ["_ww", "excel", "paneclass", "screenclass", "mdiclass"].iter().any(|p| c.starts_with(p));
             }
             true.into()
         }
-        let mut out = (false, false);
+        let mut out = (false, false, false);
         unsafe {
             let _ = EnumChildWindows(Some(child), Some(one), LPARAM(&mut out as *mut _ as isize));
         }
         out
+    }
+
+    unsafe fn copy(child: HWND, dc: windows::Win32::Graphics::Gdi::HDC, w: i32, h: i32, print: bool) {
+        use windows::Win32::Graphics::Gdi::*;
+        unsafe {
+            if print {
+                // PW_CLIENTONLY | PW_RENDERFULLCONTENT
+                let _ = windows::Win32::Storage::Xps::PrintWindow(child, dc, windows::Win32::Storage::Xps::PRINT_WINDOW_FLAGS(3));
+            } else {
+                // what is painted already, with the windows inside; the curtain is another window and is not in it
+                let from = GetDCEx(Some(child), None, DCX_CACHE);
+                let _ = BitBlt(dc, 0, 0, w, h, Some(from), 0, 0, SRCCOPY);
+                ReleaseDC(Some(child), from);
+            }
+        }
     }
 
     /// A small picture of the window as it is painted now.
@@ -505,20 +812,11 @@ impl Curtain {
             let (big, small) = (CreateCompatibleDC(Some(screen)), CreateCompatibleDC(Some(screen)));
             let (b, s) = (CreateCompatibleBitmap(screen, w, h), CreateCompatibleBitmap(screen, Self::W, Self::H));
             let (ob, os) = (SelectObject(big, b.into()), SelectObject(small, s.into()));
-            if print {
-                // PW_CLIENTONLY | PW_RENDERFULLCONTENT
-                let _ = windows::Win32::Storage::Xps::PrintWindow(child, big, windows::Win32::Storage::Xps::PRINT_WINDOW_FLAGS(3));
-            } else {
-                // what is painted already, with the windows inside; the curtain is another window and is not in it
-                let dc = GetDCEx(Some(child), None, DCX_CACHE);
-                let _ = BitBlt(big, 0, 0, w, h, Some(dc), 0, 0, SRCCOPY);
-                ReleaseDC(Some(child), dc);
-            }
+            Self::copy(child, big, w, h, print);
             SetStretchBltMode(small, HALFTONE);
             let _ = StretchBlt(small, 0, 0, Self::W, Self::H, Some(big), 0, 0, w, h, SRCCOPY);
             SelectObject(small, os);
-            let mut bi = BITMAPINFO::default();
-            bi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: Self::W, biHeight: -Self::H, biPlanes: 1, biBitCount: 32, ..Default::default() };
+            let mut bi = Self::header(Self::W, Self::H);
             GetDIBits(small, s, 0, Self::H as u32, Some(px.as_mut_ptr() as *mut _), &mut bi, DIB_RGB_COLORS);
             SelectObject(big, ob);
             let _ = DeleteObject(b.into());
@@ -592,6 +890,27 @@ unsafe fn load(ctl: &Control, parent: HWND, path: &Path) -> Result<(HWND, IPrevi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_of_documents() {
+        let p = std::env::temp_dir().join(format!("teka-shot-{}.pdf", std::process::id()));
+        std::fs::write(&p, "one").unwrap();
+        let back = host_colors().0;
+        let make = |path: &Path, w: i32, h: i32| Shot { path: path.to_path_buf(), file: file_mark(path, true).unwrap_or_default(), back, w, h, px: vec![0xFF00_0000; (w * h) as usize] };
+        keep(make(&p, 40, 30));
+        assert!(shot(&p, 40, 30, true).is_some());
+        assert!(shot(&p, 41, 30, true).is_none(), "another size of the window");
+        std::fs::write(&p, "changed").unwrap();
+        assert!(shot(&p, 40, 30, true).is_none(), "the file has changed");
+        // the oldest ones go
+        for i in 0..20 {
+            keep(make(Path::new(&format!("no-such-{i}")), 2000, 1000));
+        }
+        let all = SHOTS.lock().unwrap();
+        assert!(all.iter().map(|s| s.px.len() * 4).sum::<usize>() <= SHOTS_MAX && all.last().unwrap().path == Path::new("no-such-19"));
+        drop(all);
+        let _ = std::fs::remove_file(&p);
+    }
 
     #[test]
     fn finds_handlers() {

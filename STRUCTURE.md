@@ -218,7 +218,7 @@ poll_ops (готові завдання черги → журнал, перез�
 - `imaging.rs`: `transform_crop`, `save_fmt`, `save_rgba`; `win.rs`: `clipboard_set_image` (CF_DIB).
 - `imgview.rs`: завантаження — `Pic` (зображення й готові у фоні пікселі текстури), `load(path, side)`: фото в розмірі екрана (`screen`), усі пікселі — `need_full` → `got_full` (`whole`), `best`, `After` (копіювання чи обрізання, що на них чекає).
 - `archive.rs`: `Picked` (вибране), ZIP — `zip_extract`/`zip_one` (потоки над `Shared`), `zip_create`/`zip_in_memory`, `PACKED`, `zip_options`; суцільні архіви — `ahead` (група фото за один прохід, `RECENT`), `seven::read_many`, `libarc::read_many`, `seven::Names` (файл зі списком для довгих виділень).
-- `preview.rs`: `PreviewHost` — обробник у власному потоці: `Want`/`Control`, `run`, `load`, `State`; `uncover` — вирізи під меню в документі, `Curtain` — завіса, доки документ малюється.
+- `preview.rs`: `PreviewHost` — обробник у власному потоці: `Want`/`Control`, `run`, `load`, `State`; `uncover` — вирізи під меню в документі, `Curtain` — завіса, доки документ малюється, `Shot`/`shot`/`keep`/`Still` — картинки вже показаних документів (пам'ять, 64 МБ).
 - `docview.rs`: великі тексти — `split_rows`/`Row` і `rows_ui` (лише видимі рядки), `head` (4 МБ без половини літери).
 - `imgview.rs`: виділення (`sel`, `sel_drag`, `sel_mode`, `sel_px`), `rendered`, `copy`, `crop_save`, `note`; hex — `hex`, `load_doc`, `toggle_hex`; панель інструментів переноситься (`horizontal_wrapped`).
 - `docview.rs`: `DocView::Hex`, `HexSrc`, `hex`, `hex_line`, `hex_read` (шматки по 64 КБ); двійкові файли без обробника → hex; файл з текстовим розширенням, що не декодується як текст, → теж hex (обробник Windows, напр. Excel для `.csv`, такого не малює).

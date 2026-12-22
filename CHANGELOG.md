@@ -6,7 +6,8 @@ English release notes. The release description on GitHub is taken from the “Wh
 - **Archives are much faster**: extracting 2,000 selected files from a ZIP of 60,000 takes 0.5 s instead of 10; packing photos into a ZIP — 0.05 s instead of 2.4 (JPG, PNG, MP4 and other compressed files are no longer compressed a second time); packing many small files is about 3 times faster and extracting up to 4 times (several threads, on SSDs).
 - **Photos in 7z turn without waiting**: the photos of a folder are read in one pass, not each from the beginning of the archive. Going through 27 photos of a 114 MB archive takes about 5 s in all; before, a single one took up to 2.7 s.
 - **Word, Excel and PDF no longer stop the window**: a document opens in the background, and Teka stays responsive. Before, the window stood still for up to 1.4 s, and for another 0.4 s on every step to a document in the viewer.
-- **Documents appear in one step**: before, a PDF or a Word document was painted before your eyes — a black background with a small square in the corner, a white page, then the text. Now it is shown when it is ready.
+- **Documents change without flashing**: before, a PDF or a Word document was painted before your eyes — a black background with a small square in the corner, a white page, then the text. Now the previous document stays until the next one is ready.
+- **A document opened again is there at once**, in about 0.04 s: Teka remembers how it looked and puts the live document in its place when it is ready. The pictures are kept only in memory (up to 64 MB) and are gone when Teka closes; a changed file is read anew.
 - **Documents in the preview pane do not twitch**, and menus that open over a document are visible.
 - **Files in a ZIP keep their dates**: in archives made by Teka every file was dated 1 January 1980.
 - **Long selections with 7z**: packing and extracting thousands of selected files no longer runs into the limit of a Windows command line.

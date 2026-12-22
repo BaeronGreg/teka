@@ -32,6 +32,8 @@ pub struct Viewer {
     /// A Windows preview handler (PDF, Office…) and an error for the file.
     host: Option<crate::preview::PreviewHost>,
     host_err: Option<(PathBuf, String)>,
+    still: crate::preview::Still,
+    before: crate::preview::Before,
     /// Reads the window did not wait for: the drive is waking up or the file is big (0.44.19).
     text_rx: Option<Reading<Text>>,
     props_rx: Option<Reading<Vec<(String, String)>>>,
@@ -129,7 +131,7 @@ impl Viewer {
                 let ppp = ui.ctx().pixels_per_point();
                 let r = [(vis.min.x * ppp) as i32, (vis.min.y * ppp) as i32, (vis.max.x * ppp) as i32, (vis.max.y * ppp) as i32];
                 if self.host.as_ref().is_none_or(|hst| hst.path != e.path) {
-                    self.host = None;
+                    self.before.take(self.host.take());
                     let main = crate::system::main_window();
                     if !main.is_null() {
                         self.host = Some(crate::preview::PreviewHost::open(main, &e.path, r));
@@ -138,10 +140,17 @@ impl Viewer {
                 if let Some(hst) = &mut self.host {
                     hst.place(r);
                     hst.show(!overlay && vis.height() > 20.0);
-                    hst.uncover(ui.ctx(), vis);
+                    hst.uncover(ui.ctx(), Some(vis));
+                    let state = hst.state();
+                    let picture = state == crate::preview::State::Loading && self.still.draw(ui, &e.path, vis, r);
+                    self.before.frame(ui.ctx(), r, overlay || vis.height() <= 20.0, picture);
                     self.used = true;
-                    match hst.state() {
-                        crate::preview::State::Ready => {}
+                    match state {
+                        crate::preview::State::Ready => {
+                            self.still.clear();
+                            self.before.clear();
+                        }
+                        crate::preview::State::Loading if picture => {}
                         crate::preview::State::Loading if !hst.slow(ui.ctx()) => {}
                         crate::preview::State::Loading => {
                             // painted, not placed: `put` moved everything below the document
@@ -275,6 +284,7 @@ impl Viewer {
     pub fn end_frame(&mut self) {
         if !std::mem::take(&mut self.used) {
             self.host = None;
+            self.before.clear();
         }
     }
 

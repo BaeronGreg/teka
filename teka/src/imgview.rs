@@ -419,6 +419,7 @@ impl ImgView {
     /// Remove the current file from the list (after deleting).
     pub fn remove_current(&mut self) {
         if self.idx < self.files.len() {
+            self.doc = None; // the file must be free
             let p = self.files.remove(self.idx);
             self.cache.retain(|c| c.0 != p);
             if self.files.is_empty() {
@@ -589,6 +590,12 @@ impl ImgView {
             // hidden until the first frame is drawn (otherwise — a white flash)
             .with_visible(false)
             .with_icon(egui::IconData { rgba: crate::icons::app_icon(64), width: 64, height: 64 });
+        // debug: `TEKA_VIEW_AT=x,y` — where the viewer opens, so that tests do not get in the way on the main monitor
+        #[cfg(debug_assertions)]
+        let builder = match std::env::var("TEKA_VIEW_AT").ok().and_then(|s| s.split_once(',').and_then(|(x, y)| Some(egui::pos2(x.parse().ok()?, y.parse().ok()?)))) {
+            Some(p) => builder.with_position(p),
+            None => builder,
+        };
         let vid = self.vid();
         ctx.show_viewport_immediate(vid, builder, |ui, _| {
             let vctx = ui.ctx().clone();
@@ -723,12 +730,14 @@ impl ImgView {
 
     /// A document, text or hex for the current file (None for a photo without hex).
     fn load_doc(&mut self) {
-        self.doc = None; // first close the previous handler
+        let old = self.doc.take();
         let Some(cur) = self.files.get(self.idx).cloned() else { return };
         if self.hex {
             self.doc = Some(crate::docview::hex(&cur));
         } else if !crate::imaging::is_image(&cur) {
-            self.doc = Some(crate::docview::open(&cur));
+            let mut d = crate::docview::open(&cur);
+            d.after(old);
+            self.doc = Some(d);
         }
     }
 

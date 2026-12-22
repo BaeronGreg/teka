@@ -60,7 +60,7 @@ fn head(data: &[u8]) -> &[u8] {
 
 pub enum DocView {
     /// A Windows handler: the file (a temporary copy for archives) and the host window.
-    Host { file: PathBuf, host: Option<crate::preview::PreviewHost>, error: Option<String> },
+    Host { file: PathBuf, host: Option<crate::preview::PreviewHost>, error: Option<String>, still: crate::preview::Still, before: crate::preview::Before },
     /// `rows` — the pieces of a big text (only the visible ones are drawn), empty for a small one; `cut` — the file is
     /// longer than what is shown.
     Text { text: String, markdown: bool, lines: usize, rows: Vec<Row>, cut: bool },
@@ -292,7 +292,7 @@ fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
     // Markdown and HTML — with a handler if there is one (PowerToys, the browser); other text — ourselves
     let prefer_handler = has_handler && (!text_ext || matches!(ext.as_str(), "md" | "markdown" | "html" | "htm"));
     if prefer_handler {
-        return DocView::Host { file: real, host: None, error: None };
+        return DocView::Host { file: real, host: None, error: None, still: Default::default(), before: Default::default() };
     }
     if text_ext || !has_handler {
         let data = match bytes {
@@ -323,10 +323,18 @@ fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
             None => hex(path),
         };
     }
-    DocView::Host { file: real, host: None, error: None }
+    DocView::Host { file: real, host: None, error: None, still: Default::default(), before: Default::default() }
 }
 
 impl DocView {
+    /// The next document in the same window: the one before stays on the screen until this one is ready.
+    pub fn after(&mut self, old: Option<DocView>) {
+        if let (DocView::Host { before, .. }, Some(DocView::Host { host, before: b, .. })) = (self, old) {
+            *before = b;
+            before.take(host);
+        }
+    }
+
     /// Show in `rect`; `hwnd` — the viewer window (for the handler), `hide` — hide the handler's window.
     pub fn ui(&mut self, ui: &mut Ui, hwnd: *mut core::ffi::c_void, hide: bool) {
         let rect = ui.max_rect();
@@ -352,7 +360,7 @@ impl DocView {
             DocView::Error(e) => {
                 ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, format!("⚠ {e}"), FontId::proportional(15.0), crate::theme::pal().error);
             }
-            DocView::Host { file, host, error } => {
+            DocView::Host { file, host, error, still, before } => {
                 if let Some(e) = error {
                     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, format!("⚠ {e}"), FontId::proportional(15.0), crate::theme::pal().error);
                     return;
@@ -373,15 +381,22 @@ impl DocView {
                 if let Some(h) = host {
                     h.place(r);
                     h.show(!hide);
-                    h.uncover(ui.ctx(), rect);
+                    h.uncover(ui.ctx(), Some(rect));
                 }
+                let picture = state == crate::preview::State::Loading && still.draw(ui, file, rect, r);
+                before.frame(ui.ctx(), r, hide, picture);
                 match state {
-                    crate::preview::State::Ready => {}
+                    crate::preview::State::Ready => {
+                        still.clear();
+                        before.clear();
+                    }
                     crate::preview::State::Failed(e) => {
                         *host = None;
+                        before.clear();
                         *error = Some(e);
                         ui.ctx().request_repaint();
                     }
+                    crate::preview::State::Loading if picture => {}
                     // (no host yet — the window has not got its new title)
                     crate::preview::State::Loading if host.as_ref().is_none_or(|h| !h.slow(ui.ctx())) => {}
                     crate::preview::State::Loading => {
