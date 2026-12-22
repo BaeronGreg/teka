@@ -17,6 +17,8 @@
 
 ### [⬇ Завантажити установник](https://github.com/BaeronGreg/teka/releases/latest/download/TekaSetup.exe) · [Портативна версія](https://github.com/BaeronGreg/teka/releases/latest/download/Teka.exe)
 
+<sub><b>Вікно мерехтить чи блимає?</b> Увімкніть «Налаштування → Інтерфейс → Анімації й розташування → Сумісний вивід вікна» і перезапустіть «Теку».</sub>
+
 [Можливості](#можливості-коротко) · [Довідник](DOCS.md) · [Плани](ROADMAP.md) · [Як долучитися](CONTRIBUTING.md) · [English](README.md)
 
 [![Відеоогляд «Теки»](docs/teka-demo.webp)](docs/teka-demo.mp4)

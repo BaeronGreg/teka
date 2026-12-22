@@ -17,6 +17,8 @@ A native app written in Rust. One file, free and open source, no account.
 
 ### [⬇ Download the installer](https://github.com/BaeronGreg/teka/releases/latest/download/TekaSetup.exe) · [Portable version](https://github.com/BaeronGreg/teka/releases/latest/download/Teka.exe)
 
+<sub><b>The window flickers or blinks?</b> Turn on Settings → Interface → Animations and layout → Compatible window output and restart Teka.</sub>
+
 [Features](#features-at-a-glance) · [What's new](CHANGELOG.md) · [User guide](DOCS.en.md) · [Plans](ROADMAP.en.md) · [Contributing](CONTRIBUTING.md) · [Українська](README.uk.md)
 
 [![Teka video tour](docs/teka-demo.webp)](docs/teka-demo.mp4)
