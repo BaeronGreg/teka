@@ -657,6 +657,7 @@ impl ImgView {
                 let lvl = if self.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
                 vctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(lvl));
             }
+            crate::app::note_popups(&vctx);
             self.menu_open = egui::Popup::is_any_open(&vctx) || self.ask.is_some();
             if !self.menu_open {
                 self.keys(&vctx, &mut out);
@@ -736,34 +737,19 @@ impl ImgView {
             self.ask = None;
             return;
         }
-        let what = crate::tr!("«{}»", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-        let mut answer = None;
-        egui::Window::new(crate::i18n::t("Кошик"))
-            .id(egui::Id::unique("viewer-recycle"))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                crate::app::dialog_style(ui);
-                crate::app::dialog_modal(ui);
-                ui.set_width(380.0);
-                ui.add(egui::Label::new(crate::tr!("Перемістити в Кошик {what}?", what)).wrap());
-                answer = crate::app::dialog_buttons(ui, Some((crate::i18n::t("Так"), true)), crate::i18n::t("Ні"), |_| {});
-                answer = crate::app::dialog_enter(ui, answer);
-            });
-        if answer.is_none() && crate::app::esc_closes(ctx) {
-            answer = Some(false);
-        }
-        if let Some(yes) = answer {
+        if let Some(yes) = crate::app::ask_recycle(ctx, "viewer-recycle", std::slice::from_ref(&p)) {
             self.ask = None;
             if yes {
                 out.push(ViewOut::Delete(p));
             }
-            ctx.request_repaint();
         }
     }
 
     fn keys(&mut self, ctx: &egui::Context, out: &mut Vec<ViewOut>) {
+        // the number of a page is being typed: Delete, Backspace and Esc are for the field, not for the file
+        if self.rename.is_none() && ctx.text_edit_focused() {
+            return;
+        }
         if self.rename.is_some() {
             if ctx.input(|i| i.key_pressed(Key::Escape)) {
                 self.rename = None;
@@ -789,6 +775,23 @@ impl ImgView {
                 let n = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8].iter().position(|x| *x == k);
                 if let Some(n) = n {
                     self.zoom = Some((n + 1) as f32);
+                    continue;
+                }
+            }
+            // a document with pages of its own: the keys go through it, not through the files (`Pdf::ui` reads them)
+            if let Some(z) = self.doc.as_ref().and_then(|d| d.zoom()) {
+                let table = self.doc.as_ref().is_some_and(|d| d.is_table());
+                let by = match k {
+                    Key::ArrowLeft | Key::ArrowRight if table => continue,
+                    Key::ArrowLeft | Key::ArrowRight | Key::Space | Key::Backspace if self.doc.as_ref().is_some_and(|d| d.is_slides()) => continue,
+                    Key::PageUp | Key::PageDown | Key::Home | Key::End | Key::ArrowUp | Key::ArrowDown => continue,
+                    Key::Plus | Key::Equals => z * 1.25,
+                    Key::Minus => z * 0.8,
+                    Key::Num0 | Key::Num1 => 1.0,
+                    _ => 0.0,
+                };
+                if by > 0.0 {
+                    self.doc.iter_mut().for_each(|d| d.set_zoom(by));
                     continue;
                 }
             }
@@ -953,6 +956,9 @@ impl ImgView {
     }
 
     fn zoom_by(&mut self, k: f32) {
+        if let Some((d, z)) = self.doc.as_mut().and_then(|d| d.zoom().map(|z| (d, z))) {
+            return d.set_zoom(z * k);
+        }
         let cur = self.zoom.unwrap_or(self.last_fit);
         self.zoom = Some((cur * k).clamp(0.02, 32.0));
     }
@@ -975,6 +981,7 @@ impl ImgView {
             Cmd::ZoomIn => self.zoom_by(1.25),
             Cmd::ZoomOut => self.zoom_by(0.8),
             Cmd::Fit => {
+                self.doc.iter_mut().for_each(|d| d.set_zoom(1.0));
                 self.zoom = None;
                 self.pan = Vec2::ZERO;
             }
@@ -1217,6 +1224,24 @@ impl ImgView {
             };
             tb(ui, &mut cmd, "arrow-left", Tone::Green, "", crate::i18n::t("Попередній (←, PgUp)"), false, many, Cmd::Prev);
             tb(ui, &mut cmd, "arrow-right", Tone::Green, "", crate::i18n::t("Наступний (→, PgDn, пробіл)"), false, many, Cmd::Next);
+            if let Some(z) = self.doc.as_ref().and_then(|d| d.zoom()) {
+                gap(ui);
+                tb(ui, &mut cmd, "zoom-out", Tone::Blue, "", crate::i18n::t("Зменшити (−)"), false, true, Cmd::ZoomOut);
+                tb(ui, &mut cmd, "scan", Tone::Blue, &format!("{:.0} %", z * 100.0), crate::i18n::t("За шириною вікна (0)"), z == 1.0, true, Cmd::Fit);
+                tb(ui, &mut cmd, "zoom-in", Tone::Blue, "", crate::i18n::t("Збільшити (+)"), false, true, Cmd::ZoomIn);
+                if let Some((d, (at, n))) = self.doc.as_mut().and_then(|d| d.page().map(|p| (d, p))) {
+                    gap(ui);
+                    let mut to = at + 1;
+                    let r = ui.add_enabled(n > 1, egui::DragValue::new(&mut to).range(1..=n).suffix(format!(" / {n}")));
+                    if r.on_hover_text(crate::i18n::t("Сторінка: клацніть і введіть номер (PgUp, PgDn, Home, End)")).changed() {
+                        d.go_to(to - 1);
+                    }
+                }
+                if let Some(on) = self.doc_dark() {
+                    gap(ui);
+                    tb(ui, &mut cmd, "contrast", Tone::Blue, "", crate::i18n::t("Темний документ (D)"), on, true, Cmd::Dark);
+                }
+            }
             if !doc {
                 gap(ui);
                 tb(ui, &mut cmd, "zoom-in", Tone::Blue, "", crate::i18n::t("Збільшити (+)"), false, true, Cmd::ZoomIn);
@@ -1322,6 +1347,22 @@ impl ImgView {
             let title = self.files.get(self.idx).map(|p| p.display().to_string()).unwrap_or_default();
             let hwnd = crate::system::window_by_title(&title);
             d.ui(ui, hwnd, self.rename.is_some() || self.ask.is_some(), on);
+            match d.take_instead() {
+                Some(crate::docview::Instead::Program) => out.extend(self.files.get(self.idx).cloned().map(ViewOut::OpenExternal)),
+                Some(crate::docview::Instead::Hex) => {
+                    self.hex = true;
+                    self.load_doc();
+                    return;
+                }
+                None => {}
+            }
+            // a link to another document of this folder
+            if let Some(p) = d.take_link() {
+                let same = |a: &Path| a.canonicalize().ok();
+                if let Some(i) = same(&p).and_then(|p| self.files.iter().position(|f| f.file_name() == p.file_name() && same(f).as_ref() == Some(&p))) {
+                    self.go(i);
+                }
+            }
             return;
         }
         let rect = ui.max_rect();

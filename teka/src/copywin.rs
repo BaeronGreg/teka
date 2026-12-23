@@ -112,7 +112,7 @@ impl CopyWin {
                     }
                     ui.label(RichText::new(crate::tr!("Пропущено файлів: {}", s.failed.len())).strong().size(15.0));
                 });
-                ui.add_space(6.0);
+                ui.add_space(4.0);
                 egui::Frame::new()
                     .fill(pl.list_bg)
                     .stroke(Stroke::new(1.0, pl.line))
@@ -255,7 +255,6 @@ impl CopyWin {
                     f.set_width((r.width() * frac).max(8.0));
                     ui.painter().rect_filled(f, 4.0, tint);
                 }
-                ui.add_space(2.0);
 
                 // ── from → to ──
                 let card = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
@@ -435,7 +434,6 @@ impl CopyWin {
                 }
 
                 // ── buttons ──
-                ui.add_space(2.0);
                 ui.allocate_ui_with_layout(vec2(W, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let b = crate::menuicons::gbutton(ui, if paused { "▶ Продовжити" } else { "⏸ Пауза" });
                     if ui.add(b.min_size(vec2(118.0, 26.0))).clicked() {

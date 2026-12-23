@@ -437,7 +437,7 @@ fn group_ui(ui: &mut Ui, node: &mut Node, id: &str, depth: usize, changed: &mut 
                     }
                     g => {
                         ui.horizontal(|ui| {
-                            ui.add_space(14.0);
+                            ui.add_space(8.0);
                             ui.vertical(|ui| {
                                 if group_ui(ui, g, id, depth + 1, changed) {
                                     del = Some(k);
@@ -655,7 +655,6 @@ impl FilterWin {
                         })
                         .response
                         .on_hover_text(crate::i18n::t("Мітка показується автоматично, файл не змінюється. Умови з текстом у файлі чи властивостями Windows сповільнюють відкриття тек."));
-                        ui.add_space(4.0);
                         egui::ScrollArea::vertical().id_salt("fedit").max_height(300.0).auto_shrink([false, false]).show(ui, |ui| {
                             editor(ui, &mut f.root, "lib");
                         });

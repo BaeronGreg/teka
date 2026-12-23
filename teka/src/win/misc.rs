@@ -177,6 +177,31 @@ pub fn read_shortcut(lnk: &Path) -> Option<ShortcutInfo> {
     }
 }
 
+/// `fs::rename` that never replaces: the one of Rust silently destroys a file (or an empty folder) that already has the new
+/// name (until 0.54 F2 did). Changing only the case of the name is allowed. Use it for everything the user renames.
+/// Windows itself refuses, in one step: a check of ours beforehand compared the names by other rules than the disk and left a
+/// moment in which another program could make the file.
+pub fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+    if unsafe { MoveFileExW(long(from).as_ptr(), long(to).as_ptr(), 0) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// A path for functions that take only 260 letters otherwise.
+fn long(p: &Path) -> Vec<u16> {
+    let s = p.to_string_lossy();
+    if s.chars().count() < 240 || s.starts_with("\\\\?\\") || !p.is_absolute() {
+        return wide(p);
+    }
+    let s = s.replace('/', "\\");
+    match s.strip_prefix("\\\\") {
+        Some(rest) => wide(Path::new(&format!("\\\\?\\UNC\\{rest}"))),
+        None => wide(Path::new(&format!("\\\\?\\{s}"))),
+    }
+}
+
 pub fn hard_link(existing: &Path, new: &Path) -> Result<(), String> {
     use windows_sys::Win32::Storage::FileSystem::CreateHardLinkW;
     if unsafe { CreateHardLinkW(wide(new).as_ptr(), wide(existing).as_ptr(), null()) } == 0 {

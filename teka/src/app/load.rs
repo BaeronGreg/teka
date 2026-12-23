@@ -706,7 +706,7 @@ impl App {
                             }
                             return;
                         }
-                        tab.error = Some(crate::tr!("{e} для {b}", e, b));
+                        tab.error = Some(crate::tr!("{e} для {b}", crate::i18n::t(crate::ftp::NEED_PASSWORD), b));
                         if self.dialog.is_none() {
                             self.dialog = Some(Dialog::FtpPassword { base: b.clone(), text: String::new(), save: false, first: true });
                         }

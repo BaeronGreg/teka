@@ -341,7 +341,10 @@ pub fn decode_svg(data: &[u8], max: u32) -> Result<Image, String> {
             Arc::new(db)
         })
         .clone();
-    let opt = usvg::Options { fontdb: fonts, ..Default::default() };
+    let mut opt = usvg::Options { fontdb: fonts, ..Default::default() };
+    // a drawing may name other files; one on `\\\\server` would sign in there with the account of the user. Only pictures inside
+    // the drawing itself are shown
+    opt.image_href_resolver.resolve_string = Box::new(|_, _| None);
     let tree = usvg::Tree::from_data(data, &opt).map_err(|e| format!("SVG: {e}"))?;
     let sz = tree.size();
     let (sw, sh) = (sz.width().max(1.0), sz.height().max(1.0));

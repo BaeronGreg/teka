@@ -133,7 +133,12 @@ pub fn run_verb_owned(verb: &str, file: &str, params: &str, owner: *mut c_void) 
 /// Open an address in the default browser. `egui`'s `open_url` does nothing in Teka: eframe is built without opening
 /// links (0.46.7). In the background — so that the window does not wait for the browser to start.
 pub fn open_url(url: &str) {
-    let url = url.to_string();
+    // the address may come from a document: nothing that could end it and begin another argument
+    let url: String = url.chars().filter(|c| !c.is_control()).map(|c| match c {
+        '"' => "%22".into(),
+        ' ' => "%20".into(),
+        c => c.to_string(),
+    }).collect();
     std::thread::spawn(move || {
         com_init();
         shell_execute("open", &url, None, None);

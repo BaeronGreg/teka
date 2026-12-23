@@ -90,7 +90,8 @@ pub fn prop_title(i: usize) -> &'static str {
             .join()
             .unwrap_or_default()
         });
-        if let Some(Some(n)) = names.get(i) {
+        // Ukrainian Windows calls the title of a document as Teka calls the name of a file: two columns with one title
+        if let Some(Some(n)) = names.get(i).filter(|n| **n != Some(crate::i18n::t("Назва"))) {
             return n;
         }
     }

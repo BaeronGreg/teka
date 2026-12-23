@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.53** (2026-12-23). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.54** (2026-12-23). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -11,47 +11,47 @@ Difficulty: **E** easy · **M** medium · **H** hard.
 
 | Area | What is done (version) |
 |---|---|
-| Window and navigation | two panes, side by side and one above the other (F6, Ctrl+F6 — 0.13), the folder tree (0.11), the path bar with history and the “trail” of a deeper path (0.9), favorites and the favorites bar, frequently visited folders (0.13), layouts (0.8), Explorer replacement and Win+E (0.8, modes — 0.42), animations (0.12) |
+| Window and navigation | two panes, side by side and one above the other (F6, Ctrl+F6 — 0.13), the folder tree (0.11; smooth on folders with thousands of subfolders too — 0.48.1–0.49.5), the path bar with history and the “trail” of a deeper path (0.9), favorites and the favorites bar, frequently visited folders (0.13), layouts (0.8), Explorer replacement and Win+E (0.8, modes — 0.42, the commands `open` and `explore` — 0.53), animations (0.12) |
 | Tabs | close/reopen/duplicate/pin (0.12), dragging files onto tabs (0.13), dragging tabs themselves between panes (0.14) |
-| File list | details / thumbnails / list / tiles, the thumbnail column and checkbox mode (0.14), grouping, expanding folders in the list, flat view, hover tooltips, renaming with F2 and a slow double-click (0.13) |
+| File list | details / thumbnails / list / tiles, the thumbnail column and checkbox mode (0.14), grouping, expanding folders in the list, flat view, hover tooltips, renaming with F2 and a slow double-click (0.13), dragging with the right button and a menu, dragging through Alt+Tab (0.49.3) |
 | **Columns (0.15)** | width only in the header; the header menu (quick columns, “Columns ▸” with 11 categories, “Sort by ▸” with reverse order, “Group by ▸” with group order and “expand/collapse all”); the “Folder format…” dialog; new columns: name without extension, full path, date accessed, 41 Windows properties (photo dimensions and EXIF, duration, music, documents, program versions…), CRC32/MD5/SHA-1/SHA-256 checksums — in the background, sortable |
-| Search and filters | filter, global filters (0.13), the search panel (0.14): linked to the pane, several folders, exclusions, archives, diacritics, date/time/size, presets, refining, output to a tab/pane/collection; a filter library with AND/OR conditions (0.19–0.20); Everything; a built-in file index (0.38, off by default) |
+| Search and filters | filter, global filters (0.13), the search panel (0.14): linked to the pane, several folders, exclusions, archives, diacritics, date/time/size, presets, refining, output to a tab/pane/collection; a filter library with AND/OR conditions (0.19–0.20); names from the index of a running Everything without es.exe (0.49.3); a built-in file index (0.38, off by default) |
 | Operations | own copy engine with progress, pause and a replace dialog (0.12), queue and log, Ctrl+Z, copying with a filter (0.14), batch rename, links, attributes and dates, splitting/joining |
-| Archives and network | ZIP built in, 7z/RAR/ISO… through 7-Zip/NanaZip, photos in archives without extracting; FTP and SFTP with an address book and resuming (0.27), mapping network drives (0.48), WebDAV and Nextcloud (0.35–0.36), Google Drive, OneDrive, Dropbox (0.37) |
-| Viewers | a separate photo window (zoom, rotation, slideshow, wallpaper, GIF, SVG), Office/PDF/Markdown documents through Windows preview handlers, text and code; the viewer opens on the monitor used last, JPEG XL, raw photos and a dozen rarer formats (0.51) |
+| Archives and network | ZIP, RAR, 7z, TAR, GZ and CAB without other programs (0.46), much faster (0.50), ISO and rare formats through 7-Zip/NanaZip, photos in archives without extracting; FTP and SFTP with an address book and resuming (0.27), mapping network drives (0.48), WebDAV and Nextcloud (0.35–0.36), Google Drive, OneDrive, Dropbox (0.37), exporting Google documents (0.44.19) |
+| Viewers | a separate photo window (zoom, rotation, slideshow, wallpaper, GIF, SVG), PDF, Word, Excel, PowerPoint and Markdown documents without other programs (0.54), others through Windows preview handlers, text and code; the viewer opens on the monitor used last, JPEG XL, raw photos and a dozen rarer formats (0.51), dark documents (0.50.1), a right-click menu on photos (0.53) |
 | Tools | folder synchronization, duplicates, labels, collections, metadata (reading and writing), image conversion, file type summary, CSV export |
-| Settings | a window with categories and search, themes and accent color, keyboard shortcuts, toolbar button order (0.14), custom toolbars and menus (0.29), editing the built-in and context menus (0.30–0.35), file types (0.27), settings backups (0.23), dark Windows menus |
+| Settings | a window with categories and search, themes and accent color, a black (OLED) theme (0.48.1), an editor for custom themes, background photos of panes and a theme from one colour (0.49–0.49.2), keyboard shortcuts, toolbar button order (0.14), custom toolbars and menus (0.29), editing the built-in and context menus (0.30–0.35), file types (0.27), settings backups (0.23), dark Windows menus |
 | Scripts and extensions | custom buttons and scripts (`@if`, `@foreach`, expressions), the Rhai language and events (0.30–0.33), custom columns with expressions (0.28), PSD/TGA decoders and external decoders (0.30–0.31); commands for other programs and an MCP server for AI assistants (0.51), which may also change files with the user's consent (0.52) |
-| Window and system | several windows (0.28), background mode with a tray icon, autostart, double-click on the desktop (0.26), Lucide icons everywhere (0.37.2–0.39), updates from GitHub (0.39), an installer and uninstalling through Installed apps (0.40), six interface languages (0.42); translations made by users (0.52) |
+| Window and system | several windows (0.28), background mode with a tray icon, autostart, double-click on the desktop (0.26), Lucide icons everywhere (0.37.2–0.39), updates from GitHub (0.39), an installer and uninstalling through Installed apps (0.40), “Compatible window output” against flickering (0.49.4; confirmed to help on an RTX 4060) |
+| Languages and documentation | six interface languages: Ukrainian, English, Polish, German, Spanish, French (0.42), names of property columns from Windows (0.43), language choice in the installer (0.44.19), users' own translations as files (0.52); documentation in Ukrainian and English (0.42), a screenshot and animations of two panes, search and the viewer in the README (0.42–0.43) |
 
 ---
 
 ## 2. What lies ahead
 
-Everything from the original plan (columns, filters, synchronization, duplicates, labels, viewer, menu customization, scripts, several windows) is done — details in the History below. What is left:
+The original plan is done; what has been done is in section 1 and in the History below. What is left:
 
 | What | Difficulty | Note |
 |---|---|---|
-| ✅ 0.49.4 **“Compatible window output”** — the finished frame goes to the window through GDI instead of the OpenGL driver (a setting, off by default) | H | A user reported the window flickering while the mouse moves (RTX 4060, 165 Hz). An assumption, not confirmed yet: the driver turns on G-SYNC for the window. First a test build: measure the load (4K included) and check the flicker on that user's PC; also check the ghosting while resizing. Needs our own change in `eframe` (frame output — `glow_integration.rs`) |
-| ✅ 0.48.1 **Black (OLED) theme** — issue #10 | E | ✅ 0.49 editor for custom themes (`Pal` colors, saving to a file); 0.49.1 panel background photos; 0.49.2 theme from one colour |
-| ✅ 0.49.3 **Right-button dragging with a menu; Alt+Tab while dragging** — issues #12, #11 | M | `shellmenu::drop_menu`, `App::drag_out` |
-| ✅ 0.49.3 **Everything without es.exe** (issue #10) — names from the index of a running Everything | M | `everything.rs`, `search::take_candidates` |
-| ✅ 0.48.1 **Smooth tree on big branches** — the tree only processes the rows in view (a folder with 2000 subfolders: frame 88 → 14 ms in debug) | M | Left, if ever needed: a flat list of visible rows instead of nested nodes ✅ 0.49.5: rows out of view are one block (3000 subfolders: frame 4.0 → 1.4 ms), the tree moves sideways to a deep folder by itself. |
-| **Interface languages** — English, Polish, German, Spanish, French ✅ 0.42; property column names from Windows ✅ 0.43; language choice in the installer window and the window title ✅ 0.44.19; users' own translations as files ✅ 0.52; left: proofreading by native speakers, right-to-left languages | M | A new language — see STRUCTURE.en.md “A new language” |
-| **English documentation** ✅ 0.42: README, CHANGELOG, DOCS.en.md, STRUCTURE.en.md, ROADMAP.en.md; left — keeping both languages up to date after every version | E | Ukrainian is the primary language; update the English files together with it |
-| **A GitHub page with Teka screenshots and GIFs**: the main screenshot in the README ✅ 0.42, animations of two panes, search and the viewer ✅ 0.43 (`docs/*.gif`); optionally left: properties and the context menu — they show programs installed on the PC, so record them only on a clean system | M | Record only in a test environment: a debug build with its own `teka.json`, a folder with made-up files; no user names in paths, no real drives, folders, network addresses, cloud accounts, mail or tabs of other programs; review every frame before publishing and strip image metadata |
+| Languages: proofreading by native speakers; right-to-left languages | M | A new language — see STRUCTURE.en.md “A new language” |
+| Excel files in Teka’s own view: charts on a sheet, colour scales (conditional formatting), turned text | M | Charts are already drawn for PowerPoint |
+| Viewing old Office files without other programs: `.xls`, then `.doc` and `.ppt` | L | After Teka’s own view of PDF, `.docx`, `.xlsx` and `.pptx`: the drawing is shared with it, what is left is reading the binary formats. Their description is public (Microsoft Open Specifications) |
+| Settings backups: encryption with a password | M | Backups hold server addresses and paths of folders. Without the password a backup cannot be restored: say so before making one |
+| Secure erase of files (overwriting before deleting) | M | On an SSD overwriting does not guarantee that the data is gone: say so in the dialog. A confirmation of its own, no undo |
+| Wiping the free space of a drive | M | A long operation: in the queue, with progress and a stop, temporary files removed however it ends; the same warning for SSDs |
 | Installer: installing “for all users” (an HKLM entry, shared shortcuts) | M | Now the program entry and shortcuts are for the user who installed it |
-| Cloud: testing with the real services | M | Google Drive is checked against the real service; OneDrive and Dropbox only on a mock server: they need client IDs |
-| Cloud: exporting Google documents ✅ 0.44.19 (checked on a mock server); left: Google shared drives, SharePoint | M | Optional |
+| Cloud: testing OneDrive and Dropbox with the real services | M | Only on a mock server so far: they need client IDs from the owner. Google Drive is checked, except exporting Google documents: that too was only tried on a mock server |
+| Cloud: Google shared drives, SharePoint | M | Optional |
+| README: animations of the properties and the context menu | M | Optional. They show programs installed on the PC, so record them only on a clean system with made-up files: no user names, real drives, folders, addresses or accounts; review every frame and strip the metadata |
+
+Always: after every version update the documentation in both languages (Ukrainian is the primary one).
 
 Limitation: of the cloud services, only Google Drive, OneDrive, Dropbox and Nextcloud are supported (the owner's decision).
-
-### Not planned (for now)
-Secure erase and wiping free space, password-encrypted backups (if needed).
 
 ---
 
 ## History of completed plans
+- 0.54: room in the menu bar, drive buttons, documents checked against the program.
 - 0.53: a menu of the right mouse button in the photo viewer; Explorer replacement for the commands `open` and `explore`.
 - 0.52: assistants may change files if the user allows it (`change.rs`, `app/asks.rs`); translations made by users (`langfiles.rs`); keys beside the synchronization window, image conversion, an MCP server in debug builds for testing.
 - 0.52.1: the installer and the first start offer compatible window output; buttons below the list of keys; the tree does not fly past the open folder; consoles open in network folders.

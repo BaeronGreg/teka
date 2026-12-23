@@ -133,7 +133,7 @@ pub enum Outcome {
 
 /// Height of the list of names: lower in a low window, or the title and the buttons would be off the screen.
 fn list_h(ui: &Ui) -> f32 {
-    (ui.ctx().content_rect().height() - 540.0).clamp(90.0, 300.0)
+    (ui.ctx().content_rect().height() - 700.0).clamp(90.0, 300.0)
 }
 
 const HELP: &str = "* і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки";
@@ -355,7 +355,6 @@ impl BatchRename {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add_space(6.0);
                         let ok = errors == 0 && renames > 0;
                         if ui.add_enabled(ok, btn(t("Застосувати"))).on_hover_text(t("Перейменувати й лишити вікно відкритим")).clicked() {
                             out = Some(Outcome::Apply { plan: self.plan(), close: false });
@@ -406,14 +405,13 @@ impl BatchRename {
         }
         // the search is at the top, under “Save set…”: at the bottom under the list it “hung” in the middle of the
         // panel
-        ui.add_space(4.0);
         ui.add(TextEdit::singleline(&mut self.filter).hint_text(t("Шукати набір")).desired_width(190.0));
-        ui.add_space(4.0);
         let f = self.filter.to_lowercase();
         let mut load = None;
         let mut del = None;
         let all: Vec<(Option<usize>, Preset)> = builtins().into_iter().map(|x| (None, x)).chain(self.presets.iter().cloned().enumerate().map(|(i, x)| (Some(i), x))).collect();
         ScrollArea::vertical().id_salt("rn-presets").max_height(list_h(ui) + 130.0).min_scrolled_height(list_h(ui) + 130.0).auto_shrink([false, false]).show(ui, |ui| {
+            crate::app::close_lines(ui);
             for (own, pr) in all {
                 let shown = if own.is_some() { pr.name.clone() } else { t(&pr.name).to_string() };
                 if !f.is_empty() && !shown.to_lowercase().contains(&f) {
@@ -450,7 +448,7 @@ impl BatchRename {
         let t = crate::i18n::t;
         let pal = crate::theme::pal();
         let p = &mut self.p;
-        egui::Grid::new("rn-main").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        egui::Grid::new("rn-main").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
             ui.label(t("Режим:"));
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("rn-mode").width(220.0).selected_text(t(MODES[(p.mode as usize).min(2)])).show_ui(ui, |ui| {
@@ -468,14 +466,14 @@ impl BatchRename {
                 1 => "Знайти:",
                 _ => "Вираз:",
             }));
-            ui.add(TextEdit::singleline(&mut p.old).desired_width(540.0).hint_text(match p.mode {
+            ui.add(TextEdit::singleline(&mut p.old).desired_width(600.0).hint_text(match p.mode {
                 0 => "*",
                 1 => t("текст"),
                 _ => "(\\d+)",
             }));
             ui.end_row();
             ui.label(t(if p.mode == 0 { "Нова назва:" } else { "Замінити на:" }));
-            let r = ui.add(TextEdit::singleline(&mut p.new).desired_width(540.0).hint_text(if p.mode == 2 { "\\1" } else { "" }));
+            let r = ui.add(TextEdit::singleline(&mut p.new).desired_width(600.0).hint_text(if p.mode == 2 { "\\1" } else { "" }));
             if std::mem::take(&mut self.focus) {
                 r.request_focus();
             }
@@ -494,9 +492,8 @@ impl BatchRename {
             });
             ui.end_row();
         });
-        ui.add_space(4.0);
         ui.label(RichText::new(t("Дії")).strong().color(pal.accent));
-        egui::Grid::new("rn-actions").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        egui::Grid::new("rn-actions").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
             ui.checkbox(&mut p.cap_on, t("Регістр:"));
             ui.add_enabled_ui(p.cap_on, |ui| {
                 egui::ComboBox::from_id_salt("rn-cap").width(220.0).selected_text(t(CAPS[(p.cap as usize).min(3)].1)).show_ui(ui, |ui| {
@@ -517,22 +514,21 @@ impl BatchRename {
             });
             ui.end_row();
         });
-        ui.add_space(4.0);
         ui.label(RichText::new(t("Параметри")).strong().color(pal.accent));
         ui.columns(2, |c| {
+            c.iter_mut().for_each(crate::app::close_lines);
             c[0].checkbox(&mut p.always, t("Застосовувати дії й без збігу з назвою"));
             c[0].checkbox(&mut p.auto_number, t("Нумерувати однакові нові назви"));
             c[0].checkbox(&mut p.hide_same, t("Ховати незмінні в переліку"));
             c[1].checkbox(&mut p.subfolders, t("Перейменувати й файли в підтеках"));
             c[1].add_enabled_ui(p.subfolders, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add_space(18.0);
+                    ui.add_space(16.0);
                     ui.checkbox(&mut p.folders_too, t("і самі теки"));
                 });
             });
             c[1].checkbox(&mut p.as_one, t("Однакові назви з різним розширенням — як одна"));
         });
-        ui.add_space(4.0);
     }
 
     /// Preview: checkbox, current and new name.
@@ -548,6 +544,7 @@ impl BatchRename {
             ui.set_width(w - 14.0);
             let col = ((w - 70.0) / 2.0).max(120.0);
             ui.horizontal(|ui| {
+                crate::app::close_lines(ui);
                 let mut a = all_on;
                 if ui.checkbox(&mut a, "").changed() {
                     toggle_all = Some(a);
@@ -557,6 +554,7 @@ impl BatchRename {
             });
             ui.separator();
             ScrollArea::vertical().id_salt("rn-rows").max_height(list_h(ui)).min_scrolled_height(list_h(ui)).auto_shrink([false, false]).show(ui, |ui| {
+                crate::app::close_lines(ui);
                 for r in &self.rows {
                     if hide && r.on && matches!(r.new, Ok(None)) {
                         continue;
@@ -812,21 +810,37 @@ pub fn execute(plan: &[(PathBuf, PathBuf)]) -> Result<Vec<(PathBuf, PathBuf)>, S
     let need_tmp = plan.iter().any(|(_, t)| sources.contains(&t.to_string_lossy().to_lowercase()));
     let mut done = Vec::new();
     let err = |e: std::io::Error, f: &PathBuf, n: usize| crate::tr!("Не вдалося перейменувати «{}»: {} (виконано {n})", fname(f), crate::model::io_err(&e), n);
+    // (temporary name, old name, new name) → the old names again
+    let back = |v: &[(PathBuf, PathBuf, PathBuf)]| v.iter().rev().for_each(|(tmp, from, _)| drop(crate::win::rename_new(tmp, from)));
     if need_tmp {
         let pid = std::process::id();
         let mut staged = Vec::new();
         for (i, (from, to)) in plan.iter().enumerate() {
             let tmp = from.with_file_name(format!("~teka{pid}_{i}.tmp"));
-            std::fs::rename(from, &tmp).map_err(|e| err(e, from, done.len()))?;
+            if let Err(e) = crate::win::rename_new(from, &tmp) {
+                back(&staged);
+                return Err(err(e, from, 0));
+            }
             staged.push((tmp, from.clone(), to.clone()));
         }
-        for (tmp, from, to) in staged {
-            std::fs::rename(&tmp, &to).map_err(|e| err(e, &from, done.len()))?;
-            done.push((to, from));
+        for (k, (tmp, from, to)) in staged.iter().enumerate() {
+            if let Err(e) = crate::win::rename_new(tmp, to) {
+                // all or nothing: what is renamed already may stand on the old name of another file, so first back to the
+                // temporary names, then to the old ones; no file may be left with a temporary name
+                staged[..k].iter().rev().for_each(|(tmp, _, to)| drop(crate::win::rename_new(to, tmp)));
+                back(&staged);
+                let left: Vec<String> = staged.iter().filter(|(tmp, ..)| tmp.exists()).map(|(tmp, from, _)| format!("{} = {}", fname(from), fname(tmp))).collect();
+                let mut text = err(e, from, 0);
+                if !left.is_empty() {
+                    text.push_str(&format!("; {}", left.join(", ")));
+                }
+                return Err(text);
+            }
+            done.push((to.clone(), from.clone()));
         }
     } else {
         for (from, to) in plan {
-            std::fs::rename(from, to).map_err(|e| err(e, from, done.len()))?;
+            crate::win::rename_new(from, to).map_err(|e| err(e, from, done.len()))?;
             done.push((to.clone(), from.clone()));
         }
     }
@@ -836,6 +850,33 @@ pub fn execute(plan: &[(PathBuf, PathBuf)]) -> Result<Vec<(PathBuf, PathBuf)>, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A taken name never destroys the other file; a failure in the middle leaves no temporary names (0.54).
+    #[test]
+    fn nothing_is_replaced() {
+        let d = std::env::temp_dir().join(format!("teka-norepl-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("dir")).unwrap();
+        let p = |n: &str| d.join(n);
+        for n in ["a", "b", "c", "x"] {
+            std::fs::write(p(n), n).unwrap();
+        }
+        assert!(crate::win::rename_new(&p("a"), &p("b")).is_err() && std::fs::read_to_string(p("b")).unwrap() == "b");
+        std::fs::create_dir(p("empty")).unwrap();
+        assert!(crate::win::rename_new(&p("dir"), &p("empty")).is_err() && p("dir").is_dir());
+        crate::win::rename_new(&p("a"), &p("A")).unwrap();
+        crate::win::rename_new(&p("A"), &p("a")).unwrap();
+        assert!(execute(&[(p("a"), p("b"))]).is_err());
+        // a and b change places, c would replace x
+        assert!(execute(&[(p("a"), p("b")), (p("b"), p("a")), (p("c"), p("x"))]).is_err());
+        // the first is renamed to the old name of the second, and the second fails
+        assert!(execute(&[(p("a"), p("b")), (p("b"), p("x"))]).is_err());
+        assert_eq!(["a", "b"].map(|n| std::fs::read_to_string(p(n)).unwrap()), ["a", "b"]);
+        let mut names: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, ["a", "b", "c", "dir", "empty", "x"]);
+        assert_eq!(std::fs::read_to_string(p("x")).unwrap(), "x");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn swap_names_and_rules() {

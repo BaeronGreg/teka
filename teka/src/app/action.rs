@@ -255,6 +255,10 @@ pub enum ConfirmThen {
     EmptyBin,
     /// Copying or moving that was asked about (`NavPrefs::confirm_ops`).
     Op(FileOp, Vec<PathBuf>, PathBuf),
+    /// Copying from an archive, from or to a server over files that already have these names.
+    Replace(FileOp, Vec<PathBuf>, PathBuf),
+    /// The same for a whole archive into the other pane.
+    ReplaceAll(PathBuf, PathBuf),
 }
 
 pub enum Dialog {

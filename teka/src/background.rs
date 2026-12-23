@@ -697,11 +697,11 @@ impl Welcome {
             .show(ctx, |ui| {
                 crate::app::dialog_style(ui);
                 ui.label(crate::i18n::t("Кілька налаштувань інтеграції з Windows. Їх можна змінити будь-коли: Налаштування → Система → Windows і фоновий режим."));
-                ui.add_space(10.0);
+                ui.add_space(8.0);
                 let item = |ui: &mut egui::Ui, v: &mut bool, title: &str, hint: &str| {
                     ui.checkbox(v, RichText::new(title).strong());
                     ui.indent(title, |ui| ui.label(RichText::new(hint).small().color(dim)));
-                    ui.add_space(6.0);
+                    ui.add_space(4.0);
                 };
                 item(ui, &mut self.explorer, crate::i18n::t("Заміна Провідника"), crate::i18n::t("Теки й диски (подвійним кліком, з меню «Пуск») і Win+E відкриватимуться в «Теці». Лише для вашого користувача, вимикається повністю."));
                 item(ui, &mut self.autostart, crate::i18n::t("Запускати разом з Windows"), crate::i18n::t("«Тека» стартує схованою: значок у треї, вікно відкривається миттєво. Закриття вікна лише ховає його (вийти — правий клік по значку → «Вийти»)."));
@@ -712,9 +712,7 @@ impl Welcome {
                     item(ui, &mut self.gdi_output, crate::i18n::t("Вікно мерехтить чи блимає? Увімкнути сумісний вивід вікна"), crate::i18n::t("Ставте галочку, лише якщо бачите мерехтіння. Після «Готово» «Тека» перезапуститься."));
                 }
                 ui.separator();
-                ui.add_space(4.0);
                 ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().button_padding = egui::vec2(16.0, 6.0);
                     done = ui.add(crate::app::main_button(crate::i18n::t("  Готово  "))).clicked();
                 });
             });

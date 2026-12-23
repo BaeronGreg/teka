@@ -224,6 +224,7 @@ impl App {
             let mut themed = self.parked.as_ref().is_some_and(|w| w.title_themed);
             let closing = ctx.show_viewport_immediate(vid, builder, |root, _| {
                 let vctx = root.ctx().clone();
+                note_popups(&vctx);
                 // only a new title: every command asks for another frame (see imgview.rs)
                 let id = egui::Id::unique(("win-title", vctx.viewport_id()));
                 if vctx.data(|d| d.get_temp::<String>(id)).as_deref() != Some(title.as_str()) {

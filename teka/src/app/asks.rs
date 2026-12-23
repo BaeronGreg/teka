@@ -70,14 +70,11 @@ impl App {
         egui::Window::new(t("Помічник просить дозволу")).id(egui::Id::unique("assistant-ask")).collapsible(false).resizable(false).order(egui::Order::Foreground).anchor(Align2::CENTER_CENTER, [0.0, -40.0]).show(ctx, |ui| {
             dialog_style(ui);
             ui.set_width(520.0);
-            ui.spacing_mut().button_padding = vec2(14.0, 5.0);
-            ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let (icon, tone) = if danger { ("triangle-alert", crate::menuicons::Tone::Red) } else { ("circle-help", crate::menuicons::Tone::Blue) };
                 if let Some(t) = crate::menuicons::icon(ui.ctx(), icon, tone) {
                     ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(28.0, 28.0))));
                 }
-                ui.add_space(4.0);
                 let what = match &a.change {
                     Change::MakeDir(_) => t("Створити теку").to_string(),
                     Change::Rename(..) => t("Перейменувати").to_string(),
@@ -90,7 +87,7 @@ impl App {
                     ui.weak(crate::tr!("Запит від: {who}", shown(&a.who)));
                 });
             });
-            ui.add_space(6.0);
+            ui.add_space(4.0);
             let line = |ui: &mut egui::Ui, s: String| ui.add(egui::Label::new(RichText::new(shown(&s)).monospace().size(12.5)).wrap());
             let (paths, to): (&[PathBuf], Option<String>) = match &a.change {
                 Change::MakeDir(p) => (std::slice::from_ref(p), None),
@@ -105,7 +102,6 @@ impl App {
                 }
             });
             if let Some(d) = to {
-                ui.add_space(4.0);
                 ui.label(if matches!(a.change, Change::Rename(..)) { t("Нова назва:") } else { t("Куди:") });
                 line(ui, d);
             }
@@ -150,7 +146,7 @@ impl App {
                 p.display().to_string(),
                 Box::new(move || {
                     let new = p.with_file_name(&n);
-                    std::fs::rename(&p, &new).map(|_| Some(Undo::Rename(vec![(new, p)]))).map_err(|e| io_err(&e))
+                    win::rename_new(&p, &new).map(|_| Some(Undo::Rename(vec![(new, p)]))).map_err(|e| io_err(&e))
                 }),
             ),
             Change::Copy(v, d) => (crate::tr!("Помічник: копіювання {} → «{}»", what(&v), name(&d)), crate::jobs::detail(&v, Some(&d)), Box::new(copy_job(v, d))),

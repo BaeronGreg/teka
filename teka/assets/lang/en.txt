@@ -1009,8 +1009,6 @@ uk: Спершу вкажіть ідентифікатор клієнта.
 en: Enter the client ID first.
 uk:    Підключитися   
 en:    Connect
-uk: Пароль передається відкрито лише в режимі HTTP.
-en: The password is sent in clear text only in HTTP mode.
 uk: Тека «/remote.php/dav/files/ім'я» і HTTPS (для облікового запису з двофакторним входом — пароль застосунку)
 en: Folder “/remote.php/dav/files/name” and HTTPS (for an account with two-factor sign-in use an app password)
 uk: Сервер:
@@ -2747,12 +2745,8 @@ uk: power виділення кнопки дисків прапорці підк
 en: power selection drive buttons checkboxes tips slow click rename global filters hide context menu right click icon click open expand this pc drives percent
 uk: Мітки
 en: Labels
-uk: мітка мітки колір назви кружечок фільтр
-en: label labels color name dot filter
-uk: Визначення міток
-en: Label definitions
-uk: мітка мітки назва колір свої власні визначення
-en: label labels name color custom own definitions
+uk: мітка мітки колір назва назви кружечок фільтр свої власні визначення
+en: label labels color name dot filter custom own definitions
 uk: розмір розміри тек обчислювати автоматично мережа флешка
 en: size folder sizes calculate automatically network usb drive
 uk: Типи файлів
@@ -2993,8 +2987,6 @@ uk: Зберігати мітку й у самому файлі (потік NTFS
 en: Also store the label in the file itself (NTFS stream) — it is not lost when other programs rename or move the file
 uk: Лише на дисках NTFS; час зміни файлу не змінюється. Без цього мітки пам'ятаються лише за шляхом у teka.json.
 en: NTFS drives only; the file’s modification time does not change. Without this, labels are remembered only by path in teka.json.
-uk: Назви й кольори міток змінюються на сторінці «Визначення міток».
-en: Label names and colors are changed on the “Label definitions” page.
 uk: Мітка ставиться правим кліком → «Мітка» або в меню «Інструменти». Щоб мітити файли автоматично за умовами — Інструменти → Бібліотека фільтрів → «Мітити файли, що підходять».
 en: A label is set with right-click → “Label” or in the Tools menu. To label files automatically by conditions — Tools → Filter library → “Label matching files”.
 uk: Розгортати в дереві шлях до теки активної панелі й прокручувати до неї
@@ -3709,10 +3701,6 @@ uk: Тека, яку відкривати в Провіднику
 en: Folder to open in File Explorer
 uk: Не вдалося перехопити Win+E: {}
 en: Could not intercept Win+E: {}
-uk: тримати
-en: keep
-uk: останніх
-en: latest
 uk: Відновити налаштування з копії
 en: Restore settings from a backup
 uk: Налаштування «Теки» (*.json)
@@ -3871,10 +3859,6 @@ uk: Таблиці Excel
 en: Excel spreadsheets
 uk: Презентації PowerPoint
 en: PowerPoint presentations
-uk: Інші (через обробники перегляду Windows)
-en: Other (via Windows preview handlers)
-uk: Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):
-en: Open in Teka (untick to use the Windows program, e.g. Microsoft Office):
 uk: Свої розширення
 en: Your own extensions
 uk: Завжди в «Теці»:
@@ -4048,8 +4032,6 @@ uk: Відміна пакетного перейменування: {what}
 en: Undo batch rename: {what}
 uk: Змінити підключення
 en: Edit connection
-uk: Порожній пароль — лишити збережений.
-en: Empty password — keep the saved one.
 uk: Підключення збережено
 en: Connection saved
 uk: «0001» — почати з 1 і писати 4 цифри
@@ -4308,8 +4290,6 @@ uk: Питати перед переміщенням
 en: Ask before moving
 uk: Питати перед копіюванням і переміщенням
 en: Ask before copying and moving
-uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
-en: Applies to buttons, menus, Ctrl+V and drag and drop. Unpacking from an archive and transfers to a server don't ask.
 uk: Закрити вкладку (Ctrl+W)
 en: Close tab (Ctrl+W)
 uk: Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)
@@ -5014,3 +4994,72 @@ en: Size and days must be numbers
 
 uk: Вийде понад 999 частин — збільште розмір
 en: That makes more than 999 parts — choose a bigger size
+
+uk: Захищене з'єднання (HTTPS)
+en: Secure connection (HTTPS)
+
+uk: Без HTTPS пароль іде мережею відкрито.
+en: Without HTTPS the password travels over the network in clear text.
+
+uk: порожній — лишити збережений
+en: empty — keep the saved one
+
+uk: У теці «{}» вже є {what}. Замінити?
+en: The folder “{}” already has {what}. Replace?
+
+uk: Як часто
+en: How often
+
+uk: Скільки копій тримати
+en: Backups to keep
+
+uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер питають, лише коли там уже є такі файли.
+en: Applies to buttons, menus, Ctrl+V and dragging. Extracting from an archive and copying to a server ask only if such files are already there.
+uk: Картинки з інтернету «Тека» не завантажує: сайт дізнався б, що ви відкрили цей файл.
+en: Teka does not load pictures from the internet: the site would learn that you opened this file.
+uk: Картинки немає поруч із файлом.
+en: The picture is not next to the file.
+uk: У Windows немає переглядача для цього типу файлів.
+en: Windows has no preview for this type of file.
+uk: Він з'являється разом із програмою, що відкриває такі файли, напр. Microsoft Office.
+en: It comes with a program that opens such files, e.g. Microsoft Office.
+uk: Відкрити звичайною програмою
+en: Open with the usual program
+uk: Показати байти файлу
+en: Show the bytes of the file
+uk: «Тека»
+en: Teka
+uk: переглядач іншої програми
+en: another program's preview
+uk: окрема програма Windows
+en: a separate Windows program
+uk: Переглядач іншої програми показує документ точніше, але з'являється лише разом із нею (Microsoft Office, PowerToys). Немає його — показує «Тека», а чого не вміє, відкриває окрема програма.
+en: Another program's preview shows a document more exactly, but it comes only with that program (Microsoft Office, PowerToys). Without it Teka shows the document, and what Teka cannot show opens in a separate program.
+uk: Файл захищено паролем.
+en: The file is protected with a password.
+uk: Файл завеликий для перегляду.
+en: The file is too big to show.
+uk: Файл пошкоджено — показати його не вдалося.
+en: The file is damaged and could not be shown.
+uk: За шириною вікна (0)
+en: Fit to width (0)
+uk: Сторінка: клацніть і введіть номер (PgUp, PgDn, Home, End)
+en: Page: click and type a number (PgUp, PgDn, Home, End)
+uk: Темний документ (D)
+en: Dark document (D)
+uk: Виноски
+en: Footnotes
+uk: Діаграма
+en: Chart
+uk: Схема
+en: Diagram
+uk: Документ завеликий: показано лише початок
+en: The document is too big: only its beginning is shown
+uk: Порожній аркуш
+en: Empty sheet
+uk: На цьому аркуші лише діаграма
+en: This sheet has only a chart
+uk: Теку «{}» на сервері не відкрито, тож невідомо, чи є в ній файли з такими назвами. Якщо є, їх буде замінено. Копіювати?
+en: The folder “{}” on the server is not open, so it is not known whether it has files with these names. If it does, they will be replaced. Copy?
+uk: Інші
+en: Other

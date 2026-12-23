@@ -458,6 +458,10 @@ impl SortKey {
         }
     }
     pub fn width(self) -> f32 {
+        // enough for the title in the language in use, but a long one does not make a wide column
+        self.data_width().max((self.title().chars().count() as f32 * 7.4 + 22.0).min(150.0))
+    }
+    fn data_width(self) -> f32 {
         match self {
             SortKey::SizeOnDisk => 100.0,
             SortKey::DirCount => 130.0,

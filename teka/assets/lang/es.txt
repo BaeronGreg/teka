@@ -1009,8 +1009,6 @@ uk: Спершу вкажіть ідентифікатор клієнта.
 es: Introduzca primero el ID de cliente.
 uk:    Підключитися   
 es:    Conectar
-uk: Пароль передається відкрито лише в режимі HTTP.
-es: La contraseña se envía en texto plano solo en modo HTTP.
 uk: Тека «/remote.php/dav/files/ім'я» і HTTPS (для облікового запису з двофакторним входом — пароль застосунку)
 es: Carpeta «/remote.php/dav/files/nombre» y HTTPS (para una cuenta con verificación en dos pasos use una contraseña de aplicación)
 uk: Сервер:
@@ -2747,12 +2745,8 @@ uk: power виділення кнопки дисків прапорці підк
 es: power selección botones de unidades casillas sugerencias clic lento cambiar nombre filtros globales ocultar menú contextual clic derecho icono clic abrir expandir este equipo unidades porcentaje
 uk: Мітки
 es: Etiquetas
-uk: мітка мітки колір назви кружечок фільтр
-es: etiqueta etiquetas color nombre punto filtro
-uk: Визначення міток
-es: Definiciones de etiquetas
-uk: мітка мітки назва колір свої власні визначення
-es: etiqueta etiquetas nombre color propias definiciones
+uk: мітка мітки колір назва назви кружечок фільтр свої власні визначення
+es: etiqueta etiquetas color nombre punto filtro propias definiciones
 uk: розмір розміри тек обчислювати автоматично мережа флешка
 es: tamaño tamaños de carpetas calcular automáticamente red usb unidad
 uk: Типи файлів
@@ -2993,8 +2987,6 @@ uk: Зберігати мітку й у самому файлі (потік NTFS
 es: Guardar la etiqueta también en el propio archivo (flujo NTFS): no se pierde cuando otros programas cambian el nombre o mueven el archivo
 uk: Лише на дисках NTFS; час зміни файлу не змінюється. Без цього мітки пам'ятаються лише за шляхом у teka.json.
 es: Solo unidades NTFS; la fecha de modificación del archivo no cambia. Sin esto, las etiquetas solo se recuerdan por la ruta en teka.json.
-uk: Назви й кольори міток змінюються на сторінці «Визначення міток».
-es: Los nombres y colores de las etiquetas se cambian en la página «Definiciones de etiquetas».
 uk: Мітка ставиться правим кліком → «Мітка» або в меню «Інструменти». Щоб мітити файли автоматично за умовами — Інструменти → Бібліотека фільтрів → «Мітити файли, що підходять».
 es: La etiqueta se pone con clic derecho → «Etiqueta» o en el menú Herramientas. Para etiquetar archivos automáticamente por condiciones: Herramientas → Biblioteca de filtros → «Etiquetar los archivos coincidentes».
 uk: Розгортати в дереві шлях до теки активної панелі й прокручувати до неї
@@ -3709,10 +3701,6 @@ uk: Тека, яку відкривати в Провіднику
 es: Carpeta que se abrirá en el Explorador de archivos
 uk: Не вдалося перехопити Win+E: {}
 es: No se pudo interceptar Win+E: {}
-uk: тримати
-es: conservar
-uk: останніх
-es: últimas
 uk: Відновити налаштування з копії
 es: Restaurar la configuración desde una copia
 uk: Налаштування «Теки» (*.json)
@@ -3871,10 +3859,6 @@ uk: Таблиці Excel
 es: Hojas de Excel
 uk: Презентації PowerPoint
 es: Presentaciones de PowerPoint
-uk: Інші (через обробники перегляду Windows)
-es: Otros (con los controladores de vista previa de Windows)
-uk: Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):
-es: Abrir en Teka (desmarcar: con el programa de Windows, p. ej. Microsoft Office):
 uk: Свої розширення
 es: Extensiones propias
 uk: Завжди в «Теці»:
@@ -4048,8 +4032,6 @@ uk: Відміна пакетного перейменування: {what}
 es: Deshacer cambio de nombre por lotes: {what}
 uk: Змінити підключення
 es: Editar conexión
-uk: Порожній пароль — лишити збережений.
-es: Contraseña vacía: se mantiene la guardada.
 uk: Підключення збережено
 es: Conexión guardada
 uk: «0001» — почати з 1 і писати 4 цифри
@@ -4261,9 +4243,9 @@ es: No se copió todo
 uk: Пропущено файлів: {}
 es: Archivos omitidos: {}
 uk: Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».
-es: Corrige la causa (cierra el programa que bloquea el archivo, libera espacio, conecta la unidad) y pulsa «Reintentar».
+es: Corrija la causa (cierre el programa que bloquea el archivo, libere espacio, conecte la unidad) y pulse «Reintentar».
 uk: Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.
-es: Libera espacio y pulsa «Comprobar de nuevo». Los archivos que se sustituirán también liberan algo de espacio.
+es: Libere espacio y pulse «Comprobar de nuevo». Los archivos que se sustituirán también liberan algo de espacio.
 uk: Копіювати все одно
 es: Copiar de todos modos
 uk: Не вдалося перемістити
@@ -4308,8 +4290,6 @@ uk: Питати перед переміщенням
 es: Preguntar antes de mover
 uk: Питати перед копіюванням і переміщенням
 es: Preguntar antes de copiar y mover
-uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
-es: Se aplica a botones, menús, Ctrl+V y arrastrar y soltar. Extraer de un archivo comprimido y las transferencias a un servidor no preguntan.
 uk: Закрити вкладку (Ctrl+W)
 es: Cerrar la pestaña (Ctrl+W)
 uk: Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)
@@ -5014,3 +4994,72 @@ es: El tamaño y los días deben ser números
 
 uk: Вийде понад 999 частин — збільште розмір
 es: Saldrían más de 999 partes: elija un tamaño mayor
+
+uk: Захищене з'єднання (HTTPS)
+es: Conexión segura (HTTPS)
+
+uk: Без HTTPS пароль іде мережею відкрито.
+es: Sin HTTPS, la contraseña viaja por la red sin cifrar.
+
+uk: порожній — лишити збережений
+es: vacía: conservar la guardada
+
+uk: У теці «{}» вже є {what}. Замінити?
+es: La carpeta «{}» ya contiene {what}. ¿Reemplazar?
+
+uk: Як часто
+es: Con qué frecuencia
+
+uk: Скільки копій тримати
+es: Copias que se conservan
+
+uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер питають, лише коли там уже є такі файли.
+es: Se aplica a los botones, los menús, Ctrl+V y al arrastrar. Extraer de un archivo comprimido y copiar a un servidor solo preguntan si allí ya hay esos archivos.
+uk: Картинки з інтернету «Тека» не завантажує: сайт дізнався б, що ви відкрили цей файл.
+es: Teka no descarga imágenes de internet: el sitio sabría que ha abierto este archivo.
+uk: Картинки немає поруч із файлом.
+es: La imagen no está junto al archivo.
+uk: У Windows немає переглядача для цього типу файлів.
+es: Windows no tiene vista previa para este tipo de archivo.
+uk: Він з'являється разом із програмою, що відкриває такі файли, напр. Microsoft Office.
+es: Se instala junto con un programa que abre estos archivos, p. ej. Microsoft Office.
+uk: Відкрити звичайною програмою
+es: Abrir con el programa habitual
+uk: Показати байти файлу
+es: Mostrar los bytes del archivo
+uk: «Тека»
+es: Teka
+uk: переглядач іншої програми
+es: vista previa de otro programa
+uk: окрема програма Windows
+es: un programa de Windows aparte
+uk: Переглядач іншої програми показує документ точніше, але з'являється лише разом із нею (Microsoft Office, PowerToys). Немає його — показує «Тека», а чого не вміє, відкриває окрема програма.
+es: La vista previa de otro programa muestra el documento con más exactitud, pero solo existe junto con él (Microsoft Office, PowerToys). Sin ella lo muestra Teka, y lo que Teka no sabe mostrar se abre en un programa aparte.
+uk: Файл захищено паролем.
+es: El archivo está protegido con contraseña.
+uk: Файл завеликий для перегляду.
+es: El archivo es demasiado grande para mostrarlo.
+uk: Файл пошкоджено — показати його не вдалося.
+es: El archivo está dañado y no se pudo mostrar.
+uk: За шириною вікна (0)
+es: Ajustar al ancho (0)
+uk: Сторінка: клацніть і введіть номер (PgUp, PgDn, Home, End)
+es: Página: haga clic y escriba el número (Re Pág, Av Pág, Inicio, Fin)
+uk: Темний документ (D)
+es: Documento oscuro (D)
+uk: Виноски
+es: Notas al pie
+uk: Діаграма
+es: Gráfico
+uk: Схема
+es: Diagrama
+uk: Документ завеликий: показано лише початок
+es: El documento es demasiado grande: solo se muestra el principio
+uk: Порожній аркуш
+es: Hoja vacía
+uk: На цьому аркуші лише діаграма
+es: Esta hoja solo contiene un gráfico
+uk: Теку «{}» на сервері не відкрито, тож невідомо, чи є в ній файли з такими назвами. Якщо є, їх буде замінено. Копіювати?
+es: La carpeta «{}» del servidor no está abierta, por lo que no se sabe si contiene archivos con esos nombres. Si los hay, se reemplazarán. ¿Copiar?
+uk: Інші
+es: Otros

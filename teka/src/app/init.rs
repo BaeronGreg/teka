@@ -99,6 +99,7 @@ impl App {
         crate::i18n::set(&cfg.nav.lang);
         crate::langfiles::start(cc.egui_ctx.clone());
         crate::preview::set_dark(cfg.nav.doc_dark);
+        crate::docview::set_by_others(&cfg.nav.doc_handler);
         crate::evalcol::set_cols(&cfg.nav.custom_cols);
         crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
         crate::settings::set_backup_dir(&cfg.nav.backup_dir);
@@ -179,6 +180,7 @@ impl App {
             actions: Vec::new(),
             dialog: None,
             dialog_err: None,
+            extract_wait: None,
             status: None,
             jobs: Jobs::new(cc.egui_ctx.clone()),
             labels: cfg.labels.clone(),
@@ -324,6 +326,7 @@ impl App {
         crate::tools::set_labels(&cfg.nav.label_defs);
         crate::i18n::set(&cfg.nav.lang);
         crate::preview::set_dark(cfg.nav.doc_dark);
+        crate::docview::set_by_others(&cfg.nav.doc_handler);
         crate::evalcol::set_cols(&cfg.nav.custom_cols);
         crate::findex::apply_prefs(cfg.nav.index_on, &cfg.nav.index_roots, cfg.nav.index_refresh);
         crate::settings::set_backup_dir(&cfg.nav.backup_dir);

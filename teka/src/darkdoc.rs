@@ -392,7 +392,7 @@ fn gray(c: u32) -> bool {
 ///
 /// `sheet` — Excel, whose own panels are dark: a row or a column that is mostly a panel is a panel as a whole, with its
 /// buttons and rounded corners.
-fn find_kinds(px: &[u32], stride: usize, w: usize, h: usize, sheet: bool) -> Vec<u8> {
+pub fn find_kinds(px: &[u32], stride: usize, w: usize, h: usize, sheet: bool) -> Vec<u8> {
     let at = |x: usize, y: usize| px[y * stride + x] & 0xFF_FFFF;
     let mut out = vec![0u8; w * h];
     let fill = |r: [usize; 4], v: u8, out: &mut Vec<u8>| (r[1]..r[3]).for_each(|y| out[y * w + r[0]..y * w + r[2]].fill(v));
@@ -420,7 +420,12 @@ fn find_kinds(px: &[u32], stride: usize, w: usize, h: usize, sheet: bool) -> Vec
                     b += 1;
                 }
                 // lines are ink
-                if b - t >= if t == 0 || b == h { 2 } else { 6 } {
+                let cut = t == 0 || b == h;
+                // and so are the bars of big letters: such a "fill" is small and mostly not of its colour
+                let mostly = || (t..b).map(|y| (x..e).filter(|&x| at(x, y) == c).count()).sum::<usize>() * 2 >= len * (b - t);
+                let small = len < 200 && b - t < 200;
+                let letter = !sheet && small && (light(c) < 120 && (len < 40 || b - t < 14 && !cut) || !mostly());
+                if b - t >= if cut { 2 } else { 6 } && !letter {
                     fill([x, t, e, b], if light(c) < 120 { 1 } else { 2 }, &mut out);
                 }
             }
@@ -528,6 +533,22 @@ fn find_photos(px: &[u32], stride: usize, w: usize, h: usize) -> Vec<[i32; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn big_letters_are_ink() {
+        let (w, h) = (400usize, 200usize);
+        let mut px = vec![0xFFFF_FFFFu32; w * h];
+        let mut bar = |x0: usize, y0: usize, x1: usize, y1: usize, c: u32| (y0..y1).for_each(|y| px[y * w + x0..y * w + x1].fill(c));
+        // a letter E of a heading, 30 by 44 points, and the heading of a table with a word in it
+        for r in [(20, 20, 27, 64), (20, 20, 50, 27), (20, 38, 48, 45), (20, 57, 50, 64)] {
+            bar(r.0, r.1, r.2, r.3, 0xFF00_0000);
+        }
+        bar(100, 100, 300, 130, 0xFF1F_4E79);
+        bar(120, 110, 150, 120, 0xFFFF_FFFF);
+        let k = find_kinds(&px, w, w, h, false);
+        assert!((0..80).all(|y| k[y * w..(y + 1) * w].iter().all(|k| *k == 0)));
+        assert_eq!((k[115 * w + 105], k[115 * w + 130], k[115 * w + 290]), (1, 1, 1));
+    }
 
     #[test]
     fn photos_among_text() {

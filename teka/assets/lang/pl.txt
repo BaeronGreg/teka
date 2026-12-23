@@ -1009,8 +1009,6 @@ uk: Спершу вкажіть ідентифікатор клієнта.
 pl: Najpierw wprowadź identyfikator klienta.
 uk:    Підключитися   
 pl:    Połącz
-uk: Пароль передається відкрито лише в режимі HTTP.
-pl: Hasło jest wysyłane otwartym tekstem tylko w trybie HTTP.
 uk: Тека «/remote.php/dav/files/ім'я» і HTTPS (для облікового запису з двофакторним входом — пароль застосунку)
 pl: Folder „/remote.php/dav/files/nazwa” i HTTPS (dla konta z logowaniem dwuskładnikowym użyj hasła aplikacji)
 uk: Сервер:
@@ -2747,12 +2745,8 @@ uk: power виділення кнопки дисків прапорці підк
 pl: power zaznaczenie przyciski dysków pola wyboru podpowiedzi wolne kliknięcie zmiana nazwy filtry globalne ukryj menu kontekstowe prawy przycisk ikona kliknięcie otwórz rozwiń ten komputer dyski procenty
 uk: Мітки
 pl: Etykiety
-uk: мітка мітки колір назви кружечок фільтр
-pl: etykieta etykiety kolor nazwa kropka filtr
-uk: Визначення міток
-pl: Definicje etykiet
-uk: мітка мітки назва колір свої власні визначення
-pl: etykieta etykiety nazwa kolor własne definicje
+uk: мітка мітки колір назва назви кружечок фільтр свої власні визначення
+pl: etykieta etykiety kolor nazwa kropka filtr własne definicje
 uk: розмір розміри тек обчислювати автоматично мережа флешка
 pl: rozmiar rozmiary folderów obliczaj automatycznie sieć usb dysk
 uk: Типи файлів
@@ -2993,8 +2987,6 @@ uk: Зберігати мітку й у самому файлі (потік NTFS
 pl: Zapisuj etykietę także w samym pliku (strumień NTFS) — nie ginie, gdy inne programy zmieniają nazwę lub przenoszą plik
 uk: Лише на дисках NTFS; час зміни файлу не змінюється. Без цього мітки пам'ятаються лише за шляхом у teka.json.
 pl: Tylko dyski NTFS; czas modyfikacji pliku się nie zmienia. Bez tego etykiety są zapamiętywane tylko po ścieżce w teka.json.
-uk: Назви й кольори міток змінюються на сторінці «Визначення міток».
-pl: Nazwy i kolory etykiet zmienia się na stronie „Definicje etykiet”.
 uk: Мітка ставиться правим кліком → «Мітка» або в меню «Інструменти». Щоб мітити файли автоматично за умовами — Інструменти → Бібліотека фільтрів → «Мітити файли, що підходять».
 pl: Etykietę ustawia się prawym przyciskiem → „Etykieta” lub w menu Narzędzia. Aby oznaczać pliki automatycznie według warunków — Narzędzia → Biblioteka filtrów → „Oznacz pasujące pliki etykietą”.
 uk: Розгортати в дереві шлях до теки активної панелі й прокручувати до неї
@@ -3709,10 +3701,6 @@ uk: Тека, яку відкривати в Провіднику
 pl: Folder do otwierania w Eksploratorze plików
 uk: Не вдалося перехопити Win+E: {}
 pl: Nie udało się przechwycić Win+E: {}
-uk: тримати
-pl: zachowaj
-uk: останніх
-pl: ostatnich
 uk: Відновити налаштування з копії
 pl: Przywróć ustawienia z kopii
 uk: Налаштування «Теки» (*.json)
@@ -3871,10 +3859,6 @@ uk: Таблиці Excel
 pl: Arkusze Excel
 uk: Презентації PowerPoint
 pl: Prezentacje PowerPoint
-uk: Інші (через обробники перегляду Windows)
-pl: Inne (przez programy obsługi podglądu Windows)
-uk: Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):
-pl: Otwieraj w Tece (odznacz — programem Windows, np. Microsoft Office):
 uk: Свої розширення
 pl: Własne rozszerzenia
 uk: Завжди в «Теці»:
@@ -4048,8 +4032,6 @@ uk: Відміна пакетного перейменування: {what}
 pl: Cofnięcie zbiorczej zmiany nazw: {what}
 uk: Змінити підключення
 pl: Edytuj połączenie
-uk: Порожній пароль — лишити збережений.
-pl: Puste hasło — zostaw zapisane.
 uk: Підключення збережено
 pl: Połączenie zapisane
 uk: «0001» — почати з 1 і писати 4 цифри
@@ -4308,8 +4290,6 @@ uk: Питати перед переміщенням
 pl: Pytaj przed przeniesieniem
 uk: Питати перед копіюванням і переміщенням
 pl: Pytaj przed kopiowaniem i przenoszeniem
-uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
-pl: Dotyczy przycisków, menu, Ctrl+V i przeciągania. Rozpakowywanie z archiwum i przesyłanie na serwer nie pytają.
 uk: Закрити вкладку (Ctrl+W)
 pl: Zamknij kartę (Ctrl+W)
 uk: Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)
@@ -5014,3 +4994,72 @@ pl: Rozmiar i dni muszą być liczbami
 
 uk: Вийде понад 999 частин — збільште розмір
 pl: Wyjdzie ponad 999 części — zwiększ rozmiar
+
+uk: Захищене з'єднання (HTTPS)
+pl: Bezpieczne połączenie (HTTPS)
+
+uk: Без HTTPS пароль іде мережею відкрито.
+pl: Bez HTTPS hasło jest przesyłane otwartym tekstem.
+
+uk: порожній — лишити збережений
+pl: puste — zostaw zapisane
+
+uk: У теці «{}» вже є {what}. Замінити?
+pl: W folderze „{}” jest już {what}. Zastąpić?
+
+uk: Як часто
+pl: Jak często
+
+uk: Скільки копій тримати
+pl: Ile kopii trzymać
+
+uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер питають, лише коли там уже є такі файли.
+pl: Dotyczy przycisków, menu, Ctrl+V i przeciągania. Rozpakowywanie z archiwum i przesyłanie na serwer pytają tylko wtedy, gdy są tam już takie pliki.
+uk: Картинки з інтернету «Тека» не завантажує: сайт дізнався б, що ви відкрили цей файл.
+pl: Teka nie pobiera obrazów z internetu: strona dowiedziałaby się, że otwarto ten plik.
+uk: Картинки немає поруч із файлом.
+pl: Obrazu nie ma obok pliku.
+uk: У Windows немає переглядача для цього типу файлів.
+pl: Windows nie ma podglądu dla tego typu plików.
+uk: Він з'являється разом із програмою, що відкриває такі файли, напр. Microsoft Office.
+pl: Pojawia się wraz z programem otwierającym takie pliki, np. Microsoft Office.
+uk: Відкрити звичайною програмою
+pl: Otwórz w domyślnym programie
+uk: Показати байти файлу
+pl: Pokaż bajty pliku
+uk: «Тека»
+pl: Teka
+uk: переглядач іншої програми
+pl: podgląd innego programu
+uk: окрема програма Windows
+pl: osobny program Windows
+uk: Переглядач іншої програми показує документ точніше, але з'являється лише разом із нею (Microsoft Office, PowerToys). Немає його — показує «Тека», а чого не вміє, відкриває окрема програма.
+pl: Podgląd innego programu pokazuje dokument dokładniej, ale jest dostępny tylko razem z nim (Microsoft Office, PowerToys). Bez niego dokument pokazuje Teka, a czego nie potrafi, otwiera osobny program.
+uk: Файл захищено паролем.
+pl: Plik jest chroniony hasłem.
+uk: Файл завеликий для перегляду.
+pl: Plik jest zbyt duży, aby go pokazać.
+uk: Файл пошкоджено — показати його не вдалося.
+pl: Plik jest uszkodzony i nie udało się go pokazać.
+uk: За шириною вікна (0)
+pl: Dopasuj do szerokości okna (0)
+uk: Сторінка: клацніть і введіть номер (PgUp, PgDn, Home, End)
+pl: Strona: kliknij i wpisz numer (PgUp, PgDn, Home, End)
+uk: Темний документ (D)
+pl: Ciemny dokument (D)
+uk: Виноски
+pl: Przypisy
+uk: Діаграма
+pl: Wykres
+uk: Схема
+pl: Schemat
+uk: Документ завеликий: показано лише початок
+pl: Dokument jest zbyt duży: pokazano tylko początek
+uk: Порожній аркуш
+pl: Pusty arkusz
+uk: На цьому аркуші лише діаграма
+pl: Ten arkusz zawiera tylko wykres
+uk: Теку «{}» на сервері не відкрито, тож невідомо, чи є в ній файли з такими назвами. Якщо є, їх буде замінено. Копіювати?
+pl: Folder „{}” na serwerze nie jest otwarty, więc nie wiadomo, czy są w nim pliki o takich nazwach. Jeśli są, zostaną zastąpione. Skopiować?
+uk: Інші
+pl: Inne

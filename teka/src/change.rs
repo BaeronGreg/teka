@@ -264,7 +264,9 @@ mod tests {
         no(json!({"op": "recycle", "paths": [p("SECRET/Teka.JSON")]}));
         // through a junction
         let j = d.join("door");
-        let ok = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&j).arg(d.join("secret")).output().is_ok_and(|o| o.status.success());
+        // a release test has no console of its own: without the flag a black window flashed
+        use std::os::windows::process::CommandExt;
+        let ok = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&j).arg(d.join("secret")).creation_flags(0x0800_0000).output().is_ok_and(|o| o.status.success());
         assert!(ok);
         no(json!({"op": "copy", "paths": [p("a/1.txt")], "to": p("door")}));
         no(json!({"op": "recycle", "paths": [p("door/teka.json")]}));

@@ -197,7 +197,7 @@ pub fn restore(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
             std::fs::create_dir_all(parent).map_err(|e| crate::tr!("«{}»: {}", parent.display(), crate::model::io_err(&e)))?;
         }
         let to = free_name(&it.orig);
-        std::fs::rename(&it.r, &to).map_err(|e| crate::tr!("«{}»: {}", to.display(), crate::model::io_err(&e)))?;
+        crate::win::rename_new(&it.r, &to).map_err(|e| crate::tr!("«{}»: {}", to.display(), crate::model::io_err(&e)))?;
         let _ = std::fs::remove_file(&it.i);
         done.push(to);
     }

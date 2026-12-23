@@ -1009,8 +1009,6 @@ uk: Спершу вкажіть ідентифікатор клієнта.
 de: Geben Sie zuerst die Client-ID ein.
 uk:    Підключитися   
 de:    Verbinden
-uk: Пароль передається відкрито лише в режимі HTTP.
-de: Das Passwort wird nur im HTTP-Modus im Klartext gesendet.
 uk: Тека «/remote.php/dav/files/ім'я» і HTTPS (для облікового запису з двофакторним входом — пароль застосунку)
 de: Ordner „/remote.php/dav/files/name“ und HTTPS (für ein Konto mit Zwei-Faktor-Anmeldung ein App-Passwort verwenden)
 uk: Сервер:
@@ -2747,12 +2745,8 @@ uk: power виділення кнопки дисків прапорці підк
 de: Power Auswahl Laufwerksschaltflächen Kontrollkästchen Tooltips langsamer Klick umbenennen globale Filter ausblenden Kontextmenü Rechtsklick Symbol Klick öffnen aufklappen dieser PC Laufwerke Prozent
 uk: Мітки
 de: Labels
-uk: мітка мітки колір назви кружечок фільтр
-de: Label Labels Farbe Name Punkt Filter
-uk: Визначення міток
-de: Label-Definitionen
-uk: мітка мітки назва колір свої власні визначення
-de: Label Labels Name Farbe eigene Definitionen
+uk: мітка мітки колір назва назви кружечок фільтр свої власні визначення
+de: Label Labels Farbe Name Punkt Filter eigene Definitionen
 uk: розмір розміри тек обчислювати автоматично мережа флешка
 de: Größe Ordnergrößen automatisch berechnen Netzwerk USB Laufwerk
 uk: Типи файлів
@@ -2993,8 +2987,6 @@ uk: Зберігати мітку й у самому файлі (потік NTFS
 de: Label auch in der Datei selbst speichern (NTFS-Stream) — es geht nicht verloren, wenn andere Programme die Datei umbenennen oder verschieben
 uk: Лише на дисках NTFS; час зміни файлу не змінюється. Без цього мітки пам'ятаються лише за шляхом у teka.json.
 de: Nur NTFS-Laufwerke; die Änderungszeit der Datei ändert sich nicht. Ohne dies werden Labels nur anhand des Pfads in teka.json gespeichert.
-uk: Назви й кольори міток змінюються на сторінці «Визначення міток».
-de: Namen und Farben der Labels werden auf der Seite „Label-Definitionen“ geändert.
 uk: Мітка ставиться правим кліком → «Мітка» або в меню «Інструменти». Щоб мітити файли автоматично за умовами — Інструменти → Бібліотека фільтрів → «Мітити файли, що підходять».
 de: Ein Label wird per Rechtsklick → „Label“ oder im Menü Werkzeuge gesetzt. Um Dateien automatisch nach Bedingungen zu markieren — Werkzeuge → Filterbibliothek → „Passende Dateien mit Label versehen“.
 uk: Розгортати в дереві шлях до теки активної панелі й прокручувати до неї
@@ -3709,10 +3701,6 @@ uk: Тека, яку відкривати в Провіднику
 de: Ordner, der im Datei-Explorer geöffnet wird
 uk: Не вдалося перехопити Win+E: {}
 de: Win+E konnte nicht abgefangen werden: {}
-uk: тримати
-de: behalten:
-uk: останніх
-de: neueste
 uk: Відновити налаштування з копії
 de: Einstellungen aus einer Sicherung wiederherstellen
 uk: Налаштування «Теки» (*.json)
@@ -3856,7 +3844,7 @@ de: Absturzbericht
 uk: Що ви робили перед цим?
 de: Was haben Sie davor gemacht?
 uk: (звіт обрізано — повний скопійовано, вставте його сюди: Ctrl+V)
-de: (Bericht gekürzt — der vollständige ist kopiert, hier einfügen: Strg+V)
+de: (Bericht gekürzt — der vollständige ist kopiert, hier einfügen: Ctrl+V)
 uk: Відкрити теку журналу
 de: Protokollordner öffnen
 uk: Згорнути все, крім шляху до поточної теки.\nПодвійний клік — згорнути все дерево.
@@ -3871,10 +3859,6 @@ uk: Таблиці Excel
 de: Excel-Tabellen
 uk: Презентації PowerPoint
 de: PowerPoint-Präsentationen
-uk: Інші (через обробники перегляду Windows)
-de: Andere (über Windows-Vorschauhandler)
-uk: Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):
-de: In Teka öffnen (Häkchen entfernen — mit dem Windows-Programm, z. B. Microsoft Office):
 uk: Свої розширення
 de: Eigene Erweiterungen
 uk: Завжди в «Теці»:
@@ -4048,8 +4032,6 @@ uk: Відміна пакетного перейменування: {what}
 de: Stapelumbenennung rückgängig: {what}
 uk: Змінити підключення
 de: Verbindung bearbeiten
-uk: Порожній пароль — лишити збережений.
-de: Leeres Passwort — gespeichertes behalten.
 uk: Підключення збережено
 de: Verbindung gespeichert
 uk: «0001» — почати з 1 і писати 4 цифри
@@ -4173,7 +4155,7 @@ de: Eine neue Issue-Seite wurde auf GitHub geöffnet
 uk: Запис про збій збережено лише на цьому комп'ютері. Щоб допомогти виправити помилку, натисніть «Повідомити на GitHub»: відкриється нове повідомлення з уже вписаним звітом — перегляньте, чи немає в ньому нічого особистого, і надішліть.
 de: Der Absturzbericht ist nur auf diesem Computer gespeichert. Um beim Beheben zu helfen, klicken Sie auf „Auf GitHub melden“: Ein neues Issue mit dem Bericht öffnet sich — prüfen Sie, dass nichts Persönliches enthalten ist, und senden Sie es ab.
 uk: Відкриває нове повідомлення про помилку на GitHub з цим записом — перегляньте його й натисніть «Create». Потрібен вхід у GitHub. Запис також скопійовано (Ctrl+V).
-de: Öffnet einen neuen Fehlerbericht auf GitHub mit diesem Eintrag — prüfen Sie ihn und klicken Sie auf „Create“. Eine Anmeldung bei GitHub ist nötig. Der Eintrag wird auch kopiert (Strg+V).
+de: Öffnet einen neuen Fehlerbericht auf GitHub mit diesem Eintrag — prüfen Sie ihn und klicken Sie auf „Create“. Eine Anmeldung bei GitHub ist nötig. Der Eintrag wird auch kopiert (Ctrl+V).
 uk: Відкрити за допомогою
 de: Öffnen mit
 uk: Вибрати іншу програму
@@ -4308,10 +4290,8 @@ uk: Питати перед переміщенням
 de: Vor dem Verschieben fragen
 uk: Питати перед копіюванням і переміщенням
 de: Vor dem Kopieren und Verschieben fragen
-uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
-de: Gilt für Schaltflächen, Menüs, Strg+V und Ziehen und Ablegen. Entpacken aus einem Archiv und Übertragungen zu einem Server fragen nicht.
 uk: Закрити вкладку (Ctrl+W)
-de: Tab schließen (Strg+W)
+de: Tab schließen (Ctrl+W)
 uk: Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)
 de: „✕“-Schaltfläche auf jedem Tab (außer auf fixierten und dem einzigen)
 uk: Кнопка «+» одразу після останньої вкладки (інакше — біля краю панелі)
@@ -5014,3 +4994,72 @@ de: Größe und Tage müssen Zahlen sein
 
 uk: Вийде понад 999 частин — збільште розмір
 de: Das ergibt mehr als 999 Teile — wählen Sie eine größere Größe
+
+uk: Захищене з'єднання (HTTPS)
+de: Sichere Verbindung (HTTPS)
+
+uk: Без HTTPS пароль іде мережею відкрито.
+de: Ohne HTTPS wird das Passwort unverschlüsselt übertragen.
+
+uk: порожній — лишити збережений
+de: leer — gespeichertes behalten
+
+uk: У теці «{}» вже є {what}. Замінити?
+de: Im Ordner „{}“ gibt es bereits {what}. Ersetzen?
+
+uk: Як часто
+de: Wie oft
+
+uk: Скільки копій тримати
+de: Aufbewahrte Sicherungen
+
+uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер питають, лише коли там уже є такі файли.
+de: Gilt für Schaltflächen, Menüs, Ctrl+V und Ziehen. Beim Entpacken und Übertragen auf einen Server wird nur gefragt, wenn es dort schon solche Dateien gibt.
+uk: Картинки з інтернету «Тека» не завантажує: сайт дізнався б, що ви відкрили цей файл.
+de: Teka lädt keine Bilder aus dem Internet: Die Website würde erfahren, dass Sie diese Datei geöffnet haben.
+uk: Картинки немає поруч із файлом.
+de: Das Bild liegt nicht neben der Datei.
+uk: У Windows немає переглядача для цього типу файлів.
+de: Windows hat keine Vorschau für diesen Dateityp.
+uk: Він з'являється разом із програмою, що відкриває такі файли, напр. Microsoft Office.
+de: Sie kommt mit einem Programm, das solche Dateien öffnet, z. B. Microsoft Office.
+uk: Відкрити звичайною програмою
+de: Mit dem Standardprogramm öffnen
+uk: Показати байти файлу
+de: Bytes der Datei anzeigen
+uk: «Тека»
+de: Teka
+uk: переглядач іншої програми
+de: Vorschau eines anderen Programms
+uk: окрема програма Windows
+de: ein eigenes Windows-Programm
+uk: Переглядач іншої програми показує документ точніше, але з'являється лише разом із нею (Microsoft Office, PowerToys). Немає його — показує «Тека», а чого не вміє, відкриває окрема програма.
+de: Die Vorschau eines anderen Programms zeigt ein Dokument genauer, ist aber nur mit diesem Programm vorhanden (Microsoft Office, PowerToys). Ohne sie zeigt Teka das Dokument; was Teka nicht kann, öffnet ein eigenes Programm.
+uk: Файл захищено паролем.
+de: Die Datei ist mit einem Kennwort geschützt.
+uk: Файл завеликий для перегляду.
+de: Die Datei ist zu groß für die Anzeige.
+uk: Файл пошкоджено — показати його не вдалося.
+de: Die Datei ist beschädigt und konnte nicht angezeigt werden.
+uk: За шириною вікна (0)
+de: An Fensterbreite anpassen (0)
+uk: Сторінка: клацніть і введіть номер (PgUp, PgDn, Home, End)
+de: Seite: klicken und Nummer eingeben (Bild auf, Bild ab, Pos1, Ende)
+uk: Темний документ (D)
+de: Dunkles Dokument (D)
+uk: Виноски
+de: Fußnoten
+uk: Діаграма
+de: Diagramm
+uk: Схема
+de: Schema
+uk: Документ завеликий: показано лише початок
+de: Das Dokument ist zu groß: nur der Anfang wird angezeigt
+uk: Порожній аркуш
+de: Leeres Blatt
+uk: На цьому аркуші лише діаграма
+de: Dieses Blatt enthält nur ein Diagramm
+uk: Теку «{}» на сервері не відкрито, тож невідомо, чи є в ній файли з такими назвами. Якщо є, їх буде замінено. Копіювати?
+de: Der Ordner „{}“ auf dem Server ist nicht geöffnet, daher ist unbekannt, ob er Dateien mit diesen Namen enthält. Wenn ja, werden sie ersetzt. Kopieren?
+uk: Інші
+de: Andere

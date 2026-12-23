@@ -843,6 +843,7 @@ impl App {
                     let bg = nav.clone();
                     let prev_auto = self.nav.autostart;
                     crate::preview::set_dark(nav.doc_dark);
+                    crate::docview::set_by_others(&nav.doc_handler);
                     self.nav = nav;
                     if let Err(e) = self.apply_background(ctx, bg.background, bg.autostart, bg.desktop_dbl, Some(prev_auto)) {
                         self.status(e);
@@ -908,6 +909,7 @@ impl App {
             }
         }
         if let Some(w) = &mut self.dupes {
+            w.confirm = self.nav.confirm_recycle;
             match w.ui(ctx) {
                 Some(DupOut::Close) => self.dupes = None,
                 Some(DupOut::Reveal(p)) => {

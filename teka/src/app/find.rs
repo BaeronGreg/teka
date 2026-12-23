@@ -95,7 +95,7 @@ impl App {
             }
         }
         self.text_focus |= tf;
-        if tf && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if tf && esc_closes(ctx) {
             out = Some(FindOut::Close);
         }
         match jout {

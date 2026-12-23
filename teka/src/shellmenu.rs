@@ -376,6 +376,15 @@ fn rgba_bitmap(px: &(usize, usize, Vec<u8>)) -> *mut c_void {
 /// `intercept` — “Delete”/“Rename” are returned to Teka instead of being carried out by the shell.
 /// `new_in` — the folder for “New ▸” in the menu of files.
 pub fn show(files: &[PathBuf], background: Option<&Path>, new_in: Option<&Path>, extended: bool, intercept: bool, extra: Vec<MI>) -> Result<Picked, String> {
+    // a test copy never has the focus, so Windows shows no menu for it: `TEKA_TEST_MENU=delete` is the item “chosen”
+    #[cfg(debug_assertions)]
+    if crate::testapi::enabled() && intercept {
+        match std::env::var("TEKA_TEST_MENU").as_deref() {
+            Ok("delete") => return Ok(Picked::Delete),
+            Ok("rename") => return Ok(Picked::Rename),
+            _ => {}
+        }
+    }
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
     use windows_sys::Win32::UI::Shell::{RemoveWindowSubclass, SetWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{

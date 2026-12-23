@@ -27,7 +27,7 @@ impl App {
             ui.set_width(560.0);
             if fresh {
                 ui.add(Label::new(t("Запис про збій збережено лише на цьому комп'ютері. Щоб допомогти виправити помилку, натисніть «Повідомити на GitHub»: відкриється нове повідомлення з уже вписаним звітом — перегляньте, чи немає в ньому нічого особистого, і надішліть.")).wrap());
-                ui.add_space(6.0);
+                ui.add_space(4.0);
             }
             if entries.is_empty() {
                 ui.label(RichText::new(t("Збоїв не було.")).color(dim()));
@@ -63,11 +63,10 @@ impl App {
                                 });
                             }
                         });
-                        ui.add_space(4.0);
                     }
                 });
             }
-            ui.add_space(6.0);
+            ui.add_space(4.0);
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 if !entries.is_empty() && ui.button(t("Копіювати весь журнал")).clicked() {
                     ctx.copy_text(text.clone());
@@ -145,7 +144,7 @@ impl App {
                     let size = if r.size > 0 { format!(" · {}", crate::model::fmt_size(r.size)) } else { String::new() };
                     ui.label(RichText::new(crate::tr!("У вас версія {cur}{size}", cur, size)).color(dim()));
                     if !r.notes.trim().is_empty() {
-                        ui.add_space(6.0);
+                        ui.add_space(4.0);
                         egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                             ui.add(Label::new(plain_notes(&r.notes)).wrap());
                         });

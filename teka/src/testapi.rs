@@ -503,6 +503,8 @@ impl Run<'_> {
                 let n = passes() - n;
                 Ok(format!("{n} frames{}", if n > 5 { format!(": {}", who.into_iter().collect::<Vec<_>>().join("; ")) } else { String::new() }))
             }
+            // places — everything on the screen with its place: left, right, middle by height, name
+            "places" => Ok(self.items().iter().map(|i| json!([i.rect.left(), i.rect.right(), i.rect.center().y, i.name]).to_string()).collect::<Vec<_>>().join("\n")),
             // texts — everything painted since the last time, a JSON line for each
             "texts" => Ok(with(|s| std::mem::take(&mut s.texts)).into_iter().map(|t| json!(t).to_string()).collect::<Vec<_>>().join("\n")),
             "cut" => Ok(with(|s| std::mem::take(&mut s.cut)).into_iter().map(|t| json!(t).to_string()).collect::<Vec<_>>().join("\n")),

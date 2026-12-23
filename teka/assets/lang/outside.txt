@@ -29,7 +29,16 @@ app/chrome.rs: ▶ Продовжити
 app/chrome.rs: ★ Додати поточну теку
 app/chrome.rs: ⛶ Відкрити вікно копіювання
 app/chrome.rs: ✕ Скасувати
-app/dialogs.rs: Тека 0.53
+app/dialogs.rs:    Перемістити   
+app/dialogs.rs: Видалити
+app/dialogs.rs: Видалити назавжди
+app/dialogs.rs: Замінити
+app/dialogs.rs: Копіювати
+app/dialogs.rs: Ні
+app/dialogs.rs: Очистити Кошик
+app/dialogs.rs: Скасувати
+app/dialogs.rs: Так
+app/dialogs.rs: Тека 0.54
 app/menubar.rs: PowerShell тут
 app/menubar.rs: PowerShell тут (адміністратор)
 app/menubar.rs: Інвертувати виділення
@@ -341,7 +350,7 @@ ctxmenu.rs: Формат теки…
 ctxmenu.rs: Ще «Теки»
 ctxmenu.rs: архів.zip
 ctxmenu.rs: фото.jpg
-docview.rs: Інші (через обробники перегляду Windows)
+docview.rs: Інші
 docview.rs: Веб-сторінки
 docview.rs: Документи Word
 docview.rs: Презентації PowerPoint
@@ -770,6 +779,21 @@ model.rs: ГБ
 model.rs: КБ
 model.rs: МБ
 model.rs: ТБ
+office/docx.rs: АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЫЭЮЯ
+office/docx.rs: абвгдежзиклмнопрстуфхцчшщыэюя
+office/numfmt.rs: Нд Пн Вт Ср Чт Пт Сб
+office/numfmt.rs: ХИБНІСТЬ ІСТИНА
+office/numfmt.rs: неділя понеділок вівторок середа четвер п’ятниця субота
+office/numfmt.rs: січ лют бер кві тра чер лип сер вер жов лис гру
+office/numfmt.rs: січень лютий березень квітень травень червень липень серпень вересень жовтень листопад грудень
+office/numfmt.rs: січня лютого березня квітня травня червня липня серпня вересня жовтня листопада грудня
+office/view.rs: Виноски
+office/view.rs: Документ завеликий: показано лише початок
+office/view.rs: Діаграма
+office/view.rs: Зображення
+office/view.rs: На цьому аркуші лише діаграма
+office/view.rs: Порожній аркуш
+office/view.rs: Схема
 pane.rs: Читання…
 panel.rs: Видалити групу
 panel.rs: Відкрити (замість вкладок панелі)
@@ -836,7 +860,6 @@ settings.rs: Анімації й розташування
 settings.rs: Архів ▾
 settings.rs: Видалення й архіви
 settings.rs: Видалити ▾
-settings.rs: Визначення міток
 settings.rs: Власна
 settings.rs: Власні кнопки й сценарії
 settings.rs: Власні панелі й меню
@@ -897,8 +920,7 @@ settings.rs: контекстне меню правий клік пункти с
 settings.rs: копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут швидкість потоки кеш вікно прогрес хід
 settings.rs: кошик видалення підтвердження архіви zip 7z копіювання переміщення питати
 settings.rs: мова language масштаб розмір шрифт збільшити зменшити
-settings.rs: мітка мітки колір назви кружечок фільтр
-settings.rs: мітка мітки назва колір свої власні визначення
+settings.rs: мітка мітки колір назва назви кружечок фільтр свої власні визначення
 settings.rs: панелі інструментів плаваюча ліворуч знизу меню команди кнопки власні
 settings.rs: переглядач фото зображення документи pdf markdown office word excel формати розширення програма відкривати фон шахівка поверх накладка f10
 settings.rs: події сценарій rhai запуск вхід у теку автоматично виділення операція вкладка нові файли

@@ -41,6 +41,7 @@ impl SettingsWin {
                 if clash {
                     rt = rt.color(pl.error);
                 }
+                look::list(ui);
                 let mut b = ui.put(key, egui::Button::new(rt));
                 if clash {
                     b = b.on_hover_text(t("Це поєднання вже має інша команда — спрацює та, що вище в списку"));
@@ -54,7 +55,7 @@ impl SettingsWin {
                 }
             }
         });
-        ui.add_space(6.0);
+        ui.add_space(4.0);
         // only a command that is in the list now: with a filter it may be hidden
         let sel = rows.iter().find(|c| self.key_sel.as_deref() == Some(c.0)).copied();
         let own = sel.is_some_and(|c| self.s.keys.contains_key(c.0));
@@ -79,7 +80,7 @@ impl SettingsWin {
                 self.s.keys.remove(sel.unwrap().0);
                 self.capture = None;
             }
-            ui.add_space(10.0);
+            ui.add_space(4.0);
             if ui.add_enabled(!self.s.keys.is_empty(), egui::Button::new(t("Усі за замовчуванням"))).on_disabled_hover_text(t("Так уже є")).clicked() {
                 self.s.keys.clear();
                 self.capture = None;
@@ -133,25 +134,30 @@ impl SettingsWin {
                 out = Some(SettingsOut::OpenBackups);
             }
         });
+        ui.add_space(4.0);
         {
             let n = &mut self.s.nav;
-            ui.horizontal(|ui| {
-                check(ui, &mut n.backup_auto, crate::i18n::t("Автоматична копія"));
-                const DAYS: [(u32, &str); 6] =
-                    [(1, "щодня"), (3, "раз на 3 дні"), (7, "щотижня"), (14, "раз на 2 тижні"), (30, "щомісяця"), (0, "лише перед оновленням")];
-                let cur = DAYS.iter().find(|d| d.0 == n.backup_days).map_or_else(|| crate::tr!("раз на {} дн.", n.backup_days), |d| crate::i18n::t(d.1).to_string());
-                ui.add_enabled_ui(n.backup_auto, |ui| {
-                    egui::ComboBox::from_id_salt("backup_days").selected_text(cur).show_ui(ui, |ui| {
+            check(ui, &mut n.backup_auto, crate::i18n::t("Автоматична копія"));
+            note(ui, crate::i18n::t("Автоматичні копії — файли «teka-auto-…»; робляться й перед оновленням, але лише коли налаштування змінилися. Старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються."));
+            const DAYS: [(u32, &str); 6] =
+                [(1, "щодня"), (3, "раз на 3 дні"), (7, "щотижня"), (14, "раз на 2 тижні"), (30, "щомісяця"), (0, "лише перед оновленням")];
+            let cur = DAYS.iter().find(|d| d.0 == n.backup_days).map_or_else(|| crate::tr!("раз на {} дн.", n.backup_days), |d| crate::i18n::t(d.1).to_string());
+            // what belongs to the check box stands under its text
+            let left = (ui.spacing().icon_width + ui.spacing().icon_spacing) as i8;
+            egui::Frame::NONE.inner_margin(egui::Margin { left, ..Default::default() }).show(ui, |ui| {
+                if !n.backup_auto {
+                    ui.disable();
+                }
+                look::row(ui, crate::i18n::t("Як часто"), |ui| {
+                    egui::ComboBox::from_id_salt("backup_days").width(190.0).selected_text(cur).show_ui(ui, |ui| {
                         for (d, s) in DAYS {
                             ui.selectable_value(&mut n.backup_days, d, crate::i18n::t(s));
                         }
                     });
                 });
-                ui.label(crate::i18n::t("тримати"));
-                ui.add(egui::DragValue::new(&mut n.backup_keep).range(1..=100));
-                ui.label(crate::i18n::t("останніх"));
+                look::row(ui, crate::i18n::t("Скільки копій тримати"), |ui| ui.add(egui::DragValue::new(&mut n.backup_keep).range(1..=100)));
             });
-            note(ui, crate::i18n::t("Автоматичні копії — файли «teka-auto-…»; робляться й перед оновленням, але лише коли налаштування змінилися. Старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються."));
+            ui.add_space(4.0);
             note(ui, &crate::tr!("Тека копій: {}", backup_dir().display()));
         }
         out

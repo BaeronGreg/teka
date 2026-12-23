@@ -139,7 +139,6 @@ impl BackupWin {
             .default_pos(ctx.content_rect().center() - vec2(390.0, 260.0))
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.spacing_mut().button_padding = vec2(9.0, 4.0);
                 crate::app::dialog_style(ui);
                 crate::app::dialog_modal(ui);
                 ui.horizontal_top(|ui| {
@@ -172,13 +171,12 @@ impl BackupWin {
                                     self.drives = removable();
                                 }
                             }
-                            ui.add_space(4.0);
                         }
                     });
                     // the border between the side panel and the page
                     let x = ui.cursor().left() + 4.0;
                     let top = ui.min_rect().top();
-                    ui.add_space(14.0);
+                    ui.add_space(16.0);
                     ui.vertical(|ui| {
                         ui.set_width(600.0);
                         ui.set_min_height(470.0);
@@ -189,7 +187,7 @@ impl BackupWin {
                             _ => self.reset_page(ui, &mut out),
                         }
                         if let Some((m, ok)) = &self.msg {
-                            ui.add_space(6.0);
+                            ui.add_space(4.0);
                             ui.label(RichText::new(m).color(if *ok { pl.dim } else { pl.error }));
                         }
                     });
@@ -204,16 +202,15 @@ impl BackupWin {
     }
 
     fn heading(ui: &mut egui::Ui, s: &str) {
-        ui.add_space(2.0);
         ui.label(RichText::new(t(s)).strong().size(15.0).color(crate::theme::pal().accent));
-        ui.add_space(2.0);
     }
 
     /// The backup folder field with “Browse…” and “Open”; a change gives `SetDir`.
     fn dir_row(&mut self, ui: &mut egui::Ui, out: &mut Option<BackupOut>, tf: &mut bool) {
         ui.label(t("Тека копій:"));
         ui.horizontal(|ui| {
-            let r = ui.add(TextEdit::singleline(&mut self.dir).desired_width(400.0));
+            let w = crate::app::width_before(ui, &[t("Огляд…"), t("Відкрити")]);
+            let r = ui.add_sized([w, 28.0], TextEdit::singleline(&mut self.dir));
             if r.has_focus() {
                 *tf = true;
             }
@@ -240,6 +237,8 @@ impl BackupWin {
     }
 
     fn groups(ui: &mut egui::Ui, v: &mut [bool], avail: Option<&[&'static str]>) {
+        let was = ui.spacing().clone();
+        crate::app::close_lines(ui);
         for (g, on) in GROUPS.iter().zip(v.iter_mut()) {
             let ok = avail.is_none_or(|a| a.contains(&g.key));
             let mut val = *on && ok;
@@ -248,6 +247,7 @@ impl BackupWin {
                 *on = val;
             }
         }
+        *ui.spacing_mut() = was;
     }
 
     fn bottom_button(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
@@ -266,12 +266,11 @@ impl BackupWin {
         if r.has_focus() {
             *tf = true;
         }
-        ui.add_space(4.0);
         self.dir_row(ui, out, tf);
-        ui.add_space(6.0);
+        ui.add_space(4.0);
         Self::heading(ui, "Що зберегти");
         Self::groups(ui, &mut self.save_g, None);
-        ui.add_space(6.0);
+        ui.add_space(4.0);
         Self::heading(ui, "Опис");
         let r = ui.add(TextEdit::multiline(&mut self.note).hint_text(t("необов'язково — напр. «перед зміною панелей»")).desired_rows(3).desired_width(f32::INFINITY));
         if r.has_focus() {
@@ -287,7 +286,6 @@ impl BackupWin {
         let pl = crate::theme::pal();
         Self::heading(ui, "Звідки відновити");
         self.dir_row(ui, out, tf);
-        ui.add_space(4.0);
         // the list of backups: name (description), date
         let w = ui.available_width();
         egui::Frame::new().fill(pl.list_bg).stroke(egui::Stroke::new(1.0, pl.line)).corner_radius(4).inner_margin(2).show(ui, |ui| {
@@ -343,7 +341,6 @@ impl BackupWin {
                 self.refresh();
             }
         });
-        ui.add_space(4.0);
         Self::heading(ui, "Що відновити");
         let avail = self.sel.and_then(|i| self.list.get(i)).map(|b| b.groups.clone());
         ui.add_enabled_ui(!self.replace, |ui| Self::groups(ui, &mut self.rest_g, avail.as_deref()));
@@ -411,11 +408,11 @@ impl BackupWin {
                 }
             }
         });
-        ui.add_space(6.0);
+        ui.add_space(4.0);
         Self::heading(ui, "Що взяти з собою");
         Self::groups(ui, &mut self.usb_g, None);
         ui.label(RichText::new(t("Без позначок — чиста «Тека» з типовими налаштуваннями. Автозапуск, фоновий режим і заміна Провідника стосуються цього ПК і не переносяться.")).small().color(pl.dim));
-        ui.add_space(6.0);
+        ui.add_space(4.0);
         if let Some(tg) = &self.target {
             ui.label(crate::tr!("Буде створено «{}» — портативна «Тека»: налаштування поруч з програмою, на іншому ПК нічого встановлювати не треба.", tg.join("Teka").join("Teka.exe").display()));
         }
@@ -460,10 +457,9 @@ impl BackupWin {
         Self::heading(ui, "Скинути налаштування");
         ui.label(t("Усі налаштування, крім позначених нижче, стануть типовими."));
         ui.label(RichText::new(t("Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».")).color(pl.dim));
-        ui.add_space(6.0);
+        ui.add_space(4.0);
         Self::heading(ui, "Лишити як є");
         Self::groups(ui, &mut self.keep_g, None);
-        ui.add_space(4.0);
         ui.label(RichText::new(t("Окрему сторінку налаштувань можна скинути кнопкою «↺ Типові для сторінки» у вікні «Налаштування».")).small().color(pl.dim));
         let keep = Self::chosen(&self.keep_g);
         if self.confirm {

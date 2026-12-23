@@ -1,13 +1,12 @@
 //! Files that are not images in the built-in viewer: documents — through Windows preview handlers (PDF, Office,
-//! Markdown from PowerToys…), text and code — our own view with line numbers, Markdown without a handler — our own
-//! simple renderer.
+//! HTML…), text and code — our own view with line numbers, Markdown — our own simple renderer with pictures (`mdpics`).
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, text::LayoutJob, Color32, FontId, RichText, TextFormat, Ui};
 
-/// Extensions Teka shows as text itself (Markdown — only if there is no Windows handler).
+/// Extensions Teka shows itself.
 pub const TEXT_EXT: &[&str] = &[
     "txt", "md", "markdown", "log", "ini", "cfg", "conf", "json", "xml", "yaml", "yml", "toml", "csv", "tsv", "css", "js", "ts", "jsx", "tsx",
     "rs", "py", "c", "h", "cpp", "hpp", "cs", "java", "kt", "go", "lua", "rb", "php", "sh", "bat", "cmd", "ps1", "psm1", "sql", "srt", "ass",
@@ -17,6 +16,15 @@ pub const TEXT_EXT: &[&str] = &[
 const MAX_TEXT: usize = 4 << 20;
 /// Longer texts are drawn row by row: the layout of the whole text was built in every frame (0.49.5).
 const BIG_TEXT: usize = 128 << 10;
+/// The font family of bold text (`setup_style`); in tests without it bold is drawn as usual text.
+pub const BOLD: &str = "bold";
+pub static HAS_BOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+// Sizes of Markdown: those of GitHub, which other viewers follow too.
+const MD_TEXT: f32 = 16.0;
+/// Between paragraphs, tables, lists and pictures.
+const MD_GAP: f32 = 16.0;
+/// In longer Markdown the blocks out of view are not laid out.
+const LONG_MD: usize = 32 << 10;
 /// A longer line is shown in several rows.
 const MAX_ROW: usize = 1000;
 
@@ -63,13 +71,26 @@ pub enum DocView {
     Host { file: PathBuf, host: Option<crate::preview::PreviewHost>, error: Option<String>, still: crate::preview::Still, before: crate::preview::Before },
     /// `rows` — the pieces of a big text (only the visible ones are drawn), empty for a small one; `cut` — the file is
     /// longer than what is shown.
-    Text { text: String, markdown: bool, lines: usize, rows: Vec<Row>, cut: bool },
+    Text { text: String, markdown: bool, lines: usize, rows: Vec<Row>, cut: bool, pics: crate::mdpics::Pics },
     /// Hex view: only the visible rows are read (in chunks of 64 KB).
     Hex { src: HexSrc, size: u64, cache_off: u64, cache: Vec<u8> },
     Error(String),
+    /// A document that needs a preview of another program, and there is none here; what was pressed.
+    NoViewer { why: Option<String>, pressed: Option<Instead> },
+    /// A PDF drawn by Teka; it is opened in the first frame.
+    Pdf { src: Option<crate::pdfview::Source>, pdf: Option<crate::pdfview::Pdf>, dark: bool, slides: bool },
+    /// Word and Excel files read and drawn by Teka.
+    Office { doc: crate::office::Office, dark: bool },
     /// The file is being extracted from an archive in the background: in a big solid archive this takes seconds
     /// (0.46.1).
     Loading { path: PathBuf, hex: bool, rx: std::sync::mpsc::Receiver<Result<Fetched, String>> },
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Instead {
+    /// Open with the usual program of Windows.
+    Program,
+    Hex,
 }
 
 /// The file to show: where it is (a temporary copy for an archive) and the content, if already read.
@@ -88,7 +109,7 @@ fn fetch(path: &Path, hex: bool, arc: PathBuf, inner: String) -> DocView {
 
 fn fetch_now(path: &Path, hex: bool, arc: &Path, inner: &str) -> Result<Fetched, String> {
     // do not extract a big file for which there is no view at all
-    let shown = hex || TEXT_EXT.contains(&ext_of(path).as_str()) || crate::preview::handler_clsid(path).is_some();
+    let shown = hex || TEXT_EXT.contains(&ext_of(path).as_str()) || draws(&ext_of(path)) || crate::preview::handler_clsid(path).is_some();
     if !shown && crate::archive::size_of(arc, inner).is_some_and(|n| n as usize > MAX_TEXT * 4) {
         return Err(crate::i18n::t("Немає перегляду для цього типу файлів").into());
     }
@@ -168,13 +189,13 @@ fn ext_of(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
-fn is_md(p: &Path) -> bool {
+pub fn is_md(p: &Path) -> bool {
     matches!(ext_of(p).as_str(), "md" | "markdown")
 }
 
 /// Whether the built-in viewer can show a file.
 pub fn viewable(p: &Path) -> bool {
-    crate::imaging::is_image(p) || TEXT_EXT.contains(&ext_of(p).as_str()) || crate::preview::handler_clsid(p).is_some()
+    crate::imaging::is_image(p) || draws(&ext_of(p)) || crate::preview::handler_clsid(p).is_some()
 }
 
 /// Width of the Word document column in the viewer, points: an A4 page (794) plus margins.
@@ -189,8 +210,8 @@ pub const DOC_GROUPS: &[(&str, &str, &[&str])] = &[
     ("pdf", "PDF", &["pdf"]),
     ("word", "Документи Word", &["doc", "docx", "docm", "dot", "dotx", "rtf", "odt"]),
     ("excel", "Таблиці Excel", &["xls", "xlsx", "xlsm", "xlsb", "csv", "ods"]),
-    ("ppt", "Презентації PowerPoint", &["ppt", "pptx", "pptm", "pps", "ppsx", "odp"]),
-    ("other", "Інші (через обробники перегляду Windows)", &[]),
+    ("ppt", "Презентації PowerPoint", &["ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "potx", "odp"]),
+    ("other", "Інші", &[]),
 ];
 
 /// Key of the document group by the extension.
@@ -276,6 +297,30 @@ pub fn decode_text_cp(b: &[u8], cp: u32) -> Option<String> {
     })
 }
 
+/// `NavPrefs::doc_handler`: a document is opened from many places, also in the background.
+static BY_OTHERS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub fn set_by_others(groups: &[String]) {
+    *BY_OTHERS.lock().unwrap() = groups.to_vec();
+}
+
+/// Whether Teka can draw the file itself.
+pub fn draws(ext: &str) -> bool {
+    TEXT_EXT.contains(&ext) || matches!(ext, "pdf" | "docx" | "docm" | "dotx" | "xlsx" | "xlsm" | "pptx" | "pptm" | "ppsx" | "ppsm" | "potx")
+}
+
+/// A document (not usual text) that will be drawn by Teka: by the choice in the settings, or as there is nothing else for it.
+pub fn draws_document(path: &Path) -> bool {
+    let ext = ext_of(path);
+    let group = doc_group(&ext);
+    draws(&ext) && ext != "csv" && matches!(group, "md" | "pdf" | "word" | "excel" | "ppt") && !(BY_OTHERS.lock().unwrap().iter().any(|g| g == group) && crate::preview::handler_clsid(path).is_some())
+}
+
+/// Groups with a choice between Teka and the preview of another program.
+pub fn has_choice(group: &str) -> bool {
+    matches!(group, "md" | "html" | "pdf" | "word" | "excel" | "ppt")
+}
+
 /// Prepare the view of a file that is not an image.
 pub fn open(path: &Path) -> DocView {
     // a file from an archive: text — from memory, the rest — into a temporary folder for the handler
@@ -289,12 +334,27 @@ fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
     let ext = ext_of(path);
     let text_ext = TEXT_EXT.contains(&ext.as_str());
     let has_handler = crate::preview::handler_clsid(&real).is_some();
-    // Markdown and HTML — with a handler if there is one (PowerToys, the browser); other text — ourselves
-    let prefer_handler = has_handler && (!text_ext || matches!(ext.as_str(), "md" | "markdown" | "html" | "htm"));
+    // what cannot be drawn here goes to the preview of another program; the rest — by the choice in the settings. Usual text
+    // is always ours: with a handler a .csv would open in Excel's
+    let group = doc_group(&ext);
+    let prefer_handler = has_handler && (!draws(&ext) || has_choice(group) && ext != "csv" && BY_OTHERS.lock().unwrap().iter().any(|g| g == group));
     if prefer_handler {
         return DocView::Host { file: real, host: None, error: None, still: Default::default(), before: Default::default() };
     }
+    let slides = group == "ppt" && draws(&ext);
+    if ext == "pdf" || slides {
+        let src = bytes.map_or_else(|| real.clone().into(), Into::into);
+        return DocView::Pdf { src: Some(src), pdf: None, dark: crate::preview::darkens(path), slides };
+    }
+    if draws(&ext) && matches!(group, "word" | "excel") && ext != "csv" {
+        return DocView::Office { doc: crate::office::Office::open(real, bytes, group == "excel"), dark: crate::preview::darkens(path) };
+    }
+    // PDF and Office without a preview: their bytes say nothing to anybody
+    if !has_handler && matches!(doc_group(&ext), "pdf" | "word" | "excel" | "ppt") && ext != "csv" {
+        return DocView::NoViewer { why: None, pressed: None };
+    }
     if text_ext || !has_handler {
+        let from_disk = bytes.is_none();
         let data = match bytes {
             Some(b) => b,
             None => match std::fs::metadata(&real) {
@@ -316,7 +376,7 @@ fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
             Some(t) => {
                 let big = t.len() > BIG_TEXT;
                 let markdown = is_md(path) && t.len() < 8 * BIG_TEXT;
-                DocView::Text { lines: t.lines().count(), rows: if big && !markdown { split_rows(&t) } else { Vec::new() }, markdown, cut: data.len() > MAX_TEXT, text: t }
+                DocView::Text { lines: t.lines().count(), rows: if big && !markdown { split_rows(&t) } else { Vec::new() }, markdown, cut: data.len() > MAX_TEXT, text: t, pics: if from_disk { crate::mdpics::Pics::beside(path) } else { Default::default() } }
             }
             // a text extension with binary content — in hex: the Windows handler (Excel for .csv) does not draw such
             // a file, and the window stayed white
@@ -357,6 +417,64 @@ impl DocView {
         }
         match self {
             DocView::Loading { .. } => {}
+            DocView::Pdf { src, pdf, dark, slides } => {
+                use crate::pdfview::{Pdf, Reason, State};
+                if let Some(s) = src.take() {
+                    let ctx = ui.ctx().clone();
+                    *pdf = Some(if *slides { Pdf::open_slides(s, ctx) } else { Pdf::open(s, ctx) });
+                }
+                let Some(p) = pdf else { return };
+                let why = match p.state() {
+                    State::Failed(Reason::Read(e)) => e.clone(),
+                    State::Failed(Reason::Password) => crate::i18n::t("Файл захищено паролем.").into(),
+                    State::Failed(Reason::TooBig) => crate::i18n::t("Файл завеликий для перегляду.").into(),
+                    State::Failed(Reason::Empty | Reason::Damaged(_)) => crate::i18n::t("Файл пошкоджено — показати його не вдалося.").into(),
+                    State::Failed(Reason::NoRenderer(_)) => crate::i18n::t("У Windows немає переглядача для цього типу файлів.").into(),
+                    _ => {
+                        let dark = *dark && crate::preview::is_dark();
+                        ui.painter().rect_filled(rect, 0.0, if dark { Color32::from_rgb(18, 18, 18) } else { on });
+                        // no black shade over the white pages at the edges
+                        ui.spacing_mut().scroll.fade.strength = 0.0;
+                        p.keys = !hide && !ui.ctx().text_edit_focused();
+                        p.ui(ui, dark);
+                        return;
+                    }
+                };
+                *self = DocView::NoViewer { why: Some(why), pressed: None };
+                ui.ctx().request_repaint();
+            }
+            DocView::Office { doc, dark } => {
+                use crate::office::Why;
+                let dark = *dark && crate::preview::is_dark();
+                let Some(e) = ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| doc.ui(ui, dark, !hide && !ui.ctx().text_edit_focused())).inner else { return };
+                let why = match e {
+                    Why::Other => None,
+                    Why::Password => Some(crate::i18n::t("Файл захищено паролем.").to_string()),
+                    Why::TooBig => Some(crate::i18n::t("Файл завеликий для перегляду.").to_string()),
+                    Why::Damaged => Some(crate::i18n::t("Файл пошкоджено — показати його не вдалося.").to_string()),
+                    Why::Read(e) => Some(e),
+                };
+                *self = DocView::NoViewer { why, pressed: None };
+                ui.ctx().request_repaint();
+            }
+            DocView::NoViewer { why, pressed } => {
+                let area = egui::Rect::from_center_size(rect.center(), egui::vec2(rect.width().min(460.0), 130.0));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::top_down(egui::Align::Center)), |ui| {
+                    crate::app::dialog_style(ui);
+                    let text = why.as_deref().unwrap_or(crate::i18n::t("У Windows немає переглядача для цього типу файлів."));
+                    ui.add(egui::Label::new(RichText::new(text).size(15.0)).wrap());
+                    if why.is_none() {
+                        ui.add(egui::Label::new(RichText::new(crate::i18n::t("Він з'являється разом із програмою, що відкриває такі файли, напр. Microsoft Office.")).color(crate::theme::pal().dim)).wrap());
+                    }
+                    ui.add_space(8.0);
+                    if ui.button(crate::i18n::t("Відкрити звичайною програмою")).clicked() {
+                        *pressed = Some(Instead::Program);
+                    }
+                    if ui.button(crate::i18n::t("Показати байти файлу")).clicked() {
+                        *pressed = Some(Instead::Hex);
+                    }
+                });
+            }
             DocView::Error(e) => {
                 ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, format!("⚠ {e}"), FontId::proportional(15.0), crate::theme::pal().error);
             }
@@ -441,18 +559,76 @@ impl DocView {
             DocView::Text { text, rows, .. } if !rows.is_empty() => {
                 egui::Frame::default().fill(crate::theme::pal().list_bg).inner_margin(egui::Margin::symmetric(24, 16)).show(ui, |ui| rows_ui(ui, text, rows));
             }
-            DocView::Text { text, markdown, .. } => {
-                egui::Frame::default().fill(crate::theme::pal().list_bg).inner_margin(egui::Margin::symmetric(24, 16)).show(ui, |ui| {
+            DocView::Text { text, markdown, pics, .. } => {
+                let side = if *markdown { (ui.available_width() * 0.05) as i8 } else { 24 };
+                egui::Frame::default().fill(crate::theme::pal().list_bg).inner_margin(egui::Margin { left: side.max(16), right: 4, top: 0, bottom: 0 }).show(ui, |ui| {
                     egui::ScrollArea::both().auto_shrink([false; 2]).show(ui, |ui| {
+                        ui.add_space(if *markdown { 24.0 } else { 16.0 });
                         if *markdown {
-                            ui.set_max_width(ui.available_width().min(980.0));
-                            markdown_ui(ui, text);
+                            ui.set_max_width(ui.available_width() - side.max(16) as f32);
+                            markdown_ui(ui, text, pics);
                         } else {
                             code_ui(ui, text);
                         }
                     });
                 });
             }
+        }
+    }
+
+    /// The page in view (from 0) and their number, for documents Teka shows page by page.
+    pub fn page(&self) -> Option<(usize, usize)> {
+        match self {
+            DocView::Pdf { pdf, .. } => pdf.as_ref()?.page(),
+            _ => None,
+        }
+    }
+
+    pub fn go_to(&mut self, page: usize) {
+        if let DocView::Pdf { pdf: Some(p), .. } = self {
+            p.go_to(page);
+        }
+    }
+
+    /// 1.0 — as wide as the window; None — the size of this document cannot be changed here.
+    pub fn zoom(&self) -> Option<f32> {
+        match self {
+            DocView::Pdf { pdf, .. } => pdf.as_ref().map(|p| p.zoom()),
+            DocView::Office { doc, .. } => doc.zoom(),
+            _ => None,
+        }
+    }
+
+    pub fn set_zoom(&mut self, z: f32) {
+        match self {
+            DocView::Pdf { pdf: Some(p), .. } => p.set_zoom(z),
+            DocView::Office { doc, .. } => doc.set_zoom(z),
+            _ => {}
+        }
+    }
+
+    pub fn is_slides(&self) -> bool {
+        matches!(self, DocView::Pdf { slides: true, .. })
+    }
+
+    /// In a table the arrows go through the cells, not through the files.
+    pub fn is_table(&self) -> bool {
+        matches!(self, DocView::Office { doc: crate::office::Office::Ready(crate::office::Shown::Book(_)), .. })
+    }
+
+    /// What to do instead of showing a document without a preview.
+    pub fn take_instead(&mut self) -> Option<Instead> {
+        match self {
+            DocView::NoViewer { pressed, .. } => pressed.take(),
+            _ => None,
+        }
+    }
+
+    /// The document whose link was clicked in this one.
+    pub fn take_link(&mut self) -> Option<PathBuf> {
+        match self {
+            DocView::Text { pics, .. } => pics.open.take(),
+            _ => None,
         }
     }
 
@@ -466,7 +642,10 @@ impl DocView {
                 if *cut { format!("{s} {}", crate::tr!("… показано перші {}", crate::model::fmt_size(MAX_TEXT as u64))) } else { s }
             }
             DocView::Hex { size, .. } => format!("hex · {}", crate::model::fmt_size(*size)),
-            DocView::Error(_) | DocView::Loading { .. } => String::new(),
+            DocView::Pdf { pdf, slides, .. } => format!("{} · {}", if *slides { "PowerPoint" } else { "PDF" }, pdf.as_ref().map(|p| p.page_text()).unwrap_or_default()),
+            DocView::Office { doc: crate::office::Office::Ready(crate::office::Shown::Doc(_)), .. } => "Word".into(),
+            DocView::Office { doc: crate::office::Office::Ready(crate::office::Shown::Book(_)), .. } => "Excel".into(),
+            DocView::Office { .. } | DocView::Error(_) | DocView::NoViewer { .. } | DocView::Loading { .. } => String::new(),
         }
     }
 
@@ -509,20 +688,22 @@ fn code_ui(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(job).selectable(true).extend());
 }
 
-/// A Markdown line with **bold**, *italic*, `code` and [links](url).
-fn inline_job(s: &str, size: f32, color: Color32, strong: bool) -> LayoutJob {
+/// How far the end of a link or of code is looked for: without a limit a line of nothing but beginnings takes minutes.
+const FAR: usize = 4096;
+
+/// A Markdown line with **bold**, *italic*, `code` and [links](url); also where its links are (letters) and lead.
+fn inline_job(s: &str, full: f32, color: Color32, strong: bool) -> (LayoutJob, Vec<(usize, usize, String)>) {
     let pl = crate::theme::pal();
     let mut job = LayoutJob::default();
     job.wrap.max_width = f32::INFINITY;
-    let (mut bold, mut ital) = (strong, false);
+    let (mut bold, mut ital, mut size) = (strong, false, full);
+    let mut links = Vec::new();
     let mut buf = String::new();
-    let flush = |job: &mut LayoutJob, buf: &mut String, bold: bool, ital: bool| {
+    let flush = |job: &mut LayoutJob, buf: &mut String, bold: bool, ital: bool, size: f32| {
         if !buf.is_empty() {
-            let mut f = TextFormat::simple(FontId::proportional(size), if bold { pl.text } else { color });
+            let mut f = TextFormat::simple(font(size, bold), color);
             f.italics = ital;
-            if bold {
-                f.color = ui_strong(color);
-            }
+            f.line_height = Some(line_h(full));
             job.append(buf, 0.0, f);
             buf.clear();
         }
@@ -531,11 +712,23 @@ fn inline_job(s: &str, size: f32, color: Color32, strong: bool) -> LayoutJob {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
+        if c == crate::mdpics::SMALL || c == crate::mdpics::USUAL {
+            flush(&mut job, &mut buf, bold, ital, size);
+            size = if c == crate::mdpics::SMALL { (full * 0.8).round() } else { full };
+            i += 1;
+            continue;
+        }
+        if c == '\\' && chars.get(i + 1).is_some_and(|n| n.is_ascii_punctuation()) {
+            buf.push(chars[i + 1]);
+            i += 2;
+            continue;
+        }
         if c == '`' {
-            if let Some(end) = chars[i + 1..].iter().position(|&x| x == '`') {
-                flush(&mut job, &mut buf, bold, ital);
+            if let Some(end) = chars[i + 1..].iter().take(FAR).position(|&x| x == '`') {
+                flush(&mut job, &mut buf, bold, ital, size);
                 let code: String = chars[i + 1..i + 1 + end].iter().collect();
-                let mut f = TextFormat::simple(FontId::monospace(size - 1.0), color);
+                let mut f = TextFormat::simple(FontId::monospace((size * 0.85).round()), color);
+                f.valign = egui::Align::Center;
                 f.background = pl.hover;
                 job.append(&code, 0.0, f);
                 i += end + 2;
@@ -543,27 +736,29 @@ fn inline_job(s: &str, size: f32, color: Color32, strong: bool) -> LayoutJob {
             }
         }
         if (c == '*' || c == '_') && chars.get(i + 1) == Some(&c) {
-            flush(&mut job, &mut buf, bold, ital);
+            flush(&mut job, &mut buf, bold, ital, size);
             bold = !bold;
             i += 2;
             continue;
         }
         if (c == '*' || c == '_') && (i == 0 || chars[i - 1] == ' ' || ital) {
-            flush(&mut job, &mut buf, bold, ital);
+            flush(&mut job, &mut buf, bold, ital, size);
             ital = !ital;
             i += 1;
             continue;
         }
         if c == '[' {
-            if let Some(close) = chars[i..].iter().position(|&x| x == ']') {
+            if let Some(close) = chars[i..].iter().take(FAR).position(|&x| x == ']') {
                 let after = i + close + 1;
                 if chars.get(after) == Some(&'(') {
-                    if let Some(pc) = chars[after..].iter().position(|&x| x == ')') {
-                        flush(&mut job, &mut buf, bold, ital);
+                    if let Some(pc) = chars[after..].iter().take(FAR).position(|&x| x == ')') {
+                        flush(&mut job, &mut buf, bold, ital, size);
                         let label: String = chars[i + 1..i + close].iter().collect();
-                        let mut f = TextFormat::simple(FontId::proportional(size), pl.accent);
-                        f.underline = egui::Stroke::new(1.0_f32, pl.accent);
+                        let mut f = TextFormat::simple(font(size, bold), pl.accent);
+                        f.line_height = Some(line_h(full));
+                        let from = job.text.chars().count();
                         job.append(&label, 0.0, f);
+                        links.push((from, from + close - 1, crate::mdpics::address(&chars[after + 1..after + pc].iter().collect::<String>())));
                         i = after + pc + 1;
                         continue;
                     }
@@ -573,90 +768,270 @@ fn inline_job(s: &str, size: f32, color: Color32, strong: bool) -> LayoutJob {
         buf.push(c);
         i += 1;
     }
-    flush(&mut job, &mut buf, bold, ital);
-    job
+    flush(&mut job, &mut buf, bold, ital, size);
+    (job, links)
 }
 
-fn ui_strong(c: Color32) -> Color32 {
-    // a little brighter for bold
-    Color32::from_rgb(c.r().saturating_add(25), c.g().saturating_add(25), c.b().saturating_add(25))
+fn line_ui(ui: &mut Ui, s: &str, size: f32, color: Color32, strong: bool, pics: &mut crate::mdpics::Pics) {
+    let (job, links) = inline_job(s, size, color, strong);
+    pics.linked(ui, job, &links);
 }
 
-/// A simple Markdown renderer: headings, paragraphs, lists, quotes, code, tables, rules.
-pub fn markdown_ui(ui: &mut Ui, text: &str) {
-    let pl = crate::theme::pal();
+/// Widths of the columns of a table: as much as the texts need; when that is more than there is room for, the widest
+/// columns give way first.
+fn columns(ui: &Ui, rows: &[Vec<String>], color: Color32) -> Vec<f32> {
+    let n = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let need = |c: usize| {
+        rows.iter().enumerate().filter_map(|(ri, r)| r.get(c).map(|s| ui.fonts_mut(|f| f.layout_job(inline_job(s, MD_TEXT, color, ri == 0).0).size().x))).fold(0.0, f32::max) + 1.0
+    };
+    share((0..n).map(need).collect(), ui.available_width() - 2.0 * CELL.x * n as f32)
+}
+
+/// Around the text in a cell.
+const CELL: egui::Vec2 = egui::vec2(13.0, 6.0);
+
+fn share(need: Vec<f32>, room: f32) -> Vec<f32> {
+    if need.iter().sum::<f32>() <= room {
+        return need;
+    }
+    // the limit for a column: the narrow ones keep their width, the rest share what is left
+    let mut sorted = need.clone();
+    sorted.sort_by(f32::total_cmp);
+    let (mut left, mut limit) = (room, 0.0);
+    for (i, w) in sorted.iter().enumerate() {
+        limit = left / (sorted.len() - i) as f32;
+        if *w > limit {
+            break;
+        }
+        left -= w;
+    }
+    need.iter().map(|w| w.min(limit.max(40.0))).collect()
+}
+
+fn font(size: f32, bold: bool) -> FontId {
+    if bold && HAS_BOLD.load(std::sync::atomic::Ordering::Relaxed) {
+        FontId::new(size, egui::FontFamily::Name(BOLD.into()))
+    } else {
+        FontId::proportional(size)
+    }
+}
+
+fn line_h(size: f32) -> f32 {
+    (size * if size > MD_TEXT { 1.25 } else { 1.5 }).round()
+}
+
+/// A simple Markdown renderer: headings, paragraphs, lists, quotes, code, tables, rules, pictures. Of a long text only
+/// the blocks near the view are laid out.
+pub fn markdown_ui(ui: &mut Ui, text: &str, pics: &mut crate::mdpics::Pics) {
     let base = ui.visuals().text_color();
     let lines: Vec<&str> = text.lines().collect();
+    let long = text.len() > LONG_MD;
+    if pics.width != ui.available_width() {
+        pics.width = ui.available_width();
+        pics.blocks.clear();
+    }
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let view = ui.clip_rect().expand2(egui::vec2(0.0, 600.0));
     let mut i = 0;
     while i < lines.len() {
-        let line = lines[i];
-        let t = line.trim_start();
-        if t.starts_with("```") {
-            let mut code = Vec::new();
-            i += 1;
-            while i < lines.len() && !lines[i].trim_start().starts_with("```") {
-                code.push(lines[i]);
-                i += 1;
-            }
-            egui::Frame::default().fill(pl.hover).corner_radius(4).inner_margin(8).show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.add(egui::Label::new(RichText::new(code.join("\n")).monospace().size(13.0)).extend());
-            });
-            ui.add_space(6.0);
-            i += 1;
+        let (first, top) = (i, ui.cursor().top());
+        if let Some(&(h, next)) = pics.blocks.get(&i).filter(|b| long && !pics.going() && (top > view.bottom() || top + b.0 < view.top())) {
+            ui.add_space(h);
+            i = next;
             continue;
         }
-        if t.starts_with('|') {
-            let mut rows: Vec<Vec<String>> = Vec::new();
-            while i < lines.len() && lines[i].trim_start().starts_with('|') {
-                let r = lines[i].trim().trim_matches('|');
-                let cells: Vec<String> = r.split('|').map(|c| c.trim().to_string()).collect();
-                if !cells.iter().all(|c| c.chars().all(|ch| matches!(ch, '-' | ':' | ' ')) && !c.is_empty()) {
-                    rows.push(cells);
-                }
-                i += 1;
-            }
-            egui::Frame::default().stroke(egui::Stroke::new(1.0_f32, pl.line)).inner_margin(6).show(ui, |ui| {
-                egui::Grid::new(("md-table", i)).striped(true).spacing([16.0, 6.0]).show(ui, |ui| {
-                    for (ri, r) in rows.iter().enumerate() {
-                        for c in r {
-                            ui.add(egui::Label::new(inline_job(c, 14.0, base, ri == 0)).wrap());
-                        }
-                        ui.end_row();
-                    }
-                });
-            });
-            ui.add_space(8.0);
-            continue;
-        }
-        if t.is_empty() {
-            ui.add_space(6.0);
-        } else if let Some(h) = (1..=6).find(|&n| t.starts_with(&format!("{} ", "#".repeat(n)))) {
-            let size = [26.0, 22.0, 19.0, 17.0, 15.5, 14.5][h - 1];
-            ui.add_space(if h <= 2 { 10.0 } else { 6.0 });
-            ui.add(egui::Label::new(inline_job(&t[h + 1..], size, base, true)).wrap());
-            if h <= 2 {
-                ui.separator();
-            }
-        } else if matches!(t, "---" | "***" | "___") {
-            ui.separator();
-        } else if let Some(q) = t.strip_prefix("> ").or_else(|| t.strip_prefix('>')) {
-            ui.horizontal(|ui| {
-                let (r, _) = ui.allocate_exact_size(egui::vec2(3.0, 18.0), egui::Sense::hover());
-                ui.painter().rect_filled(r, 1.0, pl.accent);
-                ui.add(egui::Label::new(inline_job(q, 14.0, pl.dim, false)).wrap());
-            });
-        } else if let Some((bullet, rest)) = list_item(t) {
-            let indent = (line.len() - t.len()) as f32 * 6.0;
-            ui.horizontal_top(|ui| {
-                ui.add_space(8.0 + indent);
-                ui.label(RichText::new(bullet).color(pl.accent));
-                ui.add(egui::Label::new(inline_job(rest, 14.0, base, false)).wrap());
-            });
+        i = if pics.centered(&lines, i) {
+            ui.vertical_centered(|ui| block_ui(ui, &lines, i, pics, base)).inner
         } else {
-            ui.add(egui::Label::new(inline_job(t, 14.0, base, false)).wrap());
+            block_ui(ui, &lines, i, pics, base)
+        };
+        if long {
+            pics.blocks.insert(first, (ui.cursor().top() - top, i));
         }
+    }
+    pics.arrived();
+}
+
+/// One block that begins at the line `i`; returns the line after it.
+fn block_ui(ui: &mut Ui, lines: &[&str], mut i: usize, pics: &mut crate::mdpics::Pics, base: Color32) -> usize {
+    let pl = crate::theme::pal();
+    let line = lines[i];
+    let t = line.trim_start();
+    if t.is_empty() {
+        return i + 1;
+    }
+    if t.starts_with("```") {
+        let mut code = Vec::new();
         i += 1;
+        while i < lines.len() && !lines[i].trim_start().starts_with("```") {
+            code.push(lines[i]);
+            i += 1;
+        }
+        egui::Frame::default().fill(pl.hover).corner_radius(6).inner_margin(16).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.add(egui::Label::new(RichText::new(code.join("\n")).monospace().size(14.0).line_height(Some(20.0))).extend());
+        });
+        ui.add_space(MD_GAP);
+        return i + 1;
+    }
+    if t.starts_with('|') {
+        let mut rows: Vec<Vec<String>> = Vec::new();
+        while i < lines.len() && lines[i].trim_start().starts_with('|') {
+            let r = cells(lines[i]);
+            if !r.iter().all(|c| c.chars().all(|ch| matches!(ch, '-' | ':' | ' ')) && !c.is_empty()) {
+                rows.push(r.iter().map(|c| crate::mdpics::split(c).0).collect());
+            }
+            i += 1;
+        }
+        table_ui(ui, &rows, pics, base);
+        ui.add_space(MD_GAP);
+        return i;
+    }
+    if let Some(h) = (1..=6).find(|&n| t.starts_with(&format!("{} ", "#".repeat(n)))) {
+        let text = crate::mdpics::split(t[h + 1..].trim_end_matches('#')).0;
+        ui.add_space(8.0);
+        pics.heading(ui, &text);
+        line_ui(ui, text.trim(), [32.0, 24.0, 20.0, 16.0, 14.0, 14.0][h - 1], base, true, pics);
+        if h <= 2 {
+            ui.add_space(8.0);
+            rule(ui, 1.0);
+        }
+        ui.add_space(MD_GAP);
+        return i + 1;
+    }
+    if is_rule(t) {
+        ui.add_space(8.0);
+        rule(ui, 2.0);
+        ui.add_space(24.0);
+        return i + 1;
+    }
+    // the lines of a paragraph, of a quote or of an item of a list: they go on until something else begins
+    let quote = t.starts_with('>');
+    let item = list_item(t);
+    let mut text = match &item {
+        Some((_, rest)) => rest.to_string(),
+        None if quote => t[1..].trim_start().to_string(),
+        None => t.to_string(),
+    };
+    i += 1;
+    while i < lines.len() {
+        let next = lines[i].trim_start();
+        let more = if quote { next.starts_with('>') } else { !next.is_empty() && !begins_block(next) };
+        if !more {
+            break;
+        }
+        // two spaces at the end of a line, and an empty line of a quote, begin a new line
+        text.push(if lines[i - 1].ends_with("  ") || quote && next == ">" { '\n' } else { ' ' });
+        text.push_str(if quote { next[1..].trim_start() } else { next });
+        i += 1;
+    }
+    let (clean, found) = crate::mdpics::split(&text);
+    let clean = clean.trim();
+    // nothing but tags
+    if clean.is_empty() && found.is_empty() {
+        return i;
+    }
+    let mut body = |ui: &mut Ui, color: Color32| {
+        if !clean.is_empty() {
+            line_ui(ui, clean, MD_TEXT, color, false, pics);
+        }
+        if !found.is_empty() {
+            if ui.layout().horizontal_placement() == egui::Align::Center {
+                found.iter().for_each(|p| pics.draw(ui, p));
+            } else {
+                ui.horizontal_wrapped(|ui| found.iter().for_each(|p| pics.draw(ui, p)));
+            }
+        }
+    };
+    if quote {
+        let r = egui::Frame::NONE.inner_margin(egui::Margin { left: 20, right: 0, top: 0, bottom: 0 }).show(ui, |ui| body(ui, pl.dim)).response.rect;
+        ui.painter().rect_filled(egui::Rect::from_min_max(r.min, egui::pos2(r.left() + 4.0, r.bottom())), 0.0, pl.line);
+    } else if let Some((bullet, _)) = item {
+        let indent = 32.0 + (line.len() - line.trim_start().len()) as f32 * 10.0;
+        let top = ui.cursor().min;
+        let r = egui::Frame::NONE.inner_margin(egui::Margin { left: indent.min(120.0) as i8, right: 0, top: 0, bottom: 0 }).show(ui, |ui| body(ui, base)).response.rect;
+        ui.painter().text(egui::pos2(r.left() + indent.min(120.0) - 10.0, top.y + line_h(MD_TEXT) / 2.0), egui::Align2::RIGHT_CENTER, bullet, FontId::proportional(MD_TEXT), base);
+        // items are closer to one another than paragraphs
+        if lines[i..].iter().find(|l| !l.trim().is_empty()).is_some_and(|l| list_item(l.trim_start()).is_some()) {
+            ui.add_space(4.0);
+            return i;
+        }
+    } else {
+        body(ui, base);
+    }
+    ui.add_space(MD_GAP);
+    i
+}
+
+fn is_rule(t: &str) -> bool {
+    let t = t.trim_end();
+    t.len() >= 3 && ['-', '*', '_'].iter().any(|c| t.chars().all(|x| x == *c))
+}
+
+fn begins_block(t: &str) -> bool {
+    t.starts_with("```") || t.starts_with(['|', '>']) || is_rule(t) || list_item(t).is_some() || (1..=6).any(|n| t.starts_with(&format!("{} ", "#".repeat(n))))
+}
+
+fn rule(ui: &mut Ui, h: f32) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), h), egui::Sense::hover());
+    ui.painter().rect_filled(r, 0.0, crate::theme::pal().line);
+}
+
+/// The cells of a row; `|` inside code or after a backslash belongs to the text.
+fn cells(line: &str) -> Vec<String> {
+    let line = line.trim();
+    let line = line.strip_prefix('|').unwrap_or(line);
+    let line = line.strip_suffix('|').filter(|l| !l.ends_with('\\')).unwrap_or(line);
+    let (mut out, mut cell, mut code, mut esc) = (Vec::new(), String::new(), false, false);
+    for c in line.chars() {
+        match c {
+            '|' if esc => {
+                cell.pop();
+                cell.push('|');
+            }
+            '|' if !code => out.push(std::mem::take(&mut cell).trim().to_string()),
+            _ => cell.push(c),
+        }
+        code ^= c == '`';
+        esc = c == '\\' && !esc;
+    }
+    out.push(cell.trim().to_string());
+    // more could only be made to hang the program
+    out.truncate(200);
+    out
+}
+
+fn table_ui(ui: &mut Ui, rows: &[Vec<String>], pics: &mut crate::mdpics::Pics, base: Color32) {
+    let widths = columns(ui, rows, base);
+    let line = egui::Stroke::new(1.0_f32, crate::theme::pal().line);
+    let full: f32 = widths.iter().map(|w| w + 2.0 * CELL.x).sum();
+    // rows of our own and not a `Grid`: it takes the height of a row from the frame before
+    for (ri, r) in rows.iter().enumerate() {
+        let back = ui.painter().add(egui::Shape::Noop);
+        let row = ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for (k, w) in widths.iter().enumerate() {
+                ui.add_space(CELL.x);
+                ui.vertical(|ui| {
+                    ui.set_width(*w);
+                    ui.add_space(CELL.y);
+                    line_ui(ui, r.get(k).map_or("", String::as_str), MD_TEXT, base, ri == 0, pics);
+                    ui.add_space(CELL.y);
+                });
+                ui.add_space(CELL.x);
+            }
+        });
+        let rect = egui::Rect::from_min_size(row.response.rect.min, egui::vec2(full, row.response.rect.height()));
+        let mut shapes = vec![egui::Shape::rect_stroke(rect, 0.0, line, egui::StrokeKind::Middle)];
+        if ri > 0 && ri % 2 == 0 {
+            shapes.insert(0, egui::Shape::rect_filled(rect, 0.0, ui.visuals().faint_bg_color));
+        }
+        let mut at = rect.left();
+        for w in &widths[..widths.len().saturating_sub(1)] {
+            at += w + 2.0 * CELL.x;
+            shapes.push(egui::Shape::vline(at, rect.y_range(), line));
+        }
+        ui.painter().set(back, egui::Shape::Vec(shapes));
     }
 }
 
@@ -683,6 +1058,19 @@ fn list_item(t: &str) -> Option<(String, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn table_cells() {
+        assert_eq!(cells("| a | `b|c` | d\\|e |"), ["a", "`b|c`", "d|e"]);
+        assert_eq!(cells("| | x |"), ["", "x"]);
+    }
+
+    #[test]
+    fn table_columns() {
+        assert_eq!(share(vec![50.0, 60.0], 200.0), [50.0, 60.0]);
+        assert_eq!(share(vec![50.0, 900.0, 300.0], 450.0), [50.0, 200.0, 200.0]);
+        assert_eq!(share(vec![50.0, 900.0, 100.0], 450.0), [50.0, 300.0, 100.0]);
+    }
 
     #[test]
     fn open_choice() {

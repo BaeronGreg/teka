@@ -545,10 +545,10 @@ impl SyncWin {
         {
             {
                 let mut recompare = false;
-                egui::Grid::new("sync-head").num_columns(3).spacing([10.0, 4.0]).show(ui, |ui| {
+                egui::Grid::new("sync-head").num_columns(3).spacing([12.0, 8.0]).show(ui, |ui| {
                     for (side, dir) in [("Ліворуч:", &mut self.left), ("Праворуч:", &mut self.right)] {
                         ui.label(crate::i18n::t(side));
-                        if ui.add_enabled(!busy, egui::Button::new(crate::i18n::t("Вибрати…")).small()).clicked() {
+                        if ui.add_enabled(!busy, egui::Button::new(crate::i18n::t("Вибрати…"))).clicked() {
                             if let Some(d) = crate::install::pick_folder_titled(dir, crate::i18n::t(side).trim_end_matches(':')) {
                                 *dir = d;
                                 recompare = true;
@@ -608,7 +608,7 @@ impl SyncWin {
                     ui.checkbox(&mut self.opts.delete_first, crate::i18n::t("Спершу видалити зайве")).on_hover_text(crate::i18n::t("У «Дзеркалі»: видалити зайве перед копіюванням — якщо на диску мало місця"));
                     recompare |= (o.ignore_dst, o.ignore_secs) != (self.opts.ignore_dst, self.opts.ignore_secs);
                     ui.separator();
-                    ui.add(egui::TextEdit::singleline(&mut self.task_name).desired_width(140.0).hint_text(crate::i18n::t("назва завдання")));
+                    ui.add(egui::TextEdit::singleline(&mut self.task_name).desired_width(170.0).hint_text(crate::i18n::t("назва завдання")));
                     if ui.add_enabled(self.ready() && !self.task_name.trim().is_empty(), egui::Button::new(crate::i18n::t("Зберегти завдання"))).on_hover_text(crate::i18n::t("Пара тек, режим, параметри й фільтр — у меню «Інструменти → Завдання синхронізації»")).clicked() {
                         *out = Some(SyncOut::SaveTask(self.task()));
                     }
@@ -619,9 +619,9 @@ impl SyncWin {
                 ui.separator();
 
                 if !self.ready() {
-                    ui.add_space(20.0);
+                    ui.add_space(16.0);
                     ui.vertical_centered(|ui| ui.label(RichText::new(crate::i18n::t("Виберіть дві різні теки, щоб порівняти їх")).size(16.0).color(crate::theme::pal().status)));
-                    ui.add_space(20.0);
+                    ui.add_space(16.0);
                 } else if let Some(j) = &self.job {
                     ui.horizontal(|ui| {
                         ui.add(egui::Spinner::new());
@@ -631,11 +631,11 @@ impl SyncWin {
                         }
                     });
                 } else if self.compared && self.items.is_empty() && self.unread.is_empty() {
-                    ui.add_space(20.0);
+                    ui.add_space(16.0);
                     ui.vertical_centered(|ui| {
                         ui.label(RichText::new(crate::tr!("Теки однакові ({})", plural(self.same, crate::i18n::t("файл"), crate::i18n::t("файли"), crate::i18n::t("файлів")))).size(16.0))
                     });
-                    ui.add_space(20.0);
+                    ui.add_space(16.0);
                 } else if self.compared {
                     if !self.unread.is_empty() {
                         let names: Vec<String> = self.unread.iter().take(20).map(|p| if p.as_os_str().is_empty() { "\\".into() } else { p.display().to_string() }).collect();
@@ -717,6 +717,11 @@ impl SyncWin {
         // all the width that is left goes to the names; resizable columns shrank to their contents instead
         const SIDE: f32 = 190.0;
         const ACTION: f32 = 110.0;
+        // rows of a list are lower than controls
+        let was = ui.spacing().clone();
+        ui.spacing_mut().interact_size.y = 18.0;
+        ui.spacing_mut().item_spacing.y = 3.0;
+        ui.spacing_mut().button_padding.y = 1.0;
         let name = (ui.available_width() - 2.0 * SIDE - ACTION - 3.0 * ui.spacing().item_spacing.x - 14.0).max(200.0);
         TableBuilder::new(ui)
             .striped(true)
@@ -793,6 +798,7 @@ impl SyncWin {
                     });
                 });
             });
+        *ui.spacing_mut() = was;
     }
 }
 

@@ -14,32 +14,34 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.44.2)
+## Features (version 0.54)
 
 ### Window
-- **Folder tree** on the left: Favorites, Desktop, Documents, Downloads, Pictures, Music, Videos, This PC → drives → subfolders (expanded on demand), Recycle Bin.
-- **Two panes** (or one) with a draggable splitter; the active pane is marked with a blue line.
-- **Tabs** at the bottom of each pane: new (`+`, Ctrl+T), close (middle mouse button, Ctrl+W), “close others”.
-- **Path bar**: breadcrumbs, `›` next to each part opens a list of its subfolders; ✏ or Ctrl+L — type a path by hand (supports `%USERPROFILE%` and the like).
+- **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
+- **Two panes** (or one, F6), side by side or one above the other (Ctrl+F6), with a draggable splitter; the active pane has a coloured line. The panes can be linked to browse together (Ctrl+Alt+L). Several windows — Ctrl+N.
+- **Tabs** at the bottom of each pane (or at the top — in the settings): new (`+`, Ctrl+T), close (middle mouse button, Ctrl+W), reopen a closed one (Ctrl+Shift+T), pin, give a name and a colour (right-click), drag to the other pane; optionally two-level stacks.
+- **Path bar**: breadcrumbs, `›` next to each part opens a list of its subfolders; a click on empty space or Ctrl+L — type a path by hand (supports `%USERPROFILE%` and the like).
 - **Status bar** of a pane: number of folders/files and their size, selection, active filter; in This PC — free space.
 - Window size, tabs, favorites and view options are kept between launches.
 
 ### This PC
 - Drives are grouped: solid-state (SSD), hard disks (HDD), removable, network, optical.
-- Columns: name, size, type, free, usage bar (red from 88 %), file system; a tooltip with the percentage.
+- Columns: name, size, type, free, usage bar (red from 88 %), file system; they can be sorted, moved and hidden.
+- Optionally (Settings → File list → Display): drives expand right in the list, the bars show percentages, and a row of drive buttons with usage bars stands above the list.
+- Network drives are mapped and disconnected in the Servers menu; saved ones that are not connected are marked.
 
 ### File list
 - Columns: Name, Size, Type (Windows type names), Modified; click a header to sort (folders always on top, the same order as in File Explorer).
 - System file icons (exe/lnk/ico files show their own).
-- **Filter** by name with `*` and `?`.
+- **Filter** by name with `*` and `?` — the “Search in …” field at the right of the menu bar (Ctrl+Shift+L); Enter — search the subfolders too.
 - Hidden files — a toggle (Ctrl+H), shown dimmed.
 - Selection with the mouse (Ctrl, Shift) and the keyboard; quick jump — start typing a name.
 - Auto refresh: the pane and the tree update by themselves when files change on disk.
-- **Choosable columns** (right-click a header or View → Columns): Name, Extension, Size, Type, Modified, Created, Attributes (R H S A C E).
-- **Grouping** (right-click a header → Group by): folders/files, type, date modified (Today, Yesterday, This week…), size (Empty, Small…), first letter. Click a group to collapse it.
-- **View modes**: Details (Ctrl+1) and Thumbnails (Ctrl+2) — Windows thumbnails of images, videos and documents; size — menu or Ctrl+mouse wheel; the arrow keys move through the grid.
-- **Folder sizes**: the “Folder sizes” button computes the sizes of all folders in the background (shown in blue), or “Calculate size” in a folder's context menu. The status bar includes folder sizes.
-- **Folder format** (View → Folder format): remember sorting, columns, groups and view for a folder or a folder with its subfolders; make it the default; reset. Without a saved format a tab keeps its own.
+- **Choosable columns** (right-click a header or View ▾ → Columns): ordinary ones (name, extension, size, type, dates, attributes, label, path…), dozens of Windows properties (photos, music, video, documents, programs), checksums and custom columns with a formula.
+- **Grouping** (right-click a header → Group by): folders/files, type, date modified (Today, Yesterday, This week…), size (Empty, Small…), first letter, label or any column. Click a group to collapse it.
+- **View modes**: Details (Ctrl+1), Thumbnails (Ctrl+2), List (Ctrl+3), Tiles (Ctrl+4) — with thumbnails of images, videos and documents; size — menu or Ctrl+mouse wheel; the arrow keys move through the grid.
+- **Folder sizes**: rest the pointer on a folder or press Space; for all of them — the ruler button “Folder sizes” (computed in the background, shown in blue). The status bar includes folder sizes.
+- **Folder format** (the “Folder ▾” menu): remember sorting, columns, groups and view for a folder or a folder with its subfolders; make it the default; reset. Without a saved format a tab keeps its own.
 - **Select by pattern**: “+” — select (e.g. `*.jpg;*.png`), “−” — deselect; “Select all *.ext” in the context menu.
 - **Type-ahead find**: start typing a name — the cursor jumps to it, and the typed text is shown at the bottom of the pane.
 
@@ -47,26 +49,27 @@ Menu, button and setting names below are given as they appear in the English int
 - **Ctrl+F** (or the Search button, or the Tools menu) opens and closes the panel; the cursor is in the Name field right away, Enter searches, Esc closes.
 - **“Search in” follows the active pane**: switch to another pane, tab or folder and the search folder changes with it (for This PC — all local drives). As soon as you remove or add a folder yourself (✕ / “+”; an empty field + “+” adds the other pane's folder), the link is turned off; the link button turns it back on.
 - Conditions on the left: **Name** (with history ▾; regular expression, any word, case, ignore diacritics (é = e), partial or whole match), **Text** inside files (regular expression, any word, case, “treat as UTF-8”), **Type** (files and folders / files only / folders only + extensions), **Date** (newer than / older than / between / exactly / in the last N days), **Time** of day modified (after / before / between, including across midnight), **Size** (more than / less than / between / exactly; B–GB).
-- On the right: several search folders, **In subfolders**, **In archives** (names of files inside ZIP, and with 7-Zip also 7z/RAR and others), **Without access prompts** (otherwise the status bar shows how many folders were skipped for lack of access), **Hidden and system**, **Exclude** (by default `$Recycle.Bin\*`, `System Volume Information\*`; a name pattern or a path relative to the search folder), **Indexed search** with Everything (+ your own Everything query), **Show results in**: the active pane / the other pane / a new tab / a collection, **Clear previous results** (otherwise — a new tab or adding to the collection).
+- On the right: several search folders, **In subfolders**, **In archives** (names of files inside ZIP, RAR, 7z, TAR; rare formats — with 7-Zip), **Without access prompts** (otherwise the status bar shows how many folders were skipped for lack of access), **Hidden and system**, **Exclude** (by default `$Recycle.Bin\*`, `System Volume Information\*`; a name pattern or a path relative to the search folder), **Indexed search** with Everything (+ your own Everything query), **Show results in**: the active pane / the other pane / a new tab / a collection, **Clear previous results** (otherwise — a new tab or adding to the collection).
 - **Refine** — search only among what the active tab shows now (results, a folder, a collection). **Presets ▾** — save/load/delete a set of conditions; **Reset** — clear the conditions (folders, exclusions and history stay). Conditions and presets are kept between launches.
 - While searching, the panel header shows a counter, a progress indicator and “Stop”.
 - When **Everything** (voidtools) is running, the “Indexed search (Everything)” checkbox is available: names come from its index, the other conditions (size, date, content) are checked as usual. Quick search uses it by itself (Settings → Startup and navigation → File index for search).
-- Conditions: **name** (patterns separated by “;”, e.g. `*.jpg;*.png`, or part of a name, or a regular expression), **text inside files** (UTF-8, UTF-16, Windows code pages; files up to 64 MB, binary files are skipped), **size** from/to (B/KB/MB/GB), **date modified** (today, 7/30/90 days, year), **what to find** (files and folders / files only / folders only), **in subfolders**, **hidden and system**.
+- Name — patterns separated by “;” (e.g. `*.jpg;*.png`), part of a name or a regular expression. Text in files — UTF-8, UTF-16 and Windows code pages; files up to 64 MB, binary files are skipped. “Advanced mode” — AND/OR conditions from the filter library.
 - Results appear right away in a search tab with an extra **Folder** column (the path relative to the search location); the status bar shows how many were found and how many folders were scanned; stop — the stop button, F5 — search again.
 - Everything that works in a normal folder works with the results: open, copy/move to the other pane, delete, rename (including batch rename), preview, sort, filter, group. “Open containing folder” opens a new tab with the file selected.
 - “Back” to the results runs the search again.
 
-### Folder synchronization (Ctrl+Shift+S, the “Synchronize” button)
+### Folder synchronization (Ctrl+Shift+S, the Tools menu)
 - Compares the folder of the active pane (on the left of the window) with the folder of the other pane, in the background, with subfolders.
 - Files are considered equal if their size and modification time match (2 s tolerance); optionally, files of the same size with different dates are compared **byte by byte**.
 - The list of differences: ➕ exists on one side only, ✎ newer on one side, ⚠ conflict (same time, different content, or a folder against a file). Each row shows the size and date on both sides; the newer side is highlighted.
 - Modes: **Update right** (new and newer → right), **Mirror right** (the right folder becomes a copy of the left one: differing files are overwritten, extra ones go to the Recycle Bin), **Both ways** (newer files are copied in both directions; conflicts are skipped).
 - The action of any row can be changed with a click: skip / ───▶ / ◀─── / delete right / delete left. At the bottom — a summary (how many files and how much data go each way, how many to the Recycle Bin).
-- “Swap sides”, “Compare again”. After synchronizing, the comparison runs again by itself; deleted files always go to the Recycle Bin.
+- “Swap sides”, “Compare again”. After synchronizing, the comparison runs again by itself; deleted files always go to the Recycle Bin. A folder that could not be read to the end is not synchronized, so that nothing is deleted by mistake.
+- Also: a filter from the library, ignoring a difference of an hour or of seconds, saving the task, moving the window into the bottom panel.
 
-### Duplicate finder (Ctrl+Shift+D, the “Duplicates” button)
+### Duplicate finder (Ctrl+Shift+D, the Tools menu)
 - Searches the current folder (the path can be changed), optionally with subfolders and hidden files, with a minimum file size.
-- Identical **by content** (exact: size, then a hash of the first 64 KB, then a hash of the whole file; 128 bits), **by name and size** or **by name**.
+- Identical **by content** (size, then MD5 of the beginning, then MD5 of the whole file; for large videos the beginning alone can be compared), **by name and size** or **by name**. Files inside archives can be included. Hashes are remembered, so the next search is faster.
 - Groups are ordered by how much space can be freed; a group header shows the count, the size and the “wasted” space.
 - Marks by hand (checkboxes) or automatically — keep the **oldest**, the **newest** or the one **with the shortest path** in each group.
 - “Move marked to Recycle Bin” — deletion only to the Recycle Bin; the button does nothing if all files of some group are marked.
@@ -77,14 +80,15 @@ Menu, button and setting names below are given as they appear in the English int
 - **Flat view** (Ctrl+Shift+E, Tools or the background menu): all files of a folder and its subfolders in one list with a Folder column; Ctrl+Shift+E again returns to the normal view.
 
 ### Labels and collections
-- **Color labels** (context menu → Label): red, orange, yellow, green, blue, purple, gray. Shown as the color of the name (or a dot) and on thumbnails; there is a Label column and grouping by label. They are stored in `teka.json` by path (after a file is renamed or moved outside Teka, the label does not follow it).
+- **Color labels** (context menu → Label): seven by default, their names and colours can be changed. Shown as the colour of the name or a dot and on thumbnails; there is a Label column and grouping by label. They are stored in `teka.json` and, on NTFS drives, by default in the file itself too, so they survive renaming and moving by other programs. There are also **status icons** and automatic labels by a filter.
 - **Collections** — virtual “folders” with links to files from anywhere: context menu → Collection → “New collection from selected…” or “Add to …”. Collections are shown in the tree (the Collections section; right-click — rename or delete). In a collection Del removes the link, not the file (deleting the file itself is a separate menu item).
 
 ### Tools (context menu → Tools, or the main Tools menu)
 - **Attributes and dates**: read-only / hidden / system / archive (☑ set, ☐ clear, ▣ leave unchanged), modification and creation time, optionally for the whole content of folders. Can be undone.
 - **Create links** (in the other pane's folder): a .lnk shortcut, a hard link, a symbolic link (needs Windows developer mode), a junction for folders.
 - **Split a file** into parts `.001`, `.002`… (ready-made sizes: CD, FAT32, e-mail) and **Join parts** back.
-- **List**: a summary of file types (count, size, share, “Select”), export to CSV for Excel, copy the list to the clipboard (pastes into Excel).
+- **List**: a summary of file types (count, size, share, “Select”), export to CSV for Excel, copy the list to the clipboard (pastes into Excel), print (Ctrl+P).
+- **Convert images**: another format or size for the selected photos.
 
 ### Context menu (right-click, Shift+F10)
 - **One combined menu**: at the top — items of Windows and installed programs (NanaZip/7-Zip, “Open with”, “Send to”, File Locksmith, PowerRename, Defender, OneDrive and others), below — Teka's items.
@@ -94,7 +98,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Windows submenus that are filled on the fly (“New”, “Send to”, “Open with”) work.
 - Delete and Rename for files and folders in the list are done by Teka itself — with the log, Ctrl+Z and renaming right in the list.
 - **Shift+right-click** — extended Windows items (as in File Explorer). **Shift+F10** — the menu from the keyboard (works on drives too).
-- By default the menu is compact: a few Teka items at the top, the rest under “More Teka ▸” (the full menu can be turned on in the settings).
+- By default the menu is compact: a few Teka items at the top, the rest under “More Teka ▸” (the full menu can be turned on in the settings). Which items are shown and in what order is chosen there too.
 
 ### Look
 - **Menu bar**: File · Edit · Servers · Tools · Settings. On the right — “View ▾”, “Folder ▾”, “Panes ▾” with toggle buttons (tree, thumbnails, preview pane, hidden files, folder sizes, one/two panes) and the **“Search in …”** field (typing filters the active pane; Enter searches the current folder and its subfolders; with Everything — instantly).
@@ -103,11 +107,32 @@ Menu, button and setting names below are given as they appear in the English int
 - **Dragging files**: the left button copies, with Shift — moves; the right button shows a menu with the actions. Files can be dragged out of the window, or held while you switch to another window with Alt+Tab.
 - **Themes**: dark, light, as in Windows, black (OLED) and your own (Settings → Interface → Themes and accent). Your own theme can start from one colour; every colour can be changed, photos can be put under the panes, themes can be imported and exported. Ready-made themes with pictures: [themes/](themes/README.md).
 - **Network drives**: Servers → Map network drive…; saved drives that are not connected are shown in This PC as “not connected”.
-- **Folder tree**: Home, Favorites, Desktop (expanded), This PC with drives, Network, Recycle Bin, Cloud storage (OneDrive), Collections, Libraries, Servers (address book).
 - **File → Reopen closed tab** (Ctrl+Shift+T). **Tools**: PowerShell / command prompt in the current folder (also as administrator), Control Panel, Open in File Explorer.
-- **Settings** (Ctrl+,): categories on the left, search at the bottom, “OK / Cancel / Apply” — changes take effect after Apply or OK.
+- **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.54
+- **Documents without other programs.** Teka now shows PDF, Word (`.docx`), Excel (`.xlsx`) and PowerPoint (`.pptx`) files itself, in the viewer and in the F3 panel. Until now only the preview of another program (Microsoft Office, PowerToys) showed them, and without one the file opened outside Teka. At the top: zoom, the number of the page and the dark look; in Excel, sheets and cells; in PowerPoint, going through the slides, also on the full screen.
+- **Who shows a document is your choice**: Settings → Viewer → Photos and documents, for each type: Teka, the preview of another program, or a separate Windows program. At first Word and Excel files are shown by the preview of another program if there is one: it is more exact.
+- Teka’s own view of Word files is made for reading and is not an exact copy of the page; in Excel files charts on a sheet, colour scales and turned text are not shown yet; files with a password are opened only by their own program; text in PDF and PowerPoint cannot be selected; the old `.doc`, `.xls` and `.ppt` still need another program.
+- **The dark look of PDF files**: big letters of headings no longer have black spots.
+- **No file is replaced silently any more.** Renaming (F2, the tree, the path bar, the viewer, batch rename) to a name that is taken destroyed the other file with that name; now Teka refuses and says why. Copying from an archive, from a server and to a server into a folder that already has such files asks first.
+- **Buttons of the menu bar have room around their names.** The highlight under the mouse looked cut off at the letters; the parts of the path are a little wider too.
+- **Drive buttons look better**: the letter in the middle, a full track under it that shows how much is used, and the open drive clearly marked.
+- In a narrow window the menus on the right no longer cover *Settings* in languages with longer names.
+- **The “Connect to a server” window has a new layout**: kinds of servers in an even grid of buttons, names of fields in one column, the port beside the server, room between the groups. WebDAV is now one choice with an HTTPS check box.
+- **Pages of the settings are laid out better**: an explanation stands under its own check box, choices no longer run together, buttons and lists have an outline. The distances are those of Microsoft for Windows 11. Labels are set on one page instead of two.
+- **All dialogs and tool windows have the same distances** as the settings: room at the edges, fields and buttons of one height, check boxes in one column.
+- **Markdown in the viewer looks new**: tables with lines and of the right width (without other programs the columns were squeezed to a few letters), real bold text, pictures lying beside the file, links to headings, to files beside it and to sites. Pictures from the internet are not loaded.
+- **The buttons of questions name the action**: “Delete”, “Replace”, “Copy”, “Empty Recycle Bin” instead of “Yes”.
+- A taken name in the dialogs for renaming, a new folder, file or collection: the dialog stays, says why, and the new name can be typed at once.
+- Shift+Enter on a PDF or an Office document for which Windows has no preview says so and offers to open the file with the usual program instead of showing bytes.
+- The search field of the menu bar has room around its text.
+- **The question before the Recycle Bin is asked everywhere**: also for folders in the tree, in the path bar and for marked duplicates. Deleting and renaming in the tree now go into the log.
+- A pane follows a folder that was renamed instead of saying it could not be opened. What was cut is not lost if the question before moving is answered “No”.
+- **Esc closes an open list first**, not the whole dialog or the search panel.
+- The manual and the code map have been checked against the program and brought up to date.
 
 ### What's new in 0.53
 - **A menu of the right mouse button in the photo viewer**, also in full screen: fit to the window, actual size, full screen, slide show, rotate, flip, copy the picture or its path, *Open with ▸*, show in the folder, wallpaper, rename, Recycle Bin, properties. With an area selected there is also *Crop and save*.
@@ -764,7 +789,7 @@ Menu, button and setting names below are given as they appear in the English int
 
 ### What's new in 0.23
 - **Settings → List font**: the text size in Details (70–160 %) and a monospaced font.
-- **Settings → Label definitions**: your own names and colors for each of the 7 labels (labeled files are not lost — labels are stored by number).
+- **Settings → Labels**: your own names and colors for each of the 7 labels (labeled files are not lost — labels are stored by number).
 - **Settings → Folder sizes**: compute automatically, optionally only on local drives (not network, not USB sticks).
 - **Settings → Copying**: what to do when a file already exists (ask / replace / skip / rename the new one / replace older), clear “read-only” on copies.
 - The **“Defaults for this page”** button at the bottom of the settings window and the **“Reset and backup”** page: save a copy of all settings (a “Backups” folder next to the settings; since 0.43 also “Save as…” anywhere and automatic backups), restore from a copy (the program restarts), reset everything to factory defaults (tabs, labels, collections, filters and custom buttons are kept). Since 0.44 saving and restoring parts, the list of backups, the portable copy on a USB drive and a reset with a choice are in the Settings backups window.
@@ -836,7 +861,7 @@ Menu, button and setting names below are given as they appear in the English int
 
 ### What's new in 0.13
 - **Renaming with a slow double-click**: click an already selected file or folder, pause — and the name becomes an edit field (as in File Explorer).
-- **A viewer for any format**: Shift+Enter (or right-click → “View in Teka”) opens the file in the built-in viewer. PDF, Word, Excel, PowerPoint, Markdown (through PowerToys) — with Windows preview handlers; text and code — with line numbers; Markdown without PowerToys — with its own renderer. ←/→ — neighboring files of the folder. To make a double-click on a document open the viewer too — Settings → Launching and navigation.
+- **A viewer for any format**: Shift+Enter (or right-click → “View in Teka”) opens the file in the built-in viewer. PDF, Word, Excel, PowerPoint, Markdown (Teka’s own view) — with Windows preview handlers; text and code — with line numbers; Markdown without PowerToys — with its own renderer. ←/→ — neighboring files of the folder. To make a double-click on a document open the viewer too — Settings → Launching and navigation.
 - **F6** — one / two panes, **Ctrl+F6** — panes one above the other or side by side.
 - **Hover tooltips** on files: type, size, dates, attributes, a thumbnail for photos (can be turned off in the settings).
 - **Dragging** files onto a folder in the tree or onto a tab — copies them there (with Shift — moves).
@@ -860,17 +885,22 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Reference
 
-### Photo viewer
-- Double-click / Enter on a photo opens a **separate viewer window**: ←/→ (PgUp/PgDn, Space, the wheel) — previous/next photo of the folder, Ctrl+wheel or +/− — zoom, 0 — fit, 1 — 100 %, dragging — pan, F11/Enter/double-click — full screen, Esc — exit. Buttons: rename (F2), delete to the Recycle Bin (Del), show in folder, open in a program.
-- At the bottom: name, number, dimensions, format, zoom, file size, decoding time. Neighboring photos are loaded in advance — switching is instant. Photos are rotated according to EXIF.
-- Formats: JPEG, PNG, GIF, BMP, TIFF, ICO, WebP/HEIC/AVIF/RAW — if Windows has the codecs; also SVG, PSD and TGA.
-- **Photos inside archives** (ZIP, 7z, RAR…) are opened and shown as thumbnails **without extracting** — read straight into memory. A path inside an archive can be typed in the path bar: `D:\photos.zip\Vacation`.
-- To turn off the built-in viewer for ordinary folders: Settings → Viewer.
-- “Slideshow” on the toolbar — the viewer for all photos of the current folder.
+### Viewer of photos and documents
+- Double-click or Enter on a photo opens a **separate window**: ←/→ (PgUp/PgDn, Space, the wheel) — previous or next photo, Ctrl+wheel or +/− — zoom, 0 — fit, 1 — 100 %, dragging — pan, F11 / Enter / double-click — full screen, Esc — exit. There can be several windows.
+- At the top — the File, Edit and View menus and buttons; **the right mouse button on a photo** — a menu with the same actions and “Open with ▸”.
+- Rotate (R, L), flip (H, V), slideshow (S), set as wallpaper, rename (F2), move to the Recycle Bin (Del), show in folder. Select an area (C or Shift+dragging) to copy it (Ctrl+C) or crop and save it as a separate file (Ctrl+S).
+- At the bottom: name, number, dimensions, format, zoom, file size, decoding time. Neighbouring photos are loaded in advance. Photos are rotated according to EXIF, colours follow the ICC profile.
+- Formats: JPEG, PNG, GIF (animated), BMP, TIFF, ICO, SVG, PSD, TGA, HDR, DDS, KRA and others; WebP, HEIC, AVIF, JPEG XL and RAW — through the codecs of Windows.
+- **Documents**: PDF, Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), Markdown, text and code — by Teka itself, without other programs; light text on dark if you like (D). For each type you can choose the preview of another program if there is one. The old `.doc`, `.xls`, `.ppt` and other formats — only by such a preview; the rest — in hex (Ctrl+H).
+- **Files inside archives** (ZIP, 7z, RAR…) open **without extracting**. A path inside an archive can be typed in the path bar: `D:\photos.zip\Vacation`.
+- What opens in Teka and what in a Windows program: Settings → Viewer → Photos and documents.
+- “Slideshow” on the toolbar — all photos of the current folder.
 
 ### The Servers menu (FTP before 0.36)
 - **Servers → Connect…** (Ctrl+Q): FTP, SFTP or WebDAV (HTTPS/HTTP), server, port, user, password, folder; checkboxes “save password” and “add to address book”; for WebDAV — the “Nextcloud” button.
-- **Cloud storage** (0.37) — in the same window: Google Drive, OneDrive, Dropbox. Instead of a server — an account name; the address looks like `onedrive://personal/Documents` (it can also be typed in the path bar). On first opening Teka offers “Sign in with the browser”; the sign-in key is stored encrypted (DPAPI) in `teka-cloud.dat` next to the exe, so next time no sign-in is needed. Removing an account from the address book signs out of it.
+- **Cloud storage** (0.37) — in the same window: Google Drive, OneDrive, Dropbox. Instead of a server — an account name; the address looks like `onedrive://personal/Documents` (it can also be typed in the path bar). On first opening Teka offers “Sign in with the browser”; the sign-in key is stored encrypted (DPAPI) in `teka-cloud.dat` next to `teka.json`, so next time no sign-in is needed. Removing an account from the address book signs out of it.
+- Cloud storage needs your own client ID (Settings → Startup and navigation → Cloud storage). Google Drive has been checked with the real service, OneDrive and Dropbox only with a test server so far.
+- **Servers → Map network drive… / Disconnect…** — Windows drives with a letter.
 - **Servers → Address book…** (Ctrl+Shift+Q): saved servers (without passwords) with their type — open, rename, remove; they are also in the folder tree in the Servers group.
 
 ### Path bar
@@ -882,10 +912,10 @@ Menu, button and setting names below are given as they appear in the English int
 
 ### Archives (ZIP, 7z, RAR, TAR, GZ, ISO, CAB…)
 - **Enter / double-click on an archive** opens it as a folder (read-only); the path bar shows the archive and the folders inside, Up leaves the archive.
-- Teka reads ZIP by itself; the other formats — through `7z.exe` from **7-Zip or NanaZip** (found automatically, including NanaZip from the Microsoft Store). Password-protected archives are not opened — use 7-Zip for them.
+- Teka reads ZIP, RAR, 7z, TAR, GZ and CAB by itself (since 0.46); the other formats — through `7z.exe` from **7-Zip or NanaZip** (found automatically, including NanaZip from the Microsoft Store). Password-protected archives are not opened — use 7-Zip for them.
 - A file from an archive opens with a double-click (it is extracted temporarily).
 - **Extract**: copying from an archive to the other pane (button, menu or dragging), “Extract here (to a folder named after the archive)”, “Extract the whole archive to the other pane”. Protection from malicious “../” paths in archives.
-- **Compress to archive…** (right-click or the Archive button) — from the selected files and folders; a name ending in **.7z** creates a 7z archive.
+- **Compress to archive…** (right-click or the Archive button) — from the selected files and folders; a name ending in **.7z** creates a 7z archive (needs 7-Zip or NanaZip).
 - Extracting and compressing go through the operation queue, with Ctrl+Z.
 
 ### Metadata
@@ -896,37 +926,37 @@ Menu, button and setting names below are given as they appear in the English int
 - Type an address **`ftp://server/folder`** or `ftp://user@server:port/folder` in the path bar (Ctrl+L) — the server opens as a folder (the listing loads in the background).
 - If a password is needed, Teka asks for it; the “Save in Windows Credential Manager” checkbox remembers it securely (passwords are never written to `teka.json`). You can also use `ftp://user:password@server` right away.
 - **Copy to the other pane** from FTP — download to disk; from disk to a pane with FTP — upload (folders together with their content). Also: rename (F2), new folder (F7), delete from the server (Del, with confirmation — permanently). A file opens with a double-click (downloaded to a temporary folder).
-- Address book — **Favorites**: add an FTP folder to favorites and it opens with one click.
+- Saved servers are in the address book and in the tree, in the Servers section; a folder on a server can be added to favorites too.
 - **SFTP**: the address `sftp://user@server/folder` (without a name — your Windows user name, port 22). The same actions as for FTP; non-Latin names work.
-  - The first connection to a server shows the **key fingerprint** (SHA256) — trust it only if it matches the one your administrator gave you. The key is stored in `known_hosts` next to Teka.exe; if the server's key changes, Teka refuses to connect (protection against spoofing).
+  - The first connection to a server shows the **key fingerprint** (SHA256) — trust it only if it matches the one your administrator gave you. The key is stored in `known_hosts` next to `teka.json`; if the server's key changes, Teka refuses to connect (protection against spoofing).
   - Sign-in: first the SSH agent (the Windows OpenSSH agent or Pageant), otherwise a password.
   - Limitation: servers with only ed25519 keys and no RSA/ECDSA are not supported (a limitation of the Windows cryptography used by libssh2).
 - **WebDAV** (0.35): the address `davs://user@server/folder` (HTTPS, port 443) or `dav://…` (HTTP, port 80); without a name — no sign-in. The same actions as for FTP; non-Latin names work.
   - Nextcloud/ownCloud: `davs://name@cloud.example/remote.php/dav/files/name` (for an account with two-factor sign-in — an app password).
   - Sign-in — Basic, Digest, NTLM or Kerberos, whatever the server asks for (since 0.36). With `dav://` and Basic sign-in the password travels over the network in clear text, so use `davs://` for servers you do not control. Proxy and certificates are the system ones (as in Edge).
   - An interrupted download resumes from “.part” (if the server supports Range); uploads go as a whole file of any size (since 0.36; up to 4 GB before).
-- FTP limitation: non-Latin names may be shown incorrectly on some servers (a peculiarity of WinINet).
+- Non-Latin names work on FTP (UTF-8); old servers without UTF-8 show names in the Windows code page.
 
 ### Settings (Ctrl+,)
 What is on which page — [GUIDE.en.md](GUIDE.en.md#settings-what-is-on-which-page). The search field at the top left finds both pages and options.
-- **Look**: theme — dark, light or same as Windows; accent color (ready-made or your own); interface language.
-- **Toolbar**: which buttons to show and in what order.
+- **Interface**: theme — dark, light, same as Windows, black (OLED) or your own; accent color; language and scale; animations, compatible window output.
+- **Toolbar**: which buttons to show, in what order and size. What does not fit goes to the “»” menu.
 - **Custom buttons**: your own commands on the toolbar — a program and arguments with the placeholders `{path}` (selected files), `{name}`, `{dir}`; examples are included (Notepad, PowerShell here, a script). Each button can get a **key**.
   - **Script**: if “Program” starts with `@`, these are Teka commands, one per line:
     `@go D:\Photos` (go to) · `@newtab [path]` · `@pane left|right|other` · `@select *.jpg; *.png` / `@deselect …` / `@selectall` / `@clear` · `@copyto {other}` / `@moveto path` · `@filter *.txt` · `@run program arguments` · `@status text` · and any command from the Keys page (`@refresh`, `@new_folder`, `@swap`…). Placeholders: `{dir}`, `{other}` (the other pane's folder), `{name}`, `{path}`. Rhai scripts start with `#rhai` (see 0.30).
 - **Keys**: all main commands — click a combination and press a new one; “✕” — no key, “↺” — the default, “All defaults”. Conflicts are highlighted in red. The arrows, Enter, Del, Tab, Esc and Shift+F10 cannot be reassigned.
 - **System**:
   - the global key **Ctrl+Alt+E** — show Teka from any program;
-  - **Explorer replacement** — folders and drives (double-click on the desktop, in Start and so on) and Win+E open in Teka. Only the current user's HKCU is changed; turning it off restores everything;
+  - **Explorer replacement** — folders and drives (double-click on the desktop, in Start and so on) and, with a separate checkbox, Win+E open in Teka, also from programs that ask for the command “open” (0.53). Chosen folders can be left to Explorer. Only the current user's HKCU is changed; turning it off restores everything;
   - **restart as administrator** — for protected folders.
-- Teka runs as a single instance: running `Teka.exe <path>` (including from File Explorer with the replacement on) opens the path in the already open window.
+- Teka runs as a single instance: running `Teka.exe <path>` (including from File Explorer with the replacement on) opens the path in the already open window: goes to the tab with that folder or opens a new one.
 
-### Layouts (View → Layouts)
-- “Save current as…” — remember the tabs of both panes, two panes, the tree and the preview pane; open them later with one command.
+### Layouts
+- Panes ▾ → “Save layout…” — remember the tabs of both panes, two panes, the tree and the preview pane; open them in Settings → Layouts.
 
 ### Operation queue and log (Ctrl+Shift+J)
-- Copying, moving, deleting, attributes, links and splitting run **one at a time in a queue** — drives do not “fight” each other. The current job is shown on the right of the toolbar; queued jobs can be removed.
-- **The operation log** with times. **Ctrl+Z** or Undo reverts: copying (new copies go to the Recycle Bin), moving (moves back), renaming (including batch renaming), a new folder, attributes and dates, links, splitting/joining. Files deleted to the Recycle Bin are restored from the Windows Recycle Bin.
+- Copying, moving, deleting, attributes, links and splitting run **one at a time in a queue** — drives do not “fight” each other; work with servers has a queue of its own. Within one copy between SSDs several files go at once. Progress is shown in a window with a speed graph, a pause and the queue, or on the toolbar (chosen in the settings).
+- **The operation log** with times. **Ctrl+Z** or Undo reverts: copying (new copies go to the Recycle Bin), moving (moves back), renaming (including batch renaming), a new folder, attributes and dates, links, splitting/joining. Files deleted to the Recycle Bin are restored from the Recycle Bin in the tree (right-click → Restore).
 
 ### Preview pane (F3)
 - On the right: a large image / thumbnail for photos, videos, PDF and so on; type, size (in bytes), dates, attributes, folder; documents through Windows preview handlers.
@@ -934,12 +964,12 @@ What is on which page — [GUIDE.en.md](GUIDE.en.md#settings-what-is-on-which-pa
 
 ### File operations
 - Copy / move to the other pane (toolbar, menu, context menu).
-- **Dragging** between panes or onto a folder (Shift — move); dragging files from File Explorer.
+- **Dragging** between panes or onto a folder (Shift — move, the right button — a menu with a choice); from other programs into Teka and out of Teka.
 - **Clipboard** compatible with File Explorer (Ctrl+C / Ctrl+X / Ctrl+V).
 - Delete to the Recycle Bin (Del) or permanently (Shift+Del).
-- Copying and moving use Teka's own engine with progress, pause and a replace dialog, in the background — the window does not freeze.
+- Copying and moving use Teka's own engine: progress, pause, a replace dialog with thumbnails, retrying or skipping files that could not be copied; in the background, the window does not freeze.
 - **Renaming right in the list** (F2, the name without the extension is selected; Enter — save, Esc — cancel).
-- **Batch rename** (F2 on several files or Shift+F2): a template with macros `[N]` name, `[E]` extension, `[O]` full name, `[C]` counter, `[D]` date, `[T]` time, `[P]` folder; find/replace (including regular expressions with `$1`); case; a “before → after” preview with a conflict check; swapping names between files is done safely. **Ctrl+Z** undoes the last rename.
+- **Batch rename** (F2 on several files or Shift+F2): a pattern with `*` and `?` (parts of the old name) and the macros `[#]` number, `[N]` name, `[E]` extension, `[D]` date modified, `[T]` time, `[P]` folder name; find and replace, regular expressions with `$1`; case; names from the clipboard; your own sets of rules; a “before → after” preview with a conflict check. **Ctrl+Z** undoes the last rename.
 - New folder (F7), Properties (Alt+Enter), “Open with…”, a terminal in the current folder, copying the path.
 
 ### Keyboard shortcuts

@@ -299,7 +299,7 @@ pub(super) fn msub(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) {
             sub_body(ui, f);
         }
     };
-    let opened = if nested { crate::menuicons::submenu(ui, title, &mut body).inner.is_some() } else { ui.menu_button(crate::i18n::t(title), &mut body).inner.is_some() };
+    let opened = if nested { crate::menuicons::submenu(ui, title, &mut body).inner.is_some() } else { bar_button(ui, crate::i18n::t(title), &mut body) };
     if scoped && !opened {
         if let Some(f) = f.take() {
             let mut dry = ui.new_child(egui::UiBuilder::new().invisible());
@@ -309,6 +309,15 @@ pub(super) fn msub(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) {
         }
     }
     MENU_DREW.set(true);
+}
+
+/// A menu of the menu bar. egui gives the buttons of a menu bar 2 points of room at the sides: the highlight under the mouse
+/// looked cut off right at the letters. true — the menu is open.
+fn bar_button(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) -> bool {
+    let was = std::mem::replace(&mut ui.spacing_mut().button_padding.x, 6.0);
+    let open = ui.menu_button(title, f).inner.is_some();
+    ui.spacing_mut().button_padding.x = was;
+    open
 }
 
 /// The bottom of a menu in editing mode: two buttons that move the selected item (0.46.35).
@@ -446,6 +455,7 @@ impl App {
             };
             egui::MenuBar::new().config(bar_cfg).ui(ui, |ui| {
                 let a = &mut self.actions;
+                ui.spacing_mut().item_spacing.x = 1.0; // the buttons have room of their own (`bar_button`)
                 MENU_SCOPE.set(true);
                 MENU_STACK.set(vec![Grp::default()]);
                 MENU_DREW.set(false);
@@ -652,7 +662,7 @@ impl App {
                 }
                 // custom menus (0.29)
                 for (name, items) in &user_menus {
-                    ui.menu_button(name.as_str(), |ui| {
+                    bar_button(ui, name.as_str(), |ui| {
                         for id in items {
                             if id == "sep" {
                                 ui.separator();
@@ -672,7 +682,10 @@ impl App {
                     ui.spacing_mut().item_spacing.x = 3.0;
                     // a narrow window: what does not fit is hidden (first the toggles — they are in the menu too,
                     // then the search field, and finally the three menus fold into one “»”)
-                    let fit = right_fit(ui.available_width());
+                    // the three menus as wide as their names in this language, with the room of `bar_button` and the gaps
+                    let font = egui::TextStyle::Button.resolve(ui.style());
+                    let menus = [crate::i18n::t("Вигляд ▾"), crate::i18n::t("Тека ▾"), crate::i18n::t("Панелі ▾")].iter().map(|s| ui.painter().layout_no_wrap(s.to_string(), font.clone(), egui::Color32::WHITE).size().x + 12.0 + 3.0).sum::<f32>() + 6.0;
+                    let fit = right_fit(ui.available_width(), menus);
                     let tg = fit.toggles;
                     if let Some(sw) = fit.search {
                     // one field instead of the pane's filter: typing filters the active pane's list at once, Enter
@@ -682,7 +695,7 @@ impl App {
                         self.quick_search = self.panes[p].tab().filter.clone();
                     }
                     let r = ui
-                        .add(TextEdit::singleline(&mut self.quick_search).id(qid).hint_text(crate::tr!("Пошук у «{}»", loc.title())).desired_width(sw))
+                        .add(TextEdit::singleline(&mut self.quick_search).id(qid).hint_text(crate::tr!("Пошук у «{}»", loc.title())).margin(egui::Margin::symmetric(9, 2)).desired_width(sw))
                         .on_hover_text(crate::i18n::t("Набирайте — список активної панелі фільтрується одразу (можна шаблони: *.txt).\nEnter — шукати і в підтеках відкритої теки, результат у цій же панелі.\nEsc — скинути. Клавіша: Ctrl+Shift+L"));
                     if self.focus_quick {
                         r.request_focus();
@@ -774,7 +787,7 @@ impl App {
                         a.push(Action::ToggleDual);
                     }
                     if !fit.collapsed {
-                        ui.menu_button(crate::i18n::t("Панелі ▾"), |ui| m_panes(ui, a));
+                        bar_button(ui, crate::i18n::t("Панелі ▾"), |ui| m_panes(ui, a));
                     }
                     if tg {
                         ui.add_space(6.0);
@@ -786,7 +799,7 @@ impl App {
                         a.push(Action::ToggleHidden);
                     }
                     if !fit.collapsed {
-                        ui.menu_button(crate::i18n::t("Тека ▾"), |ui| m_folder(ui, a));
+                        bar_button(ui, crate::i18n::t("Тека ▾"), |ui| m_folder(ui, a));
                     }
                     if tg {
                         ui.add_space(6.0);
@@ -813,7 +826,7 @@ impl App {
                             crate::menuicons::submenu(ui, "Панелі", |ui| m_panes(ui, a));
                         });
                     } else {
-                        ui.menu_button(crate::i18n::t("Вигляд ▾"), |ui| m_view(ui, a));
+                        bar_button(ui, crate::i18n::t("Вигляд ▾"), |ui| m_view(ui, a));
                     }
                 });
             });
@@ -831,17 +844,16 @@ pub(super) struct RightFit {
     pub collapsed: bool,
 }
 
-pub(super) fn right_fit(avail: f32) -> RightFit {
-    // approximate widths: three menus with gaps, eight toggles with gaps, a search field of 90…230
-    const MENUS: f32 = 185.0;
+pub(super) fn right_fit(avail: f32, menus: f32) -> RightFit {
+    // `menus` — the width of the three menus; approximate widths: eight toggles with gaps, a search field of 90…230
     const TOGGLES: f32 = 245.0;
     const SEARCH_MIN: f32 = 98.0;
     let search = |rest: f32| Some((rest - 11.0).clamp(90.0, 230.0));
-    if avail >= MENUS + TOGGLES + SEARCH_MIN {
-        RightFit { toggles: true, search: search(avail - MENUS - TOGGLES), collapsed: false }
-    } else if avail >= MENUS + SEARCH_MIN {
-        RightFit { toggles: false, search: search(avail - MENUS), collapsed: false }
-    } else if avail >= MENUS {
+    if avail >= menus + TOGGLES + SEARCH_MIN {
+        RightFit { toggles: true, search: search(avail - menus - TOGGLES), collapsed: false }
+    } else if avail >= menus + SEARCH_MIN {
+        RightFit { toggles: false, search: search(avail - menus), collapsed: false }
+    } else if avail >= menus {
         RightFit { toggles: false, search: None, collapsed: false }
     } else {
         RightFit { toggles: false, search: None, collapsed: true }
@@ -852,19 +864,19 @@ pub(super) fn right_fit(avail: f32) -> RightFit {
 mod tests {
     #[test]
     fn right_side_fits() {
-        let f = super::right_fit(900.0);
+        let f = super::right_fit(900.0, 209.0);
         assert!(f.toggles && !f.collapsed && f.search == Some(230.0));
         // a little tight — the search field gets narrower, the toggles are still there
-        let f = super::right_fit(560.0);
+        let f = super::right_fit(560.0, 209.0);
         assert!(f.toggles && f.search.unwrap() < 230.0 && f.search.unwrap() >= 90.0);
         // narrower still — without the toggles
-        let f = super::right_fit(400.0);
+        let f = super::right_fit(400.0, 209.0);
         assert!(!f.toggles && f.search.is_some() && !f.collapsed);
         // only the three menus
-        let f = super::right_fit(200.0);
+        let f = super::right_fit(220.0, 209.0);
         assert!(!f.toggles && f.search.is_none() && !f.collapsed);
         // very narrow — a single “»” menu
-        assert!(super::right_fit(100.0).collapsed);
+        assert!(super::right_fit(100.0, 209.0).collapsed);
     }
 
     #[test]

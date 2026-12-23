@@ -704,7 +704,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
         let Some(t) = target else { continue };
         if mv && same_volume(s, &dest) && !t.exists() {
             *p.current.lock().unwrap() = name.to_string_lossy().into_owned();
-            match std::fs::rename(s, &t) {
+            match crate::win::rename_new(s, &t) {
                 Ok(()) => {
                     moved.push((t, s.parent().unwrap_or(Path::new("")).to_path_buf()));
                     continue;

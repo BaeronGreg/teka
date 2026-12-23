@@ -164,7 +164,7 @@ fr: À propos
 uk: ✎ Редагування меню
 fr: ✎ Modification des menus
 uk: Відкрийте меню: позначка — показувати пункт; щоб пересунути пункт, клацніть його й натискайте «Вище» чи «Нижче» внизу меню (крайній переходить у сусідню групу, підменю чи меню)
-fr: Ouvrez un menu : la case affiche ou masque un élément ; pour le déplacer, cliquez dessus puis sur « Monter » ou « Descendre » en bas du menu (le premier ou le dernier passe au groupe, sous-menu ou menu voisin)
+fr: Ouvrez un menu : la case affiche ou masque un élément ; pour le déplacer, cliquez dessus puis sur « Monter » ou « Descendre » en bas du menu (le premier ou le dernier passe au groupe, sous-menu ou menu voisin)
 uk: ✔ Готово
 fr: ✔ Terminé
 uk: ↺ Типові
@@ -174,7 +174,7 @@ fr: Afficher tous les éléments et rétablir l’ordre par défaut
 uk: (порожньо — додайте команди в налаштуваннях)
 fr: (vide — ajoutez des commandes dans Paramètres)
 uk: Пошук у «{}»
-fr: Rechercher dans « {} »
+fr: Rechercher dans « {} »
 uk: Набирайте — список активної панелі фільтрується одразу (можна шаблони: *.txt).\nEnter — шукати і в підтеках відкритої теки, результат у цій же панелі.\nEsc — скинути. Клавіша: Ctrl+Shift+L
 fr: Tapez pour filtrer immédiatement le volet actif (les motifs fonctionnent : *.txt).\nEntrée recherche dans le dossier ouvert et ses sous-dossiers ; le résultat s’ouvre dans le même volet.\nÉchap efface. Raccourci : Ctrl+Shift+L
 uk: Дві панелі
@@ -356,7 +356,7 @@ fr: Retirer des favoris
 uk: Інші обрані теки
 fr: Autres dossiers favoris
 uk: Панель обраного. Перетягніть сюди теки або додайте через правий клік → «Додати в обране».
-fr: Barre des favoris. Faites glisser des dossiers ici ou ajoutez-les par clic droit → « Ajouter aux favoris ».
+fr: Barre des favoris. Faites glisser des dossiers ici ou ajoutez-les par clic droit → « Ajouter aux favoris ».
 uk: Відкрити в новій вкладці
 fr: Ouvrir dans un nouvel onglet
 uk: (порожня панель)
@@ -398,7 +398,7 @@ fr: Sans étiquette
 uk: Без значка
 fr: Sans icône
 uk: Додати до «{n}»
-fr: Ajouter à « {n} »
+fr: Ajouter à « {n} »
 uk: Нова колекція з вибраних…
 fr: Nouvelle collection à partir de la sélection…
 uk: Прибрати з колекції
@@ -574,7 +574,7 @@ fr: fichiers
 uk:   ·  обрано {} ({})
 fr:   ·  {} sélectionnés ({})
 uk:   ·  фільтр «{}»
-fr:   ·  filtre « {} »
+fr:   ·  filtre « {} »
 uk:   ·  формат теки
 fr:   ·  format du dossier
 uk: Усі файли
@@ -646,7 +646,7 @@ fr: Créé :
 uk: Атрибути:
 fr: Attributs :
 uk: 📚 Додати до «{n}»
-fr: 📚 Ajouter à « {n} »
+fr: 📚 Ajouter à « {n} »
 uk: ➕ Нова колекція з вибраних…
 fr: ➕ Nouvelle collection à partir de la sélection…
 uk: Створити посилання (в іншій панелі)
@@ -656,11 +656,11 @@ fr: Accueil
 uk: Обране
 fr: Favoris
 uk: Правий клік на теці → «Додати в обране»
-fr: Clic droit sur un dossier → « Ajouter aux favoris »
+fr: Clic droit sur un dossier → « Ajouter aux favoris »
 uk: Мережа
 fr: Réseau
 uk: Відкрити «Мережу» в Провіднику
-fr: Ouvrir « Réseau » dans l’Explorateur de fichiers
+fr: Ouvrir « Réseau » dans l’Explorateur de fichiers
 uk: Хмарні сховища
 fr: Stockage cloud
 uk: Колекції
@@ -680,7 +680,7 @@ fr: Masquer l’arborescence
 uk: Згорнути все, крім шляху до поточної теки
 fr: Tout réduire sauf le chemin du dossier actuel
 uk: Властивості «{name}»
-fr: Propriétés de « {name} »
+fr: Propriétés de « {name} »
 uk: Перетягніть файли на панель із текою
 fr: Faites glisser des fichiers sur un volet contenant un dossier
 uk: об'єкт
@@ -722,7 +722,7 @@ fr: {stem} (rogné).{ext}
 uk: {stem} (обрізано {n}).{ext}
 fr: {stem} (rogné {n}).{ext}
 uk: Збережено «{}» ({w} × {h})
-fr: « {} » enregistré ({w} × {h})
+fr: « {} » enregistré ({w} × {h})
 uk: Не вдалося зберегти: {e}
 fr: Impossible d’enregistrer : {e}
 uk: Наступний
@@ -814,7 +814,7 @@ fr: Sélectionnez une zone en faisant glisser (C) ; sinon Maj+glisser. Échap ef
 uk: Копіювати виділене або все фото, як показано (Ctrl+C)
 fr: Copier la sélection ou la photo entière telle qu’affichée (Ctrl+C)
 uk: Зберегти виділене новим файлом «… (обрізано)» (Ctrl+S)
-fr: Enregistrer la sélection dans un nouveau fichier « … (rogné) » (Ctrl+S)
+fr: Enregistrer la sélection dans un nouveau fichier « … (rogné) » (Ctrl+S)
 uk: Слайд-шоу (S); інтервал — у меню «Вигляд»
 fr: Diaporama (S) ; l’intervalle se règle dans le menu Affichage
 uk: У Кошик (Del)
@@ -898,7 +898,7 @@ fr: Téléchargé\nd’Internet
 uk: Розблокувати
 fr: Débloquer
 uk: Зняти позначку Windows «файл з іншого комп'ютера»
-fr: Retirer la marque Windows « le fichier provient d’un autre ordinateur »
+fr: Retirer la marque Windows « le fichier provient d’un autre ordinateur »
 uk: {h}\n\nКлацніть, щоб скопіювати
 fr: {h}\n\nCliquez pour copier
 uk: SHA-256 скопійовано
@@ -992,7 +992,7 @@ fr: Identique au nom du dossier
 uk: Збережуться всі вкладки цієї панелі (теки, формати, підписи й кольори).
 fr: Tous les onglets de ce volet seront enregistrés (dossiers, formats, libellés et couleurs).
 uk: Відкрити групу: правий клік по вкладці → «Групи вкладок».
-fr: Pour ouvrir un groupe : clic droit sur un onglet → « Groupes d’onglets ».
+fr: Pour ouvrir un groupe : clic droit sur un onglet → « Groupes d’onglets ».
 uk: Назва групи:
 fr: Nom du groupe :
 uk: Збережуться вкладки обох панелей, дві панелі, дерево й панель перегляду.
@@ -1002,17 +1002,15 @@ fr: Nom de la disposition :
 uk: Обліковий запис:
 fr: Compte :
 uk: назва для себе, напр. «особистий»
-fr: un nom pour vous, par ex. « perso »
+fr: un nom pour vous, par ex. « perso »
 uk: Вхід — у браузері, на сторінці {name}; пароля «Тека» не бачить.
 fr: La connexion se fait dans le navigateur, sur la page {name} ; Teka ne voit jamais le mot de passe.
 uk: Спершу вкажіть ідентифікатор клієнта.
 fr: Saisissez d’abord l’ID client.
 uk:    Підключитися   
 fr:    Se connecter
-uk: Пароль передається відкрито лише в режимі HTTP.
-fr: Le mot de passe n’est envoyé en clair qu’en mode HTTP.
 uk: Тека «/remote.php/dav/files/ім'я» і HTTPS (для облікового запису з двофакторним входом — пароль застосунку)
-fr: Dossier « /remote.php/dav/files/nom » et HTTPS (pour un compte avec double authentification, utilisez un mot de passe d’application)
+fr: Dossier « /remote.php/dav/files/nom » et HTTPS (pour un compte avec double authentification, utilisez un mot de passe d’application)
 uk: Сервер:
 fr: Serveur :
 uk: Порт:
@@ -1094,7 +1092,7 @@ fr:    Désélectionner
 uk:    Виділити   
 fr:    Sélectionner
 uk: Адресна книга порожня. Підключіться через «Сервери → Підключитися…» з галочкою «Додати до адресної книги».
-fr: Le carnet d’adresses est vide. Connectez-vous via « Serveurs → Se connecter… » en cochant « Ajouter au carnet d’adresses ».
+fr: Le carnet d’adresses est vide. Connectez-vous via « Serveurs → Se connecter… » en cochant « Ajouter au carnet d’adresses ».
 uk: Прибрати з книги (для хмарного сховища — ще й вийти з облікового запису)
 fr: Retirer du carnet (pour le stockage cloud — se déconnecter aussi du compte)
 uk: Нове підключення…
@@ -1108,7 +1106,7 @@ fr: Ne faites confiance que si l’empreinte correspond à celle fournie par l�
 uk:    Довіряю, підключитися   
 fr:    Faire confiance et se connecter
 uk: Щоб відкрити «{}» ({kind}), увійдіть у браузері.
-fr: Pour ouvrir « {} » ({kind}), connectez-vous dans le navigateur.
+fr: Pour ouvrir « {} » ({kind}), connectez-vous dans le navigateur.
 uk: «Тека» відкриє сторінку входу {kind}. Після входу поверніться сюди — тека відкриється сама. Доступ можна відкликати в налаштуваннях облікового запису {kind}.
 fr: Teka ouvrira la page de connexion {kind}. Après la connexion, revenez ici — le dossier s’ouvrira tout seul. L’accès peut être révoqué dans les paramètres de votre compte {kind}.
 uk: Не задано ідентифікатор клієнта.
@@ -1132,7 +1130,7 @@ fr: Sera ajouté : {}
 uk: Назва колекції:
 fr: Nom de la collection :
 uk: Шаблон (кілька — через «;»), напр. *.jpg;*.png або звіт*
-fr: Motif (plusieurs — séparés par « ; »), par ex. *.jpg;*.png ou rapport*
+fr: Motif (plusieurs — séparés par « ; »), par ex. *.jpg;*.png ou rapport*
 uk: Змінити клавіші: Налаштування → Панелі інструментів → Клавіші
 fr: Modifier les raccourcis : Paramètres → Barres d’outils → Touches
 uk: Встановлена версія
@@ -1144,13 +1142,13 @@ fr: Gestionnaire de fichiers à deux volets pour Windows.
 uk: Написано на Rust (egui). Відкритий код, ліцензія MIT.
 fr: Écrit en Rust (egui). Code ouvert, licence MIT.
 uk: «{}»
-fr: « {} »
+fr: « {} »
 uk: «{}»: {}
-fr: « {} » : {}
+fr: « {} » : {}
 uk: Зміна атрибутів і дат
 fr: Modification des attributs et dates
 uk: Розбиття «{n}» на частини по {}
-fr: Découpage de « {n} » en parties de {}
+fr: Découpage de « {n} » en parties de {}
 uk: Перейменовано: {what} (Ctrl+Z — скасувати)
 fr: Renommé : {what} (Ctrl+Z pour annuler)
 uk: Пакетне перейменування: {what}
@@ -1168,7 +1166,7 @@ fr: Placer {what} dans la Corbeille ?
 uk: Нова тека ({n})
 fr: Nouveau dossier ({n})
 uk: {} за фільтром «{name}»: {}
-fr: {} par filtre « {name} » : {}
+fr: {} par filtre « {name} » : {}
 uk: Виділено
 fr: Sélectionnés
 uk: Знято
@@ -1200,13 +1198,13 @@ fr: Rien à annuler (les éléments supprimés se restaurent depuis la Corbeille
 uk: Виберіть файли або теки
 fr: Sélectionnez des fichiers ou des dossiers
 uk: Посилання ({}) у «{}»
-fr: Liens ({}) dans « {} »
+fr: Liens ({}) dans « {} »
 uk: Виберіть, на що створити посилання
 fr: Sélectionnez la cible du lien
 uk: Виберіть файл для розбиття
 fr: Sélectionnez un fichier à découper
 uk: Об'єднання {} частин у «{name}»
-fr: Jonction de {} parties dans « {name} »
+fr: Jonction de {} parties dans « {name} »
 uk: Виберіть частину файлу (.001, .002, …)
 fr: Sélectionnez une partie de fichier (.001, .002, …)
 uk: Виберіть архів
@@ -1214,7 +1212,7 @@ fr: Sélectionnez une archive
 uk: архів
 fr: archive
 uk: Розпакування «{name}»
-fr: Extraction de « {name} »
+fr: Extraction de « {name} »
 uk: Стискати можна файли зі звичайної теки
 fr: Seuls les fichiers d’un dossier ordinaire peuvent être compressés
 uk: Виберіть, що стиснути
@@ -1228,13 +1226,13 @@ fr: Ouvrez le dossier de destination dans l’autre volet
 uk: Невірна адреса: ftp://, sftp://, dav:// або davs://користувач@сервер/тека
 fr: Adresse non valide : ftp://, sftp://, dav:// ou davs://utilisateur@serveur/dossier
 uk: Невідомий псевдонім «{s}» (свої — Налаштування → Запуск і навігація → Псевдоніми тек)
-fr: Alias inconnu « {s} » (personnels — Paramètres → Démarrage et navigation → Alias de dossiers)
+fr: Alias inconnu « {s} » (personnels — Paramètres → Démarrage et navigation → Alias de dossiers)
 uk: цей пк
 fr: ce pc
 uk: Шлях не знайдено: {s}
 fr: Chemin introuvable : {s}
 uk: Відкриття «{name}» з сервера
-fr: Ouverture de « {name} » depuis le serveur
+fr: Ouverture de « {name} » depuis le serveur
 uk: Панелі пов'язані: перехід у підтеку чи вгору повторюється в іншій панелі
 fr: Les volets sont liés : entrer dans un sous-dossier ou remonter est répété dans l’autre volet
 uk: Панелі розв'язано
@@ -1244,9 +1242,9 @@ fr: La vue à plat fonctionne dans un dossier ordinaire
 uk: Група вкладок
 fr: Groupe d’onglets
 uk: Групу вкладок «{name}» відкрито
-fr: Groupe d’onglets « {name} » ouvert
+fr: Groupe d’onglets « {name} » ouvert
 uk: Групу вкладок «{name}» видалено
-fr: Groupe d’onglets « {name} » supprimé
+fr: Groupe d’onglets « {name} » supprimé
 uk: Остання вкладка панелі — щоб перенести, спершу відкрийте ще одну
 fr: C’est le dernier onglet du volet — ouvrez-en un autre avant de le déplacer
 uk: Немає закритих вкладок
@@ -1278,23 +1276,23 @@ fr: Ma disposition
 uk: Моя розкладка {n}
 fr: Ma disposition {n}
 uk: Розкладку «{name}» відкрито
-fr: Disposition « {name} » ouverte
+fr: Disposition « {name} » ouverte
 uk: Список ({n}) відкрито для друку в браузері — там же «Зберегти як PDF»
-fr: La liste ({n}) est ouverte pour impression dans le navigateur — « Enregistrer au format PDF » s’y trouve aussi
+fr: La liste ({n}) est ouverte pour impression dans le navigateur — « Enregistrer au format PDF » s’y trouve aussi
 uk: Не вдалося підготувати друк: {}
 fr: Impossible de préparer l’impression : {}
 uk: Завдання «{}»: теку не знайдено
-fr: Tâche « {} » : dossier introuvable
+fr: Tâche « {} » : dossier introuvable
 uk: Власної кнопки «{l}» більше немає
-fr: Le bouton personnalisé « {l} » n’existe plus
+fr: Le bouton personnalisé « {l} » n’existe plus
 uk: Виберіть дві різні теки, щоб порівняти їх
 fr: Choisissez deux dossiers différents pour les comparer
 uk: До колекції «{name}» додано: {}
-fr: Ajouté à la collection « {name} » : {}
+fr: Ajouté à la collection « {name} » : {}
 uk: Нова колекція {n}
 fr: Nouvelle collection {n}
 uk: Колекцію «{name}» видалено (файли не змінено)
-fr: Collection « {name} » supprimée (fichiers inchangés)
+fr: Collection « {name} » supprimée (fichiers inchangés)
 uk: Прибрано з колекції: {}
 fr: Retiré de la collection : {}
 uk: Експорт списку
@@ -1324,7 +1322,7 @@ fr: Vers la Corbeille / définitivement
 uk: Правий клік / Shift+F10
 fr: Clic droit / Maj+F10
 uk: Контекстне меню: пункти Windows і програм (7-Zip, «Надіслати»…) + пункти «Теки»
-fr: Menu contextuel : éléments de Windows et des applications (7-Zip, « Envoyer vers »…) + éléments de Teka
+fr: Menu contextuel : éléments de Windows et des applications (7-Zip, « Envoyer vers »…) + éléments de Teka
 uk: Shift+правий клік
 fr: Maj+clic droit
 uk: Те саме з розширеними пунктами Windows
@@ -1356,7 +1354,7 @@ fr: ordre inverse
 uk: Групувати за:
 fr: Regrouper par :
 uk: за стовпцем «{}»
-fr: par la colonne « {} »
+fr: par la colonne « {} »
 uk: Стовпці (у порядку показу)
 fr: Colonnes (dans l’ordre d’affichage)
 uk: решта ширини
@@ -1368,7 +1366,7 @@ fr: + Ajouter une colonne ▾
 uk: Типові ширини
 fr: Largeurs par défaut
 uk: Ширину можна змінювати й мишею — за межу стовпця в заголовку. Щоб формат діяв для теки завжди — «Тека ▾ → Зберегти формат для цієї теки».
-fr: Les largeurs se modifient aussi à la souris — faites glisser le bord de la colonne dans l’en-tête. Pour toujours utiliser le format pour un dossier — « Dossier ▾ → Enregistrer le format pour ce dossier ».
+fr: Les largeurs se modifient aussi à la souris — faites glisser le bord de la colonne dans l’en-tête. Pour toujours utiliser le format pour un dossier — « Dossier ▾ → Enregistrer le format pour ce dossier ».
 uk: Тека вище
 fr: Dossier parent
 uk: Назад
@@ -1380,7 +1378,7 @@ fr: Onglet précédent
 uk: Дерево: згорнути все, крім шляху
 fr: Arborescence : tout réduire sauf le chemin
 uk: Відмінити
-fr: Annuler
+fr: Défaire
 uk: Вигляд: таблиця
 fr: Affichage : tableau
 uk: Вигляд: мініатюри
@@ -1688,7 +1686,7 @@ fr: {name} - raccourci.lnk
 uk: {name} (посилання)
 fr: {name} (lien)
 uk: «{}» уже існує
-fr: « {} » existe déjà
+fr: « {} » existe déjà
 uk: Жорстке посилання можна створити лише для файлу
 fr: Un lien physique ne peut être créé que pour un fichier
 uk: Junction можна створити лише для теки
@@ -1722,25 +1720,25 @@ fr: Fond d’écran modifié
 uk: дія без обробника
 fr: action sans gestionnaire
 uk: Подія «Операцію завершено»
-fr: Événement « Opération terminée »
+fr: Événement « Opération terminée »
 uk: Подія «Запуск»
-fr: Événement « Démarrage »
+fr: Événement « Démarrage »
 uk: Вхід у теку
 fr: Entrée dans un dossier
 uk: Подія «Вхід у теку»
-fr: Événement « Entrée dans un dossier »
+fr: Événement « Entrée dans un dossier »
 uk: Подія «{name}»: забагато спрацювань поспіль — пропущено
-fr: Événement « {name} » : trop de déclenchements à la suite — ignoré
+fr: Événement « {name} » : trop de déclenchements à la suite — ignoré
 uk: Вкладка
 fr: Onglet
 uk: Подія «Вкладка»
-fr: Événement « Onglet »
+fr: Événement « Onglet »
 uk: Нові файли
 fr: Nouveaux fichiers
 uk: Подія «Нові файли»
-fr: Événement « Nouveaux fichiers »
+fr: Événement « Nouveaux fichiers »
 uk: Подія «Виділення»
-fr: Événement « Sélection »
+fr: Événement « Sélection »
 uk: знайдено {}
 fr: {} trouvés
 uk: {text}, переглянуто тек: {}
@@ -1756,17 +1754,17 @@ fr: 📜 Journal
 uk: 🔄 Синхронізація
 fr: 🔄 Synchronisation
 uk: Фільтр «{name}» збережено в бібліотеці
-fr: Filtre « {name} » enregistré dans la bibliothèque
+fr: Filtre « {name} » enregistré dans la bibliothèque
 uk: Результати пошуку
 fr: Résultats de la recherche
 uk: Невірна назва
 fr: Nom non valide
 uk: Перейменування на сервері → «{t}»
-fr: Renommage sur le serveur → « {t} »
+fr: Renommage sur le serveur → « {t} »
 uk: Назва не може бути порожньою чи містити \\ / : * ? \" < > |
 fr: Le nom ne peut pas être vide ni contenir \\ / : * ? \" < > |
 uk: Перейменування «{old_name}» → «{t}»
-fr: Renommage « {old_name} » → « {t} »
+fr: Renommage « {old_name} » → « {t} »
 uk: Не вдалося перейменувати: {}
 fr: Impossible de renommer : {}
 uk: Знято виділення: {what}
@@ -1774,7 +1772,7 @@ fr: Désélectionné : {what}
 uk: Виділено: {what}
 fr: Sélectionné : {what}
 uk: Пов'язана панель: немає теки «{}»
-fr: Volet lié : pas de dossier « {} »
+fr: Volet lié : pas de dossier « {} »
 uk: Робочий стіл
 fr: Bureau
 uk: Завантаження
@@ -1786,13 +1784,13 @@ fr: Adresse FTP non valide
 uk: З'єднання перервано
 fr: Connexion perdue
 uk: Потрібен вхід у {} («{}»)
-fr: Connexion à {} requise (« {} »)
+fr: Connexion à {} requise (« {} »)
 uk: {e} для {b}
 fr: {e} pour {b}
 uk: Невідомий сервер {base} — потрібне підтвердження ключа
 fr: Serveur inconnu {base} — confirmation de la clé requise
 uk: Завдання синхронізації «{name}» збережено
-fr: Tâche de synchronisation « {name} » enregistrée
+fr: Tâche de synchronisation « {name} » enregistrée
 uk: Нічого не обрано
 fr: Rien n’est sélectionné
 uk: Завантаження {what} з сервера
@@ -1820,19 +1818,19 @@ fr: Vers la Corbeille : {what}
 uk: Видалення назавжди: {what}
 fr: Suppression définitive : {what}
 uk: Групу вкладок «{name}» збережено
-fr: Groupe d’onglets « {name} » enregistré
+fr: Groupe d’onglets « {name} » enregistré
 uk: Розкладку «{name}» збережено
-fr: Disposition « {name} » enregistrée
+fr: Disposition « {name} » enregistrée
 uk: Стиснення в «{t}»
-fr: Compression dans « {t} »
+fr: Compression dans « {t} »
 uk: Колекція з такою назвою вже є
 fr: Une collection portant ce nom existe déjà
 uk: Назва не може бути порожньою
 fr: Le nom ne peut pas être vide
 uk: Нова тека «{t}» на сервері
-fr: Nouveau dossier « {t} » sur le serveur
+fr: Nouveau dossier « {t} » sur le serveur
 uk: Нова тека «{t}»
-fr: Nouveau dossier « {t} »
+fr: Nouveau dossier « {t} »
 uk: Не вдалося створити теку: {}
 fr: Impossible de créer le dossier : {}
 uk: особистий
@@ -1844,7 +1842,7 @@ fr: La page de connexion {kind} est ouverte dans le navigateur — connectez-vou
 uk: Вкажіть сервер
 fr: Saisissez le serveur
 uk: {} з фільтром → «{to}»
-fr: {} avec filtre → « {to} »
+fr: {} avec filtre → « {to} »
 uk: Перетворення: {what}
 fr: Conversion : {what}
 uk: Знято виділення
@@ -1862,15 +1860,15 @@ fr: Sélectionné : {}
 uk: Сценарій, @selectwhere: {e}
 fr: Script, @selectwhere : {e}
 uk: Сценарій, @rename: неправильна назва «{name}»
-fr: Script, @rename : nom non valide « {name} »
+fr: Script, @rename : nom non valide « {name} »
 uk: Сценарій, @rename: нічого не вибрано
 fr: Script, @rename : rien n’est sélectionné
 uk: Сценарій: нічого копіювати
 fr: Script : rien à copier
 uk: Сценарій, rename: неправильна назва «{name}»
-fr: Script, renommage : nom non valide « {name} »
+fr: Script, renommage : nom non valide « {name} »
 uk: Нова тека «{n}»
-fr: Nouveau dossier « {n} »
+fr: Nouveau dossier « {n} »
 uk: Сценарій, mkdir: {}
 fr: Script, mkdir : {}
 uk: Не вдалося оновити: {e}
@@ -1892,7 +1890,7 @@ fr: Plus tard
 uk: Пропустити цю версію
 fr: Ignorer cette version
 uk: Не нагадувати про цю версію під час запуску. «Довідка → Перевірити оновлення» покаже її знову.
-fr: Ne plus signaler cette version au démarrage. « Aide → Rechercher des mises à jour » l’affichera à nouveau.
+fr: Ne plus signaler cette version au démarrage. « Aide → Rechercher des mises à jour » l’affichera à nouveau.
 uk: Завантаження «Теки» {}…
 fr: Téléchargement de Teka {}…
 uk: {} з {}
@@ -1912,7 +1910,7 @@ fr: 7z.exe s’est terminé avec le code {}
 uk: Архів захищено паролем — відкрийте його в 7-Zip
 fr: L’archive est protégée par mot de passe — ouvrez-la dans 7-Zip
 uk: Не вдалося прочитати «{inner}» з архіву
-fr: Impossible de lire « {inner} » depuis l’archive
+fr: Impossible de lire « {inner} » depuis l’archive
 uk: Нічого стискати
 fr: Rien à compresser
 uk: Не вдалося визначити шлях програми
@@ -1938,7 +1936,7 @@ fr: Les dossiers et lecteurs (double-clic, menu Démarrer) et Win+E s’ouvriron
 uk: Запускати разом з Windows
 fr: Démarrer avec Windows
 uk: «Тека» стартує схованою: значок у треї, вікно відкривається миттєво. Закриття вікна лише ховає його (вийти — правий клік по значку → «Вийти»).
-fr: Teka démarre masqué : une icône dans la zone de notification, la fenêtre s’ouvre instantanément. Fermer la fenêtre ne fait que la masquer (pour quitter — clic droit sur l’icône → « Quitter »).
+fr: Teka démarre masqué : une icône dans la zone de notification, la fenêtre s’ouvre instantanément. Fermer la fenêtre ne fait que la masquer (pour quitter — clic droit sur l’icône → « Quitter »).
 uk: Подвійний клік по робочому столу
 fr: Double-clic sur le bureau
 uk: Подвійний клік по порожньому місці робочого столу відкриває «Теку» (коли вона працює у фоні).
@@ -1952,7 +1950,7 @@ fr:   Terminé
 uk: Невідоме хмарне сховище
 fr: Stockage cloud inconnu
 uk: {}: не задано ідентифікатор клієнта — «Налаштування → Запуск і навігація → Хмарні сховища»
-fr: {} : l’ID client n’est pas défini — « Paramètres → Démarrage et navigation → Stockage cloud »
+fr: {} : l’ID client n’est pas défini — « Paramètres → Démarrage et navigation → Stockage cloud »
 uk: читання відповіді
 fr: lecture de la réponse
 uk: невірна відповідь сервера: {e}
@@ -1960,19 +1958,19 @@ fr: réponse du serveur non valide : {e}
 uk: Мережа:
 fr: Réseau :
 uk: невірна адреса «{u}»
-fr: adresse non valide « {u} »
+fr: adresse non valide « {u} »
 uk: невірний порт у «{u}»
-fr: port non valide dans « {u} »
+fr: port non valide dans « {u} »
 uk: з'єднання з {host}
 fr: connexion à {host}
 uk: запит до {host}
 fr: requête vers {host}
 uk: не вдалося створити «{}»: {e}
-fr: impossible de créer « {} » : {e}
+fr: impossible de créer « {} » : {e}
 uk: завантаження
 fr: téléchargement
 uk: запис «{}»: {e}
-fr: écriture de « {} » : {e}
+fr: écriture de « {} » : {e}
 uk: невірний запит
 fr: requête incorrecte
 uk: потрібен вхід
@@ -2020,49 +2018,49 @@ fr: {} : le service n’a pas renvoyé de code de connexion
 uk: Вхід у {} виконано
 fr: Connecté à {}
 uk: завантаження «{remote}»
-fr: téléchargement de « {remote} »
+fr: téléchargement de « {remote} »
 uk: {}: завантаження «{remote}» обірвано на {} — повторіть, продовжиться
-fr: {} : le téléchargement de « {remote} » s’est interrompu à {} — recommencez pour reprendre
+fr: {} : le téléchargement de « {remote} » s’est interrompu à {} — recommencez pour reprendre
 uk: {}: завантаження «{remote}»: отримано {got} з {} байт — повторіть, продовжиться
-fr: {} : téléchargement de « {remote} » : {got} octets reçus sur {} — recommencez pour reprendre
+fr: {} : téléchargement de « {remote} » : {got} octets reçus sur {} — recommencez pour reprendre
 uk: {}: завантаження «{remote}»: сервер не приймає продовження
-fr: {} : téléchargement de « {remote} » : le serveur ne prend pas en charge la reprise
+fr: {} : téléchargement de « {remote} » : le serveur ne prend pas en charge la reprise
 uk: тека «{dir}»
-fr: dossier « {dir} »
+fr: dossier « {dir} »
 uk: вивантаження «{remote}»
-fr: envoi de « {remote} »
+fr: envoi de « {remote} »
 uk: OneDrive: сервер не видав адресу вивантаження
 fr: OneDrive : le serveur n’a pas fourni d’adresse d’envoi
 uk: нова тека «{path}»
-fr: nouveau dossier « {path} »
+fr: nouveau dossier « {path} »
 uk: видалення «{path}»
-fr: suppression de « {path} »
+fr: suppression de « {path} »
 uk: перейменування «{from}»
-fr: renommage de « {from} »
+fr: renommage de « {from} »
 uk: пошук «{name}»
-fr: recherche de « {name} »
+fr: recherche de « {name} »
 uk: Google Drive: тека «{dir}»: не знайдено
-fr: Google Drive : dossier « {dir} » : introuvable
+fr: Google Drive : dossier « {dir} » : introuvable
 uk: Google Drive: тека «{parent}»: не знайдено
-fr: Google Drive : dossier « {parent} » : introuvable
+fr: Google Drive : dossier « {parent} » : introuvable
 uk: Google Drive: «{remote}»: уже є тека з такою назвою
-fr: Google Drive : « {remote} » : un dossier portant ce nom existe déjà
+fr: Google Drive : « {remote} » : un dossier portant ce nom existe déjà
 uk: Google Drive: сервер не видав адресу вивантаження
 fr: Google Drive : le serveur n’a pas fourni d’adresse d’envoi
 uk: Google Drive: «{path}»: уже є файл з такою назвою
-fr: Google Drive : « {path} » : un fichier portant ce nom existe déjà
+fr: Google Drive : « {path} » : un fichier portant ce nom existe déjà
 uk: Google Drive: {what}: не знайдено
 fr: Google Drive : {what} : introuvable
 uk: Google Drive: перенесення: немає теки
 fr: Google Drive : déplacement : aucun dossier
 uk: {}: «{remote}»: не знайдено
-fr: {} : « {remote} » : introuvable
+fr: {} : « {remote} » : introuvable
 uk: OneDrive: сервер не видав адресу завантаження
 fr: OneDrive : le serveur n’a pas fourni d’adresse de téléchargement
 uk: Google Drive: «{remote}» — документ Google, його можна відкрити лише в браузері
-fr: Google Drive : « {remote} » est un document Google ; il ne peut être ouvert que dans le navigateur
+fr: Google Drive : « {remote} » est un document Google ; il ne peut être ouvert que dans le navigateur
 uk: видалення «{p}»
-fr: suppression de « {p} »
+fr: suppression de « {p} »
 uk: Розмір має бути числом (КБ)
 fr: La taille doit être un nombre (Ko)
 uk: Кількість днів має бути числом
@@ -2092,7 +2090,7 @@ fr: Conserver l’arborescence
 uk: Перемістити (а не копіювати)
 fr: Déplacer (au lieu de copier)
 uk: Шаблони без * і ? шукаються як частина назви; у «Крім» — і назви тек.
-fr: Les motifs sans * ni ? correspondent à une partie du nom ; dans « Sauf », aussi aux noms de dossiers.
+fr: Les motifs sans * ni ? correspondent à une partie du nom ; dans « Sauf », aussi aux noms de dossiers.
 uk:    Перемістити   
 fr:    Déplacer
 uk:    Копіювати   
@@ -2166,7 +2164,7 @@ fr: Comparaison des contenus… {} sur {}
 uk: Дублікатів не знайдено
 fr: Aucun doublon trouvé
 uk: Виберіть умови й натисніть «Шукати».
-fr: Choisissez les conditions et appuyez sur « Rechercher ».
+fr: Choisissez les conditions et appuyez sur « Rechercher ».
 uk: Позначити все, крім:
 fr: Marquer tous sauf :
 uk: найстарішого
@@ -2236,13 +2234,13 @@ fr: n’importe quelle icône
 uk: без значка
 fr: sans icône
 uk: {fname}: «{s}» — потрібно число з одиницею (10 МБ)
-fr: {fname} : « {s} » — un nombre avec unité est requis (10 Mo)
+fr: {fname} : « {s} » — un nombre avec unité est requis (10 Mo)
 uk: {fname}: «{s}» — потрібно число
-fr: {fname} : « {s} » — un nombre est requis
+fr: {fname} : « {s} » — un nombre est requis
 uk: {fname}: кількість днів має бути числом
 fr: {fname} : le nombre de jours doit être un nombre
 uk: {fname}: «{s}» — потрібно дд.мм.рррр
-fr: {fname} : « {s} » — le format jj.mm.aaaa est requis
+fr: {fname} : « {s} » — le format jj.mm.aaaa est requis
 uk: {fname}: помилка в регулярному виразі
 fr: {fname} : erreur dans l’expression régulière
 uk: {fname}: виберіть атрибут
@@ -2340,15 +2338,15 @@ fr: Supérieur à
 uk: Менше за
 fr: Inférieur à
 uk: Теку «{}» не знайдено
-fr: Dossier « {} » introuvable
+fr: Dossier « {} » introuvable
 uk: Додайте теку в «Шукати в»
-fr: Ajoutez un dossier à « Rechercher dans »
+fr: Ajoutez un dossier à « Rechercher dans »
 uk: Дата «{s}»: потрібно дд.мм.рррр
-fr: Date « {s} » : le format jj.mm.aaaa est requis
+fr: Date « {s} » : le format jj.mm.aaaa est requis
 uk: Неправильна дата «{s}»
-fr: Date non valide « {s} »
+fr: Date non valide « {s} »
 uk: Час «{s}»: потрібно гг:хх
-fr: Heure « {s} » : le format hh:mm est requis
+fr: Heure « {s} » : le format hh:mm est requis
 uk: Розмір має бути числом
 fr: La taille doit être un nombre
 uk: Помилка в регулярному виразі (назва)
@@ -2406,7 +2404,7 @@ fr: Recherches précédentes
 uk: Рег. вираз
 fr: Regex
 uk: Інакше — шаблони: * і ?, кілька через «;»
-fr: Sinon — motifs : * et ?, plusieurs séparés par « ; »
+fr: Sinon — motifs : * et ?, plusieurs séparés par « ; »
 uk: Будь-яке слово
 fr: N’importe quel mot
 uk: Регістр
@@ -2508,23 +2506,23 @@ fr: connexion
 uk: перелік
 fr: listage
 uk: завантаження «{remote}» (обірвано, продовжиться з {} — повторіть)
-fr: téléchargement de « {remote} » (interrompu, reprendra à partir de {} — recommencez)
+fr: téléchargement de « {remote} » (interrompu, reprendra à partir de {} — recommencez)
 uk: FTP: завантаження «{remote}»: розмір не збігся ({got} замість {}), повторіть
-fr: FTP : téléchargement de « {remote} » : taille différente ({got} au lieu de {}), recommencez
+fr: FTP : téléchargement de « {remote} » : taille différente ({got} au lieu de {}), recommencez
 uk: вивантаження «{}»
-fr: envoi de « {} »
+fr: envoi de « {} »
 uk: продовження вивантаження «{}»
-fr: reprise de l’envoi de « {} »
+fr: reprise de l’envoi de « {} »
 uk: вивантаження «{}» (обірвано — повторіть, продовжиться)
-fr: envoi de « {} » (interrompu — recommencez pour reprendre)
+fr: envoi de « {} » (interrompu — recommencez pour reprendre)
 uk: FTP: вивантаження «{}»: розмір на сервері не збігся, повторіть
-fr: FTP : envoi de « {} » : la taille sur le serveur ne correspond pas, recommencez
+fr: FTP : envoi de « {} » : la taille sur le serveur ne correspond pas, recommencez
 uk: перейменування «{part}»
-fr: renommage de « {part} »
+fr: renommage de « {part} »
 uk: видалення теки «{remote}»
-fr: suppression du dossier « {remote} »
+fr: suppression du dossier « {remote} »
 uk: видалення «{remote}»
-fr: suppression de « {remote} »
+fr: suppression de « {remote} »
 uk: нова тека
 fr: nouveau dossier
 uk: перейменування
@@ -2548,9 +2546,9 @@ fr: Saisissez le chemin complet du dossier, par exemple C:\\Program Files\\Teka.
 uk: Не встановлюйте «Теку» просто в корінь диска — виберіть окрему теку.
 fr: N’installez pas Teka à la racine d’un lecteur — choisissez un dossier séparé.
 uk: Не вдалося створити теку «{}»: {e}
-fr: Impossible de créer le dossier « {} » : {e}
+fr: Impossible de créer le dossier « {} » : {e}
 uk: Не вдалося записати «{}»: {e}
-fr: Impossible d’écrire « {} » : {e}
+fr: Impossible d’écrire « {} » : {e}
 uk: Резервні копії налаштувань
 fr: Sauvegardes des paramètres
 uk: Тека для встановлення «Теки»
@@ -2578,7 +2576,7 @@ fr: Raccourci sur le bureau
 uk: Тримати «Теку» у фоні: значок біля годинника, закриття вікна лише ховає її
 fr: Garder Teka en arrière-plan : une icône près de l’horloge, fermer la fenêtre ne fait que la masquer
 uk: Значок «Теки» з'являється в області сповіщень панелі задач. Клік по ньому показує вікно, правий клік — меню з пунктом «Вийти», який закриває «Теку» остаточно.\nПотім це можна змінити: «Налаштування → Система → Windows і фоновий режим».
-fr: L’icône de Teka apparaît dans la zone de notification de la barre des tâches. Un clic affiche la fenêtre ; un clic droit ouvre un menu avec « Quitter », qui ferme complètement Teka.\nVous pourrez le modifier plus tard : « Paramètres → Système → Windows et mode arrière-plan ».
+fr: L’icône de Teka apparaît dans la zone de notification de la barre des tâches. Un clic affiche la fenêtre ; un clic droit ouvre un menu avec « Quitter », qui ferme complètement Teka.\nVous pourrez le modifier plus tard : « Paramètres → Système → Windows et mode arrière-plan ».
 uk: Запускати разом з Windows (згорнутою у фон)
 fr: Démarrer avec Windows (réduit en arrière-plan)
 uk: Встановити
@@ -2586,9 +2584,9 @@ fr: Installer
 uk: Встановлено.
 fr: Installé.
 uk: Видалити «Теку» можна в «Параметри → Програми → Встановлені програми».
-fr: Vous pouvez désinstaller Teka dans « Paramètres → Applications → Applications installées ».
+fr: Vous pouvez désinstaller Teka dans « Paramètres → Applications → Applications installées ».
 uk: «Тека» працюватиме у фоні: шукайте її значок біля годинника. Щоб закрити її остаточно — правий клік по значку → «Вийти».
-fr: Teka fonctionnera en arrière-plan : cherchez son icône près de l’horloge. Pour le fermer complètement — clic droit sur l’icône → « Quitter ».
+fr: Teka fonctionnera en arrière-plan : cherchez son icône près de l’horloge. Pour le fermer complètement — clic droit sur l’icône → « Quitter ».
 uk: Запустити «Теку» зараз
 fr: Lancer Teka maintenant
 uk: Встановлення «Теки»
@@ -2600,7 +2598,7 @@ fr: Ce Teka est portable — il n’est pas installé dans le système.\nPour le
 uk: Видалити «Теку» з цього комп'ютера?
 fr: Supprimer Teka de cet ordinateur ?
 uk: Видалити також ваші налаштування «Теки» (вкладки, обране, мітки, журнал)?\n\n«Так» — видалити все.\n«Ні» — лишити налаштування на випадок повторного встановлення.
-fr: Supprimer aussi vos paramètres Teka (onglets, favoris, étiquettes, journal) ?\n\n« Oui » — tout supprimer.\n« Non » — garder les paramètres en cas de réinstallation.
+fr: Supprimer aussi vos paramètres Teka (onglets, favoris, étiquettes, journal) ?\n\n« Oui » — tout supprimer.\n« Non » — garder les paramètres en cas de réinstallation.
 uk: «Теку» видалено.
 fr: Teka a été supprimé.
 uk: скасовано
@@ -2656,7 +2654,7 @@ fr:  … ({} au total)
 uk: Пошук {} у {}
 fr: Rechercher {} dans {}
 uk: Колекція «{n}»
-fr: Collection « {n} »
+fr: Collection « {n} »
 uk: Архів {}  {}
 fr: Archive {}  {}
 uk: Немає обробника перегляду
@@ -2696,9 +2694,9 @@ fr: aucun changement
 uk: Помилок: {errors}
 fr: Erreurs : {errors}
 uk: Не вдалося перейменувати «{}»: {} (виконано {n})
-fr: Impossible de renommer « {} » : {} ({n} effectués)
+fr: Impossible de renommer « {} » : {} ({n} effectués)
 uk: усі файли в «{}»
-fr: tous les fichiers de « {} »
+fr: tous les fichiers de « {} »
 uk: уточнення:
 fr: affiner :
 uk: усі файли
@@ -2718,7 +2716,7 @@ fr: Impossible de créer le dossier des sauvegardes : {}
 uk: Не вдалося зберегти копію: {}
 fr: Impossible d’enregistrer la sauvegarde : {}
 uk: Не вдалося прочитати «{}»: {}
-fr: Impossible de lire « {} » : {}
+fr: Impossible de lire « {} » : {}
 uk: Це не файл налаштувань: {e}
 fr: Ce n’est pas un fichier de paramètres : {e}
 uk: Це не файл налаштувань «Теки»
@@ -2747,12 +2745,8 @@ uk: power виділення кнопки дисків прапорці підк
 fr: power sélection boutons lecteurs cases à cocher info-bulles clic lent renommer filtres globaux masquer menu contextuel clic droit icône clic ouvrir déplier ce pc lecteurs pourcentage
 uk: Мітки
 fr: Étiquettes
-uk: мітка мітки колір назви кружечок фільтр
-fr: étiquette étiquettes couleur nom point filtre
-uk: Визначення міток
-fr: Définitions des étiquettes
-uk: мітка мітки назва колір свої власні визначення
-fr: étiquette étiquettes nom couleur personnalisées définitions
+uk: мітка мітки колір назва назви кружечок фільтр свої власні визначення
+fr: étiquette étiquettes couleur nom point filtre personnalisées définitions
 uk: розмір розміри тек обчислювати автоматично мережа флешка
 fr: taille taille des dossiers calculer automatiquement réseau usb lecteur
 uk: Типи файлів
@@ -2844,7 +2838,7 @@ fr: Rechercher dans les paramètres
 uk: ↺ Типові для сторінки
 fr: ↺ Valeurs par défaut de la page
 uk: Повернути заводські значення лише цієї сторінки (діє після «Застосувати»)
-fr: Rétablir les valeurs d’usine de cette page uniquement (prend effet après « Appliquer »)
+fr: Rétablir les valeurs d’usine de cette page uniquement (prend effet après « Appliquer »)
 uk: Темна
 fr: Sombre
 uk: Світла
@@ -2872,7 +2866,7 @@ fr: Boutons qui lancent des programmes. Dans les arguments, vous pouvez écrire 
 uk: {path} — вибрані файли (у лапках) · {name} — назва першого · {dir} — поточна тека
 fr: {path} — fichiers sélectionnés (entre guillemets) · {name} — nom du premier · {dir} — dossier actuel
 uk: Сценарій: «Програма» з «@» — команди по рядку: @go шлях · @newtab · @pane other · @select *.jpg · @copyto {other} · @moveto · @filter · @run програма · @status · @refresh та інші команди з «Клавіш»
-fr: Script : un « Programme » commençant par « @ » — une commande par ligne : @go chemin · @newtab · @pane other · @select *.jpg · @copyto {other} · @moveto · @filter · @run programme · @status · @refresh et d’autres commandes de « Touches »
+fr: Script : un « Programme » commençant par « @ » — une commande par ligne : @go chemin · @newtab · @pane other · @select *.jpg · @copyto {other} · @moveto · @filter · @run programme · @status · @refresh et d’autres commandes de « Touches »
 uk: Сценарії Rhai (повноцінна мова) — довідка
 fr: Scripts Rhai (un langage complet) — référence
 uk: Підпис
@@ -2910,7 +2904,7 @@ fr: Bloc-notes
 uk: + Приклад: сценарій
 fr: + Exemple : script
 uk: Програма, що починається з «@», — це список команд «Теки»
-fr: Un programme commençant par « @ » est une liste de commandes Teka
+fr: Un programme commençant par « @ » est une liste de commandes Teka
 uk: Фото → інша панель
 fr: Photos → autre volet
 uk: @select *.jpg; *.jpeg; *.png\n@copyto {other}\n@status Фото скопійовано
@@ -2936,7 +2930,7 @@ fr: Démarrer avec Windows (masqué, dans la zone de notification)
 uk: Подвійний клік по порожньому місцю робочого столу відкриває «Теку»
 fr: Un double-clic sur un espace vide du bureau ouvre Teka
 uk: Вийти з «Теки» у фоновому режимі — правий клік по значку в треї → «Вийти з «Теки»».
-fr: Pour quitter Teka en mode arrière-plan — clic droit sur l’icône de la zone de notification → « Quitter Teka ».
+fr: Pour quitter Teka en mode arrière-plan — clic droit sur l’icône de la zone de notification → « Quitter Teka ».
 uk: Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було.
 fr: Seuls les paramètres de l’utilisateur actuel (HKCU) sont modifiés ; la désactivation rétablit tout.
 uk: Права адміністратора
@@ -2972,15 +2966,15 @@ fr: La taille d'un dossier dans un lecteur déplié apparaît quand vous le surv
 uk: Контекстне меню (правий клік)
 fr: Menu contextuel (clic droit)
 uk: Компактне: кілька пунктів «Теки», решта — у «Ще «Теки» ▸»
-fr: Compact : quelques éléments Teka, le reste dans « Plus de Teka ▸ »
+fr: Compact : quelques éléments Teka, le reste dans « Plus de Teka ▸ »
 uk: Повне: усі пункти «Теки» одразу
 fr: Complet : tous les éléments Teka d’un coup
 uk: Сховати чи переставити окремі пункти — «Список файлів → Контекстне меню».
-fr: Pour masquer ou réorganiser des éléments — « Liste des fichiers → Menu contextuel ».
+fr: Pour masquer ou réorganiser des éléments — « Liste des fichiers → Menu contextuel ».
 uk: Глобальні фільтри
 fr: Filtres globaux
 uk: Файли й теки, що не показуються ніколи (шаблони через «;»), напр.: Thumbs.db; desktop.ini; *.tmp
-fr: Fichiers et dossiers jamais affichés (motifs séparés par « ; »), par ex. : Thumbs.db; desktop.ini; *.tmp
+fr: Fichiers et dossiers jamais affichés (motifs séparés par « ; »), par ex. : Thumbs.db; desktop.ini; *.tmp
 uk: Як показувати мітку
 fr: Comment afficher une étiquette
 uk: Кольором назви файлу чи теки
@@ -2993,10 +2987,8 @@ uk: Зберігати мітку й у самому файлі (потік NTFS
 fr: Stocker aussi l’étiquette dans le fichier lui-même (flux NTFS) — elle n’est pas perdue quand d’autres programmes renomment ou déplacent le fichier
 uk: Лише на дисках NTFS; час зміни файлу не змінюється. Без цього мітки пам'ятаються лише за шляхом у teka.json.
 fr: Lecteurs NTFS uniquement ; la date de modification du fichier ne change pas. Sans cela, les étiquettes ne sont mémorisées que par chemin dans teka.json.
-uk: Назви й кольори міток змінюються на сторінці «Визначення міток».
-fr: Les noms et couleurs des étiquettes se modifient sur la page « Définitions des étiquettes ».
 uk: Мітка ставиться правим кліком → «Мітка» або в меню «Інструменти». Щоб мітити файли автоматично за умовами — Інструменти → Бібліотека фільтрів → «Мітити файли, що підходять».
-fr: Une étiquette se définit par clic droit → « Étiquette » ou dans le menu Outils. Pour étiqueter automatiquement des fichiers selon des conditions — Outils → Bibliothèque de filtres → « Étiqueter les fichiers correspondants ».
+fr: Une étiquette se définit par clic droit → « Étiquette » ou dans le menu Outils. Pour étiqueter automatiquement des fichiers selon des conditions — Outils → Bibliothèque de filtres → « Étiqueter les fichiers correspondants ».
 uk: Розгортати в дереві шлях до теки активної панелі й прокручувати до неї
 fr: Développer dans l’arborescence le chemin du dossier du volet actif et y faire défiler
 uk: Перехід у «Цей ПК» (кнопка «Додому») згортає всі гілки дерева
@@ -3004,7 +2996,7 @@ fr: Aller dans Ce PC (bouton Accueil) réduit toutes les branches de l’arbores
 uk: Клік по значку теки розгортає чи згортає її гілку (клік по назві — перейти в теку)
 fr: Un clic sur l'icône d'un dossier déplie ou replie sa branche (un clic sur le nom ouvre le dossier)
 uk: Дерево з клавіатури: клацніть теку в дереві — далі стрілки, +/−/*, Enter, F2. «⊟» у заголовку — згорнути все, крім шляху.
-fr: Arborescence au clavier : cliquez sur un dossier de l’arborescence, puis utilisez les flèches, +/−/*, Entrée, F2. « ⊟ » dans l’en-tête réduit tout sauf le chemin.
+fr: Arborescence au clavier : cliquez sur un dossier de l’arborescence, puis utilisez les flèches, +/−/*, Entrée, F2. « ⊟ » dans l’en-tête réduit tout sauf le chemin.
 uk: Видалення
 fr: Suppression
 uk: Питати перед видаленням у Кошик
@@ -3030,7 +3022,7 @@ fr: Dans la visionneuse : B — arrière-plan, T — toujours au premier plan, F
 uk: Подвійний клік по документу чи тексту (PDF, Office, Markdown, код…) — вбудований переглядач
 fr: Un double-clic sur un document ou un texte (PDF, Office, Markdown, code…) ouvre la visionneuse intégrée
 uk: Будь-який файл можна переглянути й так: Shift+Enter або правий клік → «Переглянути в «Теці»».
-fr: Tout fichier peut aussi être affiché ainsi : Maj+Entrée ou clic droit → « Afficher dans Teka ».
+fr: Tout fichier peut aussi être affiché ainsi : Maj+Entrée ou clic droit → « Afficher dans Teka ».
 uk: Анімації
 fr: Animations
 uk: Анімація відкриття тек, дисків і панелей
@@ -3050,7 +3042,7 @@ fr: Police de la liste des fichiers
 uk: Моноширинний шрифт (зручно порівнювати назви й розміри)
 fr: Police à chasse fixe (pratique pour comparer noms et tailles)
 uk: Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Мова й масштаб».
-fr: Fonctionne en mode Détails avec Ctrl+molette (qui s’applique par dossier). Échelle de toute la fenêtre — « Langue et échelle ».
+fr: Fonctionne en mode Détails avec Ctrl+molette (qui s’applique par dossier). Échelle de toute la fenêtre — « Langue et échelle ».
 uk: Зразок: Звіт за грудень.xlsx   12 345 КБ   01.12.2026 18:30
 fr: Exemple : Rapport de décembre.xlsx   12 345 Ko   01.12.2026 18:30
 uk: Назви й кольори міток
@@ -3064,7 +3056,7 @@ fr: Calculer automatiquement la taille des dossiers (en arrière-plan, pour les 
 uk: Лише на локальних дисках (не мережа, не флешки й картки)
 fr: Uniquement sur les lecteurs locaux (pas réseau, clés USB ou cartes)
 uk: Те саме, що кнопка 📏 «Розміри тек». Для однієї теки — пробіл або правий клік → «Обчислити розмір», працює завжди.
-fr: Comme le bouton 📏 « Taille des dossiers ». Pour un dossier — Espace ou clic droit → « Calculer la taille », fonctionne toujours.
+fr: Comme le bouton 📏 « Taille des dossiers ». Pour un dossier — Espace ou clic droit → « Calculer la taille », fonctionne toujours.
 uk: Коли файл з такою назвою вже є
 fr: Quand un fichier portant ce nom existe déjà
 uk: Питати щоразу (діалог з мініатюрами)
@@ -3074,13 +3066,13 @@ fr: Remplacer
 uk: Пропускати
 fr: Ignorer
 uk: Перейменовувати новий: «назва (2).ext»
-fr: Renommer le nouveau : « nom (2).ext »
+fr: Renommer le nouveau : « nom (2).ext »
 uk: Замінювати, лише якщо новий новіший
 fr: Remplacer seulement si le nouveau est plus récent
 uk: Діє для копіювання й переміщення «Теки» (F5/F6, перетягування, вставлення). Скасувати можна Ctrl+Z.
 fr: S’applique à la copie et au déplacement dans Teka (F5/F6, glisser-déposer, coller). Annuler avec Ctrl+Z.
 uk: Знімати атрибут «лише читання» з копій (напр. файлів з CD/DVD)
-fr: Retirer l’attribut « lecture seule » des copies (par ex. fichiers de CD/DVD)
+fr: Retirer l’attribut « lecture seule » des copies (par ex. fichiers de CD/DVD)
 uk: Пошук команди
 fr: Rechercher des commandes
 uk: Це поєднання вже має інша команда — спрацює та, що вище в списку
@@ -3110,9 +3102,9 @@ fr: Rouvrir aussi les autres fenêtres (Ctrl+N) ouvertes à la fermeture
 uk: Перевіряти, чи є нова версія «Теки»
 fr: Vérifier si une nouvelle version de Teka est disponible
 uk: Під час запуску «Тека» питає GitHub про останній реліз. Якщо є новіший — показує, що змінилося, і пропонує оновити.\nВручну: «Довідка → Перевірити оновлення».
-fr: Au démarrage, Teka demande à GitHub la dernière version publiée. S’il y en a une plus récente, il montre les changements et propose la mise à jour.\nManuellement : « Aide → Rechercher des mises à jour ».
+fr: Au démarrage, Teka demande à GitHub la dernière version publiée. S’il y en a une plus récente, il montre les changements et propose la mise à jour.\nManuellement : « Aide → Rechercher des mises à jour ».
 uk: Нова вкладка (Ctrl+T, «+»)
-fr: Nouvel onglet (Ctrl+T, « + »)
+fr: Nouvel onglet (Ctrl+T, « + »)
 uk: Копія поточної теки
 fr: Copie du dossier actuel
 uk: Резервна копія
@@ -3128,7 +3120,7 @@ fr: Restaurer
 uk: Так, скинути
 fr: Oui, réinitialiser
 uk: Своя програма на подвійний клік і свої рядки підказки для розширень. Розширення — через «;» (jpg; png). Аргументи: {path} {name} {dir} (порожньо — {path}).
-fr: Un programme à vous pour le double-clic et vos propres lignes d’info-bulle pour des extensions. Extensions — séparées par « ; » (jpg; png). Arguments : {path} {name} {dir} (vide — {path}).
+fr: Un programme à vous pour le double-clic et vos propres lignes d’info-bulle pour des extensions. Extensions — séparées par « ; » (jpg; png). Arguments : {path} {name} {dir} (vide — {path}).
 uk: Підказка: {name} {ext} {size} {modified} {created} {type} {dir} {path} — додається до звичайної підказки при наведенні.
 fr: Info-bulle : {name} {ext} {size} {modified} {created} {type} {dir} {path} — ajoutée à l’info-bulle normale au survol.
 uk: Фото RAW
@@ -3152,7 +3144,7 @@ fr: Taille : {size}\nDossier : {dir}
 uk: + Додати тип файлів
 fr: + Ajouter un type de fichier
 uk: Сценарії, що виконуються самі: під час запуску «Теки», коли активна панель переходить в іншу теку, коли змінилося виділення, коли завершилася файлова операція, коли активною стала інша вкладка й коли в показаній теці з'явилися нові файли. Мова й функції — як у власних кнопках з «#rhai»; event() повертає \"start\", \"enter\", \"select\", \"op\", \"tab\" або \"new\". Якщо подія спрацьовує понад 5 разів за 2 с, решта пропускається.
-fr: Scripts qui s’exécutent tout seuls : au démarrage de Teka, quand le volet actif passe dans un autre dossier, quand la sélection change, quand une opération sur les fichiers se termine, quand un autre onglet devient actif et quand de nouveaux fichiers apparaissent dans le dossier affiché. Le langage et les fonctions sont les mêmes que dans les boutons personnalisés avec « #rhai » ; event() renvoie \"start\", \"enter\", \"select\", \"op\", \"tab\" ou \"new\". Si un événement se déclenche plus de 5 fois en 2 s, le reste est ignoré.
+fr: Scripts qui s’exécutent tout seuls : au démarrage de Teka, quand le volet actif passe dans un autre dossier, quand la sélection change, quand une opération sur les fichiers se termine, quand un autre onglet devient actif et quand de nouveaux fichiers apparaissent dans le dossier affiché. Le langage et les fonctions sont les mêmes que dans les boutons personnalisés avec « #rhai » ; event() renvoie \"start\", \"enter\", \"select\", \"op\", \"tab\" ou \"new\". Si un événement se déclenche plus de 5 fois en 2 s, le reste est ignoré.
 uk: Увімкнути сценарії подій
 fr: Activer les scripts d’événements
 uk: Під час запуску:
@@ -3204,19 +3196,19 @@ fr: // dans Téléchargements — seulement les nouvelles archives et installeur
 uk: Пункти «Теки» в контекстному меню
 fr: Éléments Teka dans le menu contextuel
 uk: Зніміть позначку, щоб сховати пункт. Щоб змінити порядок, перетягніть пункт за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком (діє в межах групи між роздільниками). Деякі пункти з'являються лише для певного виділення (тека, архів, фото). Компактне чи повне меню — «Список файлів → Відображення».
-fr: Décochez un élément pour le masquer. Pour changer l’ordre, faites glisser un élément par la poignée à gauche, ou cliquez dessus puis sur « Monter » ou « Descendre » sous la liste (au sein d’un groupe entre séparateurs). Certains éléments n’apparaissent que pour une sélection donnée (dossier, archive, photo). Menu compact ou complet — « Liste des fichiers → Affichage ».
+fr: Décochez un élément pour le masquer. Pour changer l’ordre, faites glisser un élément par la poignée à gauche, ou cliquez dessus puis sur « Monter » ou « Descendre » sous la liste (au sein d’un groupe entre séparateurs). Certains éléments n’apparaissent que pour une sélection donnée (dossier, archive, photo). Menu compact ou complet — « Liste des fichiers → Affichage ».
 uk: ↺ Показати всі пункти в типовому порядку
 fr: ↺ Afficher tous les éléments dans l’ordre par défaut
 uk: Програми, що перетворюють файл на PNG для мініатюр і переглядача: ImageMagick, ffmpeg (кадр з відео), Inkscape… У «Аргументах» {in} — файл, {out} — PNG, який має з'явитися, {size} — потрібний розмір. Програма запускається без вікна, найдовше 30 с. Вбудовані PSD/TGA мають перевагу.
-fr: Programmes qui convertissent un fichier en PNG pour les miniatures et la visionneuse : ImageMagick, ffmpeg (une image vidéo), Inkscape… Dans « Arguments », {in} est le fichier, {out} le PNG qui doit apparaître, {size} la taille requise. Le programme s’exécute sans fenêtre, 30 s au maximum. Les PSD/TGA intégrés ont la priorité.
+fr: Programmes qui convertissent un fichier en PNG pour les miniatures et la visionneuse : ImageMagick, ffmpeg (une image vidéo), Inkscape… Dans « Arguments », {in} est le fichier, {out} le PNG qui doit apparaître, {size} la taille requise. Le programme s’exécute sans fenêtre, 30 s au maximum. Les PSD/TGA intégrés ont la priorité.
 uk: + Додати
 fr: + Ajouter
 uk: + Зразок ▾
 fr: + Exemple ▾
 uk: Після «Застосувати» мініатюри вже показаних файлів оновляться після переходу в теку.
-fr: Après « Appliquer », les miniatures des fichiers déjà affichés se mettent à jour lorsque vous rentrez dans le dossier.
+fr: Après « Appliquer », les miniatures des fichiers déjà affichés se mettent à jour lorsque vous rentrez dans le dossier.
 uk: Свої панелі з команд «Теки» й власних кнопок: зверху, знизу, ліворуч, плаваючі або окремим меню в рядку меню. Показати чи сховати — «Панелі ▾ → Власні панелі».
-fr: Vos propres barres de commandes Teka et de boutons personnalisés : en haut, en bas, à gauche, flottantes ou comme menu distinct dans la barre de menus. Afficher ou masquer — « Volets ▾ → Barres d’outils personnalisées ».
+fr: Vos propres barres de commandes Teka et de boutons personnalisés : en haut, en bas, à gauche, flottantes ou comme menu distinct dans la barre de menus. Afficher ou masquer — « Volets ▾ → Barres d’outils personnalisées ».
 uk: Показувати
 fr: Afficher
 uk: Видалити панель
@@ -3238,7 +3230,7 @@ fr: + Nouvelle barre
 uk: Готові набори ▾
 fr: Préréglages ▾
 uk: Стовпці, значення яких обчислює вираз. Після «Застосувати» вони з'являються в меню заголовка: «Стовпці ▸ Власні»; за ними можна сортувати й групувати.
-fr: Colonnes dont les valeurs sont calculées par une expression. Après « Appliquer », elles apparaissent dans le menu de l’en-tête : « Colonnes ▸ Personnalisées » ; on peut trier et regrouper selon elles.
+fr: Colonnes dont les valeurs sont calculées par une expression. Après « Appliquer », elles apparaissent dans le menu de l’en-tête : « Colonnes ▸ Personnalisées » ; on peut trier et regrouper selon elles.
 uk: Розмір, КБ
 fr: Taille, Ko
 uk: Праворуч (числа)
@@ -3250,7 +3242,7 @@ fr: Expression :
 uk: округлити(розмір / 1024)
 fr: round(size / 1024)
 uk: Приклад («Фото_2024_0042.jpg», 3,5 МБ): {v}
-fr: Exemple (« Photo_2024_0042.jpg », 3,5 Mo) : {v}
+fr: Exemple (« Photo_2024_0042.jpg », 3,5 Mo) : {v}
 uk: + Додати стовпець
 fr: + Ajouter une colonne
 uk: Стовпець {id}
@@ -3258,7 +3250,7 @@ fr: Colonne {id}
 uk: Приклади ▾
 fr: Exemples ▾
 uk: Короткі назви для тек: у рядку шляху й у сценаріях (@go) пишіть «/назва» або «/назва\\підтека». Можна %змінні% середовища.
-fr: Noms courts pour les dossiers : dans la barre de chemin et dans les scripts (@go), écrivez « /nom » ou « /nom\\sous-dossier ». Les variables %Environnement% sont autorisées.
+fr: Noms courts pour les dossiers : dans la barre de chemin et dans les scripts (@go), écrivez « /nom » ou « /nom\\sous-dossier ». Les variables %Environnement% sont autorisées.
 uk: робота
 fr: travail
 uk: Такої теки немає
@@ -3288,7 +3280,7 @@ fr: + Ajouter un dossier
 uk: Якщо нічого не вибрано — індексуються всі локальні диски. Знімні й мережеві диски додаються лише як окрема тека.
 fr: Si rien n’est sélectionné, tous les lecteurs locaux sont indexés. Les lecteurs amovibles et réseau ne peuvent être ajoutés que comme dossier séparé.
 uk: Індекс зараз вимкнено. Зміни на цій сторінці діють після «Застосувати».
-fr: L’index est désactivé. Les modifications de cette page prennent effet après « Appliquer ».
+fr: L’index est désactivé. Les modifications de cette page prennent effet après « Appliquer ».
 uk: {root} — {} елементів, обхід {when}
 fr: {root} — {} éléments, parcouru {when}
 uk: Обхід {root}: {} елементів…
@@ -3298,13 +3290,13 @@ fr: Réindexer maintenant
 uk: Файл teka-index.dat: {}
 fr: Fichier teka-index.dat : {}
 uk: Зміни на цій сторінці діють після «Застосувати».
-fr: Les modifications de cette page prennent effet après « Appliquer ».
+fr: Les modifications de cette page prennent effet après « Appliquer ».
 uk: Індекс використовується, коли в пошуку задано назву або розширення (панель пошуку Ctrl+F і швидкий пошук). Розмір, дату, текст у файлах і фільтри «Тека» перевіряє на знайдених файлах сама. Пошук в архівах і пошук без назви йдуть обходом тек.
 fr: L’index est utilisé lorsque la recherche porte sur un nom ou une extension (panneau de recherche Ctrl+F et recherche rapide). Taille, date, texte dans les fichiers et filtres sont vérifiés par Teka sur les fichiers trouvés. La recherche dans les archives et sans nom parcourt les dossiers.
 uk: Нові, перейменовані й видалені файли потрапляють в індекс одразу, поки «Тека» працює (зокрема у фоновому режимі). Пам'ять — приблизно 60 МБ на мільйон файлів.
 fr: Les fichiers nouveaux, renommés et supprimés entrent dans l’index immédiatement tant que Teka fonctionne (y compris en arrière-plan). Mémoire — environ 60 Mo par million de fichiers.
 uk: Google Drive, OneDrive і Dropbox відкриваються як теки: «Сервери → Підключитися…» → тип сховища. Вхід — у браузері, пароля «Тека» не бачить.
-fr: Google Drive, OneDrive et Dropbox s’ouvrent comme des dossiers : « Serveurs → Se connecter… » → type de stockage. La connexion se fait dans le navigateur ; Teka ne voit jamais le mot de passe.
+fr: Google Drive, OneDrive et Dropbox s’ouvrent comme des dossiers : « Serveurs → Se connecter… » → type de stockage. La connexion se fait dans le navigateur ; Teka ne voit jamais le mot de passe.
 uk: Для входу потрібен ідентифікатор клієнта: зареєструйте застосунок у сервісі (безкоштовно) й вставте ідентифікатор сюди. Адреса перенаправлення — http://localhost:53682/
 fr: La connexion nécessite un ID client : enregistrez une application auprès du service (gratuit) et collez l’ID ici. Adresse de redirection — http://localhost:53682/
 uk: Секрет Google:
@@ -3312,11 +3304,11 @@ fr: Secret Google :
 uk: Як отримати ідентифікатор
 fr: Comment obtenir un ID
 uk: Google: Google Cloud Console → новий проєкт → увімкнути Google Drive API → екран згоди OAuth (External, себе — у тестувальники) → Credentials → OAuth client ID, тип «Desktop app». Скопіювати Client ID і Client secret. Поки застосунок у режимі Testing, Google просить входити знову раз на 7 днів.
-fr: Google : Google Cloud Console → nouveau projet → activer Google Drive API → écran de consentement OAuth (External, ajoutez-vous comme testeur) → Credentials → OAuth client ID, type « Desktop app ». Copiez le Client ID et le Client secret. Tant que l’application est en mode Testing, Google demande de se reconnecter tous les 7 jours.
+fr: Google : Google Cloud Console → nouveau projet → activer Google Drive API → écran de consentement OAuth (External, ajoutez-vous comme testeur) → Credentials → OAuth client ID, type « Desktop app ». Copiez le Client ID et le Client secret. Tant que l’application est en mode Testing, Google demande de se reconnecter tous les 7 jours.
 uk: OneDrive: Microsoft Entra → App registrations → New registration: облікові записи «any organizational directory and personal Microsoft accounts», Redirect URI — «Public client/native (mobile & desktop)» http://localhost:53682/. Скопіювати Application (client) ID.
-fr: OneDrive : Microsoft Entra → App registrations → New registration : comptes « any organizational directory and personal Microsoft accounts », Redirect URI — « Public client/native (mobile & desktop) » http://localhost:53682/. Copiez l’Application (client) ID.
+fr: OneDrive : Microsoft Entra → App registrations → New registration : comptes « any organizational directory and personal Microsoft accounts », Redirect URI — « Public client/native (mobile & desktop) » http://localhost:53682/. Copiez l’Application (client) ID.
 uk: Dropbox: App Console → Create app → Scoped access, Full Dropbox. Permissions: files.metadata.read/write, files.content.read/write. Settings → OAuth 2 → Redirect URIs: http://localhost:53682/ (і «Allow public clients»). Скопіювати App key.
-fr: Dropbox : App Console → Create app → Scoped access, Full Dropbox. Autorisations : files.metadata.read/write, files.content.read/write. Settings → OAuth 2 → Redirect URIs : http://localhost:53682/ (et « Allow public clients »). Copiez l’App key.
+fr: Dropbox : App Console → Create app → Scoped access, Full Dropbox. Autorisations : files.metadata.read/write, files.content.read/write. Settings → OAuth 2 → Redirect URIs : http://localhost:53682/ (et « Allow public clients »). Copiez l’App key.
 uk: Ключі входу зберігаються зашифрованими (DPAPI — лише для вашого користувача Windows) у teka-cloud.dat поруч з Teka.exe. Вийти з облікового запису — прибрати його з адресної книги.
 fr: Les clés de connexion sont stockées chiffrées (DPAPI — uniquement pour votre utilisateur Windows) dans teka-cloud.dat à côté de Teka.exe. Pour vous déconnecter d’un compte, retirez-le du carnet d’adresses.
 uk: SFTP: сервер не знайдено
@@ -3340,11 +3332,11 @@ fr: SFTP : type de clé du serveur inconnu
 uk: підсистема SFTP
 fr: Sous-système SFTP
 uk: SFTP: завантаження «{remote}» (обірвано — повторіть, продовжиться): {x}
-fr: SFTP : téléchargement de « {remote} » (interrompu — recommencez pour reprendre) : {x}
+fr: SFTP : téléchargement de « {remote} » (interrompu — recommencez pour reprendre) : {x}
 uk: SFTP: завантаження «{remote}» неповне — повторіть, продовжиться
-fr: SFTP : le téléchargement de « {remote} » est incomplet — recommencez pour reprendre
+fr: SFTP : le téléchargement de « {remote} » est incomplet — recommencez pour reprendre
 uk: SFTP: вивантаження «{remote}» (обірвано — повторіть, продовжиться): {x}
-fr: SFTP : envoi de « {remote} » (interrompu — recommencez pour reprendre) : {x}
+fr: SFTP : envoi de « {remote} » (interrompu — recommencez pour reprendre) : {x}
 uk: Тека недоступна для оболонки
 fr: Le dossier n’est pas accessible au shell
 uk: Не вдалося відкрити теку в оболонці
@@ -3354,7 +3346,7 @@ fr: Le menu du dossier n’est pas disponible
 uk: Нічого не вибрано
 fr: Rien n’est sélectionné
 uk: «{}» недоступний для оболонки
-fr: « {} » n’est pas accessible au shell
+fr: « {} » n’est pas accessible au shell
 uk: Не вдалося отримати меню оболонки
 fr: Impossible d’obtenir le menu du shell
 uk: Меню оболонки недоступне
@@ -3400,13 +3392,13 @@ fr: L’heure est comparée à la minute près (FAT, FTP)
 uk: Спершу видалити зайве
 fr: Supprimer d’abord le surplus
 uk: У «Дзеркалі»: видалити зайве перед копіюванням — якщо на диску мало місця
-fr: En « Miroir » : supprimer le surplus avant la copie — si le lecteur manque d’espace
+fr: En « Miroir » : supprimer le surplus avant la copie — si le lecteur manque d’espace
 uk: назва завдання
 fr: nom de la tâche
 uk: Зберегти завдання
 fr: Enregistrer la tâche
 uk: Пара тек, режим, параметри й фільтр — у меню «Інструменти → Завдання синхронізації»
-fr: La paire de dossiers, le mode, les options et le filtre — dans « Outils → Tâches de synchronisation »
+fr: La paire de dossiers, le mode, les options et le filtre — dans « Outils → Tâches de synchronisation »
 uk: Порівнюю… переглянуто {}
 fr: Comparaison… {} vérifiés
 uk: Теки однакові ({})
@@ -3462,7 +3454,7 @@ fr: Impossible d’écrire dans le registre ({key}), code {r}
 uk: Відкрити в «Теці»
 fr: Ouvrir dans Teka
 uk: Не вдалося запустити «{}»
-fr: Impossible de lancer « {} »
+fr: Impossible de lancer « {} »
 uk: Синій
 fr: Bleu
 uk: Бірюзовий
@@ -3586,17 +3578,17 @@ fr: Modifier les propriétés
 uk: {s} з 5 (повторний клік — прибрати)
 fr: {s} sur 5 (cliquez à nouveau pour effacer)
 uk: через «;»
-fr: séparés par « ; »
+fr: séparés par « ; »
 uk: WebDAV: читання відповіді
 fr: WebDAV : lecture de la réponse
 uk: WebDAV: нова тека «{path}»: {}
-fr: WebDAV : nouveau dossier « {path} » : {}
+fr: WebDAV : nouveau dossier « {path} » : {}
 uk: WebDAV: завантаження «{remote}» обірвано на {} — повторіть, продовжиться
-fr: WebDAV : le téléchargement de « {remote} » s’est interrompu à {} — recommencez pour reprendre
+fr: WebDAV : le téléchargement de « {remote} » s’est interrompu à {} — recommencez pour reprendre
 uk: WebDAV: завантаження «{remote}»: отримано {got} з {} байт — повторіть, продовжиться
-fr: WebDAV : téléchargement de « {remote} » : {got} octets reçus sur {} — recommencez pour reprendre
+fr: WebDAV : téléchargement de « {remote} » : {got} octets reçus sur {} — recommencez pour reprendre
 uk: WebDAV: вивантаження «{}»: на сервері {size} з {total} байт — повторіть
-fr: WebDAV : envoi de « {} » : {size} octets sur {total} sur le serveur — recommencez
+fr: WebDAV : envoi de « {} » : {size} octets sur {total} sur le serveur — recommencez
 uk: дію не дозволено
 fr: action non autorisée
 uk: немає батьківської теки
@@ -3614,7 +3606,7 @@ fr: code {s}
 uk: {t} (код {s})
 fr: {t} (code {s})
 uk: WebDAV: теки «{dir}» немає на сервері
-fr: WebDAV : le dossier « {dir} » n’existe pas sur le serveur
+fr: WebDAV : le dossier « {dir} » n’existe pas sur le serveur
 uk: Твердотільні накопичувачі
 fr: Disques SSD
 uk: Жорсткі диски
@@ -3646,13 +3638,13 @@ fr: Dossier de fichiers
 uk: Файл {}
 fr: Fichier {}
 uk: Не вдалося відкрити «{}» (код {r})
-fr: Impossible d’ouvrir « {} » (code {r})
+fr: Impossible d’ouvrir « {} » (code {r})
 uk: Операцію не виконано (код 0x{r:X})
 fr: L’opération n’a pas été effectuée (code 0x{r:X})
 uk: Копіювання не виконано (код 0x{r:X})
 fr: La copie n’a pas été effectuée (code 0x{r:X})
 uk: Не вдалося змінити атрибути «{}»: {}
-fr: Impossible de modifier les attributs de « {} » : {}
+fr: Impossible de modifier les attributs de « {} » : {}
 uk: Не вдалося створити ярлик (COM)
 fr: Impossible de créer le raccourci (COM)
 uk: Ярлик: {}
@@ -3672,7 +3664,7 @@ fr: Commentaire
 uk: Цей тип файлів не підтримує зміну властивостей (або файл відкрито в іншій програмі)
 fr: Ce type de fichier ne permet pas de modifier les propriétés (ou le fichier est ouvert dans un autre programme)
 uk: Поле «{name}» не можна змінити для цього файлу (0x{:08X})
-fr: Le champ « {name} » ne peut pas être modifié pour ce fichier (0x{:08X})
+fr: Le champ « {name} » ne peut pas être modifié pour ce fichier (0x{:08X})
 uk: Не вдалося зберегти властивості (0x{:08X}) — можливо, файл відкрито в іншій програмі
 fr: Impossible d’enregistrer les propriétés (0x{:08X}) — le fichier est peut-être ouvert dans un autre programme
 uk: Скасувати дію
@@ -3680,7 +3672,7 @@ fr: Annuler
 uk: Тема оформлення
 fr: Thème
 uk: Пункту меню «{}» зараз немає
-fr: L’élément de menu « {} » n’est pas disponible pour l’instant
+fr: L’élément de menu « {} » n’est pas disponible pour l’instant
 uk: Пункт меню
 fr: Élément de menu
 uk: + Пункт меню ▾
@@ -3702,17 +3694,13 @@ fr: Remplacer pour tous sauf les dossiers suivants :
 uk: Не замінювати Провідник
 fr: Ne pas remplacer l’Explorateur de fichiers
 uk: Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку».
-fr: Un double-clic sur un dossier ou un lecteur (sur le bureau, dans le menu Démarrer, etc.) et « Afficher dans le dossier » depuis d’autres programmes ouvriront Teka.
+fr: Un double-clic sur un dossier ou un lecteur (sur le bureau, dans le menu Démarrer, etc.) et « Afficher dans le dossier » depuis d’autres programmes ouvriront Teka.
 uk: Підтеки вибраних тек теж відкриваються в Провіднику. Список застосовується після «Застосувати» чи «OK».
-fr: Les sous-dossiers des dossiers listés s’ouvrent aussi dans l’Explorateur de fichiers. La liste prend effet après « Appliquer » ou « OK ».
+fr: Les sous-dossiers des dossiers listés s’ouvrent aussi dans l’Explorateur de fichiers. La liste prend effet après « Appliquer » ou « OK ».
 uk: Тека, яку відкривати в Провіднику
 fr: Dossier à ouvrir dans l’Explorateur de fichiers
 uk: Не вдалося перехопити Win+E: {}
 fr: Impossible d’intercepter Win+E : {}
-uk: тримати
-fr: conserver
-uk: останніх
-fr: dernières
 uk: Відновити налаштування з копії
 fr: Restaurer les paramètres depuis une sauvegarde
 uk: Налаштування «Теки» (*.json)
@@ -3750,7 +3738,7 @@ fr: Nom de la sauvegarde :
 uk: Що зберегти
 fr: Quoi enregistrer
 uk: необов'язково — напр. «перед зміною панелей»
-fr: facultatif — p. ex. « avant de modifier les barres »
+fr: facultatif — p. ex. « avant de modifier les barres »
 uk: Звідки відновити
 fr: Restaurer depuis
 uk: У цій теці копій немає.
@@ -3782,7 +3770,7 @@ fr: Quoi emporter
 uk: Без позначок — чиста «Тека» з типовими налаштуваннями. Автозапуск, фоновий режим і заміна Провідника стосуються цього ПК і не переносяться.
 fr: Sans rien coché — un Teka vierge aux paramètres par défaut. Le démarrage automatique, le mode arrière-plan et le remplacement de l'Explorateur concernent ce PC et ne sont pas repris.
 uk: Буде створено «{}» — портативна «Тека»: налаштування поруч з програмою, на іншому ПК нічого встановлювати не треба.
-fr: « {} » sera créé — Teka portable : paramètres à côté du programme, rien à installer sur un autre PC.
+fr: « {} » sera créé — Teka portable : paramètres à côté du programme, rien à installer sur un autre PC.
 uk: Потрібно місця: {}
 fr: Espace requis : {}
 uk: Копіювання…
@@ -3798,11 +3786,11 @@ fr: Réinitialiser les paramètres
 uk: Усі налаштування, крім позначених нижче, стануть типовими.
 fr: Tous les paramètres sauf ceux cochés ci-dessous reviennent aux valeurs par défaut.
 uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
-fr: Les paramètres actuels sont d'abord sauvegardés — la réinitialisation peut être annulée dans « Restaurer ».
+fr: Les paramètres actuels sont d'abord sauvegardés — la réinitialisation peut être annulée dans « Restaurer ».
 uk: Лишити як є
 fr: Conserver tel quel
 uk: Окрему сторінку налаштувань можна скинути кнопкою «↺ Типові для сторінки» у вікні «Налаштування».
-fr: Une seule page de paramètres peut être réinitialisée avec le bouton « ↺ Valeurs par défaut de la page » dans la fenêtre Paramètres.
+fr: Une seule page de paramètres peut être réinitialisée avec le bouton « ↺ Valeurs par défaut de la page » dans la fenêtre Paramètres.
 uk: Скинути все до заводських?
 fr: Tout réinitialiser aux paramètres d'usine ?
 uk: Скинути решту налаштувань до заводських?
@@ -3871,10 +3859,6 @@ uk: Таблиці Excel
 fr: Classeurs Excel
 uk: Презентації PowerPoint
 fr: Présentations PowerPoint
-uk: Інші (через обробники перегляду Windows)
-fr: Autres (via les gestionnaires d’aperçu de Windows)
-uk: Відкривати в «Теці» (зняти позначку — програмою Windows, напр. Microsoft Office):
-fr: Ouvrir dans Teka (décocher : avec le programme Windows, p. ex. Microsoft Office) :
 uk: Свої розширення
 fr: Vos extensions
 uk: Завжди в «Теці»:
@@ -3882,13 +3866,13 @@ fr: Toujours dans Teka :
 uk: Завжди програмою Windows:
 fr: Toujours avec le programme Windows :
 uk: Розширення через «;». Ці списки важливіші за позначки вище — і для фото та архівів (напр. «jpg» у другому списку відкриває фото програмою Windows). Програму для типу файлів можна задати в «Список файлів → Типи файлів».
-fr: Extensions séparées par « ; ». Ces listes l’emportent sur les cases ci-dessus — aussi pour les photos et les archives (p. ex. « jpg » dans la seconde liste ouvre les photos avec le programme Windows). Un programme pour un type de fichier se règle dans Liste des fichiers → Types de fichiers.
+fr: Extensions séparées par « ; ». Ces listes l’emportent sur les cases ci-dessus — aussi pour les photos et les archives (p. ex. « jpg » dans la seconde liste ouvre les photos avec le programme Windows). Un programme pour un type de fichier se règle dans Liste des fichiers → Types de fichiers.
 uk: більший
 fr: plus grand
 uk: новіший
 fr: plus récent
 uk: «{}» уже є в цій теці
-fr: « {} » existe déjà dans ce dossier
+fr: « {} » existe déjà dans ce dossier
 uk: Виберіть, що зробити з файлом, який копіюється.
 fr: Choisissez quoi faire du fichier copié.
 uk: Для всіх наступних конфліктів (або Shift)
@@ -3902,7 +3886,7 @@ fr: Garder les deux
 uk: Наявний — у теці призначення
 fr: Existant — dans le dossier de destination
 uk: Новий отримає назву «{}»
-fr: Le nouveau s’appellera « {} »
+fr: Le nouveau s’appellera « {} »
 uk: Новий — звідки копіюється
 fr: Nouveau — source de la copie
 uk: Клік — гортати вкладки праворуч, утримання — список усіх вкладок
@@ -3914,7 +3898,7 @@ fr: négociation
 uk: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
 fr: le serveur ne répond pas — la connexion a été perdue (l’ordinateur s’est-il mis en veille ou a-t-il quitté le réseau ?)
 uk: Відкриття «{name}»
-fr: Ouverture de « {name} »
+fr: Ouverture de « {name} »
 uk: не в мережі
 fr: hors ligne
 uk: Звідки
@@ -3938,11 +3922,11 @@ fr: Supprimer définitivement {what} ?\nCette action est irréversible.
 uk: Очистити Кошик на всіх дисках?\nЦе не можна відмінити.
 fr: Vider la Corbeille sur tous les lecteurs ?\nCette action est irréversible.
 uk: «{}» уже немає в Кошику
-fr: « {} » n’est plus dans la Corbeille
+fr: « {} » n’est plus dans la Corbeille
 uk: Не вдалося очистити Кошик (0x{:08X})
 fr: Impossible de vider la Corbeille (0x{:08X})
 uk: «Мережа» недоступна
-fr: « Réseau » n’est pas disponible
+fr: « Réseau » n’est pas disponible
 uk: Пристроїв у мережі не знайдено. Увімкніть виявлення мережі в Windows або введіть адресу \\\\комп'ютер у рядку шляху.
 fr: Aucun appareil trouvé sur le réseau. Activez la découverte du réseau dans Windows ou saisissez \\\\ordinateur dans la barre d’adresse.
 uk: Не вдалося отримати спільні теки {server}: {}
@@ -3958,7 +3942,7 @@ fr: Ouvrir les archives dans Teka…
 uk: Типову програму Windows дозволяє вибрати лише вам: у вікні, що відкриється, призначте «Теку» для .zip, .7z, .rar.
 fr: Windows vous laisse seul choisir le programme par défaut : dans la fenêtre qui s’ouvre, associez Teka à .zip, .7z, .rar.
 uk: Подвійний клік по теці чи диску (на робочому столі, у меню «Пуск» тощо) і «Показати в теці» з інших програм відкриватимуть «Теку». У вікні Провідника, яке ви відкрили самі, теки відкриваються там само; правий клік → «Відкрити в «Теці»».
-fr: Un double-clic sur un dossier ou un lecteur (sur le bureau, dans le menu Démarrer, etc.) et « Afficher dans le dossier » d’autres programmes ouvriront Teka. Dans une fenêtre de l’Explorateur que vous avez ouverte, les dossiers s’ouvrent sur place ; clic droit → « Ouvrir dans Teka ».
+fr: Un double-clic sur un dossier ou un lecteur (sur le bureau, dans le menu Démarrer, etc.) et « Afficher dans le dossier » d’autres programmes ouvriront Teka. Dans une fenêtre de l’Explorateur que vous avez ouverte, les dossiers s’ouvrent sur place ; clic droit → « Ouvrir dans Teka ».
 uk: Змінюються лише налаштування поточного користувача (HKCU); вимкнення повертає все як було. Панель керування та інші особливі теки Windows відкриваються в Провіднику.
 fr: Seuls les paramètres de l’utilisateur actuel (HKCU) sont modifiés ; la désactivation rétablit tout. Le Panneau de configuration et les autres dossiers spéciaux de Windows s’ouvrent dans l’Explorateur de fichiers.
 uk: Архів
@@ -3971,7 +3955,7 @@ uk: Нічого не знайдено
 fr: Aucun résultat
 
 uk: Змінні: {}.\nФункції: {}.\nОператори: + − * / %, == != < <= > >=, і / або / не (&& || !). Рядки — у лапках \"…\"; «+» з рядком склеює.\nДати: дата − дата = дні, дата + 7 = через тиждень. Англійські назви теж працюють (name, size, upper, regex…).
-fr: Variables : {}.\nFonctions : {}.\nOpérateurs : + − * / %, == != < <= > >=, && || !. Le texte va entre guillemets \"…\" ; « + » avec du texte concatène.\nDates : date − date = jours, date + 7 = une semaine plus tard.
+fr: Variables : {}.\nFonctions : {}.\nOpérateurs : + − * / %, == != < <= > >=, && || !. Le texte va entre guillemets \"…\" ; « + » avec du texte concatène.\nDates : date − date = jours, date + 7 = une semaine plus tard.
 
 uk: Де що шукати (довідник)
 fr: Où trouver quoi (guide)
@@ -3983,7 +3967,7 @@ uk: Архів захищено паролем — відкрийте його �
 fr: L’archive est protégée par mot de passe — ouvrez-la dans un logiciel d’archivage
 
 uk: Не вдалося запустити «{}» — перевірте «Налаштування → Операції з файлами → Видалення й архіви»
-fr: Impossible de lancer « {} » — vérifiez Paramètres → Opérations sur les fichiers → Suppression et archives
+fr: Impossible de lancer « {} » — vérifiez Paramètres → Opérations sur les fichiers → Suppression et archives
 
 uk: Відкривати в «Теці» як теку: файли видно й можна переглянути, нічого не розпаковуючи
 fr: Ouvrir dans Teka comme un dossier : voir les fichiers sans rien extraire
@@ -4004,7 +3988,7 @@ uk: Програми (*.exe)
 fr: Programmes (*.exe)
 
 uk: Це стосується архівів, які відкривають у «Теці». Для робочого столу й інших програм — «Система → Windows і фоновий режим → Відкривати архіви в «Теці»…».
-fr: Cela concerne les archives ouvertes depuis Teka. Pour le bureau et les autres programmes : Système → Windows et mode arrière-plan → « Ouvrir les archives dans Teka… ».
+fr: Cela concerne les archives ouvertes depuis Teka. Pour le bureau et les autres programmes : Système → Windows et mode arrière-plan → « Ouvrir les archives dans Teka… ».
 
 uk: ZIP, RAR, 7z, TAR, GZ, CAB «Тека» читає без сторонніх програм. Для ISO, WIM та рідкісних форматів потрібен 7-Zip або NanaZip. Будь-який архів можна відкрити як теку й через правий клік.
 fr: Teka lit ZIP, RAR, 7z, TAR, GZ et CAB sans autre programme. ISO, WIM et les formats rares nécessitent 7-Zip ou NanaZip. Toute archive peut aussi s’ouvrir comme un dossier par un clic droit.
@@ -4037,9 +4021,9 @@ fr: Supprimer les fichiers Windows temporaires et inutiles sur ce lecteur
 uk: Оптимізація
 fr: Optimiser
 uk: Дефрагментація (HDD) або TRIM (SSD) — «Оптимізація дисків» Windows
-fr: Défragmenter (HDD) ou TRIM (SSD) — « Optimiser les lecteurs » de Windows
+fr: Défragmenter (HDD) ou TRIM (SSD) — « Optimiser les lecteurs » de Windows
 uk: Не вдалося відкрити «{}»
-fr: Impossible d’ouvrir « {} »
+fr: Impossible d’ouvrir « {} »
 uk: Параметри Windows → Програми за замовчуванням: уведіть розширення файлу (напр. .jpg) і виберіть програму
 fr: Paramètres Windows → Applications par défaut : tapez l’extension du fichier (par ex. .jpg) et choisissez une application
 uk:    Зберегти   
@@ -4048,12 +4032,10 @@ uk: Відміна пакетного перейменування: {what}
 fr: Annulation du renommage par lots : {what}
 uk: Змінити підключення
 fr: Modifier la connexion
-uk: Порожній пароль — лишити збережений.
-fr: Mot de passe vide — garder celui enregistré.
 uk: Підключення збережено
 fr: Connexion enregistrée
 uk: «0001» — почати з 1 і писати 4 цифри
-fr: « 0001 » — commencer à 1 avec 4 chiffres
+fr: « 0001 » — commencer à 1 avec 4 chiffres
 uk: Буде перейменовано: {renames}
 fr: Seront renommés : {renames}
 uk: Буфер обміну ▾
@@ -4145,7 +4127,7 @@ fr: Enregistrer le format pour le dossier et les sous-dossiers
 uk: Зберегти формат для цієї теки
 fr: Enregistrer le format pour ce dossier
 uk: Бере типовий формат («Тека → Зробити типовим для всіх тек»)
-fr: Utilise le format par défaut (« Dossier → Par défaut pour tous les dossiers »)
+fr: Utilise le format par défaut (« Dossier → Par défaut pour tous les dossiers »)
 uk: Бере формат попередньої теки цієї вкладки (сортування, стовпці, ширини)
 fr: Utilise le format du dossier précédent de cet onglet (tri, colonnes, largeurs)
 uk: Діє й на всі вкладені теки, що не мають свого формату
@@ -4159,7 +4141,7 @@ fr: Aucun format enregistré pour l’instant.
 uk: Збережені формати тек
 fr: Formats de dossier enregistrés
 uk: Свій формат теки зберігається правим кліком по заголовку стовпців → «Зберегти формат для цієї теки» (або «для теки й підтек»). Далі зміни сортування, стовпців і ширин у цій теці запам'ятовуються самі.
-fr: Enregistrez le format propre d’un dossier par clic droit sur les en-têtes de colonnes → « Enregistrer le format pour ce dossier » (ou « pour le dossier et les sous-dossiers »). Ensuite, les changements de tri, de colonnes et de largeurs y sont mémorisés automatiquement.
+fr: Enregistrez le format propre d’un dossier par clic droit sur les en-têtes de colonnes → « Enregistrer le format pour ce dossier » (ou « pour le dossier et les sous-dossiers »). Ensuite, les changements de tri, de colonnes et de largeurs y sont mémorisés automatiquement.
 uk: Сортування
 fr: Tri
 uk: Тека без збереженого формату
@@ -4171,9 +4153,9 @@ fr: Copier tout le journal
 uk: Відкрито сторінку нового повідомлення на GitHub
 fr: La page d’un nouveau ticket a été ouverte sur GitHub
 uk: Запис про збій збережено лише на цьому комп'ютері. Щоб допомогти виправити помилку, натисніть «Повідомити на GitHub»: відкриється нове повідомлення з уже вписаним звітом — перегляньте, чи немає в ньому нічого особистого, і надішліть.
-fr: Le rapport de plantage est enregistré uniquement sur cet ordinateur. Pour aider à corriger l’erreur, cliquez sur « Signaler sur GitHub » : un nouveau ticket s’ouvre avec le rapport déjà rempli — vérifiez qu’il ne contient rien de personnel et envoyez-le.
+fr: Le rapport de plantage est enregistré uniquement sur cet ordinateur. Pour aider à corriger l’erreur, cliquez sur « Signaler sur GitHub » : un nouveau ticket s’ouvre avec le rapport déjà rempli — vérifiez qu’il ne contient rien de personnel et envoyez-le.
 uk: Відкриває нове повідомлення про помилку на GitHub з цим записом — перегляньте його й натисніть «Create». Потрібен вхід у GitHub. Запис також скопійовано (Ctrl+V).
-fr: Ouvre un nouveau rapport de bogue sur GitHub avec cet enregistrement — vérifiez-le et cliquez sur « Create ». Une connexion à GitHub est nécessaire. L’enregistrement est aussi copié (Ctrl+V).
+fr: Ouvre un nouveau rapport de bogue sur GitHub avec cet enregistrement — vérifiez-le et cliquez sur « Create ». Une connexion à GitHub est nécessaire. L’enregistrement est aussi copié (Ctrl+V).
 uk: Відкрити за допомогою
 fr: Ouvrir avec
 uk: Вибрати іншу програму
@@ -4261,9 +4243,9 @@ fr: Tout n'a pas été copié
 uk: Пропущено файлів: {}
 fr: Fichiers ignorés : {}
 uk: Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».
-fr: Corrigez la cause (fermez le programme qui bloque le fichier, libérez de l'espace, reconnectez le lecteur) puis appuyez sur « Réessayer ».
+fr: Corrigez la cause (fermez le programme qui bloque le fichier, libérez de l'espace, reconnectez le lecteur) puis appuyez sur « Réessayer ».
 uk: Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.
-fr: Libérez de l'espace et appuyez sur « Vérifier à nouveau ». Les fichiers remplacés libèrent aussi un peu d'espace.
+fr: Libérez de l'espace et appuyez sur « Vérifier à nouveau ». Les fichiers remplacés libèrent aussi un peu d'espace.
 uk: Копіювати все одно
 fr: Copier quand même
 uk: Не вдалося перемістити
@@ -4277,7 +4259,7 @@ fr: Ne plus demander pour les fichiers ayant la même cause
 uk: Пропускати всі такі
 fr: Ignorer tous ceux-ci
 uk: Файли можуть не вміститися в «{}»
-fr: Les fichiers risquent de ne pas tenir dans « {} »
+fr: Les fichiers risquent de ne pas tenir dans « {} »
 uk: Повторити
 fr: Réessayer
 uk: Перевірити ще раз
@@ -4308,14 +4290,12 @@ uk: Питати перед переміщенням
 fr: Demander avant de déplacer
 uk: Питати перед копіюванням і переміщенням
 fr: Demander avant de copier et de déplacer
-uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер не питають.
-fr: S’applique aux boutons, menus, Ctrl+V et au glisser-déposer. L’extraction d’une archive et les transferts vers un serveur ne demandent pas.
 uk: Закрити вкладку (Ctrl+W)
 fr: Fermer l'onglet (Ctrl+W)
 uk: Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)
-fr: Bouton « ✕ » sur chaque onglet (sauf les onglets épinglés et l'onglet unique)
+fr: Bouton « ✕ » sur chaque onglet (sauf les onglets épinglés et l'onglet unique)
 uk: Кнопка «+» одразу після останньої вкладки (інакше — біля краю панелі)
-fr: Bouton « + » juste après le dernier onglet (sinon au bord du panneau)
+fr: Bouton « + » juste après le dernier onglet (sinon au bord du panneau)
 uk: Розділи дерева
 fr: Sections de l'arborescence
 uk: Розділ
@@ -4327,17 +4307,17 @@ fr: Disposition par défaut
 uk: Бібліотеки першими
 fr: Bibliothèques en premier
 uk: Розгорнуті лише бібліотеки, «Цей ПК» і сервери
-fr: Seuls les bibliothèques, « Ce PC » et les serveurs sont développés
+fr: Seuls les bibliothèques, « Ce PC » et les serveurs sont développés
 uk: Клацніть пункт у списку, щоб пересунути його
 fr: Cliquez sur un élément de la liste pour le déplacer
 uk: Щоб змінити порядок, перетягніть розділ за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком.
-fr: Pour changer l’ordre, faites glisser une section par la poignée à gauche, ou cliquez dessus puis sur « Monter » ou « Descendre » sous la liste.
+fr: Pour changer l’ordre, faites glisser une section par la poignée à gauche, ou cliquez dessus puis sur « Monter » ou « Descendre » sous la liste.
 uk: Перетягніть, щоб змінити порядок
 fr: Faites glisser pour changer l’ordre
 uk: не підключено
 fr: non connecté
 uk: Мережеві диски — у «Серверах», а не під «Цим ПК»
-fr: Lecteurs réseau sous « Serveurs » au lieu de « Ce PC »
+fr: Lecteurs réseau sous « Serveurs » au lieu de « Ce PC »
 uk: Сервер не прийняв ім'я користувача або пароль
 fr: Le serveur n’a pas accepté le nom d’utilisateur ou le mot de passe
 uk: Увійти на сервер…
@@ -4413,7 +4393,7 @@ fr: seulement avant les mises à jour
 uk: раз на {} дн.
 fr: tous les {} jours
 uk: Автоматичні копії — файли «teka-auto-…»; робляться й перед оновленням, але лише коли налаштування змінилися. Старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються.
-fr: Les sauvegardes automatiques sont des fichiers « teka-auto-… » ; une est aussi créée avant une mise à jour, mais seulement si les paramètres ont changé. Les plus anciennes au-delà du nombre choisi vont à la Corbeille. Les sauvegardes manuelles ne sont jamais supprimées.
+fr: Les sauvegardes automatiques sont des fichiers « teka-auto-… » ; une est aussi créée avant une mise à jour, mais seulement si les paramètres ont changé. Les plus anciennes au-delà du nombre choisi vont à la Corbeille. Les sauvegardes manuelles ne sont jamais supprimées.
 uk: Чорна (OLED)
 fr: Noir (OLED)
 
@@ -4430,7 +4410,7 @@ uk: Скинути всі кольори до цієї теми
 fr: Réinitialiser toutes les couleurs sur ce thème
 
 uk: Кольори застосовуються кнопкою «Застосувати» чи «OK». Змінені кольори позначено ●; правий клік по кольору повертає колір основи.
-fr: Les couleurs s’appliquent avec « Appliquer » ou « OK ». Les couleurs modifiées sont marquées ● ; un clic droit sur une couleur rétablit celle du thème de base.
+fr: Les couleurs s’appliquent avec « Appliquer » ou « OK ». Les couleurs modifiées sont marquées ● ; un clic droit sur une couleur rétablit celle du thème de base.
 
 
 
@@ -4573,7 +4553,7 @@ uk: Наскільки видно фото:
 fr: Visibilité de la photo :
 
 uk: Фото лежить під списком файлів; що менше видно, то легше читати назви. Зміни діють після «Застосувати».
-fr: La photo est sous la liste de fichiers ; moins elle est visible, plus les noms sont lisibles. Les changements s’appliquent après « Appliquer ».
+fr: La photo est sous la liste de fichiers ; moins elle est visible, plus les noms sont lisibles. Les changements s’appliquent après « Appliquer ».
 
 uk: Тема з одного кольору:
 fr: Thème à partir d’une couleur :
@@ -4611,12 +4591,12 @@ fr: Affichage compatible de la fenêtre (si elle scintille)
 uk: Готовий кадр виводиться як у звичайних програмах Windows, в обхід налаштувань драйвера відеокарти (G-SYNC, вертикальна синхронізація, накладки). Діє після перезапуску «Теки».
 fr: L'image terminée s'affiche comme dans les programmes Windows ordinaires, sans passer par les réglages du pilote graphique (G-SYNC, synchronisation verticale, superpositions). Prend effet après le redémarrage de Teka.
 uk: Щоб зміна подіяла, натисніть «Застосувати» і перезапустіть «Теку».
-fr: Appuyez sur « Appliquer » et redémarrez Teka pour que la modification prenne effet.
+fr: Appuyez sur « Appliquer » et redémarrez Teka pour que la modification prenne effet.
 uk: Вивід вікна
 fr: Affichage de la fenêtre
 
 uk: Створено «{}»
-fr: Créé : « {} »
+fr: Créé : « {} »
 
 uk: Створити
 fr: Nouveau
@@ -4628,7 +4608,7 @@ uk: Новий текстовий документ
 fr: Nouveau document texte
 
 uk: Створення «{}» на сервері
-fr: Création de « {} » sur le serveur
+fr: Création de « {} » sur le serveur
 
 uk: ⚠ Не вдалося прочитати: {}. Там нічого не буде скопійовано чи видалено.
 fr: ⚠ Lecture impossible : {}. Rien n’y sera copié ni supprimé.
@@ -4640,7 +4620,7 @@ uk: У файлі немає готової картинки
 fr: Le fichier ne contient pas d’image prête
 
 uk: Для JPEG XL потрібне безкоштовне розширення «JPEG XL Image Extension» з Microsoft Store
-fr: JPEG XL nécessite l’extension gratuite « JPEG XL Image Extension » du Microsoft Store
+fr: JPEG XL nécessite l’extension gratuite « JPEG XL Image Extension » du Microsoft Store
 
 uk: Інші програми й помічники
 fr: Autres programmes et assistants
@@ -4671,7 +4651,7 @@ uk: підрахунок…
 fr: calcul en cours…
 
 uk: Не можна скопіювати «{}» саму в себе
-fr: « {} » ne peut pas être copié dans lui-même
+fr: « {} » ne peut pas être copié dans lui-même
 
 uk: {} … і ще {} помилок
 fr: {} … et {} autres erreurs
@@ -4707,43 +4687,43 @@ uk: TGA: неправильний заголовок
 fr: TGA : en-tête incorrect
 
 uk: не вдалося запустити «{prog}»: {e}
-fr: impossible de lancer « {prog} » : {e}
+fr: impossible de lancer « {prog} » : {e}
 
 uk: «{prog}»: перевищено 30 с
-fr: « {prog} » : plus de 30 s
+fr: « {prog} » : plus de 30 s
 
 uk: «{prog}» не створив зображення
-fr: « {prog} » n’a pas créé d’image
+fr: « {prog} » n’a pas créé d’image
 
 uk: Неправильне число «{t}»
-fr: Nombre incorrect « {t} »
+fr: Nombre incorrect « {t} »
 
 uk: Рядок не закрито лапками
 fr: Guillemet fermant manquant
 
 uk: Незрозумілий символ «{ch}»
-fr: Caractère inconnu « {ch} »
+fr: Caractère inconnu « {ch} »
 
 uk: Бракує «)»
-fr: « ) » manquante
+fr: « ) » manquante
 
 uk: Невідома функція «{w}»
-fr: Fonction inconnue « {w} »
+fr: Fonction inconnue « {w} »
 
 uk: Бракує «)» після аргументів «{w}»
-fr: « ) » manquante après les arguments de « {w} »
+fr: « ) » manquante après les arguments de « {w} »
 
 uk: «{w}» потребує аргументів: {n}
-fr: « {w} » nécessite des arguments : {n}
+fr: « {w} » nécessite des arguments : {n}
 
 uk: Неправильний regex: {}
 fr: Regex incorrecte : {}
 
 uk: Невідоме слово «{w}»
-fr: Mot inconnu « {w} »
+fr: Mot inconnu « {w} »
 
 uk: Неочікуване «{}»
-fr: « {} » inattendu
+fr: « {} » inattendu
 
 uk: Вираз обірвано
 fr: L’expression est incomplète
@@ -4752,7 +4732,7 @@ uk: Порожній вираз
 fr: Expression vide
 
 uk: Зайве «{}»
-fr: « {} » en trop
+fr: « {} » en trop
 
 uk: Стовпець {}
 fr: Colonne {}
@@ -4803,10 +4783,10 @@ uk: Тека — сценарій
 fr: Teka — script
 
 uk: command: невідома команда «{id}»
-fr: command : commande inconnue « {id} »
+fr: command : commande inconnue « {id} »
 
 uk: Рядок {}: «@{cmd}» потребує аргументу
-fr: Ligne {} : « @{cmd} » nécessite un argument
+fr: Ligne {} : « @{cmd} » nécessite un argument
 
 uk: Рядок {}: @pane left / right / other
 fr: Ligne {} : @pane left / right / other
@@ -4830,7 +4810,7 @@ uk: Рядок {}: {e}
 fr: Ligne {} : {e}
 
 uk: Рядок {}: невідома команда «@{other}»
-fr: Ligne {} : commande inconnue « @{other} »
+fr: Ligne {} : commande inconnue « @{other} »
 
 uk: Сценарій порожній
 fr: Le script est vide
@@ -4911,7 +4891,7 @@ uk: Готовим файлом можна поділитися: інша люд
 fr: Vous pouvez partager un fichier terminé : l’autre personne le place dans le dossier lang à côté des paramètres de Teka et choisit la langue ici. N’acceptez que les fichiers de personnes de confiance : un mauvais libellé sur un bouton peut aussi causer des dégâts.
 
 uk: Мова меню, кнопок і повідомлень. Змінюється одразу після «Застосувати».
-fr: Langue des menus, boutons et messages. Change dès « Appliquer ».
+fr: Langue des menus, boutons et messages. Change dès « Appliquer ».
 
 uk: Помічник просить дозволу
 fr: Un assistant demande l’autorisation
@@ -4944,16 +4924,16 @@ uk: Дозволити
 fr: Autoriser
 
 uk: Помічник: нова тека «{}»
-fr: Assistant : nouveau dossier « {} »
+fr: Assistant : nouveau dossier « {} »
 
 uk: Помічник: перейменування «{}» → «{n}»
-fr: Assistant : renommer « {} » → « {n} »
+fr: Assistant : renommer « {} » → « {n} »
 
 uk: Помічник: копіювання {} → «{}»
-fr: Assistant : copier {} → « {} »
+fr: Assistant : copier {} → « {} »
 
 uk: Помічник: переміщення {} → «{}»
-fr: Assistant : déplacer {} → « {} »
+fr: Assistant : déplacer {} → « {} »
 
 uk: Помічник: у Кошик {}
 fr: Assistant : à la Corbeille {}
@@ -4971,7 +4951,7 @@ uk: Помічник змінюватиме файли без запитань. 
 fr: L’assistant modifiera des fichiers sans demander. Des noms de fichiers et des textes étrangers peuvent l’induire en erreur : ne désactivez ceci que si vous lui faites entièrement confiance.
 
 uk: Усі дозволи типово вимкнено. Зміни на цій сторінці діють після «Застосувати»; якщо помічник уже під'єднаний, під'єднайте його знову.
-fr: Toutes les autorisations sont désactivées par défaut. Les modifications de cette page prennent effet après « Appliquer » ; si un assistant est déjà connecté, reconnectez-le.
+fr: Toutes les autorisations sont désactivées par défaut. Les modifications de cette page prennent effet après « Appliquer » ; si un assistant est déjà connecté, reconnectez-le.
 
 uk: Цей дозвіл — лише на читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Прочитати вміст файлів помічник через «Теку» не може, але може шукати файли за текстом у них.
 fr: Cette autorisation ne concerne que la lecture : fichiers ouverts et sélectionnés, contenu des dossiers (noms, tailles, dates) et recherche. Via Teka, un assistant ne peut pas lire le contenu des fichiers, mais il peut chercher des fichiers d’après leur texte.
@@ -4986,7 +4966,7 @@ uk: Обходить налаштування драйвера відеокар�
 fr: Contourne les réglages du pilote graphique qui peuvent faire scintiller la fenêtre (G-SYNC, synchronisation verticale forcée).\nModifiable plus tard : Paramètres → Interface → Animations et disposition.
 
 uk: Ставте галочку, лише якщо бачите мерехтіння. Після «Готово» «Тека» перезапуститься.
-fr: Ne cochez que si vous voyez un scintillement. Après « Terminé », Teka redémarre.
+fr: Ne cochez que si vous voyez un scintillement. Après « Terminé », Teka redémarre.
 
 uk: Клацніть команду, а потім кнопку під списком. Клік по самому поєднанню — одразу натиснути нове (Esc — скасувати).
 fr: Cliquez sur une commande, puis sur un bouton sous la liste. Un clic sur la combinaison elle-même permet d’en saisir une nouvelle aussitôt (Échap annule).
@@ -5014,3 +4994,72 @@ fr: La taille et les jours doivent être des nombres
 
 uk: Вийде понад 999 частин — збільште розмір
 fr: Cela ferait plus de 999 parties — choisissez une taille plus grande
+
+uk: Захищене з'єднання (HTTPS)
+fr: Connexion sécurisée (HTTPS)
+
+uk: Без HTTPS пароль іде мережею відкрито.
+fr: Sans HTTPS, le mot de passe circule en clair sur le réseau.
+
+uk: порожній — лишити збережений
+fr: vide : garder celui enregistré
+
+uk: У теці «{}» вже є {what}. Замінити?
+fr: Le dossier « {} » contient déjà {what}. Remplacer ?
+
+uk: Як часто
+fr: Fréquence
+
+uk: Скільки копій тримати
+fr: Copies à conserver
+
+uk: Стосується кнопок, меню, Ctrl+V і перетягування. Розпакування з архіву й передавання на сервер питають, лише коли там уже є такі файли.
+fr: S’applique aux boutons, aux menus, à Ctrl+V et au glisser-déposer. L’extraction d’une archive et l’envoi vers un serveur ne demandent que si ces fichiers y sont déjà.
+uk: Картинки з інтернету «Тека» не завантажує: сайт дізнався б, що ви відкрили цей файл.
+fr: Teka ne télécharge pas les images depuis Internet : le site saurait que vous avez ouvert ce fichier.
+uk: Картинки немає поруч із файлом.
+fr: L'image ne se trouve pas à côté du fichier.
+uk: У Windows немає переглядача для цього типу файлів.
+fr: Windows n'a pas d'aperçu pour ce type de fichier.
+uk: Він з'являється разом із програмою, що відкриває такі файли, напр. Microsoft Office.
+fr: Il est installé avec un programme qui ouvre ces fichiers, p. ex. Microsoft Office.
+uk: Відкрити звичайною програмою
+fr: Ouvrir avec le programme habituel
+uk: Показати байти файлу
+fr: Afficher les octets du fichier
+uk: «Тека»
+fr: Teka
+uk: переглядач іншої програми
+fr: aperçu d'un autre programme
+uk: окрема програма Windows
+fr: un programme Windows à part
+uk: Переглядач іншої програми показує документ точніше, але з'являється лише разом із нею (Microsoft Office, PowerToys). Немає його — показує «Тека», а чого не вміє, відкриває окрема програма.
+fr: L'aperçu d'un autre programme montre le document plus fidèlement, mais il n'existe qu'avec ce programme (Microsoft Office, PowerToys). Sans lui, Teka montre le document ; ce qu'elle ne sait pas montrer s'ouvre dans un programme à part.
+uk: Файл захищено паролем.
+fr: Le fichier est protégé par un mot de passe.
+uk: Файл завеликий для перегляду.
+fr: Le fichier est trop volumineux pour être affiché.
+uk: Файл пошкоджено — показати його не вдалося.
+fr: Le fichier est endommagé et n'a pas pu être affiché.
+uk: За шириною вікна (0)
+fr: Ajuster à la largeur (0)
+uk: Сторінка: клацніть і введіть номер (PgUp, PgDn, Home, End)
+fr: Page : cliquez et saisissez un numéro (PgPréc, PgSuiv, Début, Fin)
+uk: Темний документ (D)
+fr: Document sombre (D)
+uk: Виноски
+fr: Notes de bas de page
+uk: Діаграма
+fr: Graphique
+uk: Схема
+fr: Schéma
+uk: Документ завеликий: показано лише початок
+fr: Le document est trop volumineux : seul le début est affiché
+uk: Порожній аркуш
+fr: Feuille vide
+uk: На цьому аркуші лише діаграма
+fr: Cette feuille ne contient qu’un graphique
+uk: Теку «{}» на сервері не відкрито, тож невідомо, чи є в ній файли з такими назвами. Якщо є, їх буде замінено. Копіювати?
+fr: Le dossier « {} » du serveur n’est pas ouvert : on ne sait pas s’il contient des fichiers portant ces noms. Si oui, ils seront remplacés. Copier ?
+uk: Інші
+fr: Autres

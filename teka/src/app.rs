@@ -89,6 +89,8 @@ pub struct App {
     dialog: Option<Dialog>,
     /// What is wrong with the input of the open dialog.
     dialog_err: Option<String>,
+    /// “Extract to the other pane”: the names in the archive are being read; the archive, where to.
+    extract_wait: Option<(std::sync::mpsc::Receiver<Option<Vec<PathBuf>>>, PathBuf, PathBuf)>,
     status: Option<(String, Instant)>,
     jobs: Jobs,
     labels: std::collections::HashMap<String, u8>,
@@ -438,6 +440,7 @@ impl eframe::App for App {
 
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = &root.ctx().clone();
+        note_popups(ctx);
         // an in-process preview handler may have changed the thread's DPI mode — restore it
         win::keep_dpi();
         // panels open by egui's own time: the same as the one of folders (until 0.52.1 the setting did not reach them)
@@ -511,6 +514,7 @@ impl eframe::App for App {
         self.poll_inbox();
         self.poll_searches(ctx);
         self.poll_columns();
+        self.poll_extract();
         self.poll_ftp(ctx);
         self.poll_net();
         self.poll_label_reads();

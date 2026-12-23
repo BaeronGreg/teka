@@ -23,6 +23,11 @@ fn w(s: &str) -> Vec<u16> {
 
 /// CLSID of the preview handler for an extension (from the registry, as in Explorer).
 pub fn handler_clsid(path: &Path) -> Option<GUID> {
+    // for tests: a Windows without Office and PowerToys, whose previews hid the faults of our own view until 0.54
+    #[cfg(debug_assertions)]
+    if std::env::var_os("TEKA_TEST_CLEAN").is_some() {
+        return None;
+    }
     let ext = path.extension()?.to_string_lossy().to_lowercase();
     let assoc = w(&format!(".{ext}"));
     let iid = w("{8895b1c6-b41f-4c1c-a562-0d564250836f}");

@@ -39,8 +39,8 @@ The portable `Teka.exe` keeps its settings in `teka.json` next to it; the instal
 - Search in the bottom panel (AND/OR conditions, a filter library, instant name search through a running Everything or an optional built-in index), folder synchronization, duplicate finder (MD5, including inside archives).
 - Color labels, status icons, collections, batch rename, attributes and dates, links, splitting and joining files.
 - An operation queue with its own copy engine (pause, replace dialog with thumbnails), a log with Ctrl+Z undo and CSV export.
-- Archives as folders (ZIP, RAR, 7z, TAR — no other programs needed), FTP, SFTP and WebDAV (Nextcloud, NAS; Basic/Digest/NTLM sign-in, files over 4 GB), Google Drive, OneDrive and Dropbox (sign-in in the browser; needs your own client ID).
-- A viewer for photos (zoom, rotate, crop, slideshow, several windows), documents (Windows preview handlers), text, Markdown and hex; PSD and TGA thumbnails, external decoders (ImageMagick, ffmpeg…).
+- Archives as folders (ZIP, RAR, 7z, TAR — no other programs needed), FTP, SFTP and WebDAV (Nextcloud, NAS; Basic/Digest/NTLM sign-in, files over 4 GB), Google Drive, OneDrive and Dropbox (sign-in in the browser; needs your own client ID; OneDrive and Dropbox have only been tried on a test server so far).
+- A viewer for photos (zoom, rotate, crop, slideshow, right-click menu, several windows), documents (PDF, Word, Excel, PowerPoint, Markdown — no other programs needed, optionally dark), text and hex; PSD and TGA thumbnails, external decoders (ImageMagick, ffmpeg…).
 - Its own Properties window, the full Windows context menu plus Teka items, remappable keys.
 - Dark, light and black (OLED) themes and a theme editor: start from one colour, add background photos, share themes as files.
 - Dragging with the right mouse button asks what to do; network drives can be mapped and disconnected; optional two-level tab stacks.

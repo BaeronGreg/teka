@@ -333,6 +333,10 @@ pub struct DupWin {
     scanned: bool,
     job: Option<Arc<Shared>>,
     exec: Option<Arc<Mutex<Option<Result<usize, String>>>>>,
+    /// “Ask before moving to the Recycle Bin” of the settings; set before every frame.
+    pub confirm: bool,
+    /// The marked files the question is open for.
+    ask: Option<Vec<PathBuf>>,
 }
 
 impl DupWin {
@@ -345,6 +349,8 @@ impl DupWin {
             scanned: false,
             job: None,
             exec: None,
+            confirm: false,
+            ask: None,
         }
     }
 
@@ -486,13 +492,13 @@ impl DupWin {
                     }
                 });
             } else if self.scanned && self.groups.is_empty() {
-                ui.add_space(20.0);
+                ui.add_space(16.0);
                 ui.vertical_centered(|ui| ui.label(RichText::new(crate::i18n::t("Дублікатів не знайдено")).size(16.0)));
-                ui.add_space(20.0);
+                ui.add_space(16.0);
             } else if !self.scanned {
-                ui.add_space(12.0);
+                ui.add_space(8.0);
                 ui.weak(crate::i18n::t("Виберіть умови й натисніть «Шукати»."));
-                ui.add_space(12.0);
+                ui.add_space(8.0);
             } else {
                 ui.horizontal(|ui| {
                     ui.label(crate::i18n::t("Позначити все, крім:"));
@@ -511,7 +517,7 @@ impl DupWin {
                         }
                     }
                 });
-                if let Some(p) = self.table(ui) {
+                if let Some(p) = ui.scope(|ui| { crate::app::close_lines(ui); self.table(ui) }).inner {
                     out = Some(DupOut::Reveal(p));
                 }
             }
@@ -539,23 +545,38 @@ impl DupWin {
                             crate::menuicons::glabel(ui, crate::i18n::t("⚠ у якійсь групі позначено всі файли"), Some(crate::theme::pal().status), |t| RichText::new(t));
                         }
                         if r.clicked() {
-                            let slot: Arc<Mutex<Option<Result<usize, String>>>> = Arc::default();
-                            let (s2, c, n) = (slot.clone(), ctx.clone(), marked.len());
-                            std::thread::spawn(move || {
-                                let r = crate::win::file_op(crate::win::FileOp::Recycle, &marked, None).map(|_| n);
-                                *s2.lock().unwrap() = Some(r);
-                                c.request_repaint();
-                            });
-                            self.exec = Some(slot);
+                            if self.confirm {
+                                self.ask = Some(marked);
+                            } else {
+                                self.recycle(ctx, marked);
+                            }
                         }
                     }
                 });
             });
         });
+        if let Some(v) = self.ask.take() {
+            match crate::app::ask_recycle(ctx, "dupes-recycle", &v) {
+                Some(true) => self.recycle(ctx, v),
+                Some(false) => {}
+                None => self.ask = Some(v),
+            }
+        }
         if !open {
             out = Some(DupOut::Close);
         }
         out
+    }
+
+    fn recycle(&mut self, ctx: &egui::Context, marked: Vec<PathBuf>) {
+        let slot: Arc<Mutex<Option<Result<usize, String>>>> = Arc::default();
+        let (s2, c, n) = (slot.clone(), ctx.clone(), marked.len());
+        std::thread::spawn(move || {
+            let r = crate::win::file_op(crate::win::FileOp::Recycle, &marked, None).map(|_| n);
+            *s2.lock().unwrap() = Some(r);
+            c.request_repaint();
+        });
+        self.exec = Some(slot);
     }
 
     /// The table of groups; returns a path if “Open the folder with the file” was asked for.

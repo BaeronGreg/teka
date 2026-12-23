@@ -33,6 +33,7 @@ Not sure where something is? **Right-click** a file, a folder, a tab or a column
 | Panes one above the other | **Ctrl+F6** |
 | Browse both panes together | **Ctrl+Alt+L** or Panes ▾ → Link panes |
 | Open a second window | **Ctrl+N** |
+| Drive buttons above the list | Settings… → File list → Display → Drive buttons |
 | Add a folder to favorites | Right-click → “Add to favorites”, or drag it to the favorites bar |
 | Save a set of tabs and return to it | Panes ▾ → Save layout…; open it from Settings → Layouts |
 | Choose what opens at startup | Settings… → Startup and navigation → Home, startup, tabs |
@@ -111,10 +112,12 @@ Teka reads ZIP, RAR, 7z and TAR itself. ISO and rare formats need the free 7-Zip
 |---|---|
 | View a photo, a PDF, a text | Double-click |
 | View any file in Teka | **Shift+Enter** |
+| Menu of actions on a photo: rotate, copy, open in another program | **Right mouse button** on the photo in the viewer |
+| Cut out a part of a photo | In the viewer press **C**, select the area; **Ctrl+S** saves it as a separate file |
 | Preview next to the list | **F3** |
 | Slideshow | Tools → Slideshow |
 | Change the format or size of photos | Tools → Convert images… |
-| Open Word, PDF or photos in another program | Settings… → Viewer → Photos and documents |
+| Choose who shows a document: Teka or another program | Settings… → Viewer → Photos and documents |
 | Change the author, tags, rating | **F3** → Change properties |
 
 ## Servers, clouds, other computers
@@ -137,7 +140,7 @@ If a network drive is marked “not connected”, open it: Teka connects it with
 | Mark a file with a color | Right-click → Label |
 | Label files automatically | Tools → Filter library… |
 | Gather files from different folders without copying | Right-click → Collection |
-| Use my own label names and colors | Settings… → File list → Label definitions |
+| Use my own label names and colors | Settings… → File list → Labels |
 
 ## Settings: what is on which page
 
@@ -157,7 +160,7 @@ Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at 
 | | File types | Your own program and tooltip for extensions |
 | | Context menu | Which items to show and in what order |
 | | Custom columns | Columns calculated by a formula |
-| | Labels, Label definitions | How labels look; their names and colors |
+| | Labels | How labels look, their names and colors |
 | **Startup and navigation** | Home, startup, tabs | What opens at startup and in a new tab, update check |
 | | Folder tree | Whether the tree follows the active pane; order, visibility and state of its sections |
 | | Folder aliases | Short names: `/work` instead of a long path |

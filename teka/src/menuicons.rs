@@ -471,7 +471,10 @@ pub fn item(ui: &mut Ui, enabled: bool, ic: Option<TextureId>, label: &str, shor
     let on = state == Some(true);
     let tex = pick(ui.ctx(), text, ic, on);
     let under = ui.painter().add(egui::Shape::Noop);
+    // the tile of a tick reaches 3 beyond its icon: with the usual 4 it touched the text
+    let gap = std::mem::replace(&mut ui.spacing_mut().icon_spacing, 8.0);
     let r = ui.add_enabled(enabled, Button::image_and_text(slot(tex), shown(tex, crate::i18n::t(text))).shortcut_text(crate::i18n::t(shortcut)));
+    ui.spacing_mut().icon_spacing = gap;
     if on {
         // What is on: a tile with room around the icon, as the pressed buttons of the menu bar have it. A background of the
         // picture itself ended right at its edge and looked like a flaw (until 0.51.2)
@@ -496,7 +499,13 @@ fn shown(tex: Option<TextureId>, s: &str) -> &str {
 /// A submenu with an icon in the same column as the items.
 pub fn submenu<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
     let tex = pick(ui.ctx(), title, None, false);
-    ui.menu_image_text_button(slot(tex), shown(tex, crate::i18n::t(title)), add)
+    let gap = std::mem::replace(&mut ui.spacing_mut().icon_spacing, 8.0);
+    let r = ui.menu_image_text_button(slot(tex), shown(tex, crate::i18n::t(title)), |ui| {
+        ui.spacing_mut().icon_spacing = gap;
+        add(ui)
+    });
+    ui.spacing_mut().icon_spacing = gap;
+    r
 }
 
 #[cfg(test)]

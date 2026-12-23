@@ -94,7 +94,7 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
         .show(ui, |ui| nav_bar(ui, pi, pane.tab_mut(), cx));
     if cx.drive_buttons {
         egui::Panel::top(Id::unique(("drives", pi)))
-            .frame(Frame::default().fill(head).inner_margin(Margin::symmetric(4, 1)))
+            .frame(Frame::default().fill(head).inner_margin(Margin { left: 4, right: 4, top: 0, bottom: 4 }))
             .show(ui, |ui| drive_bar(ui, pi, pane.tab(), cx));
     }
 
@@ -223,18 +223,36 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
 fn drive_bar(ui: &mut Ui, pi: usize, tab: &Tab, cx: &mut Cx) {
     let cur = tab.loc.dir().and_then(|d| d.components().next()).map(|c| c.as_os_str().to_string_lossy().to_uppercase());
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         for d in cx.drives {
             let letter = d.root.to_string_lossy().trim_end_matches('\\').to_uppercase();
             let on = cur.as_deref() == Some(letter.as_str());
             let used = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
             let tip = crate::tr!("{} — вільно {} з {}", d.name, crate::model::fmt_size(d.free), crate::model::fmt_size(d.total));
-            let r = ui.add(Button::new(RichText::new(&letter).small()).selected(on).min_size(vec2(30.0, 18.0))).on_hover_text(tip);
-            // a usage bar under the letter
-            if d.total > 0 {
-                let b = egui::Rect::from_min_size(egui::pos2(r.rect.left() + 3.0, r.rect.bottom() - 3.0), vec2((r.rect.width() - 6.0) * used, 2.0));
-                ui.painter().rect_filled(b, 0.0, if used > 0.9 { BAR_RED } else { accent() });
+            let (rect, r) = ui.allocate_exact_size(vec2(42.0, 24.0), Sense::click());
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &letter));
+            if ui.is_rect_visible(rect) {
+                let pl = crate::theme::pal();
+                let (fill, line) = match (on, r.hovered()) {
+                    (true, _) => (pl.selection, accent()),
+                    (_, true) => (pl.button.lerp_to_gamma(pl.text, 0.10), pl.line.lerp_to_gamma(pl.text, 0.25)),
+                    _ => (pl.button, pl.line),
+                };
+                let p = ui.painter();
+                p.rect(rect, 5.0, fill, Stroke::new(1.0_f32, line), StrokeKind::Inside);
+                // the letter in the middle, under it the whole track with the used part
+                let bar = d.total > 0;
+                let mid = rect.center() - vec2(0.0, if bar { 2.5 } else { 0.0 });
+                p.text(mid, egui::Align2::CENTER_CENTER, &letter, egui::FontId::proportional(13.0), pl.text);
+                if bar {
+                    let track = egui::Rect::from_min_max(egui::pos2(rect.left() + 7.0, rect.bottom() - 6.0), egui::pos2(rect.right() - 7.0, rect.bottom() - 3.0));
+                    p.rect_filled(track, 1.5, fill.lerp_to_gamma(pl.text, 0.22));
+                    let mut full = track;
+                    full.set_width((track.width() * used.clamp(0.0, 1.0)).max(3.0));
+                    p.rect_filled(full, 1.5, if used >= 0.88 { BAR_RED } else { accent() });
+                }
             }
+            let r = r.on_hover_text(tip);
             if r.clicked() {
                 cx.actions.push(Action::Navigate(pi, Loc::Dir(d.root.clone())));
             }
@@ -413,7 +431,7 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                 .show(ui, |ui| {
                     ui.horizontal_centered(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.spacing_mut().button_padding = egui::vec2(2.0, 1.0);
+                        ui.spacing_mut().button_padding = egui::vec2(4.0, 1.0);
                         let mut last_left = 0.0_f32;
                         for (name, loc) in &segs {
                             last_left = ui.cursor().left();
@@ -431,7 +449,7 @@ fn path_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                             }
                             // the arrow — a wider hover area; a submenu of subfolders
                             ui.scope(|ui| {
-                                ui.spacing_mut().button_padding = egui::vec2(2.0, 3.0);
+                                ui.spacing_mut().button_padding = egui::vec2(3.0, 3.0);
                                 ui.menu_button(RichText::new("›").color(sep), |ui| {
                                     restore_menu_visuals(ui);
                                     crumb_menu(ui, pi, loc, cx)
@@ -1013,6 +1031,13 @@ fn plus_btn(ui: &mut Ui, pi: usize, actions: &mut Vec<Action>) -> egui::Rect {
     r.rect
 }
 
+/// The “✕” of a tab; also in the text of the settings that speaks of it.
+pub fn cross(p: &egui::Painter, c: egui::Pos2, col: Color32) {
+    for (a, b) in [((-3.5, -3.5), (3.5, 3.5)), ((-3.5, 3.5), (3.5, -3.5))] {
+        p.line_segment([c + egui::vec2(a.0, a.1), c + egui::vec2(b.0, b.1)], Stroke::new(1.3_f32, col));
+    }
+}
+
 /// “✕” at the right edge of a tab (0.46.34); `true` — this click closes the tab.
 fn tab_close(ui: &mut Ui, r: &egui::Response, key: (&str, usize, usize)) -> bool {
     let rect = egui::Rect::from_center_size(egui::pos2(r.rect.right() - 11.0, r.rect.center().y), egui::vec2(16.0, 16.0));
@@ -1022,10 +1047,7 @@ fn tab_close(ui: &mut Ui, r: &egui::Response, key: (&str, usize, usize)) -> bool
         ui.painter().rect_filled(rect, 3.0, pal.dim.gamma_multiply(0.35));
     }
     let col = if x.hovered() { ui.visuals().strong_text_color() } else { pal.dim };
-    let c = rect.center();
-    for (a, b) in [((-3.5, -3.5), (3.5, 3.5)), ((-3.5, 3.5), (3.5, -3.5))] {
-        ui.painter().line_segment([c + egui::vec2(a.0, a.1), c + egui::vec2(b.0, b.1)], Stroke::new(1.3_f32, col));
-    }
+    cross(ui.painter(), rect.center(), col);
     x.clicked() || x.middle_clicked()
 }
 

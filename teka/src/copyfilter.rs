@@ -175,6 +175,7 @@ impl CopyFilter {
             ui.end_row();
             ui.label("");
             ui.vertical(|ui| {
+                crate::app::close_lines(ui);
                 ui.checkbox(&mut self.structure, crate::i18n::t("Зберегти структуру тек"));
                 ui.checkbox(&mut self.mv, crate::i18n::t("Перемістити (а не копіювати)"));
             });

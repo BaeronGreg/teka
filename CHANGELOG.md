@@ -2,6 +2,28 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.54
+- **Documents without other programs.** Teka now shows PDF, Word (`.docx`), Excel (`.xlsx`) and PowerPoint (`.pptx`) files itself, in the viewer and in the F3 panel. Until now only the preview of another program (Microsoft Office, PowerToys) showed them, and without one the file opened outside Teka. At the top: zoom, the number of the page and the dark look; in Excel, sheets and cells; in PowerPoint, going through the slides, also on the full screen.
+- **Who shows a document is your choice**: Settings → Viewer → Photos and documents, for each type: Teka, the preview of another program, or a separate Windows program. At first Word and Excel files are shown by the preview of another program if there is one: it is more exact.
+- Teka’s own view of Word files is made for reading and is not an exact copy of the page; in Excel files charts on a sheet, colour scales and turned text are not shown yet; files with a password are opened only by their own program; text in PDF and PowerPoint cannot be selected; the old `.doc`, `.xls` and `.ppt` still need another program.
+- **The dark look of PDF files**: big letters of headings no longer have black spots.
+- **No file is replaced silently any more.** Renaming (F2, the tree, the path bar, the viewer, batch rename) to a name that is taken destroyed the other file with that name; now Teka refuses and says why. Copying from an archive, from a server and to a server into a folder that already has such files asks first.
+- **Buttons of the menu bar have room around their names.** The highlight under the mouse looked cut off at the letters; the parts of the path are a little wider too.
+- **Drive buttons look better**: the letter in the middle, a full track under it that shows how much is used, and the open drive clearly marked.
+- In a narrow window the menus on the right no longer cover *Settings* in languages with longer names.
+- **The “Connect to a server” window has a new layout**: kinds of servers in an even grid of buttons, names of fields in one column, the port beside the server, room between the groups. WebDAV is now one choice with an HTTPS check box.
+- **Pages of the settings are laid out better**: an explanation stands under its own check box, choices no longer run together, buttons and lists have an outline. The distances are those of Microsoft for Windows 11. Labels are set on one page instead of two.
+- **All dialogs and tool windows have the same distances** as the settings: room at the edges, fields and buttons of one height, check boxes in one column.
+- **Markdown in the viewer looks new**: tables with lines and of the right width (without other programs the columns were squeezed to a few letters), real bold text, pictures lying beside the file, links to headings, to files beside it and to sites. Pictures from the internet are not loaded.
+- **The buttons of questions name the action**: “Delete”, “Replace”, “Copy”, “Empty Recycle Bin” instead of “Yes”.
+- A taken name in the dialogs for renaming, a new folder, file or collection: the dialog stays, says why, and the new name can be typed at once.
+- Shift+Enter on a PDF or an Office document for which Windows has no preview says so and offers to open the file with the usual program instead of showing bytes.
+- The search field of the menu bar has room around its text.
+- **The question before the Recycle Bin is asked everywhere**: also for folders in the tree, in the path bar and for marked duplicates. Deleting and renaming in the tree now go into the log.
+- A pane follows a folder that was renamed instead of saying it could not be opened. What was cut is not lost if the question before moving is answered “No”.
+- **Esc closes an open list first**, not the whole dialog or the search panel.
+- The manual and the code map have been checked against the program and brought up to date.
+
 ### What's new in 0.53
 - **A menu of the right mouse button in the photo viewer**, also in full screen: fit to the window, actual size, full screen, slide show, rotate, flip, copy the picture or its path, *Open with ▸*, show in the folder, wallpaper, rename, Recycle Bin, properties. With an area selected there is also *Crop and save*.
 - While a menu of the viewer is open, the slide show waits, the wheel does not turn to another photo, and Esc closes only the menu. Before, Esc closed the whole viewer.

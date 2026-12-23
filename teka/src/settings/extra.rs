@@ -16,12 +16,12 @@ impl SettingsWin {
                 let mut remove = None;
                 for (i, t) in n.file_types.iter_mut().enumerate() {
                     egui::Frame::group(ui.style()).show(ui, |ui| {
-                        egui::Grid::new(("ftype", i)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                        look::grid(ui, egui::Grid::new(("ftype", i)).num_columns(2).spacing([8.0, 4.0]), |ui| {
                             ui.label(crate::i18n::t("Назва:"));
                             ui.horizontal(|ui| {
-                                ui.add_sized([200.0, 22.0], TextEdit::singleline(&mut t.name).hint_text(crate::i18n::t("Фото RAW")));
+                                ui.add_sized([200.0, 28.0], TextEdit::singleline(&mut t.name).hint_text(crate::i18n::t("Фото RAW")));
                                 ui.label(crate::i18n::t("Розширення:"));
-                                ui.add_sized([200.0, 22.0], TextEdit::singleline(&mut t.exts).hint_text("cr2; nef; arw"));
+                                ui.add_sized([200.0, 28.0], TextEdit::singleline(&mut t.exts).hint_text("cr2; nef; arw"));
                                 if ui.small_button("✕").on_hover_text(crate::i18n::t("Видалити тип")).clicked() {
                                     remove = Some(i);
                                 }
@@ -33,12 +33,12 @@ impl SettingsWin {
                                     let p = crate::win::expand_env(t.program.trim());
                                     std::path::Path::new(&p).is_file() || !p.contains('\\')
                                 };
-                                let r = ui.add_sized([360.0, 22.0], TextEdit::singleline(&mut t.program).hint_text(crate::i18n::t(r"C:\Program Files\…\program.exe (порожньо — як у Windows)")));
+                                let r = ui.add_sized([360.0, 28.0], TextEdit::singleline(&mut t.program).hint_text(crate::i18n::t(r"C:\Program Files\…\program.exe (порожньо — як у Windows)")));
                                 if !ok {
                                     r.on_hover_text(crate::i18n::t("Такого файлу немає"));
                                 }
                                 ui.label(crate::i18n::t("Аргументи:"));
-                                ui.add_sized([140.0, 22.0], TextEdit::singleline(&mut t.args).hint_text("{path}"));
+                                ui.add_sized([140.0, 28.0], TextEdit::singleline(&mut t.args).hint_text("{path}"));
                             });
                             ui.end_row();
                             ui.label(crate::i18n::t("Підказка:"));
@@ -120,12 +120,14 @@ impl SettingsWin {
                         let long = list.len() > 12;
                         let mv = egui::Frame::group(ui.style()).show(ui, |ui| {
                         egui::ScrollArea::vertical().id_salt(("ctx-box", *kind)).max_height(if long { 300.0 } else { f32::INFINITY }).auto_shrink([false, true]).show(ui, |ui| {
+                        look::list(ui);
                         for (i, l) in list.iter().enumerate() {
                             let row = ui.horizontal(|ui| {
                                 reorder::grip(ui, kind, i, l);
                                 let key = crate::ctxmenu::hide_key(kind, l);
                                 let pos = n.ctx_hidden.iter().position(|h| *h == key);
                                 let mut on = pos.is_none();
+                                ui.spacing_mut().item_spacing.x = 2.0;
                                 if check(ui, &mut on, "").on_hover_text(crate::i18n::t("Показувати цей пункт")).changed() {
                                     match pos {
                                         Some(p) => {
@@ -198,7 +200,7 @@ impl SettingsWin {
                     egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(crate::i18n::t("Назва:"));
-                            ui.add_sized([180.0, 22.0], TextEdit::singleline(&mut b.name));
+                            ui.add_sized([180.0, 28.0], TextEdit::singleline(&mut b.name));
                             egui::ComboBox::from_id_salt(("ubar-place", bi))
                                 .selected_text(crate::i18n::t(crate::userbars::PLACES[(b.place as usize).min(4)]))
                                 .show_ui(ui, |ui| {
@@ -318,7 +320,7 @@ impl SettingsWin {
                     egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(crate::i18n::t("Назва:"));
-                            ui.add_sized([200.0, 22.0], TextEdit::singleline(&mut c.name).hint_text(crate::i18n::t("Розмір, КБ")));
+                            ui.add_sized([200.0, 28.0], TextEdit::singleline(&mut c.name).hint_text(crate::i18n::t("Розмір, КБ")));
                             check(ui, &mut c.right, crate::i18n::t("Праворуч (числа)"));
                             if ui.small_button("✕").on_hover_text(crate::i18n::t("Видалити стовпець")).clicked() {
                                 remove = Some(i);
@@ -356,15 +358,14 @@ impl SettingsWin {
                         }
                     });
                 });
-                ui.add_space(6.0);
+                ui.add_space(4.0);
                 note(ui, &crate::evalcol::help());
             }
             18 => {
                 head(ui, crate::i18n::t("Псевдоніми тек"));
                 note(ui, crate::i18n::t("Короткі назви для тек: у рядку шляху й у сценаріях (@go) пишіть «/назва» або «/назва\\підтека». Можна %змінні% середовища."));
-                ui.add_space(4.0);
                 let mut remove = None;
-                egui::Grid::new("aliases").num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
+                look::grid(ui, egui::Grid::new("aliases").num_columns(3).min_row_height(0.0).spacing([8.0, 4.0]), |ui| {
                     if !n.aliases.is_empty() {
                         ui.label(crate::i18n::t("Назва"));
                         ui.label(crate::i18n::t("Тека"));
@@ -372,9 +373,9 @@ impl SettingsWin {
                         ui.end_row();
                     }
                     for (i, (a, p)) in n.aliases.iter_mut().enumerate() {
-                        ui.add_sized([140.0, 22.0], TextEdit::singleline(a).hint_text(crate::i18n::t("робота")));
+                        ui.add_sized([140.0, 28.0], TextEdit::singleline(a).hint_text(crate::i18n::t("робота")));
                         let ok = p.trim().is_empty() || std::path::Path::new(&crate::win::expand_env(p.trim())).is_dir();
-                        let r = ui.add_sized([360.0, 22.0], TextEdit::singleline(p).hint_text(crate::i18n::t(r"D:\Робота")));
+                        let r = ui.add_sized([360.0, 28.0], TextEdit::singleline(p).hint_text(crate::i18n::t(r"D:\Робота")));
                         if !ok {
                             r.on_hover_text(crate::i18n::t("Такої теки немає"));
                         }
@@ -413,7 +414,6 @@ impl SettingsWin {
                 } else {
                     "Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює."
                 }));
-                ui.add_space(6.0);
                 head(ui, crate::i18n::t("Власний індекс «Теки»"));
                 note(ui, crate::i18n::t("«Тека» один раз обходить вибрані диски, запам'ятовує назви всіх файлів і тек і далі шукає за назвою миттєво — без сторонніх програм. Вимкнено — пошук працює як раніше, обходом тек, і файл індексу не створюється."));
                 ui.add_space(4.0);
@@ -451,7 +451,7 @@ impl SettingsWin {
                         n.index_roots.remove(i);
                     }
                     ui.horizontal(|ui| {
-                        ui.add_sized([320.0, 22.0], TextEdit::singleline(&mut self.index_new).hint_text(crate::i18n::t("окрема тека, напр. \\\\сервер\\спільна або D:\\Архів")));
+                        ui.add_sized([470.0, 28.0], TextEdit::singleline(&mut self.index_new).hint_text(crate::i18n::t("окрема тека, напр. \\\\сервер\\спільна або D:\\Архів")));
                         let p = self.index_new.trim().to_string();
                         if ui.add_enabled(!p.is_empty(), egui::Button::new(crate::i18n::t("+ Додати теку"))).clicked() {
                             if std::path::Path::new(&p).is_dir() {
@@ -490,7 +490,7 @@ impl SettingsWin {
                     });
                     note(ui, crate::i18n::t("Зміни на цій сторінці діють після «Застосувати»."));
                 }
-                ui.add_space(6.0);
+                ui.add_space(4.0);
                 note(ui, crate::i18n::t("Індекс використовується, коли в пошуку задано назву або розширення (панель пошуку Ctrl+F і швидкий пошук). Розмір, дату, текст у файлах і фільтри «Тека» перевіряє на знайдених файлах сама. Пошук в архівах і пошук без назви йдуть обходом тек."));
                 note(ui, crate::i18n::t("Нові, перейменовані й видалені файли потрапляють в індекс одразу, поки «Тека» працює (зокрема у фоновому режимі). Пам'ять — приблизно 60 МБ на мільйон файлів."));
             }
@@ -501,7 +501,6 @@ impl SettingsWin {
                 for c in ["Teka.exe --state", "Teka.exe --open \"D:\\Photos\" --pane=right --new-tab", "Teka.exe --select \"D:\\Photos\\1.jpg\" \"D:\\Photos\\2.jpg\""] {
                     ui.add(egui::Label::new(egui::RichText::new(c).monospace()).selectable(true));
                 }
-                ui.add_space(8.0);
                 head(ui, crate::i18n::t("Помічники зі штучним інтелектом (MCP)"));
                 check(ui, &mut n.remote_mcp, crate::i18n::t("Дозволити помічникам бачити, що відкрито, і шукати файли"));
                 note(ui, crate::i18n::t("Цей дозвіл — лише на читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Прочитати вміст файлів помічник через «Теку» не може, але може шукати файли за текстом у них."));
@@ -528,18 +527,18 @@ impl SettingsWin {
                 note(ui, crate::i18n::t("Google Drive, OneDrive і Dropbox відкриваються як теки: «Сервери → Підключитися…» → тип сховища. Вхід — у браузері, пароля «Тека» не бачить."));
                 note(ui, crate::i18n::t("Для входу потрібен ідентифікатор клієнта: зареєструйте застосунок у сервісі (безкоштовно) й вставте ідентифікатор сюди. Адреса перенаправлення — http://localhost:53682/"));
                 ui.add_space(4.0);
-                egui::Grid::new("cloud-ids").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+                look::grid(ui, egui::Grid::new("cloud-ids").num_columns(2).spacing([8.0, 6.0]), |ui| {
                     ui.label("Google Drive:");
-                    ui.add_sized([400.0, 22.0], TextEdit::singleline(&mut n.cloud_gdrive).hint_text("Client ID (…apps.googleusercontent.com)"));
+                    ui.add_sized([400.0, 28.0], TextEdit::singleline(&mut n.cloud_gdrive).hint_text("Client ID (…apps.googleusercontent.com)"));
                     ui.end_row();
                     ui.label(crate::i18n::t("Секрет Google:"));
-                    ui.add_sized([400.0, 22.0], TextEdit::singleline(&mut n.cloud_gdrive_secret).password(true).hint_text("Client secret (GOCSPX-…)"));
+                    ui.add_sized([400.0, 28.0], TextEdit::singleline(&mut n.cloud_gdrive_secret).password(true).hint_text("Client secret (GOCSPX-…)"));
                     ui.end_row();
                     ui.label("OneDrive:");
-                    ui.add_sized([400.0, 22.0], TextEdit::singleline(&mut n.cloud_onedrive).hint_text("Application (client) ID"));
+                    ui.add_sized([400.0, 28.0], TextEdit::singleline(&mut n.cloud_onedrive).hint_text("Application (client) ID"));
                     ui.end_row();
                     ui.label("Dropbox:");
-                    ui.add_sized([400.0, 22.0], TextEdit::singleline(&mut n.cloud_dropbox).hint_text("App key"));
+                    ui.add_sized([400.0, 28.0], TextEdit::singleline(&mut n.cloud_dropbox).hint_text("App key"));
                     ui.end_row();
                 });
                 head(ui, crate::i18n::t("Як отримати ідентифікатор"));
@@ -619,7 +618,7 @@ pub fn translations(ui: &mut egui::Ui, o: &mut OwnLang, lang: &mut String, files
         ui.colored_label(crate::theme::pal().error, e);
     }
     for f in files {
-        ui.add_space(6.0);
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label(RichText::new(&f.name).strong());
             ui.weak(format!("lang\\{}.txt", f.code));

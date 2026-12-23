@@ -64,7 +64,7 @@ More steps for windows: `dlg:<name>` opens a dialog that otherwise needs a serve
 
 The installer can be tried without touching the system: `TEKA_SETUP_TEST=<folder>` keeps its shortcuts there and its registry entry under `Software\TekaTest`.
 
-The copy keeps its settings in `teka.json` beside the exe and does not touch an installed Teka, but **it works on real files**: let it work in a folder made for tests. Menus of the right mouse button, dialogs of Windows and dragging cannot be driven this way.
+The copy keeps its settings in `teka.json` beside the exe and does not touch an installed Teka, but **it works on real files**: let it work in a folder made for tests. Right-click menus drawn by Windows, dialogs of Windows and dragging files out of the window cannot be driven this way.
 
 ## Translations
 Translations live in `teka/assets/lang/<code>.txt`. The “Translations” section of the [README](README.md) explains the format and how to add a language. Corrections to existing translations are welcome too.

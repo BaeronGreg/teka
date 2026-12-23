@@ -303,6 +303,8 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                         for _ in 1..cols.len() + extra {
                             row.col(|_| {});
                         }
+                        // painted by hand: a name for screen readers and for the checks
+                        row.response().widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.as_str()));
                         if row.response().clicked() {
                             cx.actions.push(Action::ToggleGroup(pi, label.clone()));
                         }
@@ -577,9 +579,13 @@ pub(crate) fn header_cell(
     // the whole header cell (except the border) — a click sorts, a right click opens the menu
     let cell_r = Rect::from_x_y_ranges(mr.left()..=(mr.right() - 5.0), mr.y_range());
     let r = ui.interact(cell_r, ui.make_persistent_id(("col-head", pi, k)), Sense::click_and_drag());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ColumnHeader, true, k.title()));
     let ctx = ui.ctx().clone();
     if r.hovered() {
-        ui.painter().rect_filled(cell_r, 2.0, crate::theme::pal().hover);
+        // from the line before the column to its own line: the text stands in the middle of the highlight, not at its edge
+        let left = if k == SortKey::Name { mr.left() } else { mr.left() - ui.spacing().item_spacing.x + 1.0 };
+        let p = ui.ctx().layer_painter(ui.layer_id()).with_clip_rect(ui.clip_rect().expand2(egui::vec2(ui.spacing().item_spacing.x, 0.0)));
+        p.rect_filled(Rect::from_x_y_ranges(left..=(mr.right() - 3.0), mr.y_range().shrink(1.0)), 4.0, crate::theme::pal().hover);
     }
     // drag a header — change the order of the columns (“Name” stays the first)
     if k != SortKey::Name && r.dragged() && ctx.input(|i| i.pointer.is_decidedly_dragging()) && !DragAndDrop::has_any_payload(&ctx) {
@@ -1038,6 +1044,7 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                     let Row::Group { label, count, open } = &tab.rows[*ri] else { continue };
                     let rect = Rect::from_min_size(origin + vec2(4.0, y), vec2(avail - 8.0, h));
                     let r = ui.interact(rect, Id::unique(("grp", tab.uid, label)), Sense::click());
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.as_str()));
                     paint_group(&painter, rect, *open, label, *count, FontId::proportional(14.0));
                     if r.clicked() {
                         cx.actions.push(Action::ToggleGroup(pi, label.clone()));

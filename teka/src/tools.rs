@@ -214,6 +214,8 @@ impl AttrDlg {
     pub fn ui(&mut self, ui: &mut Ui) -> Option<DlgOut<AttrPlan>> {
         ui.label(crate::tr!("Обрано: {}", crate::model::plural(self.files.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))));
         ui.add_space(4.0);
+        let was = ui.spacing().clone();
+        crate::app::close_lines(ui);
         for (i, (_, name)) in ATTRS.iter().enumerate() {
             let mut on = self.flags[i] == Tri::On;
             let b = egui::Checkbox::new(&mut on, crate::i18n::t(name)).indeterminate(self.flags[i] == Tri::Keep);
@@ -228,6 +230,7 @@ impl AttrDlg {
                 };
             }
         }
+        *ui.spacing_mut() = was;
         ui.separator();
         egui::Grid::new("attr-dates").num_columns(2).show(ui, |ui| {
             ui.checkbox(&mut self.modified.0, crate::i18n::t("Змінено:"));
@@ -406,7 +409,7 @@ impl SplitDlg {
         ui.horizontal(|ui| {
             ui.label(crate::i18n::t("Готові розміри:"));
             for (n, v, u) in [(crate::i18n::t("700 МБ (CD)"), "700", 1), (crate::i18n::t("4 ГБ − 1 МБ (FAT32)"), "4095", 1), (crate::i18n::t("25 МБ (пошта)"), "25", 1)] {
-                if ui.small_button(n).clicked() {
+                if ui.button(n).clicked() {
                     self.size = v.into();
                     self.unit = u;
                 }
@@ -414,7 +417,7 @@ impl SplitDlg {
         });
         ui.horizontal(|ui| {
             ui.label(crate::i18n::t("Куди:"));
-            ui.add(TextEdit::singleline(&mut self.dest).desired_width(420.0));
+            ui.add(TextEdit::singleline(&mut self.dest).desired_width(f32::INFINITY));
         });
         let part = self.size.trim().replace(',', ".").parse::<f64>().ok().map(|v| (v * UNITS[self.unit].1 as f64) as u64);
         if let Some(p) = part.filter(|p| *p > 0) {

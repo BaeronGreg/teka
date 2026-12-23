@@ -60,17 +60,84 @@ fn consoles_open_in_the_folder() {
 /// The look all dialogs share: buttons, fields and check boxes have an outline, otherwise they are lost on the background.
 pub fn dialog_style(ui: &mut Ui) {
     let pl = crate::theme::pal();
+    // the distances of Windows 11 (see `settings/look.rs`); the edge of the window — `setup_style`
+    let sp = ui.spacing_mut();
+    sp.item_spacing = vec2(8.0, 8.0);
+    sp.button_padding = vec2(12.0, 4.0);
+    sp.interact_size.y = 28.0;
+    sp.icon_spacing = 8.0;
     ui.visuals_mut().widgets.inactive.bg_stroke = egui::Stroke::new(1.0, pl.line.lerp_to_gamma(pl.text, 0.18));
+}
+
+/// The width left for a field with these buttons after it: the row then ends where the others do, in any language.
+pub fn width_before(ui: &Ui, buttons: &[&str]) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let sp = ui.spacing();
+    let taken: f32 = buttons.iter().map(|s| ui.painter().layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x.ceil() + 2.0 * sp.button_padding.x + sp.item_spacing.x).sum();
+    (ui.available_width() - taken).max(120.0)
+}
+
+/// Lines that belong together (check boxes under one another, rows of a list): 24 from one to the next.
+pub fn close_lines(ui: &mut Ui) {
+    ui.spacing_mut().item_spacing.y = 4.0;
+    ui.spacing_mut().interact_size.y = 20.0;
+}
+
+/// Remembers whether a list or a menu is open when the frame of an OS window begins; every such window calls it first. A list
+/// closes itself on Esc while it is drawn, so asked afterwards egui says “nothing is open”, and one Esc closed the dialog too
+/// (until 0.54).
+pub fn note_popups(ctx: &egui::Context) {
+    let open = egui::Popup::is_any_open(ctx);
+    let id = popups_id(ctx);
+    ctx.data_mut(|d| d.insert_temp(id, open));
+}
+
+fn popups_id(ctx: &egui::Context) -> egui::Id {
+    egui::Id::unique(("popups-at-start", ctx.viewport_id()))
+}
+
+/// A list or a menu is open now or was at the beginning of this frame: Esc and Enter are for it.
+pub fn popup_has_keys(ctx: &egui::Context) -> bool {
+    egui::Popup::is_any_open(ctx) || ctx.data(|d| d.get_temp(popups_id(ctx))).unwrap_or(false)
 }
 
 /// Whether Esc was pressed for a window: an open list or menu takes it first.
 pub fn esc_closes(ctx: &egui::Context) -> bool {
-    ctx.input(|i| i.key_pressed(Key::Escape)) && !egui::Popup::is_any_open(ctx)
+    ctx.input(|i| i.key_pressed(Key::Escape)) && !popup_has_keys(ctx)
 }
 
 /// Enter presses the main button of a dialog; for those where that can do no harm.
 pub fn dialog_enter(ui: &Ui, out: Option<bool>) -> Option<bool> {
-    out.or_else(|| (ui.input(|i| i.key_pressed(Key::Enter)) && !egui::Popup::is_any_open(ui.ctx())).then_some(true))
+    out.or_else(|| (ui.input(|i| i.key_pressed(Key::Enter)) && !popup_has_keys(ui.ctx())).then_some(true))
+}
+
+/// “photo.jpg” or “3 items”.
+pub fn what_of(paths: &[PathBuf]) -> String {
+    match paths {
+        [one] => crate::tr!("«{}»", one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| one.display().to_string())),
+        _ => plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів")),
+    }
+}
+
+/// The question before the Recycle Bin for windows that delete by themselves (the viewer, the duplicates); the rest —
+/// `App::delete_paths`. Some(true) — yes.
+pub fn ask_recycle(ctx: &egui::Context, id: &str, paths: &[PathBuf]) -> Option<bool> {
+    let mut answer = None;
+    egui::Window::new(crate::i18n::t("Кошик")).id(egui::Id::unique(id)).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        dialog_style(ui);
+        dialog_modal(ui);
+        ui.set_width(380.0);
+        ui.add(egui::Label::new(crate::tr!("Перемістити в Кошик {what}?", what_of(paths))).wrap());
+        answer = dialog_buttons(ui, Some((crate::i18n::t("Видалити"), true)), crate::i18n::t("Скасувати"), |_| {});
+        answer = dialog_enter(ui, answer);
+    });
+    if answer.is_none() && esc_closes(ctx) {
+        answer = Some(false);
+    }
+    if answer.is_some() {
+        ctx.request_repaint();
+    }
+    answer
 }
 
 /// The main button of a window, in the accent colour.
@@ -100,7 +167,7 @@ pub fn dialog_row(ui: &mut Ui, ok: Option<(&str, bool)>, danger: bool, cancel: &
     // fixed height: otherwise the layout takes the whole available height of the window
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
         dialog_style(ui);
-        const PAD: f32 = 14.0;
+        const PAD: f32 = 16.0;
         ui.spacing_mut().button_padding = vec2(PAD, 5.0);
         extra(ui);
         // from left to right and not from the right edge: Tab goes in the order of adding, the main button first
@@ -209,7 +276,7 @@ pub(super) fn setup_style(ctx: &egui::Context) {
     use egui::{FontFamily, FontId as F, TextStyle};
     let mut fonts = egui::FontDefinitions::default();
     let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
-    for (name, file) in [("segoe", "segoeui.ttf"), ("segoe-sym", "seguisym.ttf")] {
+    for (name, file) in [("segoe", "segoeui.ttf"), ("segoe-bold", "seguisb.ttf"), ("segoe-sym", "seguisym.ttf")] {
         if let Ok(b) = std::fs::read(format!("{windir}\\Fonts\\{file}")) {
             fonts.font_data.insert(name.into(), egui::FontData::from_owned(b).into());
         }
@@ -221,6 +288,13 @@ pub(super) fn setup_style(ctx: &egui::Context) {
     if fonts.font_data.contains_key("segoe-sym") {
         prop.push("segoe-sym".into());
     }
+    // semibold for headings and bold text in documents; without the file it looks like the usual one
+    let mut bold = fonts.families[&FontFamily::Proportional].clone();
+    if fonts.font_data.contains_key("segoe-bold") {
+        bold.insert(0, "segoe-bold".into());
+    }
+    fonts.families.insert(FontFamily::Name(crate::docview::BOLD.into()), bold);
+    crate::docview::HAS_BOLD.store(true, std::sync::atomic::Ordering::Relaxed);
     ctx.set_fonts(fonts);
 
     ctx.all_styles_mut(|style| {
@@ -234,13 +308,15 @@ pub(super) fn setup_style(ctx: &egui::Context) {
     .into();
     style.spacing.item_spacing = vec2(6.0, 3.0);
     style.spacing.button_padding = vec2(6.0, 2.0);
+    // from the edge of a dialog to its content
+    style.spacing.window_margin = egui::Margin::same(16);
     });
 }
 
 /// The “Folder format” dialog: view, columns with their order and widths, sorting, grouping. Some(true) — apply,
 /// Some(false) — cancel.
 pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool> {
-    egui::Grid::new("fmt-dlg").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+    egui::Grid::new("fmt-dlg").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
         ui.label(crate::i18n::t("Вигляд:"));
         ui.horizontal(|ui| {
             for (v, n) in [(ViewMode::Details, crate::i18n::t("Деталі")), (ViewMode::Thumbs, crate::i18n::t("Мініатюри")), (ViewMode::List, crate::i18n::t("Список")), (ViewMode::Tiles, crate::i18n::t("Плитки"))] {

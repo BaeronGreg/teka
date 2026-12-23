@@ -20,7 +20,8 @@ impl App {
                 if let Some((files, cut)) = win::clipboard_get_files() {
                     if !files.is_empty() {
                         self.run_op(if cut { FileOp::Move } else { FileOp::Copy }, files, Some(dir));
-                        if cut {
+                        // a question is open: “No” must leave what was cut in the clipboard
+                        if cut && !matches!(&self.dialog, Some(Dialog::Confirm { then: ConfirmThen::Op(..) | ConfirmThen::Replace(..), .. })) {
                             win::clipboard_clear();
                         }
                     }
@@ -88,15 +89,7 @@ impl App {
             }
             Action::Delete(perm) => {
                 let paths = self.sel();
-                if !perm && self.nav.confirm_recycle && !paths.is_empty() {
-                    let what = match paths.as_slice() {
-                        [one] => crate::tr!("«{}»", one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| one.display().to_string())),
-                        _ => plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів")),
-                    };
-                    self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Кошик").into(), text: crate::tr!("Перемістити в Кошик {what}?", what), danger: false, then: ConfirmThen::Recycle(paths) });
-                    return None;
-                }
-                self.run_op(if perm { FileOp::Delete } else { FileOp::Recycle }, paths, None);
+                self.delete_paths(paths, perm);
             }
             Action::StartRename => {
                 let sel = self.sel();
@@ -443,16 +436,23 @@ impl App {
                 let on_selection = matches!(target, MenuTarget::Selection);
                 // “New ▸” in the menu of files too: a full folder has no empty place to click
                 let new_in = self.cur_dir(i).filter(|_| on_selection);
-                let intercept = matches!(target, MenuTarget::Selection | MenuTarget::Background(_)) || crumb.as_ref().is_some_and(|p| p.parent().is_some());
+                // a folder of the tree or of the path bar, but not a drive: until 0.54 Windows itself deleted and renamed the
+                // folders of the tree, without the question and past the log
+                let folder = crumb.clone().or_else(|| match &target {
+                    MenuTarget::Tree(p, _) => Some(p.clone()),
+                    _ => None,
+                });
+                let folder = folder.filter(|p| p.parent().is_some());
+                let intercept = matches!(target, MenuTarget::Selection | MenuTarget::Background(_)) || folder.is_some();
                 match crate::shellmenu::show(&files, bg.as_deref(), new_in.as_deref(), extended, intercept, items) {
                     Ok(Picked::Created(path)) => self.made_by_menu(path),
                     Ok(Picked::Teka(a)) => self.apply(a, ctx),
                     // “Delete”/“Rename” from the Windows menu go through Teka (log, renaming in the list)
                     Ok(Picked::Delete) if on_selection => self.apply(Action::Delete(extended), ctx),
                     Ok(Picked::Delete) if !matches!(target, MenuTarget::Drive(_)) => {
-                        self.run_op(if extended { FileOp::Delete } else { FileOp::Recycle }, files, None)
+                        self.delete_paths(files, extended)
                     }
-                    Ok(Picked::Rename) if crumb.is_some() => self.apply(Action::RenamePath(crumb.unwrap()), ctx),
+                    Ok(Picked::Rename) if folder.is_some() => self.apply(Action::RenamePath(folder.unwrap()), ctx),
                     Ok(Picked::Rename) if on_selection => self.apply(Action::StartRename, ctx),
                     Ok(Picked::Properties(path)) => self.props = Some(crate::propwin::PropWin::new(path, ctx)),
                     Ok(Picked::Invoked) => self.reload_all(),
@@ -488,13 +488,24 @@ impl App {
                     }
                     d
                 };
-                let name = zip.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                self.jobs.submit(crate::tr!("Розпакування «{name}»", name), move || {
-                    std::fs::create_dir_all(&dest).map_err(|e| io_err(&e))?;
-                    let created_dir = dest.read_dir().map(|mut r| r.next().is_none()).unwrap_or(false);
-                    let u = crate::archive::extract(&zip, &[], &dest)?;
-                    Ok(if created_dir && !to_other { Some(crate::jobs::Undo::Recycle(vec![dest])) } else { u })
-                });
+                if to_other {
+                    // the names are read in the background: 7-Zip or a slow drive would stop the window
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    let z = zip.clone();
+                    std::thread::spawn(move || {
+                        let names = crate::archive::items(&z).ok().map(|v| {
+                            let mut tops: Vec<PathBuf> = v.iter().filter_map(|it| it.0.split('/').next()).map(PathBuf::from).collect();
+                            tops.sort();
+                            tops.dedup();
+                            tops
+                        });
+                        let _ = tx.send(names);
+                        crate::win::wake();
+                    });
+                    self.extract_wait = Some((rx, zip, dest));
+                    return None;
+                }
+                self.extract_all(zip, dest, to_other);
             }
             Action::StartZip => {
                 let files = self.sel();

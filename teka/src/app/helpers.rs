@@ -121,6 +121,13 @@ impl App {
                 self.status(crate::i18n::t("Невірна назва"));
                 return false;
             }
+            // FTP servers replace a file with this name without a word
+            let full = path.to_string_lossy().into_owned();
+            let (dir, old) = full.rsplit_once('/').unwrap_or((full.as_str(), ""));
+            if t != old && !self.taken(std::slice::from_ref(&PathBuf::from(&t)), Path::new(dir)).is_empty() {
+                self.status(crate::tr!("«{}» уже існує", t));
+                return false;
+            }
             self.jobs.submit_net(crate::tr!("Перейменування на сервері → «{t}»", t), move || crate::ftp::rename(&path, &t).map(|_| None));
             return true;
         }
@@ -133,15 +140,31 @@ impl App {
         if new == path {
             return true;
         }
-        match std::fs::rename(&path, &new) {
+        let path_was = path.clone();
+        match win::rename_new(&path, &new) {
             Ok(()) => {
                 self.jobs.record(crate::tr!("Перейменування «{old_name}» → «{t}»", old_name, t), Some(Undo::Rename(vec![(new.clone(), path)])));
+                self.follow_rename(&path_was, &new);
                 self.select_new(new);
                 true
             }
             Err(e) => {
-                self.status(crate::tr!("Не вдалося перейменувати: {}", io_err(&e)));
+                self.status(if e.raw_os_error() == Some(183) { crate::tr!("«{}» уже існує", t) } else { crate::tr!("Не вдалося перейменувати: {}", io_err(&e)) });
                 false
+            }
+        }
+    }
+
+    /// Tabs that stand in a renamed folder or inside it go on under the new name (until 0.54 they said “Could not open the
+    /// folder”).
+    fn follow_rename(&mut self, old: &Path, new: &Path) {
+        for p in all_panes!(self) {
+            for t in &mut p.tabs {
+                let Loc::Dir(d) = &t.loc else { continue };
+                if let Ok(rest) = d.strip_prefix(old) {
+                    t.loc = Loc::Dir(if rest.as_os_str().is_empty() { new.to_path_buf() } else { new.join(rest) });
+                    t.loaded = false;
+                }
             }
         }
     }

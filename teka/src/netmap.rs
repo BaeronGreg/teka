@@ -160,7 +160,7 @@ impl MapDlg {
                 ui.end_row();
                 ui.label(t("Тека:"));
                 ui.horizontal(|ui| {
-                    let r = ui.add(TextEdit::singleline(&mut self.path).hint_text(t("\\\\сервер\\тека")).desired_width(230.0));
+                    let r = ui.add(TextEdit::singleline(&mut self.path).hint_text(t("\\\\сервер\\тека")).desired_width(260.0));
                     if std::mem::take(&mut self.first) {
                         r.request_focus();
                     }
@@ -201,6 +201,7 @@ impl MapDlg {
                 self.path = p;
                 self.err = None;
             }
+            crate::app::close_lines(ui);
             ui.checkbox(&mut self.keep, t("Підключати під час входу у Windows"));
             ui.checkbox(&mut self.other, t("Увійти під іншим іменем")).on_hover_text(t("Ім'я й пароль спитає Windows"));
         });
