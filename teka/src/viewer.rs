@@ -228,7 +228,7 @@ impl Viewer {
                 // rows “name: value”; long values are cut so that the pane does not widen
                 let row = |ui: &mut Ui, k: &str, v: String| {
                     ui.horizontal(|ui| {
-                        ui.add_sized([72.0, 18.0], egui::Label::new(RichText::new(k).color(crate::theme::pal().dim)));
+                        crate::app::label_in(ui, [72.0, 18.0], egui::Label::new(RichText::new(k).color(crate::theme::pal().dim)));
                         ui.add(egui::Label::new(v.as_str()).truncate()).on_hover_text(v.as_str());
                     });
                 };
@@ -278,7 +278,7 @@ impl Viewer {
                         .show(ui, |ui| {
                             for (k, v) in list {
                                 ui.horizontal(|ui| {
-                                    ui.add_sized([120.0, 18.0], egui::Label::new(RichText::new(k).color(crate::theme::pal().dim)).truncate());
+                                    crate::app::label_in(ui, [120.0, 18.0], egui::Label::new(RichText::new(k).color(crate::theme::pal().dim)).truncate());
                                     ui.add(egui::Label::new(v.as_str()).truncate()).on_hover_text(v.as_str());
                                 });
                             }
@@ -339,7 +339,7 @@ impl Viewer {
                 let (_, orig, cur) = self.edit.as_mut().unwrap();
                 for (i, (name, _, _, kind)) in crate::win::META_FIELDS.iter().enumerate() {
                     ui.horizontal(|ui| {
-                        ui.add_sized([72.0, 20.0], egui::Label::new(RichText::new(*name).color(crate::theme::pal().dim)));
+                        crate::app::label_in(ui, [72.0, 20.0], egui::Label::new(RichText::new(*name).color(crate::theme::pal().dim)));
                         if *kind == 2 {
                             let n: u32 = cur[i].parse().unwrap_or(0);
                             ui.spacing_mut().item_spacing.x = 0.0;

@@ -835,7 +835,7 @@ impl App {
                     close |= dialog_buttons(ui, None, crate::i18n::t("Закрити"), |_| {}).is_some();
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.54" } else { "Teka 0.54" });
+                    ui.heading(format!("{} {}", if crate::i18n::is_uk() { "Тека" } else { "Teka" }, { let v = env!("CARGO_PKG_VERSION"); v.strip_suffix(".0").unwrap_or(v) }));
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер для Windows."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Відкритий код, ліцензія MIT."));
@@ -995,14 +995,21 @@ fn connect_form(ui: &mut egui::Ui, f: Connect) -> Option<ConnectOut> {
     let font = egui::TextStyle::Body.resolve(ui.style());
     let width = |ui: &egui::Ui, s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x.ceil();
     let names = [t("Тип:"), t("Сервер:"), t("Користувач:"), t("Пароль:"), t("Тека:"), t("Обліковий запис:")];
-    let name_w = names.iter().map(|s| width(ui, s)).fold(0.0, f32::max);
+    // (the field of the folder has a mark with an explanation beside its name)
+    let mark = |s: &str| if s == t("Тека:") { 20.0 } else { 0.0 };
+    let name_w = names.iter().map(|s| width(ui, s) + mark(s)).fold(0.0, f32::max);
     let row = |ui: &mut egui::Ui, name: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             let (r, _) = ui.allocate_exact_size(vec2(name_w + GAP, 28.0), egui::Sense::hover());
             if !name.is_empty() {
                 // a child of its own: `ui.put` would move the row back to the end of the name
-                ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center))).label(name);
+                let mut c = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                c.label(name);
+                if mark(name) > 0.0 {
+                    c.add_space(4.0);
+                    help_mark(&mut c, t("Тека на сервері, яка відкриється одразу після підключення, напр. /home/ivan/photos. Порожнє поле — найвища тека сервера (/)."));
+                }
             }
             add(ui);
         });
@@ -1095,7 +1102,11 @@ fn connect_form(ui: &mut egui::Ui, f: Connect) -> Option<ConnectOut> {
                 }
             }
             if !cloud {
-                ui.checkbox(f.save, t("Зберегти пароль у Диспетчері облікових даних Windows"));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.checkbox(f.save, t("Зберегти пароль у Диспетчері облікових даних Windows"));
+                    help_mark(ui, t("Пароль зберігає сама Windows для вашого облікового запису, у файлах «Теки» його немає. Без позначки «Тека» спитає його знову після перезапуску."));
+                });
             }
             if f.new {
                 ui.checkbox(f.book, t("Додати до адресної книги"));

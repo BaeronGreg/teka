@@ -382,7 +382,7 @@ impl Jobs {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&e.time).color(pal.dim).monospace());
                     let dur = if e.secs >= 0.05 { crate::tr!("{:.1} с", e.secs) } else { String::new() };
-                    ui.add_sized([56.0, 18.0], egui::Label::new(RichText::new(dur).color(pal.dim).monospace()));
+                    crate::app::label_in(ui, [56.0, 18.0], egui::Label::new(RichText::new(dur).color(pal.dim).monospace()));
                     if e.undo.is_some() && !e.undone && ui.add(crate::menuicons::gbutton(ui, crate::i18n::t("↶ Скасувати")).small()).clicked() {
                         out = Some(JobsOut::Undo(i));
                     }

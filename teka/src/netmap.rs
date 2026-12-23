@@ -158,7 +158,11 @@ impl MapDlg {
                     }
                 });
                 ui.end_row();
-                ui.label(t("Тека:"));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(t("Тека:"));
+                    crate::app::help_mark(ui, t("Адреса спільної теки в мережі: \\\\ім'я-комп'ютера\\тека, напр. \\\\server\\photos. Кнопка «Огляд…» шукає комп'ютери й теки сама."));
+                });
                 ui.horizontal(|ui| {
                     let r = ui.add(TextEdit::singleline(&mut self.path).hint_text(t("\\\\сервер\\тека")).desired_width(260.0));
                     if std::mem::take(&mut self.first) {

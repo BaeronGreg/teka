@@ -572,6 +572,14 @@ impl SyncWin {
                         .on_hover_text(crate::i18n::t("Праворуч стане точною копією лівої: відмінне перезаписується, зайве — у Кошик"));
                     ui.radio_value(&mut self.mode, Mode::TwoWay, crate::i18n::t("В обидва боки"))
                         .on_hover_text(crate::i18n::t("Нові й новіші файли копіюються в обидва боки"));
+                    let t = crate::i18n::t;
+                    let modes = [
+                        ("Оновити праворуч", "Скопіювати нові й новіші файли зліва направо"),
+                        ("Дзеркало праворуч", "Праворуч стане точною копією лівої: відмінне перезаписується, зайве — у Кошик"),
+                        ("В обидва боки", "Нові й новіші файли копіюються в обидва боки"),
+                    ];
+                    let all: Vec<String> = modes.iter().map(|(a, b)| format!("{}: {}", t(a), t(b))).collect();
+                    crate::app::help_mark(ui, &all.join("\n"));
                     if before != self.mode {
                         for it in &mut self.items {
                             it.action = default_action(it.kind, self.mode);
@@ -581,8 +589,8 @@ impl SyncWin {
                 ui.horizontal(|ui| {
                     let o = self.opts;
                     ui.checkbox(&mut self.opts.recursive, crate::i18n::t("У підтеках"));
-                    ui.checkbox(&mut self.opts.content, crate::i18n::t("Порівнювати вміст"))
-                        .on_hover_text(crate::i18n::t("Файли однакового розміру з різною датою перевіряються побайтово"));
+                    ui.checkbox(&mut self.opts.content, crate::i18n::t("Порівнювати вміст"));
+                    crate::app::help_mark(ui, crate::i18n::t("Файли однакового розміру з різною датою перевіряються побайтово"));
                     ui.checkbox(&mut self.opts.hidden, crate::i18n::t("Приховані й системні"));
                     recompare |= o != self.opts;
                     let before = self.filter;
@@ -603,9 +611,11 @@ impl SyncWin {
                 });
                 ui.horizontal(|ui| {
                     let o = self.opts;
-                    ui.checkbox(&mut self.opts.ignore_dst, crate::i18n::t("Ігнорувати різницю в 1 год")).on_hover_text(crate::i18n::t("Літній час, флешки з FAT: файли, що відрізняються рівно на годину, вважаються однаковими"));
+                    ui.checkbox(&mut self.opts.ignore_dst, crate::i18n::t("Ігнорувати різницю в 1 год"));
+                    crate::app::help_mark(ui, crate::i18n::t("Літній час, флешки з FAT: файли, що відрізняються рівно на годину, вважаються однаковими"));
                     ui.checkbox(&mut self.opts.ignore_secs, crate::i18n::t("Ігнорувати секунди")).on_hover_text(crate::i18n::t("Час порівнюється з точністю до хвилини (FAT, FTP)"));
-                    ui.checkbox(&mut self.opts.delete_first, crate::i18n::t("Спершу видалити зайве")).on_hover_text(crate::i18n::t("У «Дзеркалі»: видалити зайве перед копіюванням — якщо на диску мало місця"));
+                    ui.checkbox(&mut self.opts.delete_first, crate::i18n::t("Спершу видалити зайве"));
+                    crate::app::help_mark(ui, crate::i18n::t("У «Дзеркалі»: видалити зайве перед копіюванням — якщо на диску мало місця"));
                     recompare |= (o.ignore_dst, o.ignore_secs) != (self.opts.ignore_dst, self.opts.ignore_secs);
                     ui.separator();
                     ui.add(egui::TextEdit::singleline(&mut self.task_name).desired_width(170.0).hint_text(crate::i18n::t("назва завдання")));

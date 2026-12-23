@@ -387,6 +387,7 @@ impl App {
         self.nav = cfg.nav;
         for v in &mut self.imgviews {
             v.set_prefs(bg.viewer_bg, bg.viewer_top, bg.viewer_info);
+            v.set_fixed(bg.viewer_fixed);
         }
         if let Err(e) = self.apply_background(ctx, bg.background, bg.autostart, bg.desktop_dbl, Some(prev_auto)) {
             self.status(e);

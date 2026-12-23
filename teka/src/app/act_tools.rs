@@ -260,11 +260,11 @@ impl App {
             Action::ViewImage(i, path) => {
                 // a photo — among the photos of the folder; a document or text — among everything the viewer can
                 // show
-                let img = crate::imaging::is_image(&path);
+                let img = crate::imaging::is_photo(&path);
                 let mut files: Vec<PathBuf> = self
                     .tab(i)
                     .view_paths()
-                    .filter(|e| !e.is_dir && if img { crate::imaging::is_image(&e.path) } else { crate::docview::viewable(&e.path) })
+                    .filter(|e| !e.is_dir && if img { crate::imaging::is_photo(&e.path) } else { crate::docview::viewable(&e.path) })
                     .map(|e| e.path.clone())
                     .collect();
                 // any other file (a binary one — in hex) is shown alone
@@ -278,12 +278,14 @@ impl App {
                         let mut v = crate::imgview::ImgView::new(ctx, files, &path);
                         v.set_prefs(self.nav.viewer_bg, self.nav.viewer_top, self.nav.viewer_info);
                         v.monitor = self.viewer_monitor;
+                        v.set_fixed(self.nav.viewer_fixed);
+                        v.size = self.nav.viewer_size;
                         self.imgviews.push(v);
                     }
                 }
             }
             Action::StartConvert => {
-                let files: Vec<PathBuf> = self.sel().into_iter().filter(|f| crate::imaging::is_image(f) && f.exists()).collect();
+                let files: Vec<PathBuf> = self.sel().into_iter().filter(|f| crate::imaging::is_photo(f) && f.exists()).collect();
                 if files.is_empty() {
                     self.status(crate::i18n::t("Виберіть зображення (на диску, не в архіві)"));
                 } else {
@@ -362,7 +364,7 @@ impl App {
             Action::ChooseDefault(path) => win::choose_default_app(path),
             Action::Slideshow => {
                 let t = self.tab(p);
-                let imgs: Vec<PathBuf> = t.view_paths().filter(|e| !e.is_dir && crate::imaging::is_image(&e.path)).map(|e| e.path.clone()).collect();
+                let imgs: Vec<PathBuf> = t.view_paths().filter(|e| !e.is_dir && crate::imaging::is_photo(&e.path)).map(|e| e.path.clone()).collect();
                 let start = t.cursor.clone().filter(|c| imgs.contains(c)).or_else(|| imgs.first().cloned());
                 match start {
                     Some(s) => self.apply(Action::ViewImage(p, s), ctx),

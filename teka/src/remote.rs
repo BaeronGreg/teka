@@ -507,7 +507,7 @@ fn write_tools() -> Value {
 
 fn write(name: &str, a: &Value) -> Result<Value, String> {
     if !permitted("remote_write") {
-        return Err("Changing files is turned off for assistants. The user can turn it on: Settings → System → Other programs and assistants.".into());
+        return Err("Changing files is turned off for assistants. The user can turn it on: Settings → Advanced → Other programs and assistants.".into());
     }
     let body = match name {
         "open_folder" => {
@@ -782,7 +782,7 @@ fn call_tool(name: &str, a: &Value) -> Result<Value, String> {
     }
     // asked at every call, so turning the setting off works at once
     if !permitted("remote_mcp") && !test_api() {
-        return Err("Access for assistants is turned off in Teka. The user can turn it on: Settings → System → Other programs and assistants.".into());
+        return Err("Access for assistants is turned off in Teka. The user can turn it on: Settings → Advanced → Other programs and assistants.".into());
     }
     match name {
         "get_state" => state(),

@@ -456,6 +456,7 @@ impl BatchRename {
                         ui.selectable_value(&mut p.mode, i as u8, t(m));
                     }
                 });
+                crate::app::help_mark(ui, t("Шаблон: * — будь-який текст, ? — один знак, напр. *.jpeg → *.jpg.\nЗнайти й замінити: міняє шматок назви, решта лишається.\nРегулярний вираз — для складних правил; \\1 — те, що знайдено в перших дужках."));
                 if ui.button(t("Скинути")).on_hover_text(t("Типові налаштування")).clicked() {
                     *p = Preset::default();
                 }
@@ -517,9 +518,9 @@ impl BatchRename {
         ui.label(RichText::new(t("Параметри")).strong().color(pal.accent));
         ui.columns(2, |c| {
             c.iter_mut().for_each(crate::app::close_lines);
-            c[0].checkbox(&mut p.always, t("Застосовувати дії й без збігу з назвою"));
-            c[0].checkbox(&mut p.auto_number, t("Нумерувати однакові нові назви"));
-            c[0].checkbox(&mut p.hide_same, t("Ховати незмінні в переліку"));
+            crate::app::check_help(&mut c[0], &mut p.always, t("Дії — і для назв без збігу"), t("Регістр і номер дістають і файли, назва яких не підходить під правило вгорі."));
+            crate::app::check_help(&mut c[0], &mut p.auto_number, t("Номер до однакових назв"), t("Якщо за правилом кілька файлів мали б однакову назву, до неї додається номер. Без позначки такі файли не перейменовуються."));
+            crate::app::check_help(&mut c[0], &mut p.as_one, t("Спільний номер для пар (jpg + raw)"), t("Під час нумерації «фото.jpg» і «фото.raw» дістають той самий номер."));
             c[1].checkbox(&mut p.subfolders, t("Перейменувати й файли в підтеках"));
             c[1].add_enabled_ui(p.subfolders, |ui| {
                 ui.horizontal(|ui| {
@@ -527,7 +528,7 @@ impl BatchRename {
                     ui.checkbox(&mut p.folders_too, t("і самі теки"));
                 });
             });
-            c[1].checkbox(&mut p.as_one, t("Однакові назви з різним розширенням — як одна"));
+            c[1].checkbox(&mut p.hide_same, t("Ховати незмінні в переліку"));
         });
     }
 

@@ -566,6 +566,11 @@ impl eframe::App for App {
                         self.nav.doc_dark = crate::preview::is_dark();
                         self.save_config();
                     }
+                    crate::imgview::ViewOut::Fixed(on) => {
+                        self.nav.viewer_fixed = on;
+                        self.imgviews.iter_mut().for_each(|v| v.set_fixed(on));
+                        self.save_config();
+                    }
                     crate::imgview::ViewOut::Wallpaper(p) => match set_wallpaper(&p) {
                         Ok(()) => self.status(crate::i18n::t("Шпалери змінено")),
                         Err(e) => self.status(e),
@@ -581,6 +586,10 @@ impl eframe::App for App {
                 let v = self.imgviews.remove(vi);
                 if v.monitor.is_some() && v.monitor != self.viewer_monitor {
                     self.viewer_monitor = v.monitor;
+                    self.save_config();
+                }
+                if v.is_fixed() && v.size[0] > 0.0 && v.size != self.nav.viewer_size {
+                    self.nav.viewer_size = v.size;
                     self.save_config();
                 }
             }

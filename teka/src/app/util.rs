@@ -142,7 +142,8 @@ pub fn ask_recycle(ctx: &egui::Context, id: &str, paths: &[PathBuf]) -> Option<b
 
 /// The main button of a window, in the accent colour.
 pub fn main_button(text: &str) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(text.trim().to_string()).color(crate::theme::on_accent()).strong()).fill(crate::theme::pal().accent)
+    let (fill, color) = crate::theme::main_colors();
+    egui::Button::new(RichText::new(text.trim().to_string()).color(color).strong()).fill(fill)
 }
 
 /// Tab and the mouse stay in this window while it is open. Without it Tab went on to the menu and the panes behind.
@@ -474,4 +475,50 @@ mod shortcut_tests {
             assert!(en.contains(&format!("uk: {n}\n")), "no translation: {n}");
         }
     }
+}
+
+/// A small “?” beside a name: what the field is for is said while the pointer stands on it.
+pub fn help_mark(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::click());
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&r));
+    let color = if r.hovered() || open || r.has_focus() { crate::theme::pal().accent } else { crate::theme::pal().dim };
+    if let Some(id) = crate::menuicons::icon_color(ui.ctx(), "circle-help", color) {
+        ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+    }
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    let show = |ui: &mut egui::Ui| {
+        ui.set_max_width(440.0);
+        ui.add(egui::Label::new(text).wrap());
+    };
+    // a click keeps the explanation open, also while something is being typed: until the next click on the mark or Esc
+    // (at the side: below it would cover the very field it speaks of)
+    egui::Popup::from_toggle_button_response(&r).align(egui::RectAlign::RIGHT_END).gap(8.0).close_behavior(egui::PopupCloseBehavior::IgnoreClicks).show(show);
+    if open {
+        return r;
+    }
+    for mut tip in [egui::Tooltip::for_enabled(&r), egui::Tooltip::for_disabled(&r)] {
+        tip.popup = tip.popup.align(egui::RectAlign::RIGHT_END).gap(8.0);
+        tip.show(show);
+    }
+    r
+}
+
+/// A label in a place of a fixed size, at its left edge (`add_sized` puts it into the middle).
+pub fn label_in(ui: &mut egui::Ui, size: [f32; 2], label: egui::Label) -> egui::Response {
+    let (rect, _) = ui.allocate_exact_size(size.into(), egui::Sense::hover());
+    ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center))).add(label)
+}
+
+/// The same mark right after something that is already drawn, without taking room: for lines with nothing behind them.
+pub fn help_after(ui: &mut egui::Ui, r: &egui::Response, text: &str) {
+    let x = (r.rect.right() + 6.0).min(ui.max_rect().right() - 16.0);
+    let rect = egui::Rect::from_min_size(egui::pos2(x, r.rect.center().y - 8.0), egui::Vec2::splat(16.0));
+    help_mark(&mut ui.new_child(egui::UiBuilder::new().max_rect(rect)), text);
+}
+
+/// A check box with the mark right behind its words, also where they take two lines or the column is wide.
+pub fn check_help(ui: &mut egui::Ui, on: &mut bool, name: &str, text: &str) {
+    let room = egui::vec2(ui.available_width() - 22.0, 0.0);
+    let r = ui.allocate_ui_with_layout(room, egui::Layout::top_down(egui::Align::LEFT), |ui| ui.checkbox(on, name)).inner;
+    help_after(ui, &r, text);
 }

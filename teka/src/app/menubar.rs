@@ -666,7 +666,7 @@ impl App {
                         for id in items {
                             if id == "sep" {
                                 ui.separator();
-                            } else if ui.button(crate::userbars::label(id)).clicked() {
+                            } else if ui.add(crate::userbars::button(ui.ctx(), id)).clicked() {
                                 a.push(Action::UserItem(id.clone()));
                                 ui.close();
                             }

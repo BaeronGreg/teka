@@ -32,7 +32,7 @@ pub const PLACES: [&str; 5] = ["Зверху", "Знизу", "Ліворуч", "
 /// Label of an item for the button and the editor.
 pub fn label(id: &str) -> String {
     if id == "sep" {
-        return "│".into();
+        return crate::i18n::t("Роздільник").into();
     }
     if let Some(c) = id.strip_prefix("cmd:") {
         return crate::keys::COMMANDS.iter().find(|x| x.0 == c).map_or_else(|| format!("? {c}"), |x| crate::i18n::t(x.1).to_string());
@@ -42,9 +42,59 @@ pub fn label(id: &str) -> String {
         return crate::i18n::t(k).to_string();
     }
     if let Some(c) = id.strip_prefix("c:") {
-        return format!("▶ {c}");
+        return c.to_string();
     }
     id.to_string()
+}
+
+/// The icon of an item: the one it has in the menus; commands with another name there are listed here.
+pub fn icon(id: &str) -> Option<(&'static str, crate::menuicons::Tone)> {
+    use crate::menuicons::{lookup, Tone::*};
+    if id.starts_with("c:") {
+        return Some(("app-window", Blue));
+    }
+    if let Some(k) = id.strip_prefix("m:") {
+        return lookup(k);
+    }
+    let c = id.strip_prefix("cmd:")?;
+    Some(match c {
+        "up" => ("arrow-up", Blue),
+        "back" => ("arrow-left", Blue),
+        "forward" => ("arrow-right", Blue),
+        "prev_tab" => ("chevron-left", Blue),
+        "next_tab" => ("chevron-right", Blue),
+        "home" => ("house", Blue),
+        "tree_collapse" => ("folder-tree", Blue),
+        "undo" => ("undo-2", Blue),
+        "view_details" => ("table", Blue),
+        "view_thumbs" => ("image", Blue),
+        "view_list" => ("list", Blue),
+        "view_tiles" => ("layout-grid", Blue),
+        "sync" => ("arrow-left-right", Green),
+        "dupes" => ("copy-check", Green),
+        "jobs" => ("clipboard-list", Blue),
+        "dual" => ("columns-2", Blue),
+        "vertical" => ("rows-2", Blue),
+        "ftp_connect" => ("plug", Green),
+        "address_book" => ("book-open", Blue),
+        "select_advanced" => ("list-checks", Blue),
+        "select_empty" => ("folder", Yellow),
+        "compare_select" => ("diff", Blue),
+        "view_file" => ("eye", Blue),
+        "link_panes" => ("link", Blue),
+        "drive_buttons" => ("hard-drive", Blue),
+        "close_window" => ("x", Red),
+        _ => return crate::keys::COMMANDS.iter().find(|x| x.0 == c).and_then(|x| lookup(x.1)),
+    })
+}
+
+/// A button of a custom toolbar: the icon and the name.
+pub fn button(ctx: &eframe::egui::Context, id: &str) -> eframe::egui::Button<'static> {
+    use eframe::egui;
+    match icon(id).and_then(|(name, tone)| crate::menuicons::icon(ctx, name, tone)) {
+        Some(t) => egui::Button::image_and_text(egui::Image::new((t, egui::Vec2::splat(16.0))), label(id)),
+        None => egui::Button::new(label(id)),
+    }
 }
 
 /// Tooltip: the key combination of the command (if there is one).
@@ -82,12 +132,12 @@ mod tests {
     #[test]
     fn labels_and_presets() {
         assert_eq!(label("cmd:new_window"), "Нове вікно");
-        assert_eq!(label("c:Архів"), "▶ Архів");
-        assert_eq!(label("sep"), "│");
+        assert_eq!(label("c:Архів"), "Архів");
         // the ready sets contain only real commands
         for b in presets() {
             for id in &b.items {
                 assert!(!label(id).starts_with('?'), "{id}");
+                assert!(id == "sep" || icon(id).is_some(), "{id}");
             }
         }
         let km = Default::default();

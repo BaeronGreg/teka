@@ -479,7 +479,7 @@ impl FindPanel {
                         ui.colored_label(pal.error, e);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let find = ui.add(egui::Button::new(RichText::new(crate::i18n::t("   Знайти   ")).strong()).fill(pal.accent)).on_hover_text("Enter");
+                        let find = ui.add(crate::app::main_button(crate::i18n::t("   Знайти   "))).on_hover_text("Enter");
                         let refine = ui.add_enabled(cx.can_refine, egui::Button::new(crate::i18n::t("Уточнити"))).on_hover_text(crate::i18n::t("Шукати серед результатів в активній вкладці"));
                         let mut go = |refine: bool| match self.st.spec() {
                             Ok(s) => {

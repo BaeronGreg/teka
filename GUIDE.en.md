@@ -125,7 +125,7 @@ Teka reads ZIP, RAR, 7z and TAR itself. ISO and rare formats need the free 7-Zip
 | I want to | How |
 |---|---|
 | Connect to FTP, SFTP, WebDAV, Nextcloud | **Ctrl+Q** |
-| Google Drive, OneDrive, Dropbox | First the client ID: Settings… → Startup and navigation → Cloud storage. Then **Ctrl+Q** |
+| Google Drive, OneDrive, Dropbox | First the client ID: Settings… → Advanced → Cloud storage. Then **Ctrl+Q** |
 | Saved servers | **Ctrl+Shift+Q** or Servers in the tree |
 | Computers of the home network | Network in the tree, or `\\computer` in the path bar |
 | Network drives | This PC, in the tree and in the pane |
@@ -159,31 +159,31 @@ Open with **Ctrl+,**. The fastest way is the **“Search settings”** field at 
 | | Folder formats | Own sorting, columns and widths for particular folders; what a folder without its own format uses |
 | | File types | Your own program and tooltip for extensions |
 | | Context menu | Which items to show and in what order |
-| | Custom columns | Columns calculated by a formula |
 | | Labels | How labels look, their names and colors |
 | **Startup and navigation** | Home, startup, tabs | What opens at startup and in a new tab, update check |
 | | Folder tree | Whether the tree follows the active pane; order, visibility and state of its sections |
-| | Folder aliases | Short names: `/work` instead of a long path |
 | | File index for search | Instant search by name: Everything or Teka's own index |
-| | Cloud storage | Client IDs of Google Drive, OneDrive, Dropbox |
 | **File operations** | Copying | What to do when a file already exists, the progress window, several files at once |
 | | Deleting and archives | Ask before deleting, copying or moving; what opens archives |
 | **Viewer** | Photos and documents | What opens in Teka and what in a Windows program |
-| | External decoders | Thumbnails for rare formats |
+| | More thumbnails | A frame of a video, GIMP, Illustrator and others: a check mark is enough if the needed program is there |
 | **Toolbars** | Toolbar buttons | Size, order, which buttons to show |
-| | Custom buttons and scripts | Your own buttons for programs and commands |
 | | Custom toolbars and menus | Your own toolbars at the top, bottom, left |
 | | Keys | All keyboard shortcuts |
-| | Events (Rhai scripts) | Actions that run by themselves |
 | **System** | Windows and background mode | Replacing File Explorer, Win+E, starting with Windows, tray icon, administrator rights |
 | | Reset and backup | Save, move, restore or reset the settings; how often to back them up |
+| **Advanced** | Custom buttons and scripts | Your own buttons for programs and commands |
+| | Events (Rhai scripts) | Actions that run by themselves |
+| | Custom columns | Columns calculated by a formula |
+| | Folder aliases | Short names: `/work` instead of a long path |
+| | Cloud storage | Client IDs of Google Drive, OneDrive, Dropbox |
 | | Other programs and assistants | Commands for scripts, access for AI assistants (MCP) and permission to change files; all off by default |
 
 ## Buttons, menus, scripts
 
 | I want to | How |
 |---|---|
-| My own button for a program | Settings… → Toolbars → Custom buttons and scripts |
+| My own button for a program | Settings… → Advanced → Custom buttons and scripts |
 | Hide or reorder items of File, Edit and other menus | Settings → Customize menu items… |
 | Hide items of the right-click menu | Settings… → File list → Context menu |
 | Change a shortcut | Settings… → Toolbars → Keys |

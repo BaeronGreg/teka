@@ -317,6 +317,26 @@ pub fn on_accent() -> Color32 {
     on_color(pal().accent)
 }
 
+/// Fill and text of a main button. Black on a middle blue passes the contrast rule but looks like a negative, so the
+/// accent is darkened until white is readable on it (4.5); only a really light accent (orange, yellow) keeps black.
+pub fn main_colors() -> (Color32, Color32) {
+    main_of(pal().accent)
+}
+
+fn main_of(a: Color32) -> (Color32, Color32) {
+    if contrast(Color32::WHITE, a) < 2.55 {
+        return (a, on_color(a));
+    }
+    let mut c = a;
+    for k in 1..20 {
+        if contrast(Color32::WHITE, c) >= 4.5 {
+            break;
+        }
+        c = lerp(a, Color32::BLACK, k as f32 * 0.03);
+    }
+    (c, Color32::WHITE)
+}
+
 /// Black or white, whichever contrasts more with `a` (WCAG; the old brightness rule put white
 /// text on light pink accents with a 2.4 contrast).
 pub fn on_color(a: Color32) -> Color32 {
@@ -805,5 +825,15 @@ mod tests {
         assert!(p3.panel.g() > p3.panel.r() && p3.panel.g() > p3.panel.b() && luma(p3.panel) > luma(p3.list_bg));
         assert_eq!(p3.text, base(ThemeKind::Dark, [10, 20, 30]).text);
         assert!(from_file("{\"colors\": {\"text\": \"#zz0000\", \"unknown\": \"#000000\"}}").unwrap().0.colors.is_empty());
+    }
+
+    #[test]
+    fn main_buttons_are_readable() {
+        for (name, [r, g, b]) in ACCENTS {
+            let (fill, text) = main_of(Color32::from_rgb(r, g, b));
+            assert!(contrast(fill, text) >= 4.5, "{name}: {}", contrast(fill, text));
+        }
+        assert_eq!(main_of(Color32::from_rgb(58, 150, 221)).1, Color32::WHITE);
+        assert_eq!(main_of(Color32::from_rgb(250, 220, 60)).1, Color32::BLACK);
     }
 }

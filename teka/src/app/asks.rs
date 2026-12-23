@@ -115,7 +115,7 @@ impl App {
                 if ui.add_enabled(awake, egui::Button::new(t("Відхилити"))).clicked() {
                     answer = Some(false);
                 }
-                let yes = egui::Button::new(RichText::new(t("Дозволити")).color(if danger { Color32::WHITE } else { crate::theme::on_accent() }).strong()).fill(if danger { pl.error } else { pl.accent });
+                let yes = egui::Button::new(RichText::new(t("Дозволити")).color(if danger { Color32::WHITE } else { crate::theme::main_colors().1 }).strong()).fill(if danger { pl.error } else { crate::theme::main_colors().0 });
                 if ui.add_enabled(awake, yes).clicked() {
                     answer = Some(true);
                 }

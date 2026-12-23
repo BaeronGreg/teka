@@ -2,7 +2,25 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
-### What's new in 0.54
+### What's new in 0.55
+
+- **Explanations when you ask for them.** The grey paragraphs of the settings are behind a small “?” beside an option or a title: point at it to read, or click it to keep the explanation open while you type. Only warnings and states are always seen. The same marks are in the windows for connecting to a server, batch rename, synchronization and network drives.
+- **“Duplicate search” is narrower and clearer**: the conditions stand one under another, the folder can be chosen with a button, “Search” is highlighted (or Enter in the folder field), and the window keeps its width after a search.
+- **Main buttons are easier to read**: white text on a darker accent instead of black on blue.
+- **Moving GIFs in Markdown.** Only those in view move.
+- **The photo viewer can keep the size of its window**: View → Keep the size of the window, or Settings → Viewer → Photos and documents. The photo is fitted into the window, and the size is remembered. By default, as before, the window takes the size of the photo.
+- **“More thumbnails” instead of “External decoders”** (Settings → Viewer): a frame of a video, rare pictures, drawings of Illustrator and CorelDRAW are turned on by a check mark. Teka finds the free program needed (ffmpeg, ImageMagick, Inkscape) on the computer by itself. Videos are still opened by the player.
+- **All lists of the settings look the same**: a check box at every row, one for all, and under the list “Add” and “Remove selected”. So are folder formats, aliases, file types, custom buttons, columns and toolbars, the exceptions for File Explorer and the folders of the index.
+- **Settings for experienced users are together in the group “Advanced”**: custom buttons and scripts, events, custom columns, folder aliases, cloud storage, access for other programs.
+- **Custom toolbars with icons**: every name on them has the icon of its command, and the settings show the toolbar as it will look.
+- **No path has to be typed**: fields for a folder or a program in the settings have a button for choosing it.
+- **Custom buttons, columns and file types** are shown as cards: the fields stand in line, the whole name is seen, and ready examples are in one menu.
+- The settings window no longer changes its width from page to page.
+- NanaZip is no longer listed a second time as “7-Zip”.
+- The settings page “Context menu” no longer slows the whole window down, and its lists are higher.
+- Shorter and clearer names of the options in batch rename.
+
+## What's new in 0.54
 - **Documents without other programs.** Teka now shows PDF, Word (`.docx`), Excel (`.xlsx`) and PowerPoint (`.pptx`) files itself, in the viewer and in the F3 panel. Until now only the preview of another program (Microsoft Office, PowerToys) showed them, and without one the file opened outside Teka. At the top: zoom, the number of the page and the dark look; in Excel, sheets and cells; in PowerPoint, going through the slides, also on the full screen.
 - **Who shows a document is your choice**: Settings → Viewer → Photos and documents, for each type: Teka, the preview of another program, or a separate Windows program. At first Word and Excel files are shown by the preview of another program if there is one: it is more exact.
 - Teka’s own view of Word files is made for reading and is not an exact copy of the page; in Excel files charts on a sheet, colour scales and turned text are not shown yet; files with a password are opened only by their own program; text in PDF and PowerPoint cannot be selected; the old `.doc`, `.xls` and `.ppt` still need another program.
@@ -58,7 +76,7 @@ English release notes. The release description on GitHub is taken from the “Wh
 - Hints name the full path to a settings page, for example *Settings → Toolbars → Keys* in the list of keyboard shortcuts; some of them led to a page that has moved.
 
 ### What's new in 0.52
-- **An assistant may change files, if you allow it** (*Settings → System → Other programs and assistants → Allow assistants to change files*, off by default). An assistant connected through MCP can then open a folder and select files in the window, create a folder, rename, copy, move and put files into the Recycle Bin.
+- **An assistant may change files, if you allow it** (*Settings → Advanced → Other programs and assistants → Allow assistants to change files*, off by default). An assistant connected through MCP can then open a folder and select files in the window, create a folder, rename, copy, move and put files into the Recycle Bin.
   - Before every change Teka shows what is to be done, with full paths, and waits for *Allow* or *Refuse*; without an answer the request is refused. The question can be turned off for an assistant you trust completely.
   - An assistant cannot replace an existing file or delete for good. The folders of Windows and of programs, autostart, network addresses and Teka's own files are closed to it, also when the question is turned off. If Teka runs as administrator, assistants change nothing.
   - Everything is written to the operation log. Ctrl+Z takes back everything except the Recycle Bin; from there files are restored by hand.
@@ -96,7 +114,7 @@ English release notes. The release description on GitHub is taken from the “Wh
 - **More picture formats in the viewer and thumbnails**: PCX, PPM/PGM/PBM/PNM/PAM, QOI, Radiance HDR, Krita (KRA), OpenRaster (ORA), Apple icons (ICNS), cursors (CUR), JPEG XL, and more DDS textures (uncompressed, half floats, BC4 and BC5). Raw photos: CR3, CRW, NRW, RAF, PEF, SRW, SR2, SRF, RWL, 3FR, IIQ, MRW, ERF, KDC, DCR, MEF. Raw photos need the decoder that comes with Windows 11; JPEG XL — the free “JPEG XL Image Extension” from the Microsoft Store.
 - **Progressive JPEGs open faster**: Windows decodes this kind, common on the web, slowly; Teka now uses another decoder for them.
 - **Icons show their largest picture**, not the first one; some ICO files that did not open now do.
-- **Commands for other programs** (off by default: *Settings → System → Other programs and assistants*). Scripts, AutoHotkey or Stream Deck can ask Teka what is open and selected, open a folder and select files; the answer is JSON:
+- **Commands for other programs** (off by default: *Settings → Advanced → Other programs and assistants*). Scripts, AutoHotkey or Stream Deck can ask Teka what is open and selected, open a folder and select files; the answer is JSON:
   - `Teka.exe --state` — the panes, their tabs and the selected files of every window;
   - `Teka.exe --open <path> [--pane=left|right|active|other] [--new-tab]` — open a folder; a file is shown in its folder, not run;
   - `Teka.exe --select <path> <path> …` — select files of one folder.
@@ -173,7 +191,7 @@ English release notes. The release description on GitHub is taken from the “Wh
 ### What's new in 0.49.1
 - **Smaller download**: Teka.exe is about 2.4 MB smaller (full link-time optimisation).
 - **Network folders open faster**: Teka reads them in larger batches, with fewer round trips to the server (a folder with 20,000 files: 0.42 → 0.25 s on a local share).
-- **Background photos in a custom theme**: Settings → Themes and accent → Custom → “Panel background photos”: one photo across both file panels, or a different photo for the left and the right panel. “Photo visibility” sets how much of the photo shows through the theme colour, so file names stay readable. Saved and exported themes keep their photos.
+- **Background photos in a custom theme**: Settings → Interface → Themes and accent → Custom → “Panel background photos”: one photo across both file panels, or a different photo for the left and the right panel. “Photo visibility” sets how much of the photo shows through the theme colour, so file names stay readable. Saved and exported themes keep their photos.
 - **Word and Excel documents in the viewer no longer open blurry and shrunk** with interface scale above 100 %: the Office preview that runs inside Teka changed the window scaling mode and did not restore it, so the next viewer window was stretched (large blurry text, the document in a quarter of the window). Teka now restores it after every call to the preview and on every frame.
 - **Word documents in a wide viewer window keep their page layout**: Windows shows them without pages, so in a maximised window headings spread to the middle of the screen while tables stayed narrow on the left. Teka now shows a Word document as a page-wide column in the middle of the window.
 
@@ -222,7 +240,7 @@ English release notes. The release description on GitHub is taken from the “Wh
 - **Click an icon in the Details table** (optional, Settings → File list → Display): a folder expands in place, a file opens, a folder inside an archive or search results opens. A click on the name or the rest of the row only selects, as before; Ctrl/Shift+click keeps the usual selection. Off by default.
 
 ### What's new in 0.46.31
-- **Ask before copying or moving** (Settings → File operations → Deletion and archives): don't ask (default), ask before moving, or ask before copying and moving. The question — “Move 3 objects → «dst»?” — comes before the job is queued, from buttons, menus, Ctrl+V and drag and drop alike; Enter is Yes, Esc is No. Unpacking from an archive and transfers to a server don't ask.
+- **Ask before copying or moving** (Settings → File operations → Deleting and archives): don't ask (default), ask before moving, or ask before copying and moving. The question — “Move 3 objects → «dst»?” — comes before the job is queued, from buttons, menus, Ctrl+V and drag and drop alike; Enter is Yes, Esc is No. Unpacking from an archive and transfers to a server don't ask.
 - The “Name” column header lines up with the file icons instead of touching the pane edge.
 
 ### What's new in 0.46.30
@@ -272,8 +290,8 @@ English release notes. The release description on GitHub is taken from the “Wh
 - **The window no longer shrinks after every restart.** With an interface scale other than 100 %, the size was stored in interface units, so after an update or restart the window got smaller (by 5 % at 105 %).
 
 ### What's new in 0.46.16
-- **Copy progress window.** Copying and moving now show in a separate window by default: from and to, a progress bar, files and bytes done, current and average speed, time left, a speed graph for the last minute, the files being copied and the queued jobs; Pause, Cancel and Hide buttons. A hidden window leaves a small filling ring on the toolbar (a copy or move icon inside; while paused the ring turns yellow and pulses, and when a “file already exists” answer is needed it shows a file-with-question-mark icon and the Teka taskbar button flashes): clicking it opens the window again, hovering shows the percentage, speed and time left, right-click offers Pause, Cancel and Open the copy window (this also works when progress on the toolbar is chosen). Showing progress only on the toolbar can be chosen in Settings → Copying → Copy progress.
-- **Faster copying.** Between SSDs and network folders Teka copies several files at once (4 by default) — noticeably faster for many small files, especially over a network; on HDDs and flash drives still one at a time. Large files (256 MB and more) are copied without the Windows cache: they don't push everything else out of memory and copy more evenly. Both options are in Settings → Copying → Speed.
+- **Copy progress window.** Copying and moving now show in a separate window by default: from and to, a progress bar, files and bytes done, current and average speed, time left, a speed graph for the last minute, the files being copied and the queued jobs; Pause, Cancel and Hide buttons. A hidden window leaves a small filling ring on the toolbar (a copy or move icon inside; while paused the ring turns yellow and pulses, and when a “file already exists” answer is needed it shows a file-with-question-mark icon and the Teka taskbar button flashes): clicking it opens the window again, hovering shows the percentage, speed and time left, right-click offers Pause, Cancel and Open the copy window (this also works when progress on the toolbar is chosen). Showing progress only on the toolbar can be chosen in Settings → File operations → Copying → Copy progress.
+- **Faster copying.** Between SSDs and network folders Teka copies several files at once (4 by default) — noticeably faster for many small files, especially over a network; on HDDs and flash drives still one at a time. Large files (256 MB and more) are copied without the Windows cache: they don't push everything else out of memory and copy more evenly. Both options are in Settings → File operations → Copying → Speed.
 - **Copying no longer hides errors.** If a file can't be copied (in use by another program, access denied, out of space, network drive or flash drive gone), copying stops and asks: Retry, Skip, Skip all like this (same cause), Cancel all. After Retry, files of other threads that failed for the same reason are retried automatically. Before starting, Teka checks free space and warns right away if the files may not fit (Check again / Copy anyway). If anything was skipped, a “Not everything was copied” window lists the files and causes, with Retry skipped and Copy the list.
 - **Teka no longer loads the CPU while idle.** The path bar with a grey “trail” (folders from the Forward history) asked to scroll itself every frame to a place it could not reach, so the window repainted endlessly (≈ 70 % of a core, growing memory). Found thanks to the endless-frames log from 0.46.13.
 
@@ -387,7 +405,7 @@ English release notes. The release description on GitHub is taken from the “Wh
 ### What's new in 0.44.18
 - **File Explorer opened on purpose stays File Explorer.** When Teka replaces File Explorer and you open an Explorer window yourself, folders in it open in the same window. To go to Teka, right-click → “Open in Teka”. Folders on the desktop and from other programs open in Teka as before.
 - **Right-click in the path bar.** Right-clicking a folder or an archive in the path opens the same menu as in the list: Windows items (open with, copy, delete, rename, properties) and Teka's. Parts inside an archive or on a server have “Open in new tab” and “Open in the other pane”.
-- **Archives from the desktop and other programs.** Teka can be chosen as the program for ZIP, 7z, RAR and others: Settings → Startup and navigation → System → “Open archives in Teka…” opens the Windows default apps page (only you can make the choice there). The archive opens in a tab.
+- **Archives from the desktop and other programs.** Teka can be chosen as the program for ZIP, 7z, RAR and others: Settings → System → Windows and background mode → “Open archives in Teka…” opens the Windows default apps page (only you can make the choice there). The archive opens in a tab.
 - **“Show in folder” with an archive open.** If Teka started with an archive or This PC in the first pane, “Show in folder” from other programs could open File Explorer. Fixed.
 
 ### What's new in 0.44.17
@@ -464,7 +482,7 @@ English release notes. The release description on GitHub is taken from the “Wh
 - **Documents without a white flash.** Markdown, PDF and other documents in the built-in viewer no longer show a white rectangle while the Windows preview handler prepares the content: the background is in the theme colour right away.
 - **.cmd/.bat scripts run.** Double-click (Enter) on .cmd, .bat, .reg, .vbs, .wsf runs the file again, as in Windows, instead of showing its text in the viewer; Shift+Enter views it. Cyrillic text in .cmd/.bat shows correctly in the viewer (console code page instead of garbled text).
 - **Autostart stays with the installed Teka.** Another copy of Teka (portable, on a USB drive) with autostart on in its own settings no longer rewrites the Windows autostart entry to itself — the path is updated only when there is no entry or its program was removed or moved.
-- **Double-click on a document opens the built-in viewer.** Now on by default (also for those who had it off); it can be turned off in Settings → Viewer → Documents.
+- **Double-click on a document opens the built-in viewer.** Now on by default (also for those who had it off); it can be turned off in Settings → Viewer → Photos and documents.
 
 ### What's new in 0.44.2
 - **More compact path bar.** Path parts and the arrows between them take less room, and there is always free space at the right of the bar: a click there opens the path for editing and copying. A long path is no longer cut off at the left where it fits.
@@ -486,7 +504,7 @@ English release notes. The release description on GitHub is taken from the “Wh
 - **Your own backup folder** — e.g. on another drive or in a cloud folder, so backups survive reinstalling Windows. Automatic backups go there too.
 
 ### What's new in 0.43
-- **Automatic settings backups.** Once a day at startup and every time before an update, Teka saves a copy of its settings (tabs, folder formats, labels, collections, filters, custom buttons and toolbars). It keeps the chosen number of the latest automatic backups (10 by default) and sends older ones to the Recycle Bin; manual backups are never removed. Settings → Interface → Reset and backup.
+- **Automatic settings backups.** Once a day at startup and every time before an update, Teka saves a copy of its settings (tabs, folder formats, labels, collections, filters, custom buttons and toolbars). It keeps the chosen number of the latest automatic backups (10 by default) and sends older ones to the Recycle Bin; manual backups are never removed. Settings → System → Reset and backup.
 - **“Save as…”** saves a settings backup anywhere (a USB stick, a cloud folder — to move Teka to another PC); **“Browse…”** picks a backup file to restore instead of typing its path.
 - The backup folder is now called “Backups” in every language (the old Ukrainian-named folder is renamed automatically), so backups are no longer “lost” after switching the interface language.
 - If the settings file is damaged, Teka keeps it as “teka-broken-….json” instead of silently overwriting it with defaults.
@@ -496,13 +514,13 @@ English release notes. The release description on GitHub is taken from the “Wh
 - README: animations of the two panes, search and the photo viewer.
 
 ### What's new in 0.42
-- **The interface in six languages:** English, Ukrainian, Polish, German, Spanish and French. Settings → Colors and fonts → Interface scale → Interface language: “Same as Windows” (the default, also after installation: the Windows display language if Teka has it, English otherwise) or any of the six. It switches right after “Apply”, without a restart. Menus, buttons, tooltips, dialogs, settings, status messages, columns, groups and size units are translated, with proper plural forms; English uses a decimal point, the other languages a decimal comma. Drive names, known folders and the Windows items of the context menu keep the language of Windows itself.
+- **The interface in six languages:** English, Ukrainian, Polish, German, Spanish and French. Settings → Interface → Language and scale: “Same as Windows” (the default, also after installation: the Windows display language if Teka has it, English otherwise) or any of the six. It switches right after “Apply”, without a restart. Menus, buttons, tooltips, dialogs, settings, status messages, columns, groups and size units are translated, with proper plural forms; English uses a decimal point, the other languages a decimal comma. Drive names, known folders and the Windows items of the context menu keep the language of Windows itself.
 - Settings that remember menu items by name (hidden and reordered items, icons) are kept when the language changes.
 - **Built-in menu items on custom toolbars.** The custom toolbar editor (Settings → Toolbars → Custom toolbars and menus) has a “+ Menu item ▾” button: any item of the File, Edit, Servers, Tools and Settings menus (including submenus) can be put on your own toolbar or menu. Clicking it does the same as the menu item, even if the item is hidden in the menu.
 - **Tabs survive a Windows restart.** Tabs of both panes are saved right after a change (at most once a second), not only when the window closes, and pending changes are written when Windows shuts down or restarts.
 - **Folders and files from other programs open in the running Teka.** If the folder is already open in a tab, Teka switches to that tab instead of opening a new one and selects the file (re-reading the folder if the file is new). Otherwise a new tab opens in the active pane of the same window.
 - **“Show in folder” from browsers and other programs** (when Teka replaces Explorer): Windows finds the Teka tab with that folder and asks it to select the file. Another file manager that also intercepts “Show in folder” may take these requests instead.
-- **Explorer replacement modes and a separate Win+E option** (Settings → Launching and navigation → System): “Don't replace File Explorer”, “Replace for all folders and drives”, “Replace for all but the following folders” (listed folders and their subfolders open in File Explorer). Win+E is a separate checkbox; while Teka is running, Win+E always opens it, even where Windows 11 ignores the registry setting. Special Windows folders (Recycle Bin, Control Panel, Network) always open in File Explorer.
+- **Explorer replacement modes and a separate Win+E option** (Settings → System → Windows and background mode): “Don't replace File Explorer”, “Replace for all folders and drives”, “Replace for all but the following folders” (listed folders and their subfolders open in File Explorer). Win+E is a separate checkbox; while Teka is running, Win+E always opens it, even where Windows 11 ignores the registry setting. Special Windows folders (Recycle Bin, Control Panel, Network) always open in File Explorer.
 - Fixed: with Explorer replacement on, double-clicking a **drive** opened the program's current folder instead of the drive root; “Show in folder” for a folder not open in any tab opened the folder but did not select the file.
 - The split between the two panes is remembered between launches (separately for side-by-side and one-above-the-other).
 - **Column resizing works as expected:** a column edge changes only that column, and the columns to its right move with it (before, Name took all free space, so the Size edge shrank Name and the Name edge resized the next column). Until you resize it, Name fills the free space; after any column is resized it keeps its width. Double-clicking the Name edge fits the longest name.

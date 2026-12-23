@@ -339,6 +339,9 @@ pub struct DupWin {
     ask: Option<Vec<PathBuf>>,
 }
 
+/// The width of the window: the same before and after a search, so that it does not jump.
+const WIDTH: f32 = 720.0;
+
 impl DupWin {
     pub fn new(root: PathBuf, hidden: bool) -> Self {
         DupWin {
@@ -444,40 +447,59 @@ impl DupWin {
         let mut err: Option<String> = None;
         egui::Window::new(crate::i18n::t("Пошук дублікатів")).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             crate::app::dialog_style(ui);
-            ui.set_width(980.0);
-            ui.horizontal(|ui| {
+            // the conditions one under another: in one row they made the window 980 points wide and 260 high
+            ui.set_width(WIDTH);
+            let mut find = false;
+            egui::Grid::new("dup-conditions").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                 ui.label(crate::i18n::t("Де шукати:"));
-                ui.add(TextEdit::singleline(&mut self.root).desired_width(560.0));
-                ui.checkbox(&mut self.opts.recursive, crate::i18n::t("У підтеках"));
-                ui.checkbox(&mut self.opts.hidden, crate::i18n::t("Приховані"));
-                ui.checkbox(&mut self.opts.archives, crate::i18n::t("В архівах")).on_hover_text(crate::i18n::t("Файли всередині ZIP, 7z, RAR… теж порівнюються (їх не можна видалити звідси — лише показати)"));
-            });
-            ui.horizontal(|ui| {
+                let w = WIDTH - (ui.cursor().left() - ui.max_rect().left());
+                let r = crate::settings::look::path_field(ui, &mut self.root, w, "", true);
+                find |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                ui.end_row();
+                ui.label("");
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 16.0;
+                    ui.checkbox(&mut self.opts.recursive, crate::i18n::t("У підтеках"));
+                    ui.checkbox(&mut self.opts.hidden, crate::i18n::t("Приховані"));
+                    ui.checkbox(&mut self.opts.archives, crate::i18n::t("В архівах")).on_hover_text(crate::i18n::t("Файли всередині ZIP, 7z, RAR… теж порівнюються (їх не можна видалити звідси — лише показати)"));
+                });
+                ui.end_row();
                 ui.label(crate::i18n::t("Однакові за:"));
-                ui.radio_value(&mut self.opts.method, Method::Content, crate::i18n::t("вмістом")).on_hover_text(crate::i18n::t("Найточніше: розмір, потім хеш вмісту"));
-                ui.radio_value(&mut self.opts.method, Method::NameSize, crate::i18n::t("назвою й розміром"));
-                ui.radio_value(&mut self.opts.method, Method::Name, crate::i18n::t("назвою"));
-                if self.opts.method == Method::Content {
-                    let cur = PRECISIONS.iter().find(|p| p.0 == self.opts.precision_mb).map_or(crate::i18n::t("увесь файл"), |p| crate::i18n::t(p.1));
-                    egui::ComboBox::from_id_salt("dup-prec").selected_text(cur).show_ui(ui, |ui| {
-                        for (v, n) in PRECISIONS {
-                            ui.selectable_value(&mut self.opts.precision_mb, v, crate::i18n::t(n));
-                        }
-                    })
-                    .response
-                    .on_hover_text(crate::i18n::t("Точність: MD5 усього файлу або лише початку (швидше для великих відео й образів, але менш точно). Хеші запам'ятовуються — повторний пошук швидший."));
-                }
-                ui.separator();
-                ui.label(crate::i18n::t("Не менше"));
-                ui.add(TextEdit::singleline(&mut self.min_kb).desired_width(50.0));
-                ui.label(crate::i18n::t("КБ"));
-                ui.separator();
-                if ui.add_enabled(!busy, crate::menuicons::gbutton(ui, crate::i18n::t("🔍 Шукати"))).clicked() {
-                    if let Err(e) = self.start(ctx) {
-                        err = Some(e);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 16.0;
+                    ui.radio_value(&mut self.opts.method, Method::Content, crate::i18n::t("вмістом")).on_hover_text(crate::i18n::t("Найточніше: розмір, потім хеш вмісту"));
+                    ui.radio_value(&mut self.opts.method, Method::NameSize, crate::i18n::t("назвою й розміром"));
+                    ui.radio_value(&mut self.opts.method, Method::Name, crate::i18n::t("назвою"));
+                    if self.opts.method == Method::Content {
+                        let cur = PRECISIONS.iter().find(|p| p.0 == self.opts.precision_mb).map_or(crate::i18n::t("увесь файл"), |p| crate::i18n::t(p.1));
+                        egui::ComboBox::from_id_salt("dup-prec").selected_text(cur).show_ui(ui, |ui| {
+                            for (v, n) in PRECISIONS {
+                                ui.selectable_value(&mut self.opts.precision_mb, v, crate::i18n::t(n));
+                            }
+                        })
+                        .response
+                        .on_hover_text(crate::i18n::t("Точність: MD5 усього файлу або лише початку (швидше для великих відео й образів, але менш точно). Хеші запам'ятовуються — повторний пошук швидший."));
                     }
-                }
+                });
+                ui.end_row();
+                ui.label(crate::i18n::t("Не менше"));
+                ui.horizontal(|ui| {
+                    ui.add(TextEdit::singleline(&mut self.min_kb).desired_width(60.0));
+                    ui.label(crate::i18n::t("КБ"));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let (fill, color) = crate::theme::main_colors();
+                        let b = crate::menuicons::gbutton_c(ui, crate::i18n::t("🔍 Шукати"), Some(color));
+                        let b = b.fill(fill).min_size(egui::vec2(120.0, 28.0));
+                        find |= ui.add_enabled(!busy, b).clicked();
+                    });
+                });
+                ui.end_row();
             });
+            if find && !busy {
+                if let Err(e) = self.start(ctx) {
+                    err = Some(e);
+                }
+            }
             ui.separator();
             if let Some(j) = &self.job {
                 ui.horizontal(|ui| {
@@ -500,7 +522,7 @@ impl DupWin {
                 ui.weak(crate::i18n::t("Виберіть умови й натисніть «Шукати»."));
                 ui.add_space(8.0);
             } else {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(crate::i18n::t("Позначити все, крім:"));
                     if ui.button(crate::i18n::t("найстарішого")).clicked() {
                         self.auto_mark(Keep::Oldest);
@@ -523,6 +545,9 @@ impl DupWin {
             }
             ui.separator();
             let (marked, msize, all_in_group) = self.marked();
+            if all_in_group {
+                crate::menuicons::glabel(ui, crate::i18n::t("⚠ у якійсь групі позначено всі файли"), Some(crate::theme::pal().status), |t| RichText::new(t));
+            }
             ui.horizontal(|ui| {
                 if self.scanned {
                     let wasted: u64 = self.groups.iter().map(Group::wasted).sum();
@@ -541,9 +566,6 @@ impl DupWin {
                     } else {
                         let txt = crate::tr!("🗑 Позначені в Кошик ({}, {})", marked.len(), fmt_size(msize));
                         let r = ui.add_enabled(!marked.is_empty() && !all_in_group && !busy, crate::menuicons::gbutton(ui, &txt));
-                        if all_in_group {
-                            crate::menuicons::glabel(ui, crate::i18n::t("⚠ у якійсь групі позначено всі файли"), Some(crate::theme::pal().status), |t| RichText::new(t));
-                        }
                         if r.clicked() {
                             if self.confirm {
                                 self.ask = Some(marked);
@@ -588,15 +610,17 @@ impl DupWin {
         }
         let mut reveal = None;
         let root = self.opts.root.clone();
+        // all the rest of the window takes about 370 points
+        let high = (ui.ctx().content_rect().height() - 370.0).clamp(120.0, 400.0);
         TableBuilder::new(ui)
             .striped(false)
             .resizable(true)
             .auto_shrink([false; 2])
-            .max_scroll_height(400.0)
-            .min_scrolled_height(400.0)
+            .max_scroll_height(high)
+            .min_scrolled_height(high)
             .cell_layout(Layout::left_to_right(Align::Center))
             .column(Column::initial(30.0))
-            .column(Column::initial(560.0).at_least(200.0).clip(true))
+            .column(Column::initial(WIDTH - 30.0 - 90.0 - 170.0).at_least(200.0).clip(true))
             .column(Column::initial(90.0))
             .column(Column::remainder().at_least(110.0))
             .header(22.0, |mut h| {

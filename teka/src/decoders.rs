@@ -393,6 +393,8 @@ pub struct ExtDecoder {
     pub program: String,
     pub args: String,
     pub on: bool,
+    /// Which ready set it is (`PRESETS`); empty — a rule of the user.
+    pub id: String,
 }
 
 impl ExtDecoder {
@@ -416,14 +418,107 @@ pub fn ext_for(p: &Path) -> Option<ExtDecoder> {
     EXT_DEC.read().unwrap().iter().find(|d| d.matches(p)).cloned()
 }
 
-/// Ready examples for the settings.
-pub fn presets() -> Vec<ExtDecoder> {
-    let mk = |e: &str, p: &str, a: &str| ExtDecoder { exts: e.into(), program: p.into(), args: a.into(), on: true };
-    vec![
-        mk("heic, avif, jxl, exr, hdr, xcf, kra", "magick", r#""{in}[0]" -thumbnail {size}x{size} "{out}""#),
-        mk("mp4, mkv, avi, mov, webm", "ffmpeg", r#"-v error -y -ss 3 -i "{in}" -frames:v 1 -vf "scale='min({size},iw)':-2" "{out}""#),
-        mk("blend, ai, eps", "inkscape", r#""{in}" --export-type=png --export-width={size} --export-filename="{out}""#),
-    ]
+/// A ready set: one check box in the settings. The program is looked for by Teka.
+pub struct Preset {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub exts: &'static str,
+    /// The name of the program and its file.
+    pub tool: &'static str,
+    exe: &'static str,
+    /// Folders in Program Files it is installed into (the beginning of the name).
+    dirs: &'static [(&'static str, &'static str)],
+    pub site: &'static str,
+    args: &'static str,
+}
+
+const VIDEO: &str = "mp4, m4v, mkv, avi, mov, webm, wmv, flv, mpg, mpeg, ts, m2ts, 3gp";
+
+pub const PRESETS: [Preset; 3] = [
+    Preset {
+        id: "video",
+        name: "Відео: кадр на мініатюрі й у панелі перегляду",
+        exts: VIDEO,
+        tool: "ffmpeg",
+        exe: "ffmpeg.exe",
+        dirs: &[("ffmpeg", "bin")],
+        site: "https://ffmpeg.org/download.html",
+        args: r#"-v error -y -ss 3 -i "{in}" -frames:v 1 -vf "scale='min({size},iw)':-2" "{out}""#,
+    },
+    Preset {
+        id: "images",
+        name: "Рідкісні зображення: GIMP (XCF), OpenEXR, JPEG 2000 та інші",
+        exts: "xcf, exr, jp2, j2k, jpf, dpx, sgi, fits",
+        tool: "ImageMagick",
+        exe: "magick.exe",
+        dirs: &[("ImageMagick", "")],
+        site: "https://imagemagick.org/script/download.php#windows",
+        args: r#""{in}[0]" -thumbnail {size}x{size} "{out}""#,
+    },
+    Preset {
+        id: "vector",
+        name: "Векторні рисунки: Illustrator (AI), CorelDRAW (CDR)",
+        exts: "ai, cdr",
+        tool: "Inkscape",
+        exe: "inkscape.exe",
+        dirs: &[("Inkscape", "bin")],
+        site: "https://inkscape.org/release/",
+        args: r#""{in}" --export-type=png --export-width={size} --export-filename="{out}""#,
+    },
+];
+
+impl Preset {
+    pub fn rule(&self, program: &Path) -> ExtDecoder {
+        ExtDecoder { exts: self.exts.into(), program: program.to_string_lossy().into_owned(), args: self.args.into(), on: true, id: self.id.into() }
+    }
+
+    /// The program on this PC: the folders of PATH, the registry of installed programs, Program Files.
+    fn find(&self) -> Option<std::path::PathBuf> {
+        // only folders with a drive letter: a relative one would mean “where Teka stands now”, and `\\server` waits long
+        let local = |d: &Path| d.to_string_lossy().as_bytes().get(1) == Some(&b':');
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let mut places: Vec<std::path::PathBuf> = std::env::split_paths(&path).filter(|d| local(d)).map(|d| d.join(self.exe)).collect();
+        places.extend(crate::system::app_path(self.exe));
+        for root in ["ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(std::env::var_os) {
+            for e in std::fs::read_dir(root).into_iter().flatten().flatten() {
+                let name = e.file_name().to_string_lossy().to_lowercase();
+                for (_, bin) in self.dirs.iter().filter(|(d, _)| name.starts_with(&d.to_lowercase())) {
+                    places.push(e.path().join(bin).join(self.exe));
+                }
+            }
+        }
+        // (a program of the Store or of winget is a link: `is_file` may say no)
+        places.into_iter().find(|p| std::fs::symlink_metadata(p).is_ok_and(|m| !m.is_dir()))
+    }
+}
+
+/// Where the programs of the ready sets are; None — still being looked for (in the background: PATH may be long).
+pub fn found() -> Option<Vec<Option<std::path::PathBuf>>> {
+    #[derive(Default)]
+    struct Search {
+        done: Option<Vec<Option<std::path::PathBuf>>>,
+        busy: bool,
+        asked: Option<std::time::Instant>,
+    }
+    static SEARCH: std::sync::Mutex<Search> = std::sync::Mutex::new(Search { done: None, busy: false, asked: None });
+    let mut s = SEARCH.lock().unwrap();
+    // the page was away for a while: the user may have installed the program meanwhile
+    let again = s.asked.is_none_or(|t| t.elapsed().as_secs() >= 3);
+    s.asked = Some(std::time::Instant::now());
+    if again && !s.busy {
+        s.busy = true;
+        std::thread::spawn(|| {
+            let v = PRESETS.iter().map(Preset::find).collect();
+            let mut s = SEARCH.lock().unwrap();
+            (s.done, s.busy) = (Some(v), false);
+        });
+    }
+    s.done.clone()
+}
+
+/// A film: it has a frame as its thumbnail, but it is opened by a player and not by the viewer of photos.
+pub fn is_video(p: &Path) -> bool {
+    p.extension().is_some_and(|e| VIDEO.split(", ").any(|v| e.eq_ignore_ascii_case(v)))
 }
 
 fn tmp_dir() -> std::path::PathBuf {
@@ -570,7 +665,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("знімок.xyz");
         std::fs::write(&f, PNG).unwrap();
-        let d = ExtDecoder { exts: "xyz, qqq".into(), program: "cmd".into(), args: r#"/c copy /y "{in}" "{out}" >nul"#.into(), on: true };
+        let d = ExtDecoder { exts: "xyz, qqq".into(), program: "cmd".into(), args: r#"/c copy /y "{in}" "{out}" >nul"#.into(), on: true, ..Default::default() };
         assert!(d.matches(&f) && !d.matches(Path::new("a.png")));
         set_ext(&[d.clone()]);
         assert!(ext_for(&f).is_some() && ext_for(Path::new("a.psd")).is_none());

@@ -421,7 +421,9 @@ mod tests {
                 }
                 let text = std::fs::read_to_string(&p).unwrap();
                 let text = text.split("#[cfg(test)]").next().unwrap_or("");
-                for k in wrapped(text) {
+                // raw strings too: two paths stayed Ukrainian in every language until 0.55
+                let raw = text.split("i18n::t(r\"").skip(1).filter_map(|s| s.split('"').next()).map(String::from);
+                for k in wrapped(text).into_iter().chain(raw) {
                     if !en.contains_key(&k) {
                         missing.push(format!("{}: {k}", p.file_name().unwrap().to_string_lossy()));
                     }

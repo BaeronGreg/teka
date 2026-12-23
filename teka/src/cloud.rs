@@ -4,7 +4,7 @@
 //!
 //! Signing in is OAuth 2.0 with PKCE in the user's browser: Teka opens the service's sign-in page and waits for the
 //! redirect to `http://localhost:53682/` (our own small receiver). The user sets the client IDs in the settings
-//! (“Settings → Startup and navigation → Cloud storage”): for that an application is registered in Google Cloud,
+//! (“Settings → Advanced → Cloud storage”): for that an application is registered in Google Cloud,
 //! Microsoft Entra and Dropbox. Only Google needs a client secret (for “desktop” applications it is not secret). The
 //! refresh token is stored encrypted with DPAPI in `teka-cloud.dat` next to the exe (only for this Windows user);
 //! the access token — only in memory.
@@ -128,7 +128,7 @@ fn client(k: Kind) -> Result<(String, String), String> {
         if mock().is_some() {
             return Ok(("teka-test".into(), String::new()));
         }
-        return Err(crate::tr!("{}: не задано ідентифікатор клієнта — «Налаштування → Запуск і навігація → Хмарні сховища»", k.name()));
+        return Err(crate::tr!("{}: не задано ідентифікатор клієнта — «Налаштування → Додатково → Хмарні сховища»", k.name()));
     }
     Ok((id.trim().to_string(), secret.trim().to_string()))
 }

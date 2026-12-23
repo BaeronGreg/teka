@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::mpsc::{channel, sync_channel, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ColorImage, TextureHandle, Ui};
@@ -22,10 +22,23 @@ enum Pic {
     /// Not read yet, or let go to spare memory: then its size is known.
     Waiting(Option<(u32, u32)>),
     Loading(Receiver<Option<(ColorImage, (u32, u32))>>, Option<(u32, u32)>),
-    /// The texture, the size in the file and when it was last in view.
-    Ready(TextureHandle, (u32, u32), Instant),
+    /// The texture, the size in the file, when it was last in view, and whether it moves.
+    Ready(TextureHandle, (u32, u32), Instant, Motion),
     Missing,
 }
+
+/// A GIF. Its frames come from a thread one by one, two of them wait at most: a long film would not fit into the memory.
+enum Motion {
+    Still,
+    /// It may move: nobody has looked yet, or it was out of view and has been stopped.
+    Rests,
+    /// The frames to come and when the next one is due.
+    Plays(Receiver<(ColorImage, u32)>, Instant),
+}
+
+/// Films moving at the same time. One frame of a bigger one takes too long to be put on the screen.
+const FILMS: usize = 8;
+const FILM_PIXELS: u32 = 4_000_000;
 
 /// Pictures read at the same time, and what their textures may take: a page may name hundreds of them.
 const AT_ONCE: usize = 3;
@@ -138,6 +151,8 @@ impl Pics {
             self.map.insert(key.clone(), if path.is_some() { Pic::Waiting(None) } else { Pic::Missing });
         }
         let busy = self.map.values().filter(|p| matches!(p, Pic::Loading(..))).count();
+        let films = self.map.values().filter(|p| matches!(p, Pic::Ready(_, _, _, Motion::Plays(..)))).count();
+        let film = path.clone().filter(|p| crate::imaging::is_gif(p));
         let room = ui.available_width();
         let fit = |(w, h): (u32, u32)| {
             let w1 = p.width.unwrap_or(w as f32).min(w as f32).min(room).max(1.0);
@@ -146,7 +161,7 @@ impl Pics {
         let Some(pic) = self.map.get_mut(&key) else { return };
         let size = match pic {
             Pic::Waiting(s) | Pic::Loading(_, s) => s.map_or(egui::vec2(1.0, 120.0), fit),
-            Pic::Ready(_, s, _) => fit(*s),
+            Pic::Ready(_, s, ..) => fit(*s),
             Pic::Missing => egui::vec2(1.0, 20.0),
         };
         let view = ui.clip_rect();
@@ -159,7 +174,7 @@ impl Pics {
             match rx.try_recv() {
                 Ok(Some((img, orig))) => {
                     let new = *known != Some(orig);
-                    *pic = Pic::Ready(ui.ctx().load_texture("md-picture", img, egui::TextureOptions::LINEAR), orig, Instant::now());
+                    *pic = Pic::Ready(ui.ctx().load_texture("md-picture", img, egui::TextureOptions::LINEAR), orig, Instant::now(), if film.is_some() { Motion::Rests } else { Motion::Still });
                     if new {
                         // the heights below were measured without the picture
                         self.blocks.clear();
@@ -170,9 +185,13 @@ impl Pics {
             }
         }
         match pic {
-            Pic::Ready(tex, orig, seen) => {
+            Pic::Ready(tex, orig, seen, motion) => {
                 if near(0.0) {
                     *seen = Instant::now();
+                    if let (Motion::Rests, true, Some(f)) = (&*motion, films < FILMS, film) {
+                        *motion = play(f).map_or(Motion::Still, |rx| Motion::Plays(rx, Instant::now()));
+                    }
+                    move_on(ui.ctx(), tex, motion);
                 }
                 let size = fit(*orig);
                 let r = ui.add(egui::Image::new((tex.id(), size)).fit_to_exact_size(size).alt_text(&p.alt));
@@ -198,8 +217,16 @@ impl Pics {
 
     /// Lets go of the pictures seen longest ago when all together take too much.
     fn spare(&mut self) {
+        // a film out of view is stopped: its thread ends when nobody takes the frames
+        for p in self.map.values_mut() {
+            if let Pic::Ready(_, _, seen, m @ Motion::Plays(..)) = p {
+                if seen.elapsed() > Duration::from_secs(2) {
+                    *m = Motion::Rests;
+                }
+            }
+        }
         let mut all: Vec<(Instant, String, usize)> = self.map.iter().filter_map(|(k, p)| match p {
-            Pic::Ready(t, _, seen) => Some((*seen, k.clone(), t.byte_size())),
+            Pic::Ready(t, _, seen, _) => Some((*seen, k.clone(), t.byte_size())),
             _ => None,
         }).collect();
         let mut sum: usize = all.iter().map(|a| a.2).sum();
@@ -212,13 +239,51 @@ impl Pics {
                 break;
             }
             if let Some(p) = self.map.get_mut(&k) {
-                if let Pic::Ready(_, size, _) = p {
+                if let Pic::Ready(_, size, ..) = p {
                     *p = Pic::Waiting(Some(*size));
                     sum -= bytes;
                 }
             }
         }
     }
+}
+
+/// The next frame when its time has come.
+fn move_on(ctx: &egui::Context, tex: &mut TextureHandle, motion: &mut Motion) {
+    let Motion::Plays(rx, due) = motion else { return };
+    let now = Instant::now();
+    if now >= *due {
+        match rx.try_recv() {
+            Ok((img, delay)) => {
+                tex.set(img, egui::TextureOptions::LINEAR);
+                // counted from the time it was due, or a film would go slower than it should; after a pause — from now
+                let from = if now - *due > Duration::from_millis(200) { now } else { *due };
+                *due = from + Duration::from_millis(delay as u64);
+            }
+            Err(TryRecvError::Empty) => *due = now + Duration::from_millis(10),
+            Err(TryRecvError::Disconnected) => {
+                *motion = Motion::Still;
+                return;
+            }
+        }
+    }
+    ctx.request_repaint_after(due.saturating_duration_since(now));
+}
+
+/// The frames of a GIF, again and again, until the receiver is dropped. A still one ends at once.
+fn play(path: PathBuf) -> Option<Receiver<(ColorImage, u32)>> {
+    let (tx, rx) = sync_channel(2);
+    let run = std::thread::Builder::new().name("md-film".into()).spawn(move || {
+        crate::win::com_init();
+        if !std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE) {
+            return;
+        }
+        let Ok(data) = std::fs::read(&path) else { return };
+        crate::imaging::gif_frames(&data, true, |px, (w, h), delay| {
+            w * h <= FILM_PIXELS && tx.send((ColorImage::from_rgba_unmultiplied([w as usize, h as usize], px), delay)).is_ok()
+        });
+    });
+    run.ok().map(|_| rx)
 }
 
 /// None — Windows gives no more threads.
@@ -490,6 +555,56 @@ mod tests {
         // code, comparisons and unfinished things stay as they are
         for s in ["`![a](b.png) <b>`", "a < b і c > d", "Vec<u8>", "![немає кінця", "<b", "[текст](a.md)"] {
             assert_eq!(split(s), (s.to_string(), vec![]), "{s}");
+        }
+    }
+
+    /// Two frames of 4×2: the second paints only a part, and the film begins anew with an empty canvas.
+    #[test]
+    fn film_goes_round() {
+        crate::win::com_init();
+        let mut g: Vec<u8> = b"GIF89a\x04\0\x02\0\x80\0\0\xff\0\0\0\0\xff".to_vec();
+        for (left, w, code) in [(0u8, 4u8, 0u8), (2, 2, 1)] {
+            g.extend([0x21, 0xF9, 4, 4, 5, 0, 0, 0, 0x2C, left, 0, 0, 0, w, 0, 2, 0, 0, 2]);
+            // LZW by hand: clear before every two points, so all codes stay 3 bits wide
+            let (mut bits, mut n, mut data) = (0u32, 0, Vec::new());
+            let mut put = |v: u32, data: &mut Vec<u8>| {
+                bits |= v << n;
+                n += 3;
+                while n >= 8 {
+                    data.push(bits as u8);
+                    bits >>= 8;
+                    n -= 8;
+                }
+            };
+            for _ in 0..w {
+                put(4, &mut data);
+                put(code as u32, &mut data);
+                put(code as u32, &mut data);
+            }
+            put(5, &mut data);
+            put(0, &mut data);
+            put(0, &mut data);
+            g.push(data.len() as u8);
+            g.extend(data);
+            g.push(0);
+        }
+        g.push(0x3B);
+        let mut seen = Vec::new();
+        let n = crate::imaging::gif_frames(&g, true, |px, size, delay| {
+            assert_eq!((size, delay), ((4, 2), 50));
+            seen.push((px[0], px[2], px[12], px[14]));
+            seen.len() < 5
+        });
+        // red, then its right half is blue, then red again
+        assert_eq!(n, Some(2));
+        assert_eq!(seen, [(255, 0, 255, 0), (255, 0, 0, 255), (255, 0, 255, 0), (255, 0, 0, 255), (255, 0, 255, 0)]);
+        // a broken one ends and does not go round for ever
+        for cut in 0..g.len() {
+            let mut k = 0;
+            crate::imaging::gif_frames(&g[..cut], true, |_, _, _| {
+                k += 1;
+                k < 9
+            });
         }
     }
 }

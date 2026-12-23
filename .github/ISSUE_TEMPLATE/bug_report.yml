@@ -28,7 +28,7 @@ body:
     id: version
     attributes:
       label: Teka version
-      placeholder: "0.54"
+      placeholder: "0.55"
     validations:
       required: true
   - type: input

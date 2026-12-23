@@ -150,7 +150,7 @@ impl App {
             };
             let zip = matches!(t.loc, Loc::Archive(..)) || (has_sel && matches!(t.loc, Loc::Dir(_)));
             // the first 5000 items — not to go through a huge folder every frame
-            let slides = !matches!(t.loc, Loc::ThisPc) && t.view_paths().take(5000).enumerate().any(|(i, e)| i == 4999 || (!e.is_dir && crate::imaging::is_image(&e.path)));
+            let slides = !matches!(t.loc, Loc::ThisPc) && t.view_paths().take(5000).enumerate().any(|(i, e)| i == 4999 || (!e.is_dir && crate::imaging::is_photo(&e.path)));
             (newdir, props, zip, slides)
         };
         let hidden = self.toolbar_hidden.clone();
@@ -575,12 +575,14 @@ impl App {
         let fill = crate::theme::pal().toolbar;
         let a = &mut self.actions;
         let buttons = |ui: &mut Ui, items: &[String], tips: &[String], a: &mut Vec<Action>, vertical: bool| {
+            // (a button without a frame has no room of its own)
+            ui.spacing_mut().item_spacing = if vertical { vec2(8.0, 6.0) } else { vec2(14.0, 4.0) };
             for (id, tip) in items.iter().zip(tips) {
                 if id == "sep" {
                     ui.separator();
                     continue;
                 }
-                let mut b = Button::new(crate::userbars::label(id)).frame(false);
+                let mut b = crate::userbars::button(ui.ctx(), id).frame(false);
                 if vertical {
                     b = b.min_size(vec2(ui.available_width(), 0.0));
                 }

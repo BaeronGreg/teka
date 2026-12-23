@@ -1225,8 +1225,8 @@ uk: Відкрийте теку призначення в іншій панел�
 pl: Otwórz folder docelowy w drugim panelu
 uk: Невірна адреса: ftp://, sftp://, dav:// або davs://користувач@сервер/тека
 pl: Nieprawidłowy adres: ftp://, sftp://, dav:// lub davs://użytkownik@serwer/folder
-uk: Невідомий псевдонім «{s}» (свої — Налаштування → Запуск і навігація → Псевдоніми тек)
-pl: Nieznany alias „{s}” (własne — Ustawienia → Uruchamianie i nawigacja → Aliasy folderów)
+uk: Невідомий псевдонім «{s}» (свої — Налаштування → Додатково → Псевдоніми тек)
+pl: Nieznany alias „{s}” (własne — Ustawienia → Zaawansowane → Aliasy folderów)
 uk: цей пк
 pl: ten komputer
 uk: Шлях не знайдено: {s}
@@ -1949,8 +1949,8 @@ uk:   Готово
 pl:   Gotowe
 uk: Невідоме хмарне сховище
 pl: Nieznany magazyn w chmurze
-uk: {}: не задано ідентифікатор клієнта — «Налаштування → Запуск і навігація → Хмарні сховища»
-pl: {}: identyfikator klienta nie jest ustawiony — „Ustawienia → Uruchamianie i nawigacja → Magazyn w chmurze”
+uk: {}: не задано ідентифікатор клієнта — «Налаштування → Додатково → Хмарні сховища»
+pl: {}: identyfikator klienta nie jest ustawiony — „Ustawienia → Zaawansowane → Magazyn w chmurze”
 uk: читання відповіді
 pl: odczyt odpowiedzi
 uk: невірна відповідь сервера: {e}
@@ -2773,8 +2773,6 @@ uk: кошик видалення підтвердження архіви zip 7z
 pl: kosz usuwanie potwierdzenie archiwa zip 7z kopiowanie przenoszenie pytaj
 uk: Переглядач
 pl: Przeglądarka
-uk: Зовнішні декодери
-pl: Zewnętrzne dekodery
 uk: декодер плагін формат мініатюри imagemagick ffmpeg inkscape heic відео
 pl: dekoder wtyczka format miniatury imagemagick ffmpeg inkscape heic wideo
 uk: Фото й документи
@@ -2855,10 +2853,10 @@ uk: Компактні
 pl: Kompaktowe
 uk: Звичайні
 pl: Normalne
-uk: Кнопки панелі інструментів — галочка показує кнопку; порядок змінюється перетягуванням за ☰ або кнопками під списком (спершу клацніть пункт):
-pl: Przyciski paska narzędzi — pole wyboru pokazuje przycisk; zmień kolejność, przeciągając ☰ lub przyciskami pod listą (najpierw kliknij element):
-uk: ▶ {l}  (власна)
-pl: ▶ {l}  (własny)
+uk: Галочка показує кнопку на панелі. Порядок змінюється перетягуванням за значок ліворуч або кнопками під списком (спершу клацніть пункт).
+pl: Zaznaczenie pokazuje przycisk na pasku. Kolejność zmienisz, przeciągając za ikonę po lewej lub przyciskami pod listą (najpierw kliknij element).
+uk: {l}  (власна)
+pl: {l}  (własny)
 uk: Типовий порядок
 pl: Domyślna kolejność
 uk: Кнопки, що запускають програми. У аргументах можна писати:
@@ -2869,10 +2867,6 @@ uk: Сценарій: «Програма» з «@» — команди по ря
 pl: Skrypt: „Program” zaczynający się od „@” — jedno polecenie w wierszu: @go ścieżka · @newtab · @pane other · @select *.jpg · @copyto {other} · @moveto · @filter · @run program · @status · @refresh i inne polecenia z „Klawiszy”
 uk: Сценарії Rhai (повноцінна мова) — довідка
 pl: Skrypty Rhai (pełny język) — dokumentacja
-uk: Підпис
-pl: Etykieta
-uk: Програма або @сценарій
-pl: Program lub @skrypt
 uk: Аргументи
 pl: Argumenty
 uk: Клавіша
@@ -2881,44 +2875,32 @@ uk: Панель
 pl: Pasek narzędzi
 uk: Меню
 pl: Menu
-uk: Пр. клік
-pl: Prawy przycisk
 uk: натисніть…
 pl: naciśnij…
 uk: Клік — задати клавішу; правий клік — прибрати
 pl: Kliknij, aby ustawić klawisz; prawy przycisk, aby usunąć
 uk: Показувати на панелі інструментів
 pl: Pokaż na pasku narzędzi
-uk: Показувати в меню «Інструменти»
-pl: Pokaż w menu Narzędzia
 uk: Показувати в контекстному меню (правий клік по файлах, порожньому місцю теки, теках дерева й дисках)
 pl: Pokaż w menu kontekstowym (prawy przycisk na plikach, pustym miejscu w folderze, folderach drzewa i dyskach)
 uk: + Додати кнопку
 pl: + Dodaj przycisk
 uk: Нова кнопка
 pl: Nowy przycisk
-uk: + Приклад: Блокнот
-pl: + Przykład: Notatnik
 uk: Блокнот
 pl: Notatnik
-uk: + Приклад: сценарій
-pl: + Przykład: skrypt
 uk: Програма, що починається з «@», — це список команд «Теки»
 pl: Program zaczynający się od „@” to lista poleceń Teka
 uk: Фото → інша панель
 pl: Zdjęcia → drugi panel
 uk: @select *.jpg; *.jpeg; *.png\n@copyto {other}\n@status Фото скопійовано
 pl: @select *.jpg; *.jpeg; *.png\n@copyto {other}\n@status Skopiowano zdjęcia
-uk: + Приклад: Rhai
-pl: + Przykład: Rhai
 uk: Сценарій мовою Rhai: змінні, цикли, умови, функції
 pl: Skrypt w języku Rhai: zmienne, pętle, warunki, funkcje
 uk: Великі фото → інша панель
 pl: Duże zdjęcia → drugi panel
 uk: #rhai\n// копіює виділені (або всі) фото, більші за 1 МБ\nlet src = selected();\nif src.len() < 2 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"розмір\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Великих фото: ${n}`);
 pl: #rhai\n// kopiuje zaznaczone (lub wszystkie) zdjęcia większe niż 1 MB\nlet src = selected();\nif src.len() < 2 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"size\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Duże zdjęcia: ${n}`);
-uk: + Приклад: PowerShell тут
-pl: + Przykład: PowerShell tutaj
 uk: Глобальна клавіша Ctrl+Alt+E — показати «Теку» з будь-якої програми
 pl: Globalny skrót Ctrl+Alt+E — pokaż Teka z dowolnego programu
 uk: Фоновий режим
@@ -3089,7 +3071,7 @@ uk: Власна тека
 pl: Własny folder
 uk: Кнопка «Додому» 🏠 відкриває
 pl: Przycisk Folder domowy 🏠 otwiera
-uk: D:\Робота
+uk: D:\\Робота
 pl: D:\\Praca
 uk: Під час запуску «Теки»
 pl: Przy uruchomieniu Teka
@@ -3127,11 +3109,9 @@ uk: Фото RAW
 pl: Zdjęcia RAW
 uk: Розширення:
 pl: Rozszerzenia:
-uk: Видалити тип
-pl: Usuń typ
 uk: Програма:
 pl: Program:
-uk: C:\Program Files\…\program.exe (порожньо — як у Windows)
+uk: C:\\Program Files\\…\\program.exe (порожньо — як у Windows)
 pl: C:\\Program Files\\…\\program.exe (puste — jak w Windows)
 uk: Такого файлу немає
 pl: Nie ma takiego pliku
@@ -3169,28 +3149,28 @@ uk: Коли в показаній теці з'явилися нові файл�
 pl: Gdy w pokazywanym folderze pojawiają się nowe pliki (event_data(): dir, files — ścieżki):
 uk: let d = event_data(); print(`Нових файлів: ${d.files.len()}`);
 pl: let d = event_data(); print(`Nowe pliki: ${d.files.len()}`);
-uk: + Приклад: кількість фото
-pl: + Przykład: liczba zdjęć
+uk: Кількість фото
+pl: Liczba zdjęć
 uk: // показати, скільки фото в теці\nlet n = files().filter(|f| [\"jpg\", \"jpeg\", \"png\"].contains(f.ext.to_lower())).len();\nif n > 0 { print(`Фото в теці: ${n}`); }
 pl: // pokaż, ile zdjęć jest w folderze\nlet n = files().filter(|f| [\"jpg\", \"jpeg\", \"png\"].contains(f.ext.to_lower())).len();\nif n > 0 { print(`Zdjęć w folderze: ${n}`); }
-uk: + Приклад: розмір виділеного
-pl: + Przykład: rozmiar zaznaczenia
+uk: Розмір виділеного
+pl: Rozmiar zaznaczenia
 uk: // сумарний розмір виділених файлів\nlet total = 0;\nfor f in selected() { let i = info(f); if type_of(i) == \"map\" && !i.is_dir { total += i.size; } }\nif selected().len() > 1 { print(`Виділено ${selected().len()}: ${total / 1024} КБ`); }
 pl: // łączny rozmiar zaznaczonych plików\nlet total = 0;\nfor f in selected() { let i = info(f); if type_of(i) == \"map\" && !i.is_dir { total += i.size; } }\nif selected().len() > 1 { print(`Zaznaczono ${selected().len()}: ${total / 1024} KB`); }
-uk: + Приклад: сигнал після довгої операції
-pl: + Przykład: sygnał po długiej operacji
+uk: Сигнал після довгої операції
+pl: Sygnał po długiej operacji
 uk: // повідомити про довгі операції й помилки\nlet d = event_data();\nif !d.ok { print(`Помилка: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Завершено за ${d.secs.round()} с: ${d.title}`); }
 pl: // zgłaszaj długie operacje i błędy\nlet d = event_data();\nif !d.ok { print(`Błąd: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Zakończono w ${d.secs.round()} s: ${d.title}`); }
-uk: + Приклад: назва вкладки
-pl: + Przykład: nazwa karty
+uk: Назва вкладки
+pl: Nazwa karty
 uk: // показати, яка вкладка активна\nlet d = event_data();\nprint(`Вкладка ${d.index + 1} з ${d.count}: ${file_name(dir())}`);
 pl: // pokaż, która karta jest aktywna\nlet d = event_data();\nprint(`Karta ${d.index + 1} z ${d.count}: ${file_name(dir())}`);
-uk: + Приклад: виділити нові файли
-pl: + Przykład: zaznacz nowe pliki
+uk: Виділити нові файли
+pl: Zaznacz nowe pliki
 uk: // виділити файли, що щойно з'явилися (напр. завантаження), якщо тека в активній панелі\nlet d = event_data();\nif d.dir == dir() {\n    select(d.files);\n    print(`Нових файлів: ${d.files.len()}`);\n}
 pl: // zaznacz pliki, które właśnie się pojawiły (np. pobrane), jeśli folder jest w aktywnym panelu\nlet d = event_data();\nif d.dir == dir() {\n    select(d.files);\n    print(`Nowe pliki: ${d.files.len()}`);\n}
-uk: + Приклад: фільтр у «Завантаженнях»
-pl: + Przykład: filtr w Pobranych
+uk: Фільтр у «Завантаженнях»
+pl: Filtr w Pobranych
 uk: // у «Завантаженнях» — лише нові архіви й інсталятори\nif file_name(dir()) == \"Downloads\" || file_name(dir()) == \"Завантаження\" {\n    filter(\"*.zip;*.7z;*.exe;*.msi\");\n}
 pl: // w Pobranych — tylko nowe archiwa i instalatory\nif file_name(dir()) == \"Downloads\" || file_name(dir()) == \"Pobrane\" {\n    filter(\"*.zip;*.7z;*.exe;*.msi\");\n}
 uk: Пункти «Теки» в контекстному меню
@@ -3199,32 +3179,20 @@ uk: Зніміть позначку, щоб сховати пункт. Щоб з
 pl: Odznacz element, aby go ukryć. Aby zmienić kolejność, przeciągnij element za uchwyt po lewej albo kliknij go i naciskaj „W górę” lub „W dół” pod listą (w obrębie grupy między separatorami). Niektóre elementy pojawiają się tylko dla określonego zaznaczenia (folder, archiwum, zdjęcie). Menu kompaktowe lub pełne — „Lista plików → Wyświetlanie”.
 uk: ↺ Показати всі пункти в типовому порядку
 pl: ↺ Pokaż wszystkie elementy w domyślnej kolejności
-uk: Програми, що перетворюють файл на PNG для мініатюр і переглядача: ImageMagick, ffmpeg (кадр з відео), Inkscape… У «Аргументах» {in} — файл, {out} — PNG, який має з'явитися, {size} — потрібний розмір. Програма запускається без вікна, найдовше 30 с. Вбудовані PSD/TGA мають перевагу.
-pl: Programy zamieniające plik na PNG dla miniatur i przeglądarki: ImageMagick, ffmpeg (klatka wideo), Inkscape… W „Argumentach” {in} to plik, {out} to PNG, który ma się pojawić, {size} to wymagany rozmiar. Program działa bez okna, najwyżej 30 s. Wbudowane PSD/TGA mają pierwszeństwo.
 uk: + Додати
 pl: + Dodaj
-uk: + Зразок ▾
-pl: + Przykład ▾
 uk: Після «Застосувати» мініатюри вже показаних файлів оновляться після переходу в теку.
 pl: Po „Zastosuj” miniatury już pokazanych plików odświeżą się po ponownym wejściu do folderu.
 uk: Свої панелі з команд «Теки» й власних кнопок: зверху, знизу, ліворуч, плаваючі або окремим меню в рядку меню. Показати чи сховати — «Панелі ▾ → Власні панелі».
 pl: Własne paski poleceń Teka i własnych przycisków: u góry, u dołu, po lewej, pływające lub jako osobne menu na pasku menu. Pokaż lub ukryj — „Panele ▾ → Własne paski narzędzi”.
 uk: Показувати
 pl: Pokaż
-uk: Видалити панель
-pl: Usuń pasek
 uk: Лівіше
 pl: Lewy
 uk: Правіше
 pl: Prawy
-uk: + Команда ▾
-pl: + Polecenie ▾
-uk: + Власна кнопка ▾
-pl: + Własny przycisk ▾
 uk: Власних кнопок ще немає
 pl: Nie ma jeszcze własnych przycisków
-uk: + Роздільник
-pl: + Separator
 uk: + Нова панель
 pl: + Nowy pasek
 uk: Готові набори ▾
@@ -3235,8 +3203,6 @@ uk: Розмір, КБ
 pl: Rozmiar, KB
 uk: Праворуч (числа)
 pl: Wyrównanie do prawej (liczby)
-uk: Видалити стовпець
-pl: Usuń kolumnę
 uk: Вираз:
 pl: Wyrażenie:
 uk: округлити(розмір / 1024)
@@ -3269,14 +3235,6 @@ uk: Що індексувати
 pl: Co indeksować
 uk: Диск {d}
 pl: Dysk {d}
-uk: Тека {r}
-pl: Folder {r}
-uk: Не індексувати цю теку
-pl: Nie indeksuj tego folderu
-uk: окрема тека, напр. \\\\сервер\\спільна або D:\\Архів
-pl: osobny folder, np. \\\\serwer\\udział lub D:\\Archiwum
-uk: + Додати теку
-pl: + Dodaj folder
 uk: Якщо нічого не вибрано — індексуються всі локальні диски. Знімні й мережеві диски додаються лише як окрема тека.
 pl: Jeśli nic nie wybrano, indeksowane są wszystkie dyski lokalne. Dyski wymienne i sieciowe można dodać tylko jako osobny folder.
 uk: Індекс зараз вимкнено. Зміни на цій сторінці діють після «Застосувати».
@@ -3675,8 +3633,6 @@ uk: Пункту меню «{}» зараз немає
 pl: Element menu „{}” jest teraz niedostępny
 uk: Пункт меню
 pl: Element menu
-uk: + Пункт меню ▾
-pl: + Element menu ▾
 uk: Win+E знову відкриває Провідник
 pl: Win+E znowu otwiera Eksplorator plików
 uk: Win+E тепер відкриває «Теку»
@@ -3990,8 +3946,10 @@ pl: Programy (*.exe)
 uk: Це стосується архівів, які відкривають у «Теці». Для робочого столу й інших програм — «Система → Windows і фоновий режим → Відкривати архіви в «Теці»…».
 pl: Dotyczy archiwów otwieranych w Tece. Dla pulpitu i innych programów: System → Windows i praca w tle → „Otwieraj archiwa w Tece…”.
 
-uk: ZIP, RAR, 7z, TAR, GZ, CAB «Тека» читає без сторонніх програм. Для ISO, WIM та рідкісних форматів потрібен 7-Zip або NanaZip. Будь-який архів можна відкрити як теку й через правий клік.
-pl: Teka czyta ZIP, RAR, 7z, TAR, GZ i CAB bez innych programów. ISO, WIM i rzadkie formaty wymagają 7-Zip lub NanaZip. Każde archiwum można też otworzyć jak folder prawym przyciskiem.
+uk: ZIP, RAR, 7z, TAR, GZ, CAB «Тека» читає без сторонніх програм. Будь-який архів можна відкрити як теку й через правий клік.
+pl: ZIP, RAR, 7z, TAR, GZ i CAB Teka czyta bez innych programów. Każde archiwum można też otworzyć jako folder prawym kliknięciem.
+uk: Для ISO, WIM та рідкісних форматів потрібна безкоштовна програма 7-Zip або NanaZip; на цьому комп'ютері її не знайдено.
+pl: Do ISO, WIM i rzadkich formatów potrzebny jest darmowy program 7-Zip lub NanaZip; na tym komputerze go nie znaleziono.
 
 uk: Відкрити в архіваторі
 pl: Otwórz w programie do archiwów
@@ -4050,8 +4008,8 @@ uk: Дії
 pl: Działania
 uk: За правилами
 pl: Według reguł
-uk: Застосовувати дії й без збігу з назвою
-pl: Stosuj działania także bez dopasowania nazwy
+uk: Дії — і для назв без збігу
+pl: Działania także bez dopasowania
 uk: Зберегти набір…
 pl: Zapisz zestaw…
 uk: Зберегти поточні налаштування як набір
@@ -4070,10 +4028,10 @@ uk: Нові назви — з буфера обміну ({})
 pl: Nowe nazwy ze schowka ({})
 uk: Нумерувати від:
 pl: Numeruj od:
-uk: Нумерувати однакові нові назви
-pl: Numeruj, gdy nazwy się powtarzają
-uk: Однакові назви з різним розширенням — як одна
-pl: Te same nazwy z innym rozszerzeniem jako jedna
+uk: Номер до однакових назв
+pl: Numer przy jednakowych nazwach
+uk: Спільний номер для пар (jpg + raw)
+pl: Wspólny numer dla par (jpg + raw)
 uk: Параметри
 pl: Opcje
 uk: Перейменовано: {}
@@ -4134,8 +4092,6 @@ uk: Діє й на всі вкладені теки, що не мають сво
 pl: Dotyczy też podfolderów bez własnego formatu
 uk: З підтеками
 pl: Z podfolderami
-uk: Забути формат цієї теки
-pl: Zapomnij format tego folderu
 uk: Збережених форматів ще немає.
 pl: Brak zapisanych formatów.
 uk: Збережені формати тек
@@ -4194,8 +4150,6 @@ uk: ще {} хв {} с
 pl: jeszcze {} min {} s
 uk: … і ще {}
 pl: … i jeszcze {}
-uk: Автоматично (кілька — між SSD і мережевими теками, по одному — на HDD і флешках)
-pl: Automatycznie (kilka między SSD i folderami sieciowymi, po jednym na HDD i pendrive'ach)
 uk: В окремому вікні (графік швидкості, файли, черга)
 pl: W osobnym oknie (wykres prędkości, pliki, kolejka)
 uk: Великі файли (від 256 МБ) копіювати без кешу Windows
@@ -5063,3 +5017,103 @@ uk: Теку «{}» на сервері не відкрито, тож невід
 pl: Folder „{}” na serwerze nie jest otwarty, więc nie wiadomo, czy są w nim pliki o takich nazwach. Jeśli są, zostaną zastąpione. Skopiować?
 uk: Інші
 pl: Inne
+uk: Тека на сервері, яка відкриється одразу після підключення, напр. /home/ivan/photos. Порожнє поле — найвища тека сервера (/).
+pl: Folder na serwerze, który otworzy się od razu po połączeniu, np. /home/ivan/photos. Puste pole oznacza najwyższy folder serwera (/).
+uk: Пароль зберігає сама Windows для вашого облікового запису, у файлах «Теки» його немає. Без позначки «Тека» спитає його знову після перезапуску.
+pl: Hasło przechowuje sam Windows dla Twojego konta, nie ma go w plikach Teki. Bez zaznaczenia Teka zapyta o nie ponownie po ponownym uruchomieniu.
+uk: Прибрати вибрані
+pl: Usuń zaznaczone
+uk: Позначте теки у списку
+pl: Zaznacz foldery na liście
+uk: Забути формати вибраних тек (Delete). Самі теки й файли лишаються.
+pl: Zapomnij formaty zaznaczonych folderów (Delete). Same foldery i pliki pozostają.
+uk: Кожен клік додає файл до вибраних або прибирає з них, ніби затиснуто Ctrl. Зняти все — клік по порожньому місцю списку.
+pl: Każde kliknięcie dodaje plik do zaznaczenia lub go z niego usuwa, jakby wciśnięto Ctrl. Aby wyczyścić zaznaczenie, kliknij puste miejsce listy.
+uk: Кілька вкладок складаються в одну: у смузі стос займає місце однієї вкладки, а коли його відкрито, його вкладки видно в другому рядку.
+pl: Kilka kart składa się w jedną: na pasku stos zajmuje miejsce jednej karty, a gdy jest otwarty, jego karty widać w drugim rzędzie.
+uk: Дані йдуть з диска на диск повз оперативну пам'ять, тож інші програми не гальмують. Вимкніть, якщо великі файли копіюються повільніше, ніж у Провіднику.
+pl: Dane idą z dysku na dysk z pominięciem pamięci, więc inne programy nie zwalniają. Wyłącz, jeśli duże pliki kopiują się wolniej niż w Eksploratorze.
+uk: Шаблон: * — будь-який текст, ? — один знак, напр. *.jpeg → *.jpg.\nЗнайти й замінити: міняє шматок назви, решта лишається.\nРегулярний вираз — для складних правил; \\1 — те, що знайдено в перших дужках.
+pl: Wzorzec: * to dowolny tekst, ? to jeden znak, np. *.jpeg → *.jpg.\nZnajdź i zamień: zmienia fragment nazwy, reszta zostaje.\nWyrażenie regularne: do trudnych reguł; \\1 to tekst znaleziony w pierwszym nawiasie.
+uk: Регістр і номер дістають і файли, назва яких не підходить під правило вгорі.
+pl: Wielkość liter i numer dostają też pliki, których nazwa nie pasuje do reguły powyżej.
+uk: Якщо за правилом кілька файлів мали б однакову назву, до неї додається номер. Без позначки такі файли не перейменовуються.
+pl: Jeśli według reguły kilka plików miałoby tę samą nazwę, dodawany jest do niej numer. Bez zaznaczenia takie pliki nie są zmieniane.
+uk: Під час нумерації «фото.jpg» і «фото.raw» дістають той самий номер.
+pl: Przy numerowaniu „foto.jpg” i „foto.raw” dostają ten sam numer.
+uk: Адреса спільної теки в мережі: \\\\ім'я-комп'ютера\\тека, напр. \\\\server\\photos. Кнопка «Огляд…» шукає комп'ютери й теки сама.
+pl: Adres folderu udostępnionego w sieci: \\\nazwa-komputera\\folder, np. \\\\server\\photos. „Przeglądaj…” samo wyszukuje komputery i foldery.
+uk: Відео: кадр на мініатюрі й у панелі перегляду
+pl: Filmy: klatka na miniaturze i w panelu podglądu
+uk: Рідкісні зображення: GIMP (XCF), OpenEXR, JPEG 2000 та інші
+pl: Rzadkie obrazy: GIMP (XCF), OpenEXR, JPEG 2000 i inne
+uk: Векторні рисунки: Illustrator (AI), CorelDRAW (CDR)
+pl: Rysunki wektorowe: Illustrator (AI), CorelDRAW (CDR)
+uk: Більше мініатюр
+pl: Więcej miniatur
+uk: Для цих файлів «Теці» потрібна безкоштовна програма. Якщо вона є на комп'ютері, досить поставити позначку.
+pl: Do tych plików Teka potrzebuje darmowego programu. Jeśli jest na komputerze, wystarczy zaznaczenie.
+uk: пошук програми…
+pl: szukanie programu…
+uk: Програми {} на цьому комп'ютері не знайдено.
+pl: Nie znaleziono programu {} na tym komputerze.
+uk: Сайт програми
+pl: Strona programu
+uk: Вказати файл…
+pl: Wskaż plik…
+uk: Власні правила
+pl: Własne reguły
+uk: Інша програма й інші типи файлів
+pl: Inny program i inne typy plików
+uk: Підходить будь-яка програма, що вміє зробити з файлу PNG. У «Аргументах» {in} — файл, {out} — PNG, який має з'явитися, {size} — потрібний розмір. Програма запускається без вікна, найдовше 30 с.
+pl: Nadaje się każdy program, który potrafi zrobić z pliku PNG. W „Argumentach” {in} to plik, {out} to PNG, który ma powstać, {size} to potrzebny rozmiar. Program działa bez okna, najwyżej 30 s.
+uk: Додатково
+pl: Zaawansowane
+uk: Не змінювати розмір вікна
+pl: Nie zmieniaj rozmiaru okna
+uk: Вікно лишається таким, яким ви його зробили, а фото вписується в нього. Без позначки вікно щоразу набуває розміру фото.
+pl: Okno zostaje takie, jakie ustawisz, a zdjęcie jest w nie wpasowywane. Bez zaznaczenia okno przyjmuje rozmiar każdego zdjęcia.
+uk: Вибрати теку
+pl: Wybierz folder
+uk: Вибрати програму
+pl: Wybierz program
+uk: Повернути 100 %
+pl: Przywróć 100 %
+uk: Клавіша:
+pl: Klawisz:
+uk: Сценарій:
+pl: Skrypt:
+uk: Показувати:
+pl: Pokazuj:
+uk: на панелі
+pl: pasek
+uk: у меню «Інструменти»
+pl: menu „Narzędzia”
+uk: у меню правої кнопки
+pl: menu prawego przycisku
+uk: Увімкнено
+pl: Włączone
+uk: Автоматично
+pl: Automatycznie
+uk: Автоматично: кілька файлів — між SSD і мережевими теками, по одному — на HDD і флешках.
+pl: Automatycznie: kilka plików między dyskami SSD i folderami sieciowymi, po jednym na HDD i pendrive’ach.
+uk: Позначте рядки у списку
+pl: Zaznacz wiersze na liście
+uk: Окремі теки
+pl: Osobne foldery
+uk: Тека для індексу
+pl: Folder do indeksu
+uk: PowerShell у поточній теці
+pl: PowerShell w bieżącym folderze
+uk: Клацніть збережену тему
+pl: Kliknij zapisany motyw
+uk: Місце:
+pl: Miejsce:
+uk: Кнопки:
+pl: Przyciski:
+uk: + Додати ▾
+pl: + Dodaj ▾
+uk: Роздільник
+pl: Separator
+uk: Команда
+pl: Polecenie

@@ -13,45 +13,36 @@ impl SettingsWin {
                 note(ui, crate::i18n::t("Своя програма на подвійний клік і свої рядки підказки для розширень. Розширення — через «;» (jpg; png). Аргументи: {path} {name} {dir} (порожньо — {path})."));
                 note(ui, crate::i18n::t("Підказка: {name} {ext} {size} {modified} {created} {type} {dir} {path} — додається до звичайної підказки при наведенні."));
                 ui.add_space(4.0);
-                let mut remove = None;
+                let mut picks = look::Picks::load(ui, "file-types", n.file_types.len());
+                let names = look::names_width(ui, &["Назва:", "Розширення:", "Програма:", "Аргументи:", "Підказка:"]);
+                picks.all_line(ui);
                 for (i, t) in n.file_types.iter_mut().enumerate() {
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                        look::grid(ui, egui::Grid::new(("ftype", i)).num_columns(2).spacing([8.0, 4.0]), |ui| {
-                            ui.label(crate::i18n::t("Назва:"));
-                            ui.horizontal(|ui| {
-                                ui.add_sized([200.0, 28.0], TextEdit::singleline(&mut t.name).hint_text(crate::i18n::t("Фото RAW")));
-                                ui.label(crate::i18n::t("Розширення:"));
-                                ui.add_sized([200.0, 28.0], TextEdit::singleline(&mut t.exts).hint_text("cr2; nef; arw"));
-                                if ui.small_button("✕").on_hover_text(crate::i18n::t("Видалити тип")).clicked() {
-                                    remove = Some(i);
-                                }
-                            });
-                            ui.end_row();
-                            ui.label(crate::i18n::t("Програма:"));
-                            ui.horizontal(|ui| {
-                                let ok = t.program.trim().is_empty() || {
-                                    let p = crate::win::expand_env(t.program.trim());
-                                    std::path::Path::new(&p).is_file() || !p.contains('\\')
-                                };
-                                let r = ui.add_sized([360.0, 28.0], TextEdit::singleline(&mut t.program).hint_text(crate::i18n::t(r"C:\Program Files\…\program.exe (порожньо — як у Windows)")));
-                                if !ok {
-                                    r.on_hover_text(crate::i18n::t("Такого файлу немає"));
-                                }
-                                ui.label(crate::i18n::t("Аргументи:"));
-                                ui.add_sized([140.0, 28.0], TextEdit::singleline(&mut t.args).hint_text("{path}"));
-                            });
-                            ui.end_row();
-                            ui.label(crate::i18n::t("Підказка:"));
-                            ui.add(TextEdit::multiline(&mut t.tip).desired_rows(2).desired_width(560.0).hint_text(crate::i18n::t("Розмір: {size}\nТека: {dir}")));
-                            ui.end_row();
+                    look::card(ui, &mut picks, i, |ui| {
+                        look::field(ui, names, "Назва:", |ui, w| {
+                            ui.add_sized([w, 28.0], TextEdit::singleline(&mut t.name).hint_text(crate::i18n::t("Фото RAW")));
+                        });
+                        look::field(ui, names, "Розширення:", |ui, w| {
+                            ui.add_sized([w, 28.0], TextEdit::singleline(&mut t.exts).hint_text("cr2; nef; arw"));
+                        });
+                        look::field(ui, names, "Програма:", |ui, w| {
+                            let ok = t.program.trim().is_empty() || {
+                                let p = crate::win::expand_env(t.program.trim());
+                                std::path::Path::new(&p).is_file() || !p.contains('\\')
+                            };
+                            let r = look::path_field(ui, &mut t.program, w, crate::i18n::t(r"C:\Program Files\…\program.exe (порожньо — як у Windows)"), false);
+                            if !ok {
+                                r.on_hover_text(crate::i18n::t("Такого файлу немає"));
+                            }
+                        });
+                        look::field(ui, names, "Аргументи:", |ui, w| {
+                            ui.add_sized([w, 28.0], TextEdit::singleline(&mut t.args).hint_text("{path}"));
+                        });
+                        look::field(ui, names, "Підказка:", |ui, w| {
+                            ui.add(TextEdit::multiline(&mut t.tip).desired_rows(2).desired_width(w).hint_text(crate::i18n::t("Розмір: {size}\nТека: {dir}")));
                         });
                     });
-                    ui.add_space(4.0);
                 }
-                if let Some(i) = remove {
-                    n.file_types.remove(i);
-                }
-                if ui.button(crate::i18n::t("+ Додати тип файлів")).clicked() {
+                if picks.buttons(ui, crate::i18n::t("+ Додати тип файлів"), |i| drop(n.file_types.remove(i))) {
                     n.file_types.push(crate::filetypes::FileType::default());
                 }
             }
@@ -78,24 +69,30 @@ impl SettingsWin {
                     ui.add_space(4.0);
                     ui.label(crate::i18n::t("Коли в показаній теці з'явилися нові файли (event_data(): dir, files — шляхи):"));
                     ui.add(TextEdit::multiline(&mut n.ev_new).code_editor().desired_rows(3).desired_width(f32::INFINITY).hint_text(crate::i18n::t("let d = event_data(); print(`Нових файлів: ${d.files.len()}`);")));
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button(crate::i18n::t("+ Приклад: кількість фото")).clicked() {
+                    ui.menu_button(crate::i18n::t("Приклади ▾"), |ui| {
+                        if ui.button(crate::i18n::t("Кількість фото")).clicked() {
                             n.ev_enter = crate::i18n::t("// показати, скільки фото в теці\nlet n = files().filter(|f| [\"jpg\", \"jpeg\", \"png\"].contains(f.ext.to_lower())).len();\nif n > 0 { print(`Фото в теці: ${n}`); }").into();
+                            ui.close();
                         }
-                        if ui.button(crate::i18n::t("+ Приклад: розмір виділеного")).clicked() {
+                        if ui.button(crate::i18n::t("Розмір виділеного")).clicked() {
                             n.ev_select = crate::i18n::t("// сумарний розмір виділених файлів\nlet total = 0;\nfor f in selected() { let i = info(f); if type_of(i) == \"map\" && !i.is_dir { total += i.size; } }\nif selected().len() > 1 { print(`Виділено ${selected().len()}: ${total / 1024} КБ`); }").into();
+                            ui.close();
                         }
-                        if ui.button(crate::i18n::t("+ Приклад: сигнал після довгої операції")).clicked() {
+                        if ui.button(crate::i18n::t("Сигнал після довгої операції")).clicked() {
                             n.ev_op = crate::i18n::t("// повідомити про довгі операції й помилки\nlet d = event_data();\nif !d.ok { print(`Помилка: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Завершено за ${d.secs.round()} с: ${d.title}`); }").into();
+                            ui.close();
                         }
-                        if ui.button(crate::i18n::t("+ Приклад: назва вкладки")).clicked() {
+                        if ui.button(crate::i18n::t("Назва вкладки")).clicked() {
                             n.ev_tab = crate::i18n::t("// показати, яка вкладка активна\nlet d = event_data();\nprint(`Вкладка ${d.index + 1} з ${d.count}: ${file_name(dir())}`);").into();
+                            ui.close();
                         }
-                        if ui.button(crate::i18n::t("+ Приклад: виділити нові файли")).clicked() {
+                        if ui.button(crate::i18n::t("Виділити нові файли")).clicked() {
                             n.ev_new = crate::i18n::t("// виділити файли, що щойно з'явилися (напр. завантаження), якщо тека в активній панелі\nlet d = event_data();\nif d.dir == dir() {\n    select(d.files);\n    print(`Нових файлів: ${d.files.len()}`);\n}").into();
+                            ui.close();
                         }
-                        if ui.button(crate::i18n::t("+ Приклад: фільтр у «Завантаженнях»")).clicked() {
+                        if ui.button(crate::i18n::t("Фільтр у «Завантаженнях»")).clicked() {
                             n.ev_enter = crate::i18n::t("// у «Завантаженнях» — лише нові архіви й інсталятори\nif file_name(dir()) == \"Downloads\" || file_name(dir()) == \"Завантаження\" {\n    filter(\"*.zip;*.7z;*.exe;*.msi\");\n}").into();
+                            ui.close();
                         }
                     });
                 });
@@ -110,16 +107,18 @@ impl SettingsWin {
                         let cat = crate::ctxmenu::catalog(kind, &ctx_customs);
                         let saved = n.ctx_order.get(*kind);
                         let mut list: Vec<(usize, usize, String)> = cat
-                            .into_iter()
+                            .iter()
+                            .cloned()
                             .enumerate()
                             .map(|(i, l)| (saved.and_then(|s| s.iter().position(|x| *x == l)).unwrap_or(usize::MAX), i, l))
                             .collect();
                         list.sort_by_key(|x| (x.0, x.1));
                         let list: Vec<String> = list.into_iter().map(|x| x.2).collect();
                         // a long list is in a box with its own scrollbar; the order buttons are under it
-                        let long = list.len() > 12;
+                        // (without a least height a box inside a page that scrolls is only 64 points high)
+                        let h = list.len().min(14) as f32 * 28.0;
                         let mv = egui::Frame::group(ui.style()).show(ui, |ui| {
-                        egui::ScrollArea::vertical().id_salt(("ctx-box", *kind)).max_height(if long { 300.0 } else { f32::INFINITY }).auto_shrink([false, true]).show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt(("ctx-box", *kind)).max_height(h).min_scrolled_height(h).auto_shrink([false, true]).show(ui, |ui| {
                         look::list(ui);
                         for (i, l) in list.iter().enumerate() {
                             let row = ui.horizontal(|ui| {
@@ -159,49 +158,92 @@ impl SettingsWin {
                 }
             }
             23 => {
-                head(ui, crate::i18n::t("Зовнішні декодери"));
-                note(ui, crate::i18n::t("Програми, що перетворюють файл на PNG для мініатюр і переглядача: ImageMagick, ffmpeg (кадр з відео), Inkscape… У «Аргументах» {in} — файл, {out} — PNG, який має з'явитися, {size} — потрібний розмір. Програма запускається без вікна, найдовше 30 с. Вбудовані PSD/TGA мають перевагу."));
-                let mut remove = None;
-                for (i, d) in n.ext_decoders.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
-                        check(ui, &mut d.on, "");
-                        ui.add(TextEdit::singleline(&mut d.exts).desired_width(150.0).hint_text("heic, mp4"));
-                        ui.add(TextEdit::singleline(&mut d.program).desired_width(110.0).hint_text("magick"));
-                        ui.add(TextEdit::singleline(&mut d.args).desired_width(320.0).hint_text("\"{in}\" \"{out}\""));
-                        if ui.small_button("✕").clicked() {
-                            remove = Some(i);
-                        }
-                    });
+                head(ui, crate::i18n::t("Більше мініатюр"));
+                note(ui, crate::i18n::t("Для цих файлів «Теці» потрібна безкоштовна програма. Якщо вона є на комп'ютері, досить поставити позначку."));
+                let found = crate::decoders::found();
+                if found.is_none() {
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
                 }
-                if let Some(i) = remove {
-                    n.ext_decoders.remove(i);
+                for (i, p) in crate::decoders::PRESETS.iter().enumerate() {
+                    let at = n.ext_decoders.iter().position(|d| d.id == p.id);
+                    // the file the user has shown goes before the one that was found
+                    let own = at.map(|k| std::path::PathBuf::from(&n.ext_decoders[k].program)).filter(|f| std::fs::symlink_metadata(f).is_ok());
+                    let file = own.or_else(|| found.as_ref().and_then(|f| f[i].clone()));
+                    let mut on = file.is_some() && at.is_some_and(|k| n.ext_decoders[k].on);
+                    ui.add_space(6.0);
+                    let r = ui.add_enabled_ui(file.is_some(), |ui| check(ui, &mut on, crate::i18n::t(p.name)).on_hover_text(p.exts)).inner;
+                    if let (true, Some(f)) = (r.changed(), &file) {
+                        n.ext_decoders.retain(|d| d.id != p.id);
+                        n.ext_decoders.push(crate::decoders::ExtDecoder { on, ..p.rule(f) });
+                    }
+                    match (&file, &found) {
+                        (Some(f), _) => say(ui, &format!("{}: {}", p.tool, f.display())),
+                        (None, None) => say(ui, crate::i18n::t("пошук програми…")),
+                        (None, Some(_)) => say(ui, &crate::tr!("Програми {} на цьому комп'ютері не знайдено.", p.tool)),
+                    }
+                    if file.is_none() && found.is_some() {
+                        ui.horizontal(|ui| {
+                            ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            if ui.button(crate::i18n::t("Сайт програми")).on_hover_text(p.site).clicked() {
+                                crate::win::open_url(p.site);
+                            }
+                            if ui.button(crate::i18n::t("Вказати файл…")).clicked() {
+                                if let Some(f) = crate::win::open_file_dialog(p.tool, None, &[(crate::i18n::t("Програми"), "*.exe")]) {
+                                    n.ext_decoders.retain(|d| d.id != p.id);
+                                    n.ext_decoders.push(p.rule(&f));
+                                }
+                            }
+                        });
+                    }
                 }
-                ui.horizontal(|ui| {
-                    if ui.button(crate::i18n::t("+ Додати")).clicked() {
+                ui.add_space(4.0);
+                note(ui, crate::i18n::t("Після «Застосувати» мініатюри вже показаних файлів оновляться після переходу в теку."));
+                head(ui, crate::i18n::t("Власні правила"));
+                let mine = n.ext_decoders.iter().any(|d| d.id.is_empty());
+                egui::CollapsingHeader::new(crate::i18n::t("Інша програма й інші типи файлів")).id_salt("own-decoders").default_open(mine).show(ui, |ui| {
+                    note(ui, crate::i18n::t("Підходить будь-яка програма, що вміє зробити з файлу PNG. У «Аргументах» {in} — файл, {out} — PNG, який має з'явитися, {size} — потрібний розмір. Програма запускається без вікна, найдовше 30 с."));
+                        let own: Vec<usize> = (0..n.ext_decoders.len()).filter(|i| n.ext_decoders[*i].id.is_empty()).collect();
+                    let mut picks = look::Picks::load(ui, "own-decoders", own.len());
+                    let names = look::names_width(ui, &["Розширення:", "Програма:", "Аргументи:"]);
+                    picks.all_line(ui);
+                    for (k, i) in own.iter().enumerate() {
+                        let d = &mut n.ext_decoders[*i];
+                        look::card(ui, &mut picks, k, |ui| {
+                            look::field(ui, names, "Розширення:", |ui, w| {
+                                ui.add_sized([w, 28.0], TextEdit::singleline(&mut d.exts).hint_text("heic, mp4"));
+                            });
+                            look::field(ui, names, "Програма:", |ui, w| {
+                                look::path_field(ui, &mut d.program, w, "magick", false);
+                            });
+                            look::field(ui, names, "Аргументи:", |ui, w| {
+                                ui.add_sized([w, 28.0], TextEdit::singleline(&mut d.args).hint_text("\"{in}\" \"{out}\""));
+                            });
+                            look::field(ui, names, "", |ui, _| {
+                                check(ui, &mut d.on, crate::i18n::t("Увімкнено"));
+                            });
+                        });
+                    }
+                    if picks.buttons(ui, crate::i18n::t("+ Додати"), |k| drop(n.ext_decoders.remove(own[k]))) {
                         n.ext_decoders.push(crate::decoders::ExtDecoder { on: true, args: "\"{in}\" \"{out}\"".into(), ..Default::default() });
                     }
-                    ui.menu_button(crate::i18n::t("+ Зразок ▾"), |ui| {
-                        for p in crate::decoders::presets() {
-                            if ui.button(format!("{} — {}", p.program, p.exts)).clicked() {
-                                n.ext_decoders.push(p);
-                                ui.close();
-                            }
-                        }
-                    });
                 });
-                note(ui, crate::i18n::t("Після «Застосувати» мініатюри вже показаних файлів оновляться після переходу в теку."));
             }
             21 => {
                 head(ui, crate::i18n::t("Власні панелі й меню"));
                 note(ui, crate::i18n::t("Свої панелі з команд «Теки» й власних кнопок: зверху, знизу, ліворуч, плаваючі або окремим меню в рядку меню. Показати чи сховати — «Панелі ▾ → Власні панелі»."));
                 ui.add_space(4.0);
-                let mut remove = None;
+                let mut picks = look::Picks::load(ui, "user-bars", n.user_bars.len());
+                let names = look::names_width(ui, &["Назва:", "Місце:", "Кнопки:"]);
+                picks.all_line(ui);
                 for (bi, b) in n.user_bars.iter_mut().enumerate() {
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(crate::i18n::t("Назва:"));
-                            ui.add_sized([180.0, 28.0], TextEdit::singleline(&mut b.name));
+                    look::card(ui, &mut picks, bi, |ui| {
+                        look::field(ui, names, "Назва:", |ui, w| {
+                            ui.add_sized([w, 28.0], TextEdit::singleline(&mut b.name));
+                        });
+                        look::field(ui, names, "Місце:", |ui, _| {
                             egui::ComboBox::from_id_salt(("ubar-place", bi))
+                                .width(200.0)
                                 .selected_text(crate::i18n::t(crate::userbars::PLACES[(b.place as usize).min(4)]))
                                 .show_ui(ui, |ui| {
                                     for (k, p) in crate::userbars::PLACES.iter().enumerate() {
@@ -209,191 +251,197 @@ impl SettingsWin {
                                     }
                                 });
                             check(ui, &mut b.visible, crate::i18n::t("Показувати"));
-                            if ui.small_button("✕").on_hover_text(crate::i18n::t("Видалити панель")).clicked() {
-                                remove = Some(bi);
-                            }
                         });
-                        let mut remove_item: Option<usize> = None;
                         let bar = format!("bar{bi}");
-                        ui.horizontal_wrapped(|ui| {
-                            for (k, id) in b.items.iter().enumerate() {
-                                // without a nested frame: otherwise the row does not wrap and stretches the window.
-                                // There may be several equal items (separators) — the key is by the place
-                                reorder::row(ui, PREFS, &bar, &k.to_string(), RichText::new(crate::userbars::label(id)), false);
-                                if ui.small_button("✕").on_hover_text(crate::i18n::t("Прибрати")).clicked() {
-                                    remove_item = Some(k);
-                                }
-                                ui.add_space(8.0);
-                            }
+                        look::field(ui, names, "Кнопки:", |ui, w| {
+                            // the toolbar as it will be
+                            let pl = crate::theme::pal();
+                            egui::Frame::new().fill(pl.toolbar).stroke(egui::Stroke::new(1.0_f32, pl.line)).corner_radius(6.0).inner_margin(egui::Margin::symmetric(4, 2)).show(ui, |ui| {
+                                ui.set_width(w - 10.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
+                                    for (k, id) in b.items.iter().enumerate() {
+                                        // there may be several equal items (separators): the key is by the place
+                                        reorder::chip(ui, PREFS, &bar, &k.to_string(), id);
+                                    }
+                                    if b.items.is_empty() {
+                                        ui.label(RichText::new(crate::i18n::t("(порожня панель)")).color(pl.dim));
+                                    }
+                                });
+                            });
                         });
                         let keys: Vec<String> = (0..b.items.len()).map(|k| k.to_string()).collect();
                         if let Some((i, j)) = reorder::moved(ui, PREFS, &bar, &keys, 0) {
                             reorder::shift(&mut b.items, (i, j));
                             reorder::select(ui.ctx(), PREFS, &bar, &j.to_string());
                         }
-                        if !b.items.is_empty() {
-                            ui.horizontal(|ui| reorder::buttons(ui, PREFS, &bar, true));
-                        }
-                        if let Some(k) = remove_item {
-                            b.items.remove(k);
-                            reorder::select(ui.ctx(), PREFS, "", "");
-                        }
-                        ui.horizontal(|ui| {
-                            ui.menu_button(crate::i18n::t("+ Команда ▾"), |ui| {
-                                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-                                    for (id, name, _) in crate::keys::COMMANDS {
-                                        if ui.button(crate::i18n::t(name)).clicked() {
-                                            b.items.push(format!("cmd:{id}"));
+                        look::field(ui, names, "", |ui, _| {
+                            ui.menu_button(crate::i18n::t("+ Додати ▾"), |ui| {
+                                ui.menu_button(crate::i18n::t("Команда"), |ui| {
+                                    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                                        for (id, _, _) in crate::keys::COMMANDS {
+                                            let item = format!("cmd:{id}");
+                                            if ui.add(crate::userbars::button(ui.ctx(), &item)).clicked() {
+                                                b.items.push(item);
+                                                ui.close();
+                                            }
+                                        }
+                                    });
+                                });
+                                ui.menu_button(crate::i18n::t("Пункт меню"), |ui| {
+                                    // items of the built-in menus “File”…“Settings”, by menu
+                                    let cat = crate::app::menu_catalog();
+                                    if cat.is_empty() {
+                                        ui.label(crate::i18n::t("(порожньо)"));
+                                    }
+                                    let mut tops: Vec<&str> = Vec::new();
+                                    for (t, _) in &cat {
+                                        if !tops.contains(&t.as_str()) {
+                                            tops.push(t);
+                                        }
+                                    }
+                                    for t in tops {
+                                        ui.menu_button(crate::i18n::t(t), |ui| {
+                                            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                                                let mut seen = std::collections::HashSet::new();
+                                                for (_, k) in cat.iter().filter(|(x, _)| x == t) {
+                                                    if seen.insert(k) && ui.button(crate::i18n::t(k)).clicked() {
+                                                        b.items.push(format!("m:{k}"));
+                                                        ui.close();
+                                                    }
+                                                }
+                                            });
+                                        });
+                                    }
+                                });
+                                ui.menu_button(crate::i18n::t("Власна кнопка"), |ui| {
+                                    if customs.is_empty() {
+                                        ui.label(crate::i18n::t("Власних кнопок ще немає"));
+                                    }
+                                    for c in &customs {
+                                        if ui.button(c).clicked() {
+                                            b.items.push(format!("c:{c}"));
                                             ui.close();
                                         }
                                     }
                                 });
-                            });
-                            ui.menu_button(crate::i18n::t("+ Пункт меню ▾"), |ui| {
-                                // items of the built-in menus “File”…“Settings”, by menu
-                                let cat = crate::app::menu_catalog();
-                                if cat.is_empty() {
-                                    ui.label(crate::i18n::t("(порожньо)"));
-                                }
-                                let mut tops: Vec<&str> = Vec::new();
-                                for (t, _) in &cat {
-                                    if !tops.contains(&t.as_str()) {
-                                        tops.push(t);
-                                    }
-                                }
-                                for t in tops {
-                                    ui.menu_button(crate::i18n::t(t), |ui| {
-                                        egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                                            let mut seen = std::collections::HashSet::new();
-                                            for (_, k) in cat.iter().filter(|(x, _)| x == t) {
-                                                if seen.insert(k) && ui.button(crate::i18n::t(k)).clicked() {
-                                                    b.items.push(format!("m:{k}"));
-                                                    ui.close();
-                                                }
-                                            }
-                                        });
-                                    });
+                                if ui.button(crate::i18n::t("Роздільник")).clicked() {
+                                    b.items.push("sep".into());
+                                    ui.close();
                                 }
                             });
-                            ui.menu_button(crate::i18n::t("+ Власна кнопка ▾"), |ui| {
-                                if customs.is_empty() {
-                                    ui.label(crate::i18n::t("Власних кнопок ще немає"));
+                            // for the button chosen in the strip
+                            let now = reorder::picked(ui.ctx(), PREFS, &bar).and_then(|k| k.parse::<usize>().ok()).filter(|k| *k < b.items.len());
+                            if let Some(k) = now {
+                                reorder::buttons(ui, PREFS, &bar, true);
+                                if crate::menuicons::gbtn(ui, "🗑 Прибрати").clicked() {
+                                    b.items.remove(k);
+                                    reorder::select(ui.ctx(), PREFS, "", "");
                                 }
-                                for c in &customs {
-                                    if ui.button(c).clicked() {
-                                        b.items.push(format!("c:{c}"));
-                                        ui.close();
-                                    }
-                                }
-                            });
-                            if ui.button(crate::i18n::t("+ Роздільник")).clicked() {
-                                b.items.push("sep".into());
                             }
                         });
                     });
-                    ui.add_space(4.0);
                 }
-                if let Some(i) = remove {
-                    n.user_bars.remove(i);
-                }
-                ui.horizontal(|ui| {
-                    if ui.button(crate::i18n::t("+ Нова панель")).clicked() {
-                        n.user_bars.push(crate::userbars::UserBar::default());
-                    }
+                let bars = &mut n.user_bars;
+                let mut ready = None;
+                let new = picks.buttons_and(ui, crate::i18n::t("+ Нова панель"), |i| drop(bars.remove(i)), |ui| {
                     ui.menu_button(crate::i18n::t("Готові набори ▾"), |ui| {
                         for b in crate::userbars::presets() {
                             let t = format!("{}  ({})", b.name, crate::i18n::t(crate::userbars::PLACES[b.place as usize]));
                             if ui.button(t).clicked() {
-                                n.user_bars.push(b);
+                                ready = Some(b);
                                 ui.close();
                             }
                         }
                     });
                 });
+                if new {
+                    ready = Some(crate::userbars::UserBar::default());
+                }
+                n.user_bars.extend(ready);
             }
             20 => {
                 head(ui, crate::i18n::t("Власні стовпці"));
                 note(ui, crate::i18n::t("Стовпці, значення яких обчислює вираз. Після «Застосувати» вони з'являються в меню заголовка: «Стовпці ▸ Власні»; за ними можна сортувати й групувати."));
                 ui.add_space(4.0);
-                let mut remove = None;
+                let mut picks = look::Picks::load(ui, "custom-cols", n.custom_cols.len());
+                let names = look::names_width(ui, &["Назва:", "Вираз:"]);
+                picks.all_line(ui);
                 for (i, c) in n.custom_cols.iter_mut().enumerate() {
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(crate::i18n::t("Назва:"));
-                            ui.add_sized([200.0, 28.0], TextEdit::singleline(&mut c.name).hint_text(crate::i18n::t("Розмір, КБ")));
+                    look::card(ui, &mut picks, i, |ui| {
+                        look::field(ui, names, "Назва:", |ui, w| {
+                            ui.add_sized([w, 28.0], TextEdit::singleline(&mut c.name).hint_text(crate::i18n::t("Розмір, КБ")));
+                        });
+                        look::field(ui, names, "Вираз:", |ui, w| {
+                            ui.add_sized([w, 28.0], TextEdit::singleline(&mut c.expr).font(egui::TextStyle::Monospace).align(egui::Align2::LEFT_CENTER).hint_text(crate::i18n::t("округлити(розмір / 1024)")));
+                        });
+                        look::field(ui, names, "", |ui, _| {
+                            let (text, color) = match crate::evalcol::sample(&c.expr) {
+                                Ok(v) => (crate::tr!("Приклад («Фото_2024_0042.jpg», 3,5 МБ): {v}", v), crate::theme::pal().dim),
+                                Err(e) => (format!("⚠ {e}"), crate::theme::pal().error),
+                            };
+                            ui.label(RichText::new(text).size(12.5).color(color));
+                        });
+                        look::field(ui, names, "", |ui, _| {
                             check(ui, &mut c.right, crate::i18n::t("Праворуч (числа)"));
-                            if ui.small_button("✕").on_hover_text(crate::i18n::t("Видалити стовпець")).clicked() {
-                                remove = Some(i);
-                            }
                         });
-                        ui.horizontal(|ui| {
-                            ui.label(crate::i18n::t("Вираз:"));
-                            ui.add(TextEdit::singleline(&mut c.expr).desired_width(520.0).font(egui::TextStyle::Monospace).hint_text(crate::i18n::t("округлити(розмір / 1024)")));
-                        });
-                        match crate::evalcol::sample(&c.expr) {
-                            Ok(v) => note(ui, &crate::tr!("Приклад («Фото_2024_0042.jpg», 3,5 МБ): {v}", v)),
-                            Err(e) => {
-                                ui.label(RichText::new(format!("⚠ {e}")).small().color(crate::theme::pal().error));
-                            }
-                        };
                     });
-                    ui.add_space(4.0);
                 }
-                if let Some(i) = remove {
-                    n.custom_cols.remove(i);
-                }
-                ui.horizontal(|ui| {
-                    if ui.button(crate::i18n::t("+ Додати стовпець")).clicked() {
-                        let id = n.custom_cols.iter().map(|c| c.id).max().map_or(1, |m| m + 1);
-                        n.custom_cols.push(crate::evalcol::CustomCol { id, name: crate::tr!("Стовпець {id}", id), ..Default::default() });
-                    }
+                let id = n.custom_cols.iter().map(|c| c.id).max().map_or(1, |m| m + 1);
+                let mut example = None;
+                let cols = &mut n.custom_cols;
+                let new = picks.buttons_and(ui, crate::i18n::t("+ Додати стовпець"), |i| drop(cols.remove(i)), |ui| {
                     ui.menu_button(crate::i18n::t("Приклади ▾"), |ui| {
                         for (name, expr, right) in crate::evalcol::EXAMPLES {
                             let (name, expr) = (crate::i18n::t(name), crate::evalcol::example(expr));
                             if ui.button(format!("{name}:  {expr}")).clicked() {
-                                let id = n.custom_cols.iter().map(|c| c.id).max().map_or(1, |m| m + 1);
-                                n.custom_cols.push(crate::evalcol::CustomCol { id, name: name.to_string(), expr, right: *right });
+                                example = Some(crate::evalcol::CustomCol { id, name: name.to_string(), expr, right: *right });
                                 ui.close();
                             }
                         }
                     });
                 });
+                if new {
+                    example = Some(crate::evalcol::CustomCol { id, name: crate::tr!("Стовпець {id}", id), ..Default::default() });
+                }
+                n.custom_cols.extend(example);
                 ui.add_space(4.0);
                 note(ui, &crate::evalcol::help());
             }
             18 => {
                 head(ui, crate::i18n::t("Псевдоніми тек"));
                 note(ui, crate::i18n::t("Короткі назви для тек: у рядку шляху й у сценаріях (@go) пишіть «/назва» або «/назва\\підтека». Можна %змінні% середовища."));
-                let mut remove = None;
-                look::grid(ui, egui::Grid::new("aliases").num_columns(3).min_row_height(0.0).spacing([8.0, 4.0]), |ui| {
-                    if !n.aliases.is_empty() {
-                        ui.label(crate::i18n::t("Назва"));
-                        ui.label(crate::i18n::t("Тека"));
-                        ui.label("");
-                        ui.end_row();
-                    }
-                    for (i, (a, p)) in n.aliases.iter_mut().enumerate() {
-                        ui.add_sized([140.0, 28.0], TextEdit::singleline(a).hint_text(crate::i18n::t("робота")));
+                let mut picks = look::Picks::load(ui, "aliases", n.aliases.len());
+                const NAME: f32 = 150.0;
+                if !n.aliases.is_empty() {
+                    ui.horizontal(|ui| {
+                        picks.all(ui);
+                        crate::app::label_in(ui, [NAME, 20.0], egui::Label::new(RichText::new(crate::i18n::t("Назва")).strong()));
+                        ui.strong(crate::i18n::t("Тека"));
+                    });
+                }
+                for (i, (a, p)) in n.aliases.iter_mut().enumerate() {
+                    ui.horizontal(|ui| {
+                        picks.row(ui, i);
+                        ui.add_sized([NAME, 28.0], TextEdit::singleline(a).hint_text(crate::i18n::t("робота")));
                         let ok = p.trim().is_empty() || std::path::Path::new(&crate::win::expand_env(p.trim())).is_dir();
-                        let r = ui.add_sized([360.0, 28.0], TextEdit::singleline(p).hint_text(crate::i18n::t(r"D:\Робота")));
+                        let w = ui.available_width();
+                        let r = look::path_field(ui, p, w, crate::i18n::t(r"D:\Робота"), true);
                         if !ok {
                             r.on_hover_text(crate::i18n::t("Такої теки немає"));
                         }
-                        if ui.small_button("✕").clicked() {
-                            remove = Some(i);
-                        }
-                        ui.end_row();
-                    }
-                });
-                if let Some(i) = remove {
-                    n.aliases.remove(i);
+                    });
                 }
-                if ui.button(crate::i18n::t("+ Додати псевдонім")).clicked() {
+                let new = picks.buttons(ui, crate::i18n::t("+ Додати псевдонім"), |i| {
+                    n.aliases.remove(i);
+                });
+                if new {
                     n.aliases.push((String::new(), String::new()));
                 }
                 head(ui, crate::i18n::t("Вбудовані"));
-                let b: Vec<String> = crate::pane::builtin_aliases().iter().map(|(a, _)| format!("/{a}")).collect();
-                note(ui, &b.join("  "));
+                // the Ukrainian names only where they are read
+                let b: Vec<String> = crate::pane::builtin_aliases().iter().filter(|(a, _)| crate::i18n::is_uk() || a.is_ascii()).map(|(a, _)| format!("/{a}")).collect();
+                say(ui, &b.join("  "));
             }
             26 => {
                 let num = |v: u64| {
@@ -409,7 +457,7 @@ impl SettingsWin {
                 };
                 head(ui, crate::i18n::t("Програма Everything"));
                 check(ui, &mut n.use_everything, crate::i18n::t("Брати назви з індексу Everything, коли ця програма запущена"));
-                note(ui, crate::i18n::t(if crate::everything::running() {
+                say(ui, crate::i18n::t(if crate::everything::running() {
                     "Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама."
                 } else {
                     "Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює."
@@ -436,38 +484,14 @@ impl SettingsWin {
                             }
                         }
                     }
-                    let mut remove = None;
-                    for (i, r) in n.index_roots.iter().enumerate() {
-                        if !is_drive(r) {
-                            ui.horizontal(|ui| {
-                                ui.label(crate::tr!("Тека {r}", r));
-                                if ui.small_button("✕").on_hover_text(crate::i18n::t("Не індексувати цю теку")).clicked() {
-                                    remove = Some(i);
-                                }
-                            });
-                        }
-                    }
-                    if let Some(i) = remove {
-                        n.index_roots.remove(i);
-                    }
-                    ui.horizontal(|ui| {
-                        ui.add_sized([470.0, 28.0], TextEdit::singleline(&mut self.index_new).hint_text(crate::i18n::t("окрема тека, напр. \\\\сервер\\спільна або D:\\Архів")));
-                        let p = self.index_new.trim().to_string();
-                        if ui.add_enabled(!p.is_empty(), egui::Button::new(crate::i18n::t("+ Додати теку"))).clicked() {
-                            if std::path::Path::new(&p).is_dir() {
-                                if !n.index_roots.iter().any(|r| r.eq_ignore_ascii_case(&p)) {
-                                    n.index_roots.push(p);
-                                }
-                                self.index_new.clear();
-                            }
-                        }
-                    });
+                    sub(ui, crate::i18n::t("Окремі теки"));
+                    look::folders(ui, "index-roots", &mut n.index_roots, |r| !is_drive(r), crate::i18n::t("Тека для індексу"));
                     note(ui, crate::i18n::t("Якщо нічого не вибрано — індексуються всі локальні диски. Знімні й мережеві диски додаються лише як окрема тека."));
                 });
                 head(ui, crate::i18n::t("Стан"));
                 let st = crate::findex::status();
                 if !st.on {
-                    note(ui, crate::i18n::t("Індекс зараз вимкнено. Зміни на цій сторінці діють після «Застосувати»."));
+                    say(ui, crate::i18n::t("Індекс зараз вимкнено. Зміни на цій сторінці діють після «Застосувати»."));
                 } else {
                     for (root, count, built) in &st.vols {
                         let when = crate::win::local_parts(std::time::UNIX_EPOCH + std::time::Duration::from_secs(*built)).map(|[y, m, d, h, mi]| format!("{y}-{m:02}-{d:02} {h:02}:{mi:02}")).unwrap_or_default();
@@ -488,7 +512,7 @@ impl SettingsWin {
                             ui.label(RichText::new(crate::tr!("Файл teka-index.dat: {}", crate::model::fmt_size(st.file_size))).small().color(crate::theme::pal().dim));
                         }
                     });
-                    note(ui, crate::i18n::t("Зміни на цій сторінці діють після «Застосувати»."));
+                    say(ui, crate::i18n::t("Зміни на цій сторінці діють після «Застосувати»."));
                 }
                 ui.add_space(4.0);
                 note(ui, crate::i18n::t("Індекс використовується, коли в пошуку задано назву або розширення (панель пошуку Ctrl+F і швидкий пошук). Розмір, дату, текст у файлах і фільтри «Тека» перевіряє на знайдених файлах сама. Пошук в архівах і пошук без назви йдуть обходом тек."));
@@ -504,7 +528,7 @@ impl SettingsWin {
                 head(ui, crate::i18n::t("Помічники зі штучним інтелектом (MCP)"));
                 check(ui, &mut n.remote_mcp, crate::i18n::t("Дозволити помічникам бачити, що відкрито, і шукати файли"));
                 note(ui, crate::i18n::t("Цей дозвіл — лише на читання: відкриті й вибрані файли, вміст тек (назви, розміри, дати) і пошук. Прочитати вміст файлів помічник через «Теку» не може, але може шукати файли за текстом у них."));
-                note(ui, crate::i18n::t("Назви файлів і тек з усіх дисків потраплять до помічника, а отже й до сервісу, на якому він працює. Сама «Тека» нічого в мережу не надсилає."));
+                say(ui, crate::i18n::t("Назви файлів і тек з усіх дисків потраплять до помічника, а отже й до сервісу, на якому він працює. Сама «Тека» нічого в мережу не надсилає."));
                 ui.add_enabled_ui(n.remote_mcp, |ui| {
                     check(ui, &mut n.remote_write, crate::i18n::t("Дозволити помічникам змінювати файли"));
                     note(ui, crate::i18n::t("Створювати теки, перейменовувати, копіювати, переміщати й викидати в Кошик. Замінити наявний файл чи видалити назавжди помічник не може; теки Windows, програм і файли самої «Теки» для нього закриті. Усе записується в журнал операцій."));

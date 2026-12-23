@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.54** (2026-12-23). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.55** (2026-12-23). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -52,6 +52,7 @@ Limitation: of the cloud services, only Google Drive, OneDrive, Dropbox and Next
 
 ## History of completed plans
 - 0.54: room in the menu bar, drive buttons, documents checked against the program.
+- 0.55: “?” marks, moving GIFs in Markdown, a viewer window that keeps its size, “More thumbnails”, the group “Advanced”.
 - 0.53: a menu of the right mouse button in the photo viewer; Explorer replacement for the commands `open` and `explore`.
 - 0.52: assistants may change files if the user allows it (`change.rs`, `app/asks.rs`); translations made by users (`langfiles.rs`); keys beside the synchronization window, image conversion, an MCP server in debug builds for testing.
 - 0.52.1: the installer and the first start offer compatible window output; buttons below the list of keys; the tree does not fly past the open folder; consoles open in network folders.

@@ -38,7 +38,7 @@ app/dialogs.rs: Ні
 app/dialogs.rs: Очистити Кошик
 app/dialogs.rs: Скасувати
 app/dialogs.rs: Так
-app/dialogs.rs: Тека 0.54
+app/dialogs.rs: Тека
 app/menubar.rs: PowerShell тут
 app/menubar.rs: PowerShell тут (адміністратор)
 app/menubar.rs: Інвертувати виділення
@@ -350,6 +350,9 @@ ctxmenu.rs: Формат теки…
 ctxmenu.rs: Ще «Теки»
 ctxmenu.rs: архів.zip
 ctxmenu.rs: фото.jpg
+decoders.rs: Векторні рисунки: Illustrator (AI), CorelDRAW (CDR)
+decoders.rs: Відео: кадр на мініатюрі й у панелі перегляду
+decoders.rs: Рідкісні зображення: GIMP (XCF), OpenEXR, JPEG 2000 та інші
 docview.rs: Інші
 docview.rs: Веб-сторінки
 docview.rs: Документи Word
@@ -857,7 +860,9 @@ settings.rs: Інтерфейс
 settings.rs: Інші програми й помічники
 settings.rs: Адмін
 settings.rs: Анімації й розташування
+settings.rs: Аргументи:
 settings.rs: Архів ▾
+settings.rs: Більше мініатюр
 settings.rs: Видалення й архіви
 settings.rs: Видалити ▾
 settings.rs: Власна
@@ -868,9 +873,11 @@ settings.rs: Властивості
 settings.rs: Відображення
 settings.rs: Готовий кадр виводиться як у звичайних програмах Windows, в обхід налаштувань драйвера відеокарти (G-SYNC, вертикальна синхронізація, накладки). Діє після перезапуску «Теки».
 settings.rs: Дерево тек
+settings.rs: Додатково
 settings.rs: Додому, запуск, вкладки
+settings.rs: З підтеками
 settings.rs: Запуск і навігація
-settings.rs: Зовнішні декодери
+settings.rs: Клавіша:
 settings.rs: Клавіші
 settings.rs: Кнопки панелі
 settings.rs: Контекстне меню
@@ -879,6 +886,7 @@ settings.rs: Копіювати ▾
 settings.rs: Ліва панель:
 settings.rs: Мова й масштаб
 settings.rs: Мітки
+settings.rs: Назва:
 settings.rs: Нова тека
 settings.rs: Операції з файлами
 settings.rs: Панелі інструментів
@@ -886,8 +894,10 @@ settings.rs: Переглядач
 settings.rs: Перейменувати
 settings.rs: Перемістити ▾
 settings.rs: Події (сценарії Rhai)
+settings.rs: Показувати:
 settings.rs: Пошук
 settings.rs: Права панель:
+settings.rs: Програма:
 settings.rs: Псевдоніми тек
 settings.rs: Резервні копії налаштувань
 settings.rs: Розміри тек
@@ -895,7 +905,10 @@ settings.rs: Світла
 settings.rs: Система
 settings.rs: Скидання й резервна копія
 settings.rs: Слайд-шоу
+settings.rs: Сортування
 settings.rs: Список файлів
+settings.rs: Сценарій:
+settings.rs: Тека
 settings.rs: Теми й акцент
 settings.rs: Темна
 settings.rs: Термінал
@@ -912,9 +925,9 @@ settings.rs: анімація тривалість одна над одною в
 settings.rs: власні кнопки програма аргументи сценарій скрипт меню
 settings.rs: власні стовпці вираз формула evaluator regex обчислення стовпець
 settings.rs: гарячі клавіші поєднання перепризначити
-settings.rs: декодер плагін формат мініатюри imagemagick ffmpeg inkscape heic відео
 settings.rs: дерево розгортати шлях згортати цей пк значок клік гілка розділи порядок сховати бібліотеки
 settings.rs: додому домашня кнопка запуск старт нова вкладка
+settings.rs: зовнішні декодери декодер плагін відео кадр gimp illustrator coreldraw формат мініатюри imagemagick ffmpeg inkscape heic відео
 settings.rs: кнопки панель інструментів порядок розмір
 settings.rs: контекстне меню правий клік пункти сховати порядок переставити
 settings.rs: копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут швидкість потоки кеш вікно прогрес хід
@@ -933,6 +946,8 @@ settings.rs: формат сортування стовпці ширини за�
 settings.rs: хмара хмарні google drive onedrive dropbox oauth ідентифікатор клієнта вхід
 settings.rs: шрифт розмір моноширинний список текст
 settings.rs: індекс індексація індексувати пошук миттєвий швидкий everything диски назви файлів
+settings.rs: 🗑 Прибрати
+settings.rs: 🗑 Прибрати вибрані
 settings/basic.rs: лише перед оновленням
 settings/basic.rs: раз на 2 тижні
 settings/basic.rs: раз на 3 дні
@@ -944,6 +959,18 @@ settings/basic.rs: ✏ Змінити
 settings/basic.rs: ✕ Без клавіші
 settings/extra.rs: Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама.
 settings/extra.rs: Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює.
+settings/extra.rs: Аргументи:
+settings/extra.rs: Вираз:
+settings/extra.rs: Кнопки:
+settings/extra.rs: Місце:
+settings/extra.rs: Назва:
+settings/extra.rs: Програма:
+settings/extra.rs: Підказка:
+settings/extra.rs: Розширення:
+settings/extra.rs: 🗑 Прибрати
+settings/look.rs: Вибрати програму
+settings/look.rs: Вибрати теку
+settings/look.rs: 🗑 Прибрати вибрані
 settings/reorder.rs: ⏴ Лівіше
 settings/reorder.rs: ⏵ Правіше
 settings/reorder.rs: ⏶ Вище
@@ -951,8 +978,14 @@ settings/reorder.rs: ⏷ Нижче
 sftp.rs: сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)
 shellmenu.rs: відкрити за допомогою
 shellmenu.rs: открыть с помощью
+sync.rs: В обидва боки
+sync.rs: Дзеркало праворуч
 sync.rs: Ліворуч:
+sync.rs: Нові й новіші файли копіюються в обидва боки
+sync.rs: Оновити праворуч
+sync.rs: Праворуч стане точною копією лівої: відмінне перезаписується, зайве — у Кошик
 sync.rs: Праворуч:
+sync.rs: Скопіювати нові й новіші файли зліва направо
 textmenu.rs: ВСІ ВЕЛИКІ
 textmenu.rs: Кожне Слово З Великої
 textmenu.rs: Перше слово з великої

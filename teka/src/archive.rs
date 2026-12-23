@@ -53,7 +53,9 @@ pub fn archivers() -> Vec<(&'static str, PathBuf)> {
         .iter()
         .filter_map(|(name, dir, exe)| {
             let c = crate::system::app_path(exe).into_iter().chain(dirs.iter().map(|d| d.join(dir).join(exe))).chain(alias.iter().map(|a| a.join(exe)));
-            c.into_iter().find(|p| std::fs::symlink_metadata(p).is_ok()).map(|p| (*name, p))
+            // NanaZip puts the names of 7-Zip there too (7zFM.exe): that is not 7-Zip
+            let c = c.filter(|p| *name != "7-Zip" || !alias.as_ref().is_some_and(|a| p.starts_with(a)));
+            { c }.find(|p| std::fs::symlink_metadata(p).is_ok()).map(|p| (*name, p))
         })
         .collect()
 }

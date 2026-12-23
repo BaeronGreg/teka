@@ -837,6 +837,7 @@ impl App {
                     }
                     for v in &mut self.imgviews {
                         v.set_prefs(s.nav.viewer_bg, s.nav.viewer_top, s.nav.viewer_info);
+                        v.set_fixed(s.nav.viewer_fixed);
                     }
                     let mut nav = s.nav;
                     nav.backup_dir = self.nav.backup_dir.clone();

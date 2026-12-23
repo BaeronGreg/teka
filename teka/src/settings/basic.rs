@@ -158,7 +158,7 @@ impl SettingsWin {
                 look::row(ui, crate::i18n::t("Скільки копій тримати"), |ui| ui.add(egui::DragValue::new(&mut n.backup_keep).range(1..=100)));
             });
             ui.add_space(4.0);
-            note(ui, &crate::tr!("Тека копій: {}", backup_dir().display()));
+            say(ui, &crate::tr!("Тека копій: {}", backup_dir().display()));
         }
         out
     }

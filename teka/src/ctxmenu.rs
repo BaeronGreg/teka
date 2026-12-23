@@ -280,7 +280,7 @@ fn selection_items_full(pi: usize, tab: &Tab, colls: &[String]) -> Vec<MI> {
         v.push(item("Розпакувати сюди (у теку з назвою архіву)", "", Action::ExtractAll(false)));
         v.push(item("Розпакувати в іншу панель", "", Action::ExtractAll(true)));
     }
-    if entries.iter().any(|e| crate::imaging::is_image(&e.path)) {
+    if entries.iter().any(|e| crate::imaging::is_photo(&e.path)) {
         v.push(item("Перетворити зображення…", "", Action::StartConvert));
     }
     if let Some(e) = single.filter(|e| !e.is_dir) {
@@ -569,7 +569,25 @@ fn sample_entry(dir: &Path, name: &str, is_dir: bool) -> crate::model::Entry {
 
 /// All item names of a kind (from different cases of the selection) in the default order — for the settings page.
 /// `customs` — labels of the custom buttons shown in the context menu (only for files and the background).
-pub fn catalog(kind: &str, customs: &[String]) -> Vec<String> {
+/// Remembered: the menus are built whole for it, with a look for programs in the registry, and the page asks every frame.
+pub fn catalog(kind: &str, customs: &[String]) -> std::rc::Rc<Vec<String>> {
+    type Known = std::collections::HashMap<(String, Vec<String>), std::rc::Rc<Vec<String>>>;
+    thread_local!(static KNOWN: std::cell::RefCell<Known> = Default::default());
+    let key = (kind.to_owned(), customs.to_vec());
+    if let Some(v) = KNOWN.with_borrow(|k| k.get(&key).cloned()) {
+        return v;
+    }
+    let v = std::rc::Rc::new(build_catalog(kind, customs));
+    KNOWN.with_borrow_mut(|k| {
+        if k.len() > 50 {
+            k.clear();
+        }
+        k.insert(key, v.clone())
+    });
+    v
+}
+
+fn build_catalog(kind: &str, customs: &[String]) -> Vec<String> {
     let mut lists = samples(kind);
     let c: Vec<(usize, String)> = customs.iter().cloned().enumerate().collect();
     lists.push(with_custom(Vec::new(), &c, None));

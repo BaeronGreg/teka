@@ -31,7 +31,7 @@ impl App {
                 let s = match crate::pane::resolve_alias(s, &self.nav.aliases, &crate::pane::builtin_aliases()) {
                     Some(p) => p.to_string_lossy().into_owned(),
                     None if s.starts_with('/') && !s.starts_with("//") => {
-                        self.status(crate::tr!("Невідомий псевдонім «{s}» (свої — Налаштування → Запуск і навігація → Псевдоніми тек)", s));
+                        self.status(crate::tr!("Невідомий псевдонім «{s}» (свої — Налаштування → Додатково → Псевдоніми тек)", s));
                         return None;
                     }
                     None => win::expand_env(s),
@@ -45,7 +45,7 @@ impl App {
                     }
                     if win::is_dir_quick(&path).unwrap_or_else(|| path.extension().is_none() || path.is_dir()) {
                         self.tab_mut(i).navigate(Loc::Dir(path));
-                    } else if path.is_file() && self.image_viewer && crate::imaging::is_image(&path) {
+                    } else if path.is_file() && self.image_viewer && crate::imaging::is_photo(&path) {
                         // a photo given by its path — in the built-in viewer (with the photos of the same folder)
                         if let Some(dir) = path.parent() {
                             self.tab_mut(i).navigate(Loc::Dir(dir.to_path_buf()));
@@ -150,7 +150,7 @@ impl App {
             Action::Open(i, path, is_dir) if matches!(self.tab(i).loc, Loc::Archive(..)) => {
                 let Loc::Archive(z, _) = self.tab(i).loc.clone() else { return None };
                 let inner = crate::archive::inner_of(&z, &path);
-                if !is_dir && crate::imaging::is_image(&path) {
+                if !is_dir && crate::imaging::is_photo(&path) {
                     self.apply(Action::ViewImage(i, path), ctx);
                     return None;
                 }
@@ -196,7 +196,7 @@ impl App {
             Action::Open(i, path, false) if crate::docview::open_in_teka(&self.nav, &path) => {
                 self.apply(Action::ViewImage(i, path), ctx);
             }
-            Action::Open(i, path, false) if self.image_viewer && crate::imaging::is_image(&path) && crate::docview::forced(&self.nav, &path).is_none() => {
+            Action::Open(i, path, false) if self.image_viewer && crate::imaging::is_photo(&path) && crate::docview::forced(&self.nav, &path).is_none() => {
                 self.apply(Action::ViewImage(i, path), ctx);
             }
             Action::Open(i, path, false) if self.nav.archives_as_folders && crate::archive::is_archive(&path) && crate::docview::forced(&self.nav, &path).is_none() => {

@@ -273,7 +273,7 @@ impl CopyWin {
                     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string());
                     let parent = p.parent().map(|x| x.display().to_string()).unwrap_or_default();
                     ui.horizontal(|ui| {
-                        ui.add_sized(vec2(44.0, 18.0), egui::Label::new(RichText::new(cap).small().color(pl.dim)));
+                        crate::app::label_in(ui, [44.0, 18.0], egui::Label::new(RichText::new(cap).small().color(pl.dim)));
                         if let Some(img) = crate::menuicons::gimage(ui.ctx(), icon, tint, 16.0) {
                             ui.add(img);
                         }

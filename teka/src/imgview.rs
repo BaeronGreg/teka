@@ -29,6 +29,8 @@ pub enum ViewOut {
     Wallpaper(PathBuf),
     /// The background / “on top of all windows” / overlay changed (save in the settings).
     Prefs(u8, bool, bool),
+    /// The window keeps its size, or follows the photos again.
+    Fixed(bool),
 }
 
 /// Viewer background: 0 — dark, 1 — black, 2 — white, 3 — checkerboard.
@@ -88,6 +90,10 @@ pub struct ImgView {
     /// What the window size has already been fitted to: (file, rotation, scale). The window takes the size of the
     /// image (without bands around it) and changes together with the scale; a manual resize stays.
     sized_for: Option<(PathBuf, u8, Option<u32>)>,
+    /// The window keeps its size; the size to open with and later the one it has.
+    fixed: bool,
+    fixed_changed: bool,
+    pub size: [f32; 2],
     files: Vec<PathBuf>,
     idx: usize,
     tex: Option<(PathBuf, TextureHandle)>,
@@ -178,6 +184,7 @@ enum Cmd {
     Hex,
     Dark,
     Info,
+    Fixed,
     Top,
     Slideshow,
     Select,
@@ -251,6 +258,9 @@ impl ImgView {
             hwnd: 0,
             monitor: None,
             sized_for: None,
+            fixed: false,
+            fixed_changed: false,
+            size: [0.0; 2],
             files,
             idx,
             tex: None,
@@ -320,6 +330,18 @@ impl ImgView {
         self.bg = bg.min(3);
         self.on_top = on_top;
         self.info = info;
+    }
+
+    pub fn set_fixed(&mut self, on: bool) {
+        self.fixed = on;
+        if !on {
+            // follow the photo that is shown now
+            self.sized_for = self.sized_for.take().map(|k| (PathBuf::new(), k.1, k.2));
+        }
+    }
+
+    pub fn is_fixed(&self) -> bool {
+        self.fixed
     }
 
     fn current(&self) -> Option<&PathBuf> {
@@ -561,6 +583,17 @@ impl ImgView {
         if self.hwnd == 0 && self.born.elapsed().as_millis() < 500 {
             return; // first onto its monitor: the size depends on it
         }
+        if self.frames >= 7 && !self.full {
+            // (asked here, inside the window of the viewer: outside `input` tells about the main one)
+            let now = ui.input(|i| {
+                let v = i.viewport();
+                let usual = !(v.maximized.unwrap_or(false) || v.fullscreen.unwrap_or(false) || v.minimized.unwrap_or(false));
+                v.inner_rect.filter(|_| usual)
+            });
+            if let Some(r) = now {
+                self.size = r.size().into();
+            }
+        }
         let key = (path, self.rot, self.zoom.map(f32::to_bits));
         if self.sized_for.as_ref() == Some(&key) {
             return;
@@ -584,8 +617,15 @@ impl ImgView {
             Some(z) => z,
         };
         // no smaller than the smallest window: very small photos keep the bands
-        let want = (img * scale).min(room).max(Vec2::new(480.0, 320.0) - chrome) + chrome;
-        if (want - inner.size()).abs().max_elem() < 1.0 {
+        let mut want = (img * scale).min(room).max(Vec2::new(480.0, 320.0) - chrome) + chrome;
+        if self.fixed {
+            if !first {
+                return;
+            }
+            let last = if self.size[0] > 0.0 { Vec2::from(self.size) } else { Vec2::new(1280.0, 820.0) };
+            want = last.min(room + chrome).max(Vec2::new(480.0, 320.0));
+        }
+        if !(first && self.fixed) && (want - inner.size()).abs().max_elem() < 1.0 {
             return;
         }
         ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(want));
@@ -716,6 +756,9 @@ impl ImgView {
         }
         if std::mem::take(&mut self.prefs_changed) {
             out.push(ViewOut::Prefs(self.bg, self.on_top, self.info));
+        }
+        if std::mem::take(&mut self.fixed_changed) {
+            out.push(ViewOut::Fixed(self.fixed));
         }
         out
     }
@@ -1002,6 +1045,10 @@ impl ImgView {
                 self.prefs_changed = true;
             }
             Cmd::Top => self.toggle_top(),
+            Cmd::Fixed => {
+                self.set_fixed(!self.fixed);
+                self.fixed_changed = true;
+            }
             Cmd::Slideshow => self.toggle_slideshow(),
             Cmd::Select => self.sel_mode = !self.sel_mode,
             Cmd::Copy => self.copy(),
@@ -1192,6 +1239,9 @@ impl ImgView {
                 mi(ui, &mut cmd, if self.hex { "check" } else { "binary" }, Tone::Purple, crate::i18n::t("Шістнадцятковий перегляд"), "Ctrl+H", true, Cmd::Hex);
                 if let Some(on) = self.doc_dark() {
                     mi(ui, &mut cmd, if on { "check" } else { "contrast" }, Tone::Blue, crate::i18n::t("Темний документ"), "D", true, Cmd::Dark);
+                }
+                if !doc {
+                    mi(ui, &mut cmd, if self.fixed { "check" } else { "lock" }, Tone::Blue, crate::i18n::t("Не змінювати розмір вікна"), "", true, Cmd::Fixed);
                 }
                 mi(ui, &mut cmd, if self.on_top { "check" } else { "pin" }, Tone::Yellow, crate::i18n::t("Поверх усіх вікон"), "T", true, Cmd::Top);
                 ui.separator();

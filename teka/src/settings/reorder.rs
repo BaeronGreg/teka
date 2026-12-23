@@ -66,6 +66,35 @@ pub fn row(ui: &mut Ui, scope: &'static str, list: &str, key: &str, text: RichTe
     r
 }
 
+/// An item of a toolbar as it will look there: the icon and the name, a separator is a thin line. A click chooses it.
+pub fn chip(ui: &mut Ui, scope: &'static str, list: &str, key: &str, item: &str) {
+    let pl = crate::theme::pal();
+    let p = load(ui.ctx(), scope);
+    let sel = p.list == list && p.key == key;
+    let name = crate::userbars::label(item);
+    let line = item == "sep";
+    let galley = egui::WidgetText::from(name.as_str()).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
+    let icon = crate::userbars::icon(item).and_then(|(n, t)| crate::menuicons::icon(ui.ctx(), n, t));
+    let at = if icon.is_some() { 30.0 } else { 8.0 };
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(if line { 15.0 } else { at + galley.size().x + 8.0 }, 24.0), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, sel, &name));
+    if sel || r.hovered() {
+        ui.painter().rect_filled(rect, 4.0, if sel { pl.accent.gamma_multiply(0.45) } else { pl.hover });
+    }
+    if line {
+        ui.painter().vline(rect.center().x, rect.y_range().shrink(5.0), egui::Stroke::new(1.0_f32, pl.dim));
+    } else {
+        if let Some(t) = icon {
+            let place = egui::Rect::from_center_size(egui::pos2(rect.left() + 16.0, rect.center().y), egui::Vec2::splat(16.0));
+            ui.painter().image(t, place, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+        }
+        ui.painter().galley(egui::pos2(rect.left() + at, rect.center().y - galley.size().y / 2.0), galley, pl.text);
+    }
+    if r.on_hover_text(name).clicked() {
+        select(ui.ctx(), scope, list, key);
+    }
+}
+
 /// The item being dragged: (list, place, key).
 struct Drag(String, usize, String);
 
@@ -149,6 +178,12 @@ pub fn moved(ui: &Ui, scope: &'static str, list: &str, keys: &[String], fixed: u
     }
     store(ctx, scope, p);
     to.map(|t| (i, t))
+}
+
+/// The item of the list that is chosen now.
+pub fn picked(ctx: &egui::Context, scope: &'static str, list: &str) -> Option<String> {
+    let p = load(ctx, scope);
+    (p.list == list && p.pass + 2 >= ctx.cumulative_pass_nr() && !p.key.is_empty()).then_some(p.key)
 }
 
 /// Two buttons under the list `list` for the item selected in it; `side` — the list goes from left to right.

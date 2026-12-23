@@ -38,8 +38,16 @@ struct State {
     grid: bool,
     /// The bottom edge of the last check box or circle.
     choice: f32,
-    /// The bottom edge of the last explanation, with `AFTER_NOTE`.
+    /// The bottom edge of the last grey text, with `AFTER_NOTE`.
     note: f32,
+    /// Where the last check box and the title of the card stand; None — the title of the page.
+    check_at: Option<egui::Rect>,
+    head_at: Option<egui::Rect>,
+    /// Explanations gathered for one place: they are behind one mark.
+    wait: Option<(Option<egui::Rect>, String)>,
+    /// The ones of the page as a whole, by its title: the title is drawn before the page, so they are of the last frame.
+    about: std::collections::HashMap<String, String>,
+    now: String,
 }
 
 thread_local! {
@@ -59,13 +67,49 @@ pub fn begin(ui: &mut Ui, title: &str, query: &str) {
         s.card = None;
         s.title = title.to_string();
         s.query = query.to_string();
+        (s.check_at, s.head_at, s.wait) = (None, None, None);
+        s.now.clear();
     });
     open(ui);
 }
 
 /// Finish a page: draw the background of the last card.
 pub fn end(ui: &mut Ui) {
+    explain(ui);
     close(ui);
+    let new = ST.with_borrow_mut(|s| {
+        let (title, now) = (s.title.clone(), std::mem::take(&mut s.now));
+        let new = s.about.get(&title).is_none_or(|a| *a != now);
+        s.about.insert(title, now);
+        new
+    });
+    if new {
+        ui.ctx().request_repaint();
+    }
+}
+
+/// What is said about a page as a whole: for the mark at its title.
+pub fn about(title: &str) -> String {
+    ST.with_borrow(|s| s.about.get(title).cloned()).unwrap_or_default()
+}
+
+/// Puts the mark with the gathered explanations at its place.
+fn explain(ui: &mut Ui) {
+    let Some((at, text)) = ST.with_borrow_mut(|s| s.wait.take()) else { return };
+    match at {
+        Some(r) => {
+            let x = (r.right() + 6.0).min(ui.max_rect().right() - 16.0);
+            let rect = egui::Rect::from_min_size(egui::pos2(x, r.center().y - 8.0), egui::Vec2::splat(16.0));
+            // (an id of its own place: the page may have many)
+            crate::app::help_mark(&mut ui.new_child(egui::UiBuilder::new().id_salt(("explain", text.len(), r.top() as i32 - ui.min_rect().top() as i32)).max_rect(rect)), &text);
+        }
+        None => ST.with_borrow_mut(|s| {
+            if !s.now.is_empty() {
+                s.now.push_str("\n\n");
+            }
+            s.now.push_str(&text);
+        }),
+    }
 }
 
 /// Read the labels of the options that `page` draws.
@@ -178,16 +222,19 @@ fn label_with(ui: &mut Ui, text: &str, style: impl Fn(&str) -> RichText, color: 
 
 /// Title of a section — a new card. A title that repeats the name of the page is not shown.
 pub fn head(ui: &mut Ui, text: &str) {
+    explain(ui);
     let (fresh, same) = ST.with_borrow(|s| (s.card.is_some_and(|c| ui.cursor().top() <= c.2 + 0.5), s.title == text));
     if !fresh {
         close(ui);
         open(ui);
     }
     let hit = seen(text);
+    ST.with_borrow_mut(|s| s.head_at = None);
     if !same && !text.is_empty() {
         let pl = crate::theme::pal();
         let color = if hit { pl.accent } else { pl.text };
-        label_with(ui, text, |t| RichText::new(t).size(15.0).strong().color(color), color, true);
+        let at = label_with(ui, text, |t| RichText::new(t).size(15.0).strong().color(color), color, true).rect;
+        ST.with_borrow_mut(|s| s.head_at = Some(at));
         ui.add_space(4.0);
     }
 }
@@ -220,8 +267,29 @@ pub fn sub(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).strong().color(if hit { pl.accent } else { pl.text }));
 }
 
-/// An explanation in grey. Right under a check box it is moved in to the text of the box and stands closer to it.
+/// An explanation: not on the page but behind a “?” — of the check box right above it, or else of the title of the card or
+/// page. What must be seen without asking (a state, a warning) is `say`.
 pub fn note(ui: &mut Ui, text: &str) {
+    let gap = ui.spacing().item_spacing.y;
+    let top = ui.cursor().top();
+    let level = !ui.layout().is_horizontal();
+    let at = ST.with_borrow(|s| if level && (top - gap - s.check).abs() < 1.0 { s.check_at } else { s.head_at });
+    if ST.with_borrow(|s| s.wait.as_ref().is_some_and(|w| w.0 != at)) {
+        explain(ui);
+    }
+    ST.with_borrow_mut(|s| match &mut s.wait {
+        Some((_, all)) => {
+            all.push_str("\n\n");
+            all.push_str(text);
+        }
+        w => *w = Some((at, text.to_string())),
+    });
+}
+
+/// A grey text that is always seen. Right under a check box it is moved in to the text of the box and stands closer to it.
+pub fn say(ui: &mut Ui, text: &str) {
+    // the mark belongs to what stands above: later it could get into a part that is turned off and be paler
+    explain(ui);
     let gap = ui.spacing().item_spacing.y;
     let dim = crate::theme::pal().dim;
     let style = |t: &str| RichText::new(t).size(12.5).color(dim);
@@ -356,12 +424,216 @@ pub fn check(ui: &mut Ui, on: &mut bool, text: impl AsRef<str>) -> Response {
         .inner
     });
     let bottom = if ui.layout().is_horizontal() { f32::NEG_INFINITY } else { r.rect.bottom() };
-    ST.with_borrow_mut(|s| s.check = bottom);
+    ST.with_borrow_mut(|s| (s.check, s.check_at) = (bottom, Some(r.rect)));
     r
 }
 
 pub fn radio<T: PartialEq>(ui: &mut Ui, cur: &mut T, val: T, text: impl AsRef<str>) -> Response {
     marked(ui, *cur == val, text.as_ref(), |ui, t| ui.radio_value(cur, val, t))
+}
+
+/// One look for everything that can be taken away in the settings: a check box at every row or card and under the list “+ Add”
+/// with “Remove selected” (`Picks`, `folders`). There is no ✕ anywhere.
+///
+/// A thing of several fields is a card: the check box at the left, and beside it lines made by `field` — the names in a column,
+/// all fields up to the same right edge.
+pub fn card(ui: &mut Ui, picks: &mut Picks, i: usize, add: impl FnOnce(&mut Ui)) {
+    let pl = crate::theme::pal();
+    let line = if picks.has(i) { pl.accent } else { pl.line };
+    egui::Frame::group(ui.style()).inner_margin(egui::Margin::same(12)).stroke(Stroke::new(1.0_f32, line)).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.vertical(|ui| {
+                ui.add_space(4.0);
+                picks.row(ui, i);
+            });
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 8.0;
+                add(ui);
+            });
+        });
+    });
+    ui.add_space(4.0);
+}
+
+/// How wide the column of these names is in the language in use.
+pub fn names_width(ui: &Ui, names: &[&str]) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    names.iter().map(|n| ui.painter().layout_no_wrap(crate::i18n::t(n).to_owned(), font.clone(), Color32::WHITE).size().x.ceil()).fold(0.0, f32::max) + GAP
+}
+
+/// A line of a card: the name (a key of the translation) and what `add` puts beside it, in the width that is left.
+pub fn field(ui: &mut Ui, names: f32, name: &str, add: impl FnOnce(&mut Ui, f32)) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        crate::app::label_in(ui, [names, 28.0], egui::Label::new(crate::i18n::t(name)));
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let w = ui.available_width();
+        add(ui, w);
+    });
+}
+
+/// Chosen rows of a list, by their numbers.
+pub struct Picks {
+    id: egui::Id,
+    n: usize,
+    set: std::collections::BTreeSet<usize>,
+}
+
+impl Picks {
+    pub fn load(ui: &Ui, name: &str, n: usize) -> Self {
+        let id = egui::Id::unique(("settings-picks", name));
+        let mut set: std::collections::BTreeSet<usize> = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+        set.retain(|i| *i < n);
+        Picks { id, n, set }
+    }
+
+    pub fn has(&self, i: usize) -> bool {
+        self.set.contains(&i)
+    }
+
+    pub fn toggle(&mut self, i: usize) {
+        if !self.set.remove(&i) {
+            self.set.insert(i);
+        }
+    }
+
+    /// The check box of the head: all or none.
+    pub fn all(&mut self, ui: &mut Ui) {
+        let mut on = self.n > 0 && self.set.len() == self.n;
+        let some = !on && !self.set.is_empty();
+        let r = tick(ui, egui::Checkbox::without_text(&mut on).indeterminate(some));
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, crate::i18n::t("Виділити все")));
+        if r.on_hover_text(crate::i18n::t("Виділити все")).changed() {
+            self.set = if on { (0..self.n).collect() } else { Default::default() };
+        }
+    }
+
+    pub fn row(&mut self, ui: &mut Ui, i: usize) {
+        let mut on = self.has(i);
+        if tick(ui, egui::Checkbox::without_text(&mut on)).changed() {
+            self.toggle(i);
+        }
+    }
+
+    /// “Select all” above cards, which have no head of their own.
+    pub fn all_line(&mut self, ui: &mut Ui) {
+        if self.n < 2 {
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.add_space(13.0);
+            self.all(ui);
+            ui.label(crate::i18n::t("Виділити все"));
+        });
+    }
+
+    /// The buttons under the list: true — a new one is wanted. What was chosen is given to `remove`, from the end.
+    pub fn buttons(self, ui: &mut Ui, add: &str, remove: impl FnMut(usize)) -> bool {
+        self.buttons_and(ui, add, remove, |_| {})
+    }
+
+    /// The same with a menu of ready examples between them.
+    pub fn buttons_and(mut self, ui: &mut Ui, add: &str, mut remove: impl FnMut(usize), more: impl FnOnce(&mut Ui)) -> bool {
+        let new = ui
+            .horizontal(|ui| {
+                let new = ui.button(add).clicked();
+                more(ui);
+                if self.n > 0 {
+                    let b = crate::menuicons::gbutton(ui, "🗑 Прибрати вибрані");
+                    if ui.add_enabled(!self.set.is_empty(), b).on_disabled_hover_text(crate::i18n::t("Позначте рядки у списку")).clicked() {
+                        self.set.iter().rev().for_each(|i| remove(*i));
+                        self.set.clear();
+                    }
+                }
+                new
+            })
+            .inner;
+        ui.data_mut(|d| d.insert_temp(self.id, self.set));
+        new
+    }
+}
+
+/// A check box in a place of 20 by 20, level with the row.
+fn tick(ui: &mut Ui, b: egui::Checkbox<'_>) -> Response {
+    let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(20.0), egui::Sense::hover());
+    let mut c = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    c.spacing_mut().interact_size.y = 20.0;
+    c.add(b)
+}
+
+/// A list of folders. `mine` — which entries of `list` belong to it; `title` — of the window for choosing one.
+pub fn folders(ui: &mut Ui, name: &str, list: &mut Vec<String>, mine: impl Fn(&str) -> bool, title: &str) {
+    let at: Vec<usize> = (0..list.len()).filter(|i| mine(&list[*i])).collect();
+    let mut picks = Picks::load(ui, name, at.len());
+    let pl = crate::theme::pal();
+    if !at.is_empty() {
+        ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            ui.spacing_mut().item_spacing.x = 6.0;
+            picks.all(ui);
+            ui.strong(crate::i18n::t("Тека"));
+        });
+    }
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (n, i) in at.iter().enumerate() {
+            let sel = picks.has(n);
+            let (r, row) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), egui::Sense::click());
+            row.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, sel, &list[*i]));
+            let bg = if sel { Some(pl.accent.gamma_multiply(0.45)) } else if row.hovered() { Some(pl.hover) } else { (n % 2 == 0).then(|| ui.visuals().faint_bg_color) };
+            if let Some(bg) = bg {
+                let up = if sel && n > 0 && picks.has(n - 1) { 0 } else { 4 };
+                let down = if sel && picks.has(n + 1) { 0 } else { 4 };
+                ui.painter().rect_filled(r, CornerRadius { nw: up, ne: up, sw: down, se: down }, bg);
+            }
+            let place = egui::Rect::from_min_size(egui::pos2(r.left() + 4.0, r.center().y - 10.0), egui::Vec2::splat(20.0));
+            picks.row(&mut ui.new_child(egui::UiBuilder::new().id_salt((name, n)).max_rect(place)), n);
+            let g = egui::WidgetText::from(list[*i].as_str()).into_galley(ui, Some(egui::TextWrapMode::Truncate), r.width() - 44.0, egui::TextStyle::Body);
+            ui.painter().galley(egui::pos2(r.left() + 30.0, r.center().y - g.size().y / 2.0), g, pl.text);
+            if row.clicked() {
+                picks.toggle(n);
+            }
+        }
+    });
+    let mut gone = Vec::new();
+    if picks.buttons(ui, crate::i18n::t("+ Додати теку…"), |n| gone.push(at[n])) {
+        let start = at.last().map_or_else(|| std::path::PathBuf::from("C:\\"), |i| std::path::PathBuf::from(&list[*i]));
+        if let Some(p) = crate::install::pick_folder_titled(&start, title) {
+            let p = p.to_string_lossy().into_owned();
+            if !list.iter().any(|x| x.eq_ignore_ascii_case(&p)) {
+                list.push(p);
+            }
+        }
+    }
+    gone.into_iter().for_each(|i| {
+        list.remove(i);
+    });
+}
+
+/// A path that need not be typed: the field and a button with the window of Windows for a folder or a program.
+pub fn path_field(ui: &mut Ui, path: &mut String, width: f32, hint: &str, folder: bool) -> Response {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let r = ui.add_sized([width - 42.0, 28.0], egui::TextEdit::singleline(path).hint_text(hint));
+        let tip = crate::i18n::t(if folder { "Вибрати теку" } else { "Вибрати програму" });
+        let b = crate::menuicons::gbutton(ui, "📁").min_size(egui::vec2(36.0, 28.0));
+        if ui.add(b).on_hover_text(tip).clicked() {
+            let now = std::path::PathBuf::from(crate::win::expand_env(path.trim()));
+            let picked = if folder {
+                crate::install::pick_folder_titled(&now, tip)
+            } else {
+                crate::win::open_file_dialog(tip, now.parent().filter(|d| d.is_dir()), &[(crate::i18n::t("Програми"), "*.exe;*.com;*.bat;*.cmd"), (crate::i18n::t("Усі файли"), "*.*")])
+            };
+            if let Some(p) = picked {
+                *path = p.to_string_lossy().into_owned();
+            }
+        }
+        r
+    })
+    .inner
 }
 
 /// A row of the list on the left over the whole width: the selected one — in the accent colour.
