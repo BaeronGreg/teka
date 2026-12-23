@@ -48,6 +48,7 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Копіювати назви", "clipboard-type", Text),
     ("Копіювати повні шляхи", "clipboard-list", Text),
     ("Копіювати шлях", "clipboard-list", Text),
+    ("Відкрити за допомогою", "app-window", Blue),
     ("Копіювати інше", "clipboard", Text),
     ("Список для Excel", "table", Green),
     ("Експорт у CSV", "file-spreadsheet", Green),

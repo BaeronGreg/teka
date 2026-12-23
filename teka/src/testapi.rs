@@ -398,9 +398,26 @@ impl Run<'_> {
             "click" => self.click(a, 1, Modifiers::NONE).and(ok),
             "dclick" => self.click(a, 2, Modifiers::NONE).and(ok),
             // xy:<x>,<y> — a click at a place of the window, in points: icons and arrows drawn by hand have no names
-            "xy" => {
+            // rxy: — the same with the right button
+            "xy" | "rxy" => {
                 let (x, y) = a.split_once(',').and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?))).ok_or("xy:<x>,<y>")?;
-                self.send(click(Pos2::new(x, y), 1, Modifiers::NONE)).and(ok)
+                let mut v = click(Pos2::new(x, y), 1, Modifiers::NONE);
+                if cmd == "rxy" {
+                    for e in v.iter_mut().flatten() {
+                        if let Event::PointerButton { button, .. } = e {
+                            *button = PointerButton::Secondary;
+                        }
+                    }
+                }
+                self.send(v).and(ok)
+            }
+            // drag:<x>,<y>,<x2>,<y2> — press, move and release with the left button, in points
+            "drag" => {
+                let v: Vec<f32> = a.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+                let &[x, y, x2, y2] = v.as_slice() else { return Err("drag:<x>,<y>,<x2>,<y2>".into()) };
+                let (p, q) = (Pos2::new(x, y), Pos2::new(x2, y2));
+                let b = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+                self.send(vec![vec![Event::PointerMoved(p)], vec![b(p, true)], vec![Event::PointerMoved(p.lerp(q, 0.5))], vec![Event::PointerMoved(q)], vec![b(q, false)]]).and(ok)
             }
             "ctrlclick" => self.click(a, 1, Modifiers { ctrl: true, command: true, ..Modifiers::NONE }).and(ok),
             "shiftclick" => self.click(a, 1, Modifiers::SHIFT).and(ok),

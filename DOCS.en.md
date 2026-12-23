@@ -109,6 +109,12 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.53
+- **A menu of the right mouse button in the photo viewer**, also in full screen: fit to the window, actual size, full screen, slide show, rotate, flip, copy the picture or its path, *Open with ▸*, show in the folder, wallpaper, rename, Recycle Bin, properties. With an area selected there is also *Crop and save*.
+- While a menu of the viewer is open, the slide show waits, the wheel does not turn to another photo, and Esc closes only the menu. Before, Esc closed the whole viewer.
+- *Ask before moving to the Recycle Bin* now works in the viewer too: it used to delete without a question.
+- **Explorer replacement covers more programs.** Some programs, for example Steam with “Browse local files”, ask Windows for the commands “open” or “explore” by name, and such folders still opened in Explorer. Now they open in Teka too, and so do drives, This PC, the Recycle Bin, Network and computers of the network (`\\server`). If another program has its own command there, it is left alone.
+
 ### What's new in 0.52.2
 - **All dialogs look and work alike.** The main button is coloured and stands at the bottom right, next to *Cancel*; every window of this kind has a cross; buttons, fields and empty check boxes have an outline and are easy to see. Enter presses the main button, Esc closes the window (also backups, the crash log, updates and the filter library).
 - **Wrong input is explained in the dialog itself**, and the dialog stays open. Before, connecting without a server name or with a wrong port closed it together with everything typed; the name of an archive could contain characters Windows does not allow.

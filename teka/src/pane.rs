@@ -114,6 +114,10 @@ impl Loc {
         if let Some(z) = s.trim().strip_prefix(ARCHIVE_MSG) {
             return Some(Loc::Archive(PathBuf::from(z), String::new()));
         }
+        // a computer of the network; `\\192.168.0.5` would otherwise pass for a file with an extension
+        if crate::network::is_server_root(Path::new(s.trim())) {
+            return Some(Loc::Network(Some(s.trim().trim_end_matches('\\').to_string())));
+        }
         let id = s.trim().strip_prefix("::")?;
         match crate::system::SHELL_ICONS.iter().position(|c| c.eq_ignore_ascii_case(id))? {
             0 => Some(Loc::ThisPc),

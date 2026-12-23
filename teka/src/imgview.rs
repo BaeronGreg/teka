@@ -123,6 +123,13 @@ pub struct ImgView {
     flip_v: bool,
     /// Slideshow: when to show the next photo.
     slideshow: Option<Instant>,
+    /// “Ask before moving to the Recycle Bin” of the settings; set before every frame.
+    pub confirm: bool,
+    /// The file the question about the Recycle Bin is open for.
+    ask: Option<PathBuf>,
+    /// A menu is open in this window: the keys belong to it, and the slide show waits (the menu acts on the photo in view).
+    menu_open: bool,
+    apps: Option<Apps>,
     slide_secs: f32,
     /// A file that is not an image (a document, text).
     doc: Option<crate::docview::DocView>,
@@ -181,7 +188,26 @@ enum Cmd {
     Reveal,
     External,
     Wallpaper,
+    CopyPath,
+    Props,
     Close,
+}
+
+/// What was chosen in the menu of the right mouse button.
+enum Pick {
+    Cmd(Cmd),
+    /// Open with this program (`AppHandler::id`).
+    App(String),
+    /// “Choose another app”.
+    OtherApp,
+}
+
+/// Programs for “Open with ▸”: the extension they are for; they are collected in the background (the first time takes a
+/// noticeable while).
+struct Apps {
+    ext: String,
+    found: Arc<std::sync::Mutex<Option<Vec<crate::win::AppHandler>>>>,
+    shown: Option<Vec<(String, String, Option<TextureHandle>)>>,
 }
 
 fn is_virtual(p: &Path) -> bool {
@@ -250,6 +276,10 @@ impl ImgView {
             flip_h: false,
             flip_v: false,
             slideshow: None,
+            confirm: false,
+            ask: None,
+            menu_open: false,
+            apps: None,
             slide_secs: 3.0,
             doc: None,
             ctx: ctx.clone(),
@@ -585,7 +615,9 @@ impl ImgView {
         self.animate();
         if let Some(t) = self.slideshow {
             let now = Instant::now();
-            if now >= t {
+            if self.menu_open {
+                self.slideshow = Some(now + std::time::Duration::from_secs_f32(self.slide_secs));
+            } else if now >= t {
                 self.step(1);
                 self.slideshow = Some(now + std::time::Duration::from_secs_f32(self.slide_secs));
             }
@@ -625,7 +657,10 @@ impl ImgView {
                 let lvl = if self.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
                 vctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(lvl));
             }
-            self.keys(&vctx, &mut out);
+            self.menu_open = egui::Popup::is_any_open(&vctx) || self.ask.is_some();
+            if !self.menu_open {
+                self.keys(&vctx, &mut out);
+            }
             let pl = crate::theme::pal();
             if !self.full {
                 egui::Panel::top("iv-tools")
@@ -636,7 +671,8 @@ impl ImgView {
                     .show(ui, |ui| self.status(ui));
             }
             let fill = self.fill();
-            egui::CentralPanel::default().frame(egui::Frame::default().fill(fill)).show(ui, |ui| self.canvas(ui));
+            egui::CentralPanel::default().frame(egui::Frame::default().fill(fill)).show(ui, |ui| self.canvas(ui, &mut out));
+            self.question(&vctx, &mut out);
         });
         if self.hwnd == 0 {
             // still hidden: onto the monitor where the last viewer was closed
@@ -681,6 +717,50 @@ impl ImgView {
             out.push(ViewOut::Prefs(self.bg, self.on_top, self.info));
         }
         out
+    }
+
+    /// To the Recycle Bin: at once, or after the question if the settings want it.
+    fn delete(&mut self, p: PathBuf, out: &mut Vec<ViewOut>) {
+        if self.confirm {
+            self.ask = Some(p);
+        } else {
+            out.push(ViewOut::Delete(p));
+        }
+    }
+
+    /// The question before moving to the Recycle Bin. It stands in the window of the viewer: the main one may lie behind it.
+    fn question(&mut self, ctx: &egui::Context, out: &mut Vec<ViewOut>) {
+        let Some(p) = self.ask.clone() else { return };
+        // the file is no longer the one in view (deleted or renamed elsewhere)
+        if self.current() != Some(&p) {
+            self.ask = None;
+            return;
+        }
+        let what = crate::tr!("«{}»", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        let mut answer = None;
+        egui::Window::new(crate::i18n::t("Кошик"))
+            .id(egui::Id::unique("viewer-recycle"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                crate::app::dialog_style(ui);
+                crate::app::dialog_modal(ui);
+                ui.set_width(380.0);
+                ui.add(egui::Label::new(crate::tr!("Перемістити в Кошик {what}?", what)).wrap());
+                answer = crate::app::dialog_buttons(ui, Some((crate::i18n::t("Так"), true)), crate::i18n::t("Ні"), |_| {});
+                answer = crate::app::dialog_enter(ui, answer);
+            });
+        if answer.is_none() && crate::app::esc_closes(ctx) {
+            answer = Some(false);
+        }
+        if let Some(yes) = answer {
+            self.ask = None;
+            if yes {
+                out.push(ViewOut::Delete(p));
+            }
+            ctx.request_repaint();
+        }
     }
 
     fn keys(&mut self, ctx: &egui::Context, out: &mut Vec<ViewOut>) {
@@ -742,7 +822,7 @@ impl ImgView {
                 Key::S => self.toggle_slideshow(),
                 Key::Delete => {
                     if let Some(p) = self.current().filter(|p| !is_virtual(p)) {
-                        out.push(ViewOut::Delete(p.clone()));
+                        self.delete(p.clone(), out);
                     }
                 }
                 Key::Escape if self.full => self.toggle_full(ctx),
@@ -920,12 +1000,123 @@ impl ImgView {
             Cmd::Copy => self.copy(),
             Cmd::Crop => self.crop_save(),
             Cmd::Rename => self.start_rename(),
-            Cmd::Delete => out.extend(cur.map(ViewOut::Delete)),
+            Cmd::Delete => {
+                if let Some(p) = cur {
+                    self.delete(p, out);
+                }
+            }
             Cmd::Reveal => out.extend(cur.map(ViewOut::Reveal)),
             Cmd::External => out.extend(cur.map(ViewOut::OpenExternal)),
             Cmd::Wallpaper => out.extend(cur.map(ViewOut::Wallpaper)),
+            Cmd::CopyPath => {
+                if let Some(p) = cur {
+                    ctx.copy_text(p.display().to_string());
+                    self.note = Some((crate::i18n::t("Шлях скопійовано").into(), Instant::now()));
+                }
+            }
+            Cmd::Props => {
+                if let Some(p) = cur {
+                    crate::win::properties(&p);
+                }
+            }
             Cmd::Close => self.open = false,
         }
+    }
+
+    /// Start collecting the programs for the current file, unless they are known for this extension.
+    fn find_apps(&mut self) {
+        let Some(p) = self.current().cloned() else { return };
+        let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if self.apps.as_ref().is_some_and(|a| a.ext == ext) {
+            return;
+        }
+        let found = Arc::new(std::sync::Mutex::new(None));
+        let slot = found.clone();
+        std::thread::spawn(move || {
+            let v = crate::win::open_with_apps(&p);
+            *slot.lock().unwrap() = Some(v);
+            crate::win::wake();
+        });
+        self.apps = Some(Apps { ext, found, shown: None });
+    }
+
+    /// The menu of the right mouse button on a photo.
+    fn photo_menu(&mut self, ui: &mut egui::Ui, pick: &mut Option<Pick>) {
+        use crate::menuicons::Tone;
+        let t = crate::i18n::t;
+        let virt = self.current().is_some_and(|p| self.facts.get(p).is_some_and(|f| f.0));
+        let seen = self.error.is_none() && self.shown.is_some();
+        let many = self.files.len() > 1;
+        let mi = |ui: &mut egui::Ui, pick: &mut Option<Pick>, icon: &'static str, tone: Tone, label: &str, key: &str, enabled: bool, c: Cmd| {
+            if crate::menuicons::item(ui, enabled, crate::menuicons::icon(ui.ctx(), icon, tone), label, key).clicked() {
+                *pick = Some(Pick::Cmd(c));
+                ui.close();
+            }
+        };
+        mi(ui, pick, if self.zoom.is_none() { "check" } else { "scan" }, Tone::Blue, t("Вмістити у вікно"), "0", seen, Cmd::Fit);
+        mi(ui, pick, if self.zoom == Some(1.0) { "check" } else { "expand" }, Tone::Blue, t("Справжній розмір"), "1", seen, Cmd::Actual);
+        mi(ui, pick, if self.full { "check" } else { "maximize" }, Tone::Green, t("На весь екран"), "F11", true, Cmd::Full);
+        mi(ui, pick, if self.slideshow.is_some() { "pause" } else { "play" }, Tone::Green, t("Слайд-шоу"), "S", many, Cmd::Slideshow);
+        ui.separator();
+        mi(ui, pick, "rotate-ccw", Tone::Green, t("Повернути ліворуч"), "L", seen, Cmd::RotL);
+        mi(ui, pick, "rotate-cw", Tone::Green, t("Повернути праворуч"), "R", seen, Cmd::RotR);
+        mi(ui, pick, if self.flip_h { "check" } else { "flip-horizontal" }, Tone::Green, t("Віддзеркалити по горизонталі"), "H", seen, Cmd::FlipH);
+        ui.separator();
+        mi(ui, pick, "copy", Tone::Blue, t("Копіювати (виділене або все)"), "Ctrl+C", seen, Cmd::Copy);
+        if self.sel.is_some() {
+            mi(ui, pick, "crop", Tone::Purple, t("Обрізати й зберегти"), "Ctrl+S", seen, Cmd::Crop);
+        }
+        mi(ui, pick, "clipboard-list", Tone::Text, t("Копіювати шлях"), "", true, Cmd::CopyPath);
+        ui.separator();
+        // a picture inside an archive is not a file yet: nothing for other programs
+        if !virt {
+            crate::menuicons::submenu(ui, "Відкрити за допомогою", |ui| {
+                let ctx = ui.ctx().clone();
+                let Some(a) = &mut self.apps else { return };
+                if a.shown.is_none() {
+                    a.shown = a.found.lock().unwrap().take().map(|v| {
+                        v.into_iter()
+                            .map(|h| {
+                                let tex = h.icon.map(|(w, h, px)| ctx.load_texture("open-with", egui::ColorImage::from_rgba_unmultiplied([w, h], &px), Default::default()));
+                                (h.id, h.name, tex)
+                            })
+                            .collect()
+                    });
+                }
+                match &a.shown {
+                    None => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.weak(t("Завантаження…"));
+                        });
+                    }
+                    Some(v) => {
+                        for (id, name, tex) in v {
+                            if crate::menuicons::item(ui, true, tex.as_ref().map(|x| x.id()), name, "").clicked() {
+                                *pick = Some(Pick::App(id.clone()));
+                                ui.close();
+                            }
+                        }
+                        if !v.is_empty() {
+                            ui.separator();
+                        }
+                    }
+                }
+                if crate::menuicons::item(ui, true, None, "Вибрати іншу програму", "").clicked() {
+                    *pick = Some(Pick::OtherApp);
+                    ui.close();
+                }
+            });
+        }
+        mi(ui, pick, "folder-open", Tone::Yellow, t("Показати в теці"), "", true, Cmd::Reveal);
+        mi(ui, pick, "wallpaper", Tone::Blue, t("Зробити шпалерами"), "", seen, Cmd::Wallpaper);
+        ui.separator();
+        // the field for the name is in the top row, which a full screen does not have
+        if !self.full {
+            mi(ui, pick, "pencil", Tone::Blue, t("Перейменувати"), "F2", !virt, Cmd::Rename);
+        }
+        mi(ui, pick, "trash-2", Tone::Red, t("Видалити в Кошик"), "Del", !virt, Cmd::Delete);
+        mi(ui, pick, "info", Tone::Blue, t("Властивості"), "", !virt, Cmd::Props);
     }
 
     /// The top row: the menus “File / Edit / View” and buttons with coloured icons.
@@ -1125,16 +1316,37 @@ impl ImgView {
         }
     }
 
-    fn canvas(&mut self, ui: &mut egui::Ui) {
+    fn canvas(&mut self, ui: &mut egui::Ui, out: &mut Vec<ViewOut>) {
         let on = self.fill();
         if let Some(d) = &mut self.doc {
             let title = self.files.get(self.idx).map(|p| p.display().to_string()).unwrap_or_default();
             let hwnd = crate::system::window_by_title(&title);
-            d.ui(ui, hwnd, self.rename.is_some(), on);
+            d.ui(ui, hwnd, self.rename.is_some() || self.ask.is_some(), on);
             return;
         }
         let rect = ui.max_rect();
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
+        if resp.secondary_clicked() {
+            self.find_apps();
+        }
+        let mut pick = None;
+        resp.context_menu(|ui| self.photo_menu(ui, &mut pick));
+        match pick {
+            Some(Pick::Cmd(c)) => self.run(c, &ui.ctx().clone(), out),
+            Some(Pick::App(id)) => {
+                if let Some(p) = self.current() {
+                    crate::win::open_with_app(p.clone(), id);
+                }
+            }
+            Some(Pick::OtherApp) => {
+                if let Some(p) = self.current() {
+                    crate::win::choose_default_app(p.clone());
+                }
+            }
+            None => {}
+        }
+        // a click or the wheel beside an open menu only closes it
+        let menu = self.menu_open;
         if let Some(e) = &self.error {
             ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, format!("⚠ {e}"), egui::FontId::proportional(16.0), crate::theme::pal().error);
             return;
@@ -1157,7 +1369,7 @@ impl ImgView {
             }).sum();
             (wheel, i.zoom_delta(), i.modifiers.ctrl)
         });
-        if resp.hovered() {
+        if resp.hovered() && !menu {
             if (zd - 1.0).abs() > 0.001 {
                 self.zoom_by(zd);
             } else if !ctrl && raw.abs() > 0.5 {
@@ -1189,10 +1401,11 @@ impl ImgView {
             self.sel = None;
         }
         let selecting = self.sel_mode || ui.input(|i| i.modifiers.shift);
-        if resp.dragged() && !selecting && self.sel_drag.is_none() && (size.x > rect.width() || size.y > rect.height()) {
+        let dragged = resp.dragged_by(egui::PointerButton::Primary);
+        if dragged && !selecting && self.sel_drag.is_none() && (size.x > rect.width() || size.y > rect.height()) {
             self.pan += resp.drag_delta();
         }
-        if resp.double_clicked() {
+        if resp.double_clicked() && !menu {
             self.toggle_full(&ui.ctx().clone());
         }
         // do not let the image go beyond the window
@@ -1238,7 +1451,7 @@ impl ImgView {
         painter.add(egui::Shape::mesh(mesh));
         // selecting an area
         let to_n = |p: egui::Pos2| egui::pos2(((p.x - r.left()) / r.width()).clamp(0.0, 1.0), ((p.y - r.top()) / r.height()).clamp(0.0, 1.0));
-        if resp.drag_started() && selecting {
+        if resp.drag_started_by(egui::PointerButton::Primary) && selecting && !menu {
             if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
                 self.sel_drag = Some(to_n(p));
                 self.sel = None;
@@ -1248,13 +1461,13 @@ impl ImgView {
             if let Some(p) = resp.interact_pointer_pos() {
                 self.sel = Some(egui::Rect::from_two_pos(a, to_n(p)));
             }
-            if !resp.dragged() {
+            if !dragged {
                 self.sel_drag = None;
                 if self.sel_px().is_none_or(|(_, _, w, h)| w < 2 || h < 2) {
                     self.sel = None;
                 }
             }
-        } else if resp.clicked() && self.sel.is_some() {
+        } else if resp.clicked() && !menu && self.sel.is_some() {
             self.sel = None;
         }
         if let Some(s) = self.sel {

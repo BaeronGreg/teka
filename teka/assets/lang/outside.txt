@@ -29,9 +29,7 @@ app/chrome.rs: ▶ Продовжити
 app/chrome.rs: ★ Додати поточну теку
 app/chrome.rs: ⛶ Відкрити вікно копіювання
 app/chrome.rs: ✕ Скасувати
-app/dialogs.rs: Тека 0.52.2
-app/dialogs.rs: ↺ Перевірити ще раз
-app/dialogs.rs: ↺ Повторити
+app/dialogs.rs: Тека 0.53
 app/menubar.rs: PowerShell тут
 app/menubar.rs: PowerShell тут (адміністратор)
 app/menubar.rs: Інвертувати виділення
@@ -509,6 +507,8 @@ ftp.rs: Потрібен пароль
 ftp.rs: Підключення до сервера…
 i18n.rs: Тека
 i18n.rs: Українська
+imgview.rs: Вибрати іншу програму
+imgview.rs: Відкрити за допомогою
 imgview.rs: Колір фону
 imgview.rs: білий
 imgview.rs: темний
@@ -636,6 +636,7 @@ menuicons.rs: Відкрити (замість вкладок панелі)
 menuicons.rs: Відкрити батьківську теку у вкладці
 menuicons.rs: Відкрити в Провіднику
 menuicons.rs: Відкрити в іншій панелі
+menuicons.rs: Відкрити за допомогою
 menuicons.rs: Відновити закриту вкладку
 menuicons.rs: Гарячі клавіші
 menuicons.rs: Групи вкладок

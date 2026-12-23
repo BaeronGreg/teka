@@ -535,6 +535,7 @@ impl eframe::App for App {
         crate::textmenu::frame(ctx);
         let mut vi = 0;
         while vi < self.imgviews.len() {
+            self.imgviews[vi].confirm = self.nav.confirm_recycle;
             let outs = self.imgviews[vi].show(ctx);
             for o in outs {
                 match o {

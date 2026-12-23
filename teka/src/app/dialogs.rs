@@ -896,7 +896,7 @@ impl App {
                     close |= dialog_buttons(ui, None, crate::i18n::t("Закрити"), |_| {}).is_some();
                 }
                 Dialog::About => {
-                    ui.heading(if crate::i18n::is_uk() { "Тека 0.52.2" } else { "Teka 0.52.2" });
+                    ui.heading(if crate::i18n::is_uk() { "Тека 0.53" } else { "Teka 0.53" });
                     ui.label(RichText::new(if crate::install::is_installed() { crate::i18n::t("Встановлена версія") } else { crate::i18n::t("Портативна версія") }).color(dim()));
                     ui.label(crate::i18n::t("Двопанельний файловий менеджер для Windows."));
                     ui.label(crate::i18n::t("Написано на Rust (egui). Відкритий код, ліцензія MIT."));

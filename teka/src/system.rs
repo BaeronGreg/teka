@@ -700,6 +700,47 @@ fn here_command(exe: &str) -> String {
     format!("\"{exe}\" --from-shell --here \"%1\"")
 }
 
+/// Verbs programs ask for by name and not as the default one (Steam: “open”). Without our own ones Windows takes those of
+/// the class `Folder`, which are Explorer (until 0.53). “opennewwindow”, “opennewtab” and “opennewprocess” are items of
+/// Explorer's own menu and stay with it.
+const NAMED_VERBS: [&str; 2] = ["open", "explore"];
+
+/// Everything the replacement covers: folders, drives, computers of the network (`\\server`), “This PC”, the Recycle Bin,
+/// “Network”.
+fn shell_roots() -> impl Iterator<Item = String> {
+    ["Directory", "Drive", "NetServer"].map(|c| format!(r"Software\Classes\{c}\shell")).into_iter().chain(SHELL_ICONS.iter().map(|c| icon_root(c)))
+}
+
+/// Whether the command of a named verb may be replaced or removed: there is none, or it is Teka's.
+fn verb_is_free(cmd: Option<&str>) -> bool {
+    cmd.is_none_or(|c| c.contains(" --from-shell "))
+}
+
+fn set_named_verbs(enable: bool, exe: &str) -> Result<(), String> {
+    for root in shell_roots() {
+        for verb in NAMED_VERBS {
+            let key = format!(r"{root}\{verb}");
+            let now = reg_get(&format!(r"{key}\command"), None);
+            if !verb_is_free(now.as_deref()) {
+                continue; // another program's
+            }
+            if enable {
+                // only for programs: the menu of Explorer already has “tekahere” and “teka”
+                reg_set(&key, Some("ProgrammaticAccessOnly"), "")?;
+                reg_set(&format!(r"{key}\command"), None, &here_command(exe))?;
+            } else if now.is_some() {
+                reg_delete_tree(&key);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A named verb is missing somewhere: the replacement was turned on by an older Teka.
+fn named_verbs_missing() -> bool {
+    shell_roots().any(|r| NAMED_VERBS.iter().any(|v| reg_get(&format!(r"{r}\{v}\command"), None).is_none()))
+}
+
 /// A folder is being opened with a double click in an Explorer window the user opened themselves — go to it in the
 /// same window (0.44.18). false — the request is not from an Explorer window or the move failed: Teka opens it.
 pub fn explorer_here(path: &str) -> bool {
@@ -817,7 +858,7 @@ pub fn refresh_explorer_commands() {
     }
     // the replacement was turned on before the desktop icons appeared (0.44.16) — add them if it leads here
     let ours = explorer_replaced() && reg_get(r"Software\Classes\Directory\shell\teka\command", None).is_some_and(|c| c.eq_ignore_ascii_case(&folder_command(&exe)));
-    if ours && (SHELL_ICONS.iter().any(|c| reg_get(&format!(r"{}\teka\command", icon_root(c)), None).is_none()) || reg_get_default(r"Software\Classes\Directory\shell").as_deref() != Some(DEFAULT_VERBS)) {
+    if ours && (SHELL_ICONS.iter().any(|c| reg_get(&format!(r"{}\teka\command", icon_root(c)), None).is_none()) || named_verbs_missing() || reg_get_default(r"Software\Classes\Directory\shell").as_deref() != Some(DEFAULT_VERBS)) {
         let _ = set_explorer_replacement(true);
     }
     if win_e_replaced() && should_refresh(reg_get(&format!(r"{WIN_E_KEY}\shell\opennewwindow\command"), None), &exe, &format!("\"{exe}\" --show")) {
@@ -880,8 +921,7 @@ pub fn set_explorer_replacement(enable: bool) -> Result<(), String> {
     use windows_sys::Win32::UI::Shell::SHChangeNotify;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = exe.to_string_lossy();
-    let roots = [r"Software\Classes\Directory\shell".to_string(), r"Software\Classes\Drive\shell".to_string()];
-    for root in roots.into_iter().chain(SHELL_ICONS.iter().map(|c| icon_root(c))) {
+    for root in shell_roots() {
         let root = root.as_str();
         if enable {
             reg_set(&format!(r"{root}\teka"), None, crate::i18n::t("Відкрити в «Теці»"))?;
@@ -898,6 +938,7 @@ pub fn set_explorer_replacement(enable: bool) -> Result<(), String> {
             }
         }
     }
+    set_named_verbs(enable, &exe)?;
     unsafe {
         SHChangeNotify(0x0800_0000, 0, null(), null()); // SHCNE_ASSOCCHANGED
     }
@@ -1044,6 +1085,8 @@ mod tests {
     fn default_verbs() {
         assert!(is_our_default("teka") && is_our_default("tekahere,teka"));
         assert!(!is_our_default("open") && !is_our_default(""));
+        assert!(verb_is_free(None) && verb_is_free(Some(&here_command(r"C:\T\Teka.exe"))));
+        assert!(!verb_is_free(Some(r#""C:\Other\other.exe" "%1""#)));
         assert_eq!(here_command(r"C:\T\Teka.exe"), r#""C:\T\Teka.exe" --from-shell --here "%1""#);
     }
 
@@ -1055,6 +1098,8 @@ mod tests {
         assert!(Loc::from_shell("::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}") == Some(Loc::Network(None)));
         assert!(Loc::from_shell("::{00000000-0000-0000-0000-000000000000}").is_none());
         assert!(Loc::from_shell(r"C:\Windows").is_none());
+        assert!(Loc::from_shell(r"\\192.168.0.5") == Some(Loc::Network(Some(r"\\192.168.0.5".into()))));
+        assert!(Loc::from_shell(r"\\nas\films").is_none());
     }
 
     #[test]

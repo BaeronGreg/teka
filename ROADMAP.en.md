@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.52.2** (2026-12-22). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.53** (2026-12-23). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -52,6 +52,7 @@ Secure erase and wiping free space, password-encrypted backups (if needed).
 ---
 
 ## History of completed plans
+- 0.53: a menu of the right mouse button in the photo viewer; Explorer replacement for the commands `open` and `explore`.
 - 0.52: assistants may change files if the user allows it (`change.rs`, `app/asks.rs`); translations made by users (`langfiles.rs`); keys beside the synchronization window, image conversion, an MCP server in debug builds for testing.
 - 0.52.1: the installer and the first start offer compatible window output; buttons below the list of keys; the tree does not fly past the open folder; consoles open in network folders.
 - 0.52.2: all dialogs look and work alike; wrong input is explained in the window.
