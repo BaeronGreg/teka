@@ -5635,3 +5635,9 @@ es: Menús de Windows con los colores del tema
 
 uk: Меню правої кнопки у списку файлів і меню значка біля годинника малює сама Windows — сірими або світлими. З цією галочкою вони мають ті самі кольори, що й меню «Теки». У власній темі їхнє тло — «Тло діалогів і меню».
 es: El menú del botón derecho en la lista de archivos y el menú del icono junto al reloj los dibuja el propio Windows, en gris o en blanco. Con esta casilla marcada tienen los mismos colores que los menús de Teka. En un tema propio su fondo es «Fondo de diálogos y menús».
+
+uk: Невідомо, на чому лежать ці файли: Windows не каже. Програми для відновлення нічого не знайдуть, але якщо це SSD або флешка, рештки даних можуть лишитися в самій мікросхемі.
+es: Windows no indica en qué tipo de unidad están estos archivos. Los programas de recuperación no encontrarán nada, pero en un SSD o una memoria USB pueden quedar restos de datos en el propio chip.
+
+uk: Файли лежать на іншому комп'ютері. «Тека» перезапише їхній вміст, але сервер може зберігати старі версії або записати нові дані в інше місце: цього звідси не видно.
+es: Estos archivos están en otro equipo. Teka sobrescribe su contenido, pero el servidor puede conservar versiones anteriores o escribir los datos nuevos en otro lugar: desde aquí no se puede ver.

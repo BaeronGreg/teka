@@ -704,8 +704,7 @@ pub struct EraseDlg {
     /// Also the old places of compressed files.
     deep: bool,
     sure: bool,
-    /// `Some(false)` — a hard disk, `Some(true)` — an SSD, `None` — not known (a memory stick).
-    ssd: Option<bool>,
+    medium: win::Medium,
     plan: Arc<Mutex<Option<Plan>>>,
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -724,8 +723,8 @@ pub enum Job {
 
 impl EraseDlg {
     pub fn files(paths: Vec<PathBuf>, ctx: &egui::Context) -> Self {
-        let ssd = paths.first().and_then(|p| win::is_ssd(p));
-        let d = EraseDlg { paths, drive: None, passes: 1, deep: true, sure: false, ssd, plan: Arc::default(), stop: Arc::default() };
+        let medium = paths.first().map_or(win::Medium::Unknown, |p| win::medium(p));
+        let d = EraseDlg { paths, drive: None, passes: 1, deep: true, sure: false, medium, plan: Arc::default(), stop: Arc::default() };
         let (paths, plan, stop, ctx) = (d.paths.clone(), d.plan.clone(), d.stop.clone(), ctx.clone());
         std::thread::spawn(move || {
             let r = look(&paths, &|| stop.load(Ordering::Relaxed));
@@ -736,8 +735,8 @@ impl EraseDlg {
     }
 
     pub fn drive(root: PathBuf) -> Self {
-        let (ssd, free) = (win::is_ssd(&root), win::free_bytes(&root).unwrap_or(0));
-        EraseDlg { paths: Vec::new(), drive: Some((root, free)), passes: 1, deep: true, sure: false, ssd, plan: Arc::default(), stop: Arc::default() }
+        let (medium, free) = (win::medium(&root), win::free_bytes(&root).unwrap_or(0));
+        EraseDlg { paths: Vec::new(), drive: Some((root, free)), passes: 1, deep: true, sure: false, medium, plan: Arc::default(), stop: Arc::default() }
     }
 
     pub fn title(&self) -> &'static str {
@@ -763,7 +762,7 @@ impl EraseDlg {
             ui.add(egui::Label::new(RichText::new(crate::tr!("Диск {} · вільно {}", root.display().to_string().trim_end_matches('\\'), fmt_size(*free))).strong()).wrap());
             text(ui, t("Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли вже не повернути програмами для відновлення. Ваші файли на диску не зміняться."));
             warn(ui, t("Це може тривати годинами. Наприкінці на диску кілька секунд не буде вільного місця, тож не зберігайте в цей час нічого важливого."));
-            if self.ssd == Some(true) {
+            if self.medium == win::Medium::Ssd {
                 warn(ui, t("На SSD це зазвичай зайве й зношує диск: місце видалених файлів він очищає сам."));
             }
             return match crate::app::dialog_buttons(ui, Some((t("Почати"), *free > 0)), t("Скасувати"), |_| {}) {
@@ -795,10 +794,12 @@ impl EraseDlg {
             });
             crate::app::help_mark(ui, t("Для сучасних дисків досить одного разу. Три рази тривають утричі довше й мають сенс лише для дуже старих дисків або якщо так вимагають правила вашої організації."));
         });
-        match self.ssd {
-            Some(true) => warn(ui, t("Це SSD: місце видалених файлів він очищає сам, тож відновити їх і так дуже важко. Перезапис додає небагато, а найкраще захищає шифрування всього диска (BitLocker).")),
-            Some(false) => {}
-            None => warn(ui, t("Схоже, це флешка або карта пам'яті. Програми для відновлення нічого не знайдуть, але рештки даних можуть лишитися в самій мікросхемі: дістати їх можна лише в лабораторії.")),
+        match self.medium {
+            win::Medium::Ssd => warn(ui, t("Це SSD: місце видалених файлів він очищає сам, тож відновити їх і так дуже важко. Перезапис додає небагато, а найкраще захищає шифрування всього диска (BitLocker).")),
+            win::Medium::Hdd => {}
+            win::Medium::Network => warn(ui, t("Файли лежать на іншому комп'ютері. «Тека» перезапише їхній вміст, але сервер може зберігати старі версії або записати нові дані в інше місце: цього звідси не видно.")),
+            win::Medium::Unknown => warn(ui, t("Невідомо, на чому лежать ці файли: Windows не каже. Програми для відновлення нічого не знайдуть, але якщо це SSD або флешка, рештки даних можуть лишитися в самій мікросхемі.")),
+            win::Medium::Stick => warn(ui, t("Схоже, це флешка або карта пам'яті. Програми для відновлення нічого не знайдуть, але рештки даних можуть лишитися в самій мікросхемі: дістати їх можна лише в лабораторії.")),
         }
         if let Some(p) = &plan {
             if p.moved > 0 {

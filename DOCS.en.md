@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.56)
+## Features (version 0.56.1)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -111,6 +111,14 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.56.1
+
+- **Excel sparklines with all that Excel has**: marks of the highest, the lowest, the first and the last point, the axis, a scale of their own or one for the group, the thickness of the line, empty cells, the direction from right to left. Until now only points below zero and all the markers were drawn.
+- **“Erase for good…” names the drive correctly.** For a letter made by the `subst` command the window said “This looks like a memory stick”. Now it looks at the real drive behind it, and has words of its own for a folder on the network and for a drive that does not say what it is.
+- **A comma in numbers with a fraction**, in the languages that use it, where a point was left: the loading time of a photo, the time in the log of operations, the percentage on the bar of a drive.
+- **While files are dragged from File Explorer or a browser, their picture stays under the pointer over Teka too**: there used to be an empty frame. With Shift it says that the files will be moved.
+- **The window “Settings backups” fits into a low window** (a laptop with a scale of 150 %, for instance): the page scrolls, and the button at the bottom is no longer cut off.
 
 ### What's new in 0.56
 - **Pictures, links and attachments straight from a browser or a mail program.** Drag them onto a pane, a folder or a tab, and Teka saves the file there. Until now it took only files that were already on a drive. A link from a page becomes a `.url` shortcut. “Paste” (Ctrl+V) works the same way for files copied in a mail program or a remote desktop. If the name is taken, Teka asks; “Undo” removes what was saved. It is always a copy, also with Shift: the letter stays in your mail. The files get the Windows mark “from the internet”, as after a download.

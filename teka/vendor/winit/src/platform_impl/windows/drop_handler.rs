@@ -5,9 +5,9 @@ use std::ptr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use windows_sys::core::{IUnknown, GUID, HRESULT};
-use windows_sys::Win32::Foundation::{DV_E_FORMATETC, HWND, POINTL, S_OK};
-use windows_sys::Win32::System::Com::{IDataObject, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL};
-use windows_sys::Win32::System::Ole::{CF_HDROP, DROPEFFECT_COPY, DROPEFFECT_NONE};
+use windows_sys::Win32::Foundation::{DV_E_FORMATETC, HWND, POINT, POINTL, S_OK};
+use windows_sys::Win32::System::Com::{CoCreateInstance, IDataObject, CLSCTX_INPROC_SERVER, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL};
+use windows_sys::Win32::System::Ole::{CF_HDROP, DROPEFFECT_COPY, DROPEFFECT_MOVE, DROPEFFECT_NONE};
 use windows_sys::Win32::UI::Shell::{DragFinish, DragQueryFileW, HDROP};
 
 use tracing::debug;
@@ -29,6 +29,8 @@ pub struct FileDropHandlerData {
     cursor_effect: u32,
     /// Teka patch: the files of the drag are not on disk (`VIRTUAL_DROP`).
     is_virtual: bool,
+    /// Teka patch: the picture of the drag over this window.
+    picture: DragPicture,
     hovered_is_valid: bool, /* If the currently hovered item is not valid there must not be any
                              * `HoveredFileCancelled` emitted */
 }
@@ -47,6 +49,7 @@ impl FileDropHandler {
             send_event,
             cursor_effect: DROPEFFECT_NONE,
             is_virtual: false,
+            picture: DragPicture::new(),
             hovered_is_valid: false,
         });
         FileDropHandler { data: Box::into_raw(data) }
@@ -83,7 +86,7 @@ impl FileDropHandler {
         this: *mut IDropTarget,
         pDataObj: *const IDataObject,
         grfKeyState: u32,
-        _pt: *const POINTL,
+        pt: *const POINTL,
         pdwEffect: *mut u32,
     ) -> HRESULT {
         use crate::event::WindowEvent::HoveredFile;
@@ -117,20 +120,29 @@ impl FileDropHandler {
         unsafe {
             *pdwEffect = drop_handler.cursor_effect;
         }
+        drop_handler.picture.enter(drop_handler.window, pDataObj, pt, drop_handler.cursor_effect);
 
         S_OK
     }
 
     pub unsafe extern "system" fn DragOver(
         this: *mut IDropTarget,
-        _grfKeyState: u32,
-        _pt: *const POINTL,
+        grfKeyState: u32,
+        pt: *const POINTL,
         pdwEffect: *mut u32,
     ) -> HRESULT {
         let drop_handler = unsafe { Self::from_interface(this) };
+        // Teka patch: with Shift (MK_SHIFT) Teka moves, and Windows writes under the picture what will be done. Only a
+        // label: `Drop` never answers “moved”, or the other program would delete the files itself
+        let moves = grfKeyState & 4 != 0
+            && !drop_handler.is_virtual
+            && drop_handler.cursor_effect == DROPEFFECT_COPY
+            && unsafe { *pdwEffect } & DROPEFFECT_MOVE != 0;
+        let effect = if moves { DROPEFFECT_MOVE } else { drop_handler.cursor_effect };
         unsafe {
-            *pdwEffect = drop_handler.cursor_effect;
+            *pdwEffect = effect;
         }
+        drop_handler.picture.over(pt, effect);
 
         S_OK
     }
@@ -138,6 +150,7 @@ impl FileDropHandler {
     pub unsafe extern "system" fn DragLeave(this: *mut IDropTarget) -> HRESULT {
         use crate::event::WindowEvent::HoveredFileCancelled;
         let drop_handler = unsafe { Self::from_interface(this) };
+        drop_handler.picture.leave();
         if drop_handler.hovered_is_valid {
             drop_handler.send_event(Event::WindowEvent {
                 window_id: RootWindowId(WindowId(drop_handler.window)),
@@ -152,11 +165,12 @@ impl FileDropHandler {
         this: *mut IDropTarget,
         pDataObj: *const IDataObject,
         _grfKeyState: u32,
-        _pt: *const POINTL,
+        pt: *const POINTL,
         pdwEffect: *mut u32,
     ) -> HRESULT {
         use crate::event::WindowEvent::DroppedFile;
         let drop_handler = unsafe { Self::from_interface(this) };
+        drop_handler.picture.drop(pDataObj, pt, drop_handler.cursor_effect);
         if std::mem::take(&mut drop_handler.is_virtual) {
             // a copy, never a move: a mail program would delete the letter
             unsafe { *pdwEffect = DROPEFFECT_COPY };
@@ -178,6 +192,7 @@ impl FileDropHandler {
                 });
             })
         };
+        unsafe { *pdwEffect = if hdrop.is_some() { DROPEFFECT_COPY } else { DROPEFFECT_NONE } };
         if let Some(hdrop) = hdrop {
             unsafe { DragFinish(hdrop) };
         }
@@ -238,6 +253,65 @@ impl FileDropHandler {
             debug!("Unexpected error occurred while processing dropped/hovered item.");
             None
         }
+    }
+}
+
+/// Teka patch: `IDropTargetHelper` of the shell. The program a drag comes from shows its picture through Windows, and over
+/// another window it stays only if that window passes the drag on to the helper; without it a browser left an empty frame.
+struct DragPicture(*mut *const HelperVtbl);
+
+#[repr(C)]
+struct HelperVtbl {
+    query: usize,
+    add_ref: usize,
+    release: unsafe extern "system" fn(*mut c_void) -> u32,
+    enter: unsafe extern "system" fn(*mut c_void, HWND, *const IDataObject, *const POINT, u32) -> HRESULT,
+    leave: unsafe extern "system" fn(*mut c_void) -> HRESULT,
+    over: unsafe extern "system" fn(*mut c_void, *const POINT, u32) -> HRESULT,
+    drop: unsafe extern "system" fn(*mut c_void, *const IDataObject, *const POINT, u32) -> HRESULT,
+}
+
+impl DragPicture {
+    fn new() -> Self {
+        const CLASS: GUID = GUID::from_u128(0x4657278A_411B_11D2_839A_00C04FD918D0);
+        const HELPER: GUID = GUID::from_u128(0x4657278B_411B_11D2_839A_00C04FD918D0);
+        let mut p: *mut c_void = ptr::null_mut();
+        let ok = unsafe { CoCreateInstance(&CLASS, ptr::null_mut(), CLSCTX_INPROC_SERVER, &HELPER, &mut p) };
+        DragPicture(if ok >= 0 { p.cast() } else { ptr::null_mut() })
+    }
+
+    /// The point is given by value (8 bytes in a register), though the declaration calls it a pointer.
+    fn point(pt: *const POINTL) -> POINT {
+        let v = pt as usize as u64;
+        POINT { x: v as u32 as i32, y: (v >> 32) as u32 as i32 }
+    }
+
+    fn with(&self, f: impl FnOnce(&HelperVtbl, *mut c_void)) {
+        if !self.0.is_null() {
+            unsafe { f(&**self.0, self.0.cast()) };
+        }
+    }
+
+    fn enter(&self, w: HWND, data: *const IDataObject, pt: *const POINTL, effect: u32) {
+        self.with(|v, p| unsafe { _ = (v.enter)(p, w, data, &Self::point(pt), effect) });
+    }
+
+    fn over(&self, pt: *const POINTL, effect: u32) {
+        self.with(|v, p| unsafe { _ = (v.over)(p, &Self::point(pt), effect) });
+    }
+
+    fn leave(&self) {
+        self.with(|v, p| unsafe { _ = (v.leave)(p) });
+    }
+
+    fn drop(&self, data: *const IDataObject, pt: *const POINTL, effect: u32) {
+        self.with(|v, p| unsafe { _ = (v.drop)(p, data, &Self::point(pt), effect) });
+    }
+}
+
+impl Drop for DragPicture {
+    fn drop(&mut self) {
+        self.with(|v, p| unsafe { _ = (v.release)(p) });
     }
 }
 

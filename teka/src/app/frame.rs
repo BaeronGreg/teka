@@ -552,7 +552,12 @@ impl App {
         // the pointer “holds” the file by its lower right corner
         let side = 44.0;
         let r = egui::Rect::from_min_max(pos - vec2(side + 6.0, side + 6.0), pos - vec2(6.0, 6.0));
-        painter.rect(r.expand(3.0), 6.0, pal.list_bg.gamma_multiply(0.85), egui::Stroke::new(1.0, pal.line), egui::StrokeKind::Inside);
+        // a drag from another program brings its own picture, with the number of files (`DragPicture` in winit): only the
+        // mark is left to add
+        let own = pl.from != EXTERNAL;
+        if own {
+            painter.rect(r.expand(3.0), 6.0, pal.list_bg.gamma_multiply(0.85), egui::Stroke::new(1.0, pal.line), egui::StrokeKind::Inside);
+        }
         for (i, (id, sz)) in pics.iter().enumerate().rev() {
             let off = vec2(-(i as f32) * 4.0, -(i as f32) * 4.0);
             let s = (side / sz.x.max(1.0)).min(side / sz.y.max(1.0)).min(if sz.x <= 32.0 { 1.0 } else { 9.0 });
@@ -560,7 +565,7 @@ impl App {
             painter.image(*id, rr, crate::app::uv(), Color32::from_white_alpha(if i == 0 { 235 } else { 140 }));
         }
         let (fill, ink) = crate::theme::main_colors();
-        if n > 1 {
+        if n > 1 && own {
             let c = r.left_top() + vec2(2.0, 2.0);
             let t = if n > 99 { "99+".to_string() } else { n.to_string() };
             let w = (t.len() as f32 * 6.5 + 8.0).max(18.0);

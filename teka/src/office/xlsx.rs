@@ -264,15 +264,42 @@ pub const CONTROL: u8 = 8;
 #[derive(Clone, Debug)]
 pub struct Spark {
     pub at: (u32, u32),
-    /// 0 — a line, 1 — columns, 2 — won and lost.
-    pub kind: u8,
     sheet: Option<String>,
     data: [u32; 4],
+    /// One for all the charts of a group.
+    pub look: std::sync::Arc<SparkLook>,
+}
+
+/// An end of the scale of a small chart.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SparkEnd {
+    /// The least or the greatest number of the chart.
+    Own,
+    /// … of all charts of the group.
+    Group,
+    Fixed(f64),
+}
+
+/// How the small charts of a group look.
+#[derive(Debug)]
+pub struct SparkLook {
+    /// 0 — a line, 1 — columns, 2 — won and lost.
+    pub kind: u8,
     pub color: Rgb,
-    /// Of what is below zero.
-    pub minus: Option<Rgb>,
-    /// Points of a line.
-    pub marks: Option<Rgb>,
+    /// Colours of single points, the stronger first: the highest, the lowest, the first, the last, below zero, all (a line).
+    pub points: [Option<Rgb>; 6],
+    pub min: SparkEnd,
+    pub max: SparkEnd,
+    /// The line at zero.
+    pub axis: Option<Rgb>,
+    /// Thickness of the line, points.
+    pub wide: f32,
+    /// An empty cell: 0 — zero, 1 — a gap, 2 — the line goes over it.
+    pub empty: u8,
+    /// From right to left.
+    pub back: bool,
+    /// The least and the greatest number of the group, counted once.
+    all: std::sync::OnceLock<(f64, f64)>,
 }
 
 const MAX_SPARKS: usize = 50_000;
@@ -495,6 +522,20 @@ impl Book {
         let Some(from) = from else { return Vec::new() };
         let d = k.data;
         (d[0]..=d[2]).flat_map(|r| (d[1]..=d[3]).map(move |c| (r, c))).take(2000).map(|(r, c)| if let Value::Num(n) = self.value(from, r, c) { Some(n) } else { None }).collect()
+    }
+
+    /// The ends of the scale of a small chart with the numbers `v`.
+    pub fn spark_ends(&self, s: &Sheet, k: &Spark, v: &[Option<f64>]) -> (f64, f64) {
+        let ends = |v: &[Option<f64>], e: (f64, f64)| v.iter().flatten().fold(e, |e, n| (e.0.min(*n), e.1.max(*n)));
+        let none = (f64::MAX, f64::MIN);
+        let own = ends(v, none);
+        let group = || *k.look.all.get_or_init(|| s.sparks.iter().filter(|o| std::sync::Arc::ptr_eq(&o.look, &k.look)).fold(none, |e, o| ends(&self.spark(s, o), e)));
+        let one = |e: SparkEnd, own: f64, group: &dyn Fn() -> f64| match e {
+            SparkEnd::Own => own,
+            SparkEnd::Group => group(),
+            SparkEnd::Fixed(v) => v,
+        };
+        (one(k.look.min, own.0, &|| group().0), one(k.look.max, own.1, &|| group().1))
     }
 
     /// What the rules of the sheet do to a cell.
@@ -896,23 +937,53 @@ fn read_sheet(b: &[u8], styles: &[CellStyle], paints: &Paints, left: &AtomicUsiz
 
 fn read_sparks(all: &Node, paints: &Paints, out: &mut Vec<Spark>) {
     for g in all.all("sparklineGroup") {
+        let on = |k: &str| g.flag(k) == Some(true);
+        let color = |k: &str| g.kid(k).and_then(|n| paints.of(n));
+        let main = color("colorSeries").unwrap_or([55, 96, 146]);
+        let point = |k: &str, c: &str| on(k).then(|| color(c).unwrap_or(main));
+        let real = |k: &str| g.get(k).and_then(|v| number(v.as_bytes()));
+        let end = |k: &str, own: &str| match g.get(k) {
+            Some("group") => SparkEnd::Group,
+            Some("custom") => real(own).map_or(SparkEnd::Own, SparkEnd::Fixed),
+            _ => SparkEnd::Own,
+        };
         let kind = match g.get("type") {
             Some("column") => 1,
             Some("stacked") => 2,
             _ => 0,
         };
-        let on = |k: &str| g.flag(k) == Some(true);
-        let color = |k: &str| g.kid(k).and_then(|n| paints.of(n));
-        let main = color("colorSeries").unwrap_or([55, 96, 146]);
+        let look = std::sync::Arc::new(SparkLook {
+            kind,
+            color: main,
+            points: [
+                point("high", "colorHigh"),
+                point("low", "colorLow"),
+                point("first", "colorFirst"),
+                point("last", "colorLast"),
+                point("negative", "colorNegative"),
+                if kind == 0 { point("markers", "colorMarkers") } else { None },
+            ],
+            min: end("minAxisType", "manualMin"),
+            max: end("maxAxisType", "manualMax"),
+            axis: on("displayXAxis").then(|| color("colorAxis").unwrap_or([0; 3])),
+            wide: real("lineWeight").map_or(0.75, |v| v.clamp(0.0, 20.0) as f32),
+            empty: match g.get("displayEmptyCellsAs") {
+                Some("gap") => 1,
+                Some("span") => 2,
+                _ => 0,
+            },
+            back: on("rightToLeft"),
+            all: std::sync::OnceLock::new(),
+        });
         for s in g.kid("sparklines").into_iter().flat_map(|l| l.all("sparkline")) {
             let (Some(f), Some(at)) = (s.kid("f"), s.kid("sqref").and_then(|n| place(n.text.trim().as_bytes()))) else { continue };
             let (sheet, cells) = match f.text.trim().rsplit_once('!') {
-                Some((n, c)) => (Some(n.trim_matches('\'').replace("\'\'", "'")), c),
+                Some((n, c)) => (Some(n.trim_matches('\'').replace("''", "'")), c),
                 None => (None, f.text.trim()),
             };
             let Some(data) = area(cells.as_bytes()).or_else(|| place(cells.as_bytes()).map(|c| [c.0, c.1, c.0, c.1])) else { continue };
             if out.len() < MAX_SPARKS {
-                out.push(Spark { at, kind, sheet, data, color: main, minus: if on("negative") { color("colorNegative") } else { None }, marks: if on("markers") { color("colorMarkers").or(Some(main)) } else { None } });
+                out.push(Spark { at, sheet, data, look: look.clone() });
             }
         }
     }
@@ -1387,6 +1458,23 @@ pub mod tests {
 <conditionalFormatting sqref="C1:C9"><cfRule type="containsText" dxfId="0" priority="5" stopIfTrue="1" text="done"/><cfRule type="expression" dxfId="1" priority="6"><formula>LEN($C1)=0</formula></cfRule><cfRule type="expression" dxfId="0" priority="7"><formula>VLOOKUP(C1,A1:B3,2)=1</formula></cfRule></conditionalFormatting>
 <drawing r:id="rId1"/><extLst><ext><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{X}"><x14:dataBar minLength="0" maxLength="100"><x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/><x14:negativeFillColor rgb="FFFF0000"/></x14:dataBar></x14:cfRule><xm:sqref>B1:B3</xm:sqref></x14:conditionalFormatting><x14:conditionalFormatting><x14:cfRule type="iconSet" priority="9" id="{Y}"><x14:iconSet iconSet="3Stars"><x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type="num"><xm:f>50</xm:f></x14:cfvo><x14:cfvo type="num"><xm:f>99</xm:f></x14:cfvo></x14:iconSet></x14:cfRule><xm:sqref>A1:A3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>"#;
     const DXFS: &str = r#"<styleSheet><cellXfs><xf/><xf><alignment textRotation="135"/></xf><xf><alignment textRotation="255"/></xf></cellXfs><dxfs><dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf><dxf><fill><patternFill><bgColor rgb="FF010203"/></patternFill></fill></dxf></dxfs></styleSheet>"#;
+
+    /// Marks, the scale and empty cells of the small charts; two of one group share the scale.
+    #[test]
+    fn small_charts() {
+        let x = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>4</v></c></row><row r="2"><c r="A2"><v>-8</v></c><c r="B2"><v>20</v></c></row></sheetData><extLst><ext><x14:sparklineGroups><x14:sparklineGroup type="column" high="1" low="0" first="1" markers="1" displayEmptyCellsAs="span" minAxisType="group" maxAxisType="custom" manualMax="50" displayXAxis="1" lineWeight="2.25" rightToLeft="1"><x14:colorSeries rgb="FF010203"/><x14:colorHigh rgb="FF00A000"/><x14:colorAxis rgb="FF0A0B0C"/><x14:sparklines><x14:sparkline><xm:f>S!A1:C1</xm:f><xm:sqref>E1</xm:sqref></x14:sparkline><x14:sparkline><xm:f>A2:B2</xm:f><xm:sqref>E2</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>"#;
+        let b = parse(&build(x, &[])).unwrap();
+        let s = &b.sheets[0];
+        assert_eq!(s.sparks.len(), 2);
+        let k = &s.sparks[1];
+        let l = &k.look;
+        assert_eq!((l.kind, l.empty, l.back, l.wide, l.axis), (1, 2, true, 2.25, Some([10, 11, 12])));
+        // “first” has no colour of its own, points of a line are not for columns
+        assert_eq!(l.points, [Some([0, 160, 0]), None, Some([1, 2, 3]), None, None, None]);
+        let v = b.spark(s, k);
+        assert_eq!(v, [Some(-8.0), Some(20.0)]);
+        assert_eq!(b.spark_ends(s, k, &v), (-8.0, 50.0));
+    }
 
     #[test]
     fn rules_of_a_sheet() {

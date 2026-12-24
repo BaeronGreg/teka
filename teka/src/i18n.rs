@@ -205,6 +205,12 @@ pub fn decimal_comma() -> bool {
     !matches!(code().split('-').next().unwrap_or(""), "en" | "ja" | "zh" | "ko" | "th" | "he" | "hi" | "ga" | "ms" | "fil")
 }
 
+/// A number with `digits` after the separator of the language.
+pub fn decimal(v: f64, digits: usize) -> String {
+    let s = format!("{v:.digits$}");
+    if decimal_comma() { s.replace('.', ",") } else { s }
+}
+
 /// The Windows language (the primary language of the LANGID) if there is a translation for it; otherwise — English.
 pub fn system_lang() -> &'static str {
     let id = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
@@ -335,6 +341,8 @@ pub fn fmt(src: &str, args: &[&dyn std::fmt::Display]) -> String {
         let idx = if name.is_empty() { posi.next() } else { names.iter().find(|(n, _)| *n == name).map(|x| x.1) };
         match idx.and_then(|k| args.get(k)) {
             Some(a) => match spec.strip_prefix('.').and_then(|p| p.parse::<usize>().ok()) {
+                // “0,03 с”: a number with a fraction has the separator of the language
+                Some(p) if p > 0 && decimal_comma() => out.push_str(&format!("{:.*}", p, a).replace('.', ",")),
                 Some(p) => out.push_str(&format!("{:.*}", p, a)),
                 None => out.push_str(&a.to_string()),
             },
@@ -434,7 +442,7 @@ mod tests {
     #[test]
     fn fill_template() {
         // Ukrainian (without translation): positional, named, a repeated name, precision, braces
-        assert_eq!(fmt("{} з {n} ({n}) {:.1} {{x}}", &[&3, &"a", &2.25]), "3 з a (a) 2.2 {x}");
+        assert_eq!(fmt("{} з {n} ({n}) {:.1} {{x}}", &[&3, &"a", &2.25]), "3 з a (a) 2,2 {x}");
         assert_eq!(holes("{a} {} {b:.2}"), vec![("a", ""), ("", ""), ("b", ".2")]);
     }
 

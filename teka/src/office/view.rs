@@ -2113,7 +2113,8 @@ fn cells(ui: &Ui, book: &Book, s: &crate::office::xlsx::Sheet, g: &Grid, part: &
     for k in s.sparks[first..].iter().take_while(|k| k.at.0 <= r1).filter(|k| (c0..=c1).contains(&k.at.1)) {
         let (r, col) = k.at;
         let whole = joined.iter().find(|j| (j[0], j[1]) == (r, col)).map_or((r, col), |j| (j[2], j[3]));
-        spark(&p, &book.spark(s, k), k, area((r, col), whole), c, g.zoom);
+        let v = book.spark(s, k);
+        spark(&p, &v, book.spark_ends(s, k, &v), &k.look, area((r, col), whole), c, g.zoom);
     }
     let chosen = chosen.map(|(a, b)| {
         let (a, b) = ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)));
@@ -2241,54 +2242,85 @@ fn turned(p: &egui::Painter, t: &str, f: TextFormat, color: Color32, st: &crate:
     on.add(egui::epaint::TextShape::new(pos, g, color).with_angle(a));
 }
 
-/// A small chart inside of a cell.
-fn spark(p: &egui::Painter, v: &[Option<f64>], k: &crate::office::xlsx::Spark, r: Rect, c: &Colors, z: f32) {
-    let r = r.shrink2(vec2(4.0, 3.0) * z);
-    let all = || v.iter().flatten().copied();
-    let (lo, hi) = (all().fold(f64::MAX, f64::min), all().fold(f64::MIN, f64::max));
-    if lo > hi || r.width() < 4.0 || r.height() < 3.0 {
+/// A small chart inside of a cell; `ends` — the scale.
+fn spark(p: &egui::Painter, v: &[Option<f64>], ends: (f64, f64), k: &crate::office::xlsx::SparkLook, cell: Rect, c: &Colors, z: f32) {
+    let r = cell.shrink2(vec2(4.0, 3.0) * z);
+    let (mut lo, mut hi) = ends;
+    let Some((least, most)) = v.iter().flatten().fold(None, |e: Option<(f64, f64)>, n| Some(e.map_or((*n, *n), |e| (e.0.min(*n), e.1.max(*n))))) else { return };
+    if r.width() < 4.0 || r.height() < 3.0 {
         return;
     }
+    let mut v = v.to_vec();
+    if k.kind != 2 && k.empty == 0 && v.iter().any(Option::is_none) {
+        // empty cells are zeros: the scale has room for them, and the line goes down to them
+        let own = crate::office::xlsx::SparkEnd::Own;
+        (lo, hi) = (if k.min == own { lo.min(0.0) } else { lo }, if k.max == own { hi.max(0.0) } else { hi });
+        if k.kind == 0 {
+            v.iter_mut().for_each(|n| *n = Some(n.unwrap_or(0.0)));
+        }
+    }
     let col = |v: Rgb| if light(c.back) > 0.18 { Color32::from_rgb(v[0], v[1], v[2]) } else { ink(Some(v), c.back, c.text) };
+    // the stronger mark wins: the highest over the first, the first over what is below zero (as in Excel)
+    let (first, last) = (v.iter().position(Option::is_some), v.iter().rposition(Option::is_some));
+    let mark = |i: usize, n: f64| {
+        let is = [n == most, n == least, Some(i) == first, Some(i) == last, n < 0.0, true];
+        k.points.iter().zip(is).find_map(|(c, on)| c.filter(|_| on))
+    };
+    let place = |i: usize| (if k.back { v.len() - 1 - i } else { i }) as f32;
+    if k.kind == 2 {
+        (lo, hi) = (-1.0, 1.0);
+    } else if k.kind == 1 && k.min == crate::office::xlsx::SparkEnd::Own {
+        // the columns stand on zero when some of them go down
+        hi = if lo < 0.0 { hi.max(0.0) } else { hi };
+    }
+    let y = |n: f64| match (((n - lo) / (hi - lo)) as f32).clamp(0.0, 1.0) {
+        t if hi > lo => r.bottom() - t * r.height(),
+        _ if k.kind == 0 => r.center().y,
+        _ => r.top(),
+    };
+    let axis = || {
+        if let Some(a) = k.axis.filter(|_| lo <= 0.0 && hi >= 0.0 && hi > lo) {
+            p.hline(cell.x_range(), y(0.0), Stroke::new(1.0_f32.max(z), col(a)));
+        }
+    };
     if k.kind == 0 {
         let step = r.width() / (v.len().max(2) - 1) as f32;
-        let y = |n: f64| if hi > lo { r.bottom() - ((n - lo) / (hi - lo)) as f32 * r.height() } else { r.center().y };
+        let at = |i: usize, n: f64| pos2(r.left() + step * place(i), y(n));
+        let line = Stroke::new((k.wide * 1.4).max(0.8) * z, col(k.color));
         let mut run = Vec::new();
         for (i, n) in v.iter().enumerate() {
             match n {
-                Some(n) => run.push(pos2(r.left() + step * i as f32, y(*n))),
+                Some(n) => run.push(at(i, *n)),
+                None if k.empty == 2 => {}
                 None if run.len() > 1 => {
-                    p.add(Shape::line(std::mem::take(&mut run), Stroke::new(1.2 * z, col(k.color))));
+                    p.add(Shape::line(std::mem::take(&mut run), line));
                 }
                 None => run.clear(),
             }
         }
         if run.len() > 1 {
-            p.add(Shape::line(run, Stroke::new(1.2 * z, col(k.color))));
+            p.add(Shape::line(run, line));
         }
         for (i, n) in v.iter().enumerate() {
-            if let Some(n) = n {
-                let color = k.minus.filter(|_| *n < 0.0).or(k.marks);
-                if let Some(m) = color {
-                    p.circle_filled(pos2(r.left() + step * i as f32, y(*n)), 1.8 * z, col(m));
-                }
+            if let Some((n, m)) = n.and_then(|n| Some((n, mark(i, n)?))) {
+                p.circle_filled(at(i, n), (1.4 + k.wide * 0.7) * z, col(m));
             }
         }
-        return;
+        return axis();
     }
     let step = r.width() / v.len().max(1) as f32;
-    // columns stand on zero; the least one is still seen
-    let (lo, hi) = if k.kind == 2 { (-1.0, 1.0) } else if lo >= 0.0 { (lo - (hi - lo).max(hi * 0.01) * 0.12, hi) } else { (lo, hi.max(0.0)) };
     let base = lo.max(0.0).min(hi);
-    let y = |n: f64| if hi > lo { r.bottom() - ((n - lo) / (hi - lo)) as f32 * r.height() } else { r.top() };
     for (i, n) in v.iter().enumerate() {
-        let Some(n) = n.filter(|n| *n != 0.0) else { continue };
-        let to = if k.kind == 2 { n.signum() * 0.9 } else { n };
-        let x = r.left() + step * i as f32;
-        let gap = (step * 0.12).min(2.0);
-        let color = k.minus.filter(|_| n < 0.0).unwrap_or(k.color);
-        p.rect_filled(Rect::from_two_pos(pos2(x + gap, y(base)), pos2(x + step - gap, y(to))), 0.0, col(color));
+        let Some(n) = n.filter(|n| *n != 0.0 || k.kind == 1) else { continue };
+        let to = if k.kind == 2 { n.signum() } else { n };
+        let x = r.left() + step * place(i);
+        let gap = (step * 0.14).min(3.0 * z);
+        let (a, b) = (y(base), y(to));
+        // the least number has no height: a thin line stands for it
+        let b = if (a - b).abs() < 1.0 { a - if n < 0.0 { -1.0 } else { 1.0 } } else { b };
+        p.rect_filled(Rect::from_two_pos(pos2(x + gap, a), pos2(x + step - gap, b)), 0.0, col(mark(i, n).unwrap_or(k.color)));
     }
+    axis();
 }
 
 /// A bar of a rule behind the number.

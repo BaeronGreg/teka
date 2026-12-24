@@ -20,3 +20,6 @@ at the computer; false in every published build.
 Change 4 (Teka 0.56): `platform::windows::VIRTUAL_DROP` — a drag without `CF_HDROP` (a picture or a link from a browser,
 an attachment from a mail program) is offered to Teka (`src/virtdrop.rs`), which names and receives the files; winit itself
 refuses such drags. The effect is always “copy”.
+
+Change 5 (Teka 0.56.1): `drop_handler.rs`, `DragPicture` — the drag is passed on to `IDropTargetHelper` of the shell, so the
+picture of what is dragged stays under the pointer over the window of Teka too.

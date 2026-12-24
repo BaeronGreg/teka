@@ -5635,3 +5635,9 @@ en: Windows menus in the colors of the theme
 
 uk: Меню правої кнопки у списку файлів і меню значка біля годинника малює сама Windows — сірими або світлими. З цією галочкою вони мають ті самі кольори, що й меню «Теки». У власній темі їхнє тло — «Тло діалогів і меню».
 en: The right-click menu in the file list and the menu of the icon by the clock are drawn by Windows itself, in grey or in white. With this box ticked they have the same colors as the menus of Teka. In a custom theme their background is “Dialog and menu background”.
+
+uk: Невідомо, на чому лежать ці файли: Windows не каже. Програми для відновлення нічого не знайдуть, але якщо це SSD або флешка, рештки даних можуть лишитися в самій мікросхемі.
+en: Windows does not say what kind of drive these files are on. Recovery programs will find nothing, but if it is an SSD or a memory stick, traces of the data may remain in the chip itself.
+
+uk: Файли лежать на іншому комп'ютері. «Тека» перезапише їхній вміст, але сервер може зберігати старі версії або записати нові дані в інше місце: цього звідси не видно.
+en: These files are on another computer. Teka overwrites their contents, but the server may keep older versions or put the new data in another place: that cannot be seen from here.

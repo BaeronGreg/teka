@@ -232,19 +232,23 @@ impl BackupWin {
                     let x = ui.cursor().left() + 4.0;
                     let top = ui.min_rect().top();
                     ui.add_space(16.0);
+                    // in a low window the page scrolls: the title bar and the edges of the window take 96
+                    let tall = (ui.ctx().content_rect().height() - 96.0).max(200.0);
                     ui.vertical(|ui| {
-                        ui.set_width(600.0);
-                        ui.set_min_height(470.0);
-                        match self.page {
-                            0 => self.save_page(ui, &mut out, text_focus),
-                            1 => self.restore_page(ui, &mut out, text_focus),
-                            2 => self.usb_page(ui, &mut out),
-                            _ => self.reset_page(ui, &mut out),
-                        }
-                        if let Some((m, ok)) = &self.msg {
-                            ui.add_space(4.0);
-                            ui.label(RichText::new(m).color(if *ok { pl.dim } else { pl.error }));
-                        }
+                        egui::ScrollArea::vertical().id_salt(("backup-page", self.page)).max_height(tall).min_scrolled_height(tall).auto_shrink([true, true]).show(ui, |ui| {
+                            ui.set_width(600.0);
+                            ui.set_min_height(tall.min(470.0));
+                            match self.page {
+                                0 => self.save_page(ui, &mut out, text_focus),
+                                1 => self.restore_page(ui, &mut out, text_focus),
+                                2 => self.usb_page(ui, &mut out),
+                                _ => self.reset_page(ui, &mut out),
+                            }
+                            if let Some((m, ok)) = &self.msg {
+                                ui.add_space(4.0);
+                                ui.label(RichText::new(m).color(if *ok { pl.dim } else { pl.error }));
+                            }
+                        });
                     });
                     let bottom = ui.min_rect().bottom();
                     ui.painter().vline(x, top..=bottom, egui::Stroke::new(1.0, pl.line));

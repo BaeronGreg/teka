@@ -737,7 +737,7 @@ pub(super) fn drives_with(every: Option<std::time::Duration>) -> Vec<DriveInfo> 
 /// Windows shows as ordinary ones (StorageDeviceProperty → BusType).
 pub fn is_usb(letter: char) -> bool {
     unsafe {
-        let p = wide(&format!("\\\\.\\{letter}:"));
+        let p = wide(&format!("\\\\.\\{}:", real_letter(letter)));
         let h = CreateFileW(p.as_ptr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, 0, null_mut());
         if h == INVALID_HANDLE_VALUE {
             return false;
@@ -772,7 +772,7 @@ pub(super) fn seek_penalty(letter: char) -> Option<bool> {
         pad: [u8; 3],
     }
     unsafe {
-        let p = wide(&format!("\\\\.\\{letter}:"));
+        let p = wide(&format!("\\\\.\\{}:", real_letter(letter)));
         let h = CreateFileW(p.as_ptr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, null(), OPEN_EXISTING, 0, null_mut());
         if h == INVALID_HANDLE_VALUE {
             return None;
@@ -799,9 +799,53 @@ pub(super) fn seek_penalty(letter: char) -> Option<bool> {
     }
 }
 
-/// Whether the path lies on an SSD; `None` — not known (memory sticks do not say).
-pub fn is_ssd(p: &Path) -> Option<bool> {
-    seek_penalty(drive_letter(p)?).map(|slow| !slow)
+/// What a letter stands for: `\??\E:\folder` for one made by `subst`, `\??\UNC\…`, `\Device\…` for a real drive.
+fn dos_target(letter: char) -> String {
+    let mut b = [0u16; 1024];
+    let n = unsafe { windows_sys::Win32::Storage::FileSystem::QueryDosDeviceW(wide(&format!("{letter}:")).as_ptr(), b.as_mut_ptr(), b.len() as u32) };
+    if n == 0 { String::new() } else { from_wide(&b) }
+}
+
+/// The drive behind a letter made by `subst` (Windows answers no questions about such a letter); others stay as they are.
+fn real_letter(letter: char) -> char {
+    let mut l = letter;
+    for _ in 0..4 {
+        match dos_target(l).strip_prefix(r"\??\").and_then(|t| drive_letter(Path::new(t))) {
+            Some(next) if next != l => l = next,
+            _ => break,
+        }
+    }
+    l
+}
+
+/// What a file lies on, as far as Windows tells.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Medium {
+    Hdd,
+    Ssd,
+    /// A memory stick or a card.
+    Stick,
+    Network,
+    /// Windows does not say (virtual drives, some RAID).
+    Unknown,
+}
+
+pub fn medium(p: &Path) -> Medium {
+    let s = p.to_string_lossy();
+    if s.starts_with(r"\\?\UNC\") || (s.starts_with(r"\\") && !s.starts_with(r"\\?\")) {
+        return Medium::Network;
+    }
+    let Some(l) = drive_letter(p).map(real_letter) else { return Medium::Unknown };
+    let kind = unsafe { GetDriveTypeW(wide(&format!("{l}:\\")).as_ptr()) };
+    if kind == 4 || dos_target(l).to_uppercase().starts_with(r"\??\UNC\") {
+        return Medium::Network;
+    }
+    match seek_penalty(l) {
+        Some(true) => Medium::Hdd,
+        Some(false) => Medium::Ssd,
+        None if kind == 2 || is_usb(l) => Medium::Stick,
+        None => Medium::Unknown,
+    }
 }
 
 fn drive_letter(p: &Path) -> Option<char> {

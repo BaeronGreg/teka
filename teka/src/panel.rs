@@ -1558,7 +1558,7 @@ fn used_bar(ui: &mut Ui, used: f32, anim: f32, pct: bool) {
     if pct && br.width() >= 44.0 {
         // the number has a shadow: readable both over blue/red and over the empty background (in the light theme
         // too)
-        let s = format!("{:.1} %", used.clamp(0.0, 1.0) * 100.0);
+        let s = format!("{} %", crate::i18n::decimal(used.clamp(0.0, 1.0) as f64 * 100.0, 1));
         let font = egui::FontId::proportional(10.5);
         let at = br.right_center() - vec2(4.0, 0.0);
         p.text(at + vec2(1.0, 1.0), egui::Align2::RIGHT_CENTER, &s, font.clone(), Color32::from_black_alpha(170));
