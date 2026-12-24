@@ -119,6 +119,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **A comma in numbers with a fraction**, in the languages that use it, where a point was left: the loading time of a photo, the time in the log of operations, the percentage on the bar of a drive.
 - **While files are dragged from File Explorer or a browser, their picture stays under the pointer over Teka too**: there used to be an empty frame. With Shift it says that the files will be moved.
 - **The window “Settings backups” fits into a low window** (a laptop with a scale of 150 %, for instance): the page scrolls, and the button at the bottom is no longer cut off.
+- **A narrow window of Teka** (half of the screen at a scale of 150 %): “Find” and “Refine” are no longer hidden beyond the right edge of the find panel, and the wide windows — synchronization, batch rename, filters, properties, duplicates, backups — can be scrolled sideways.
 
 ### What's new in 0.56
 - **Pictures, links and attachments straight from a browser or a mail program.** Drag them onto a pane, a folder or a tab, and Teka saves the file there. Until now it took only files that were already on a drive. A link from a page becomes a `.url` shortcut. “Paste” (Ctrl+V) works the same way for files copied in a mail program or a remote desktop. If the name is taken, Teka asks; “Undo” removes what was saved. It is always a copy, also with Shift: the letter stays in your mail. The files get the Windows mark “from the internet”, as after a download.

@@ -357,6 +357,7 @@ impl FindPanel {
         if self.tab as usize >= cx.tabs.len().max(1) {
             self.tab = 0;
         }
+        let w = ui.max_rect().width();
         // the header: tabs of the utility panel
         ui.horizontal(|ui| {
             for (i, t) in cx.tabs.iter().enumerate() {
@@ -405,6 +406,11 @@ impl FindPanel {
                     self.presets.remove(i);
                     out = Some(FindOut::Save);
                 }
+                if w < 560.0 && ui.button(crate::i18n::t("Очистити умови пошуку")).clicked() {
+                    self.st.reset_conditions();
+                    self.err = None;
+                    ui.close();
+                }
                 ui.separator();
                 ui.horizontal(|ui| {
                     let r = ui.add(TextEdit::singleline(&mut self.preset_name).desired_width(140.0).hint_text(crate::i18n::t("назва пресета")));
@@ -423,7 +429,8 @@ impl FindPanel {
                 });
             });
             ui.checkbox(&mut self.st.advanced, crate::i18n::t("Розширений режим")).on_hover_text(crate::i18n::t("Довільні умови з групами І/АБО — як у бібліотеці фільтрів"));
-            if ui.button(crate::i18n::t("Скинути")).on_hover_text(crate::i18n::t("Очистити умови пошуку")).clicked() {
+            // in a very narrow window — in the menu of presets
+            if w >= 560.0 && ui.button(crate::i18n::t("Скинути")).on_hover_text(crate::i18n::t("Очистити умови пошуку")).clicked() {
                 self.st.reset_conditions();
                 self.err = None;
             }
@@ -451,55 +458,80 @@ impl FindPanel {
             return out;
         }
         ui.separator();
-        let w = ui.available_width();
-        let left_w = (w * 0.55).max(420.0).min(w - 300.0).max(200.0);
+        // the row with the buttons stays in sight, whatever is above it; under the conditions there may be no room beside
+        // them (a narrow window), then the places to search in come after them
+        if w < 700.0 {
+            let h = ui.available_height() - 40.0;
+            egui::ScrollArea::both().id_salt("find-narrow").max_height(h.max(40.0)).auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_max_width(w - 14.0);
+                self.left(ui, cx, &mut enter, text_focus, &mut out);
+                ui.separator();
+                self.where_ui(ui, cx, &mut enter, text_focus);
+            });
+            self.send_row(ui, cx, w, enter, &mut out);
+            return out;
+        }
+        let left_w = (w * 0.55).max(420.0).min(w - 300.0);
         ui.horizontal_top(|ui| {
             // ------------------------------------------------ left: conditions
-            ui.allocate_ui_with_layout(egui::vec2(left_w, ui.available_height()), egui::Layout::top_down(egui::Align::LEFT), |ui| {
-                egui::ScrollArea::vertical().id_salt("find-left").auto_shrink([false, false]).show(ui, |ui| {
-                    if self.st.advanced {
-                        if let Some(o) = self.advanced_ui(ui, cx, text_focus) {
-                            out = Some(o);
-                        }
-                    } else {
-                        self.conditions(ui, &mut enter, text_focus);
-                    }
-                });
+            // a place of its own: conditions wider than the column scroll sideways and do not push the right one out
+            let place = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(left_w, ui.available_height()));
+            ui.allocate_rect(place, egui::Sense::hover());
+            let mut col = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(egui::Layout::top_down(egui::Align::LEFT)));
+            egui::ScrollArea::both().id_salt("find-left").auto_shrink([false, false]).show(&mut col, |ui| {
+                ui.set_max_width(left_w - 14.0);
+                self.left(ui, cx, &mut enter, text_focus, &mut out);
             });
             ui.separator();
             // ------------------------------------------------ right: where to search and where to send
             ui.vertical(|ui| {
-                let h = ui.available_height() - 34.0;
+                let (w, h) = (w - left_w - 2.0 * ui.spacing().item_spacing.x - 6.0, ui.available_height() - 34.0);
                 egui::ScrollArea::vertical().id_salt("find-right").max_height(h.max(40.0)).auto_shrink([false, true]).show(ui, |ui| {
+                    ui.set_max_width(w - 14.0);
                     self.where_ui(ui, cx, &mut enter, text_focus);
                 });
-                ui.separator();
-                ui.horizontal(|ui| {
-                    if let Some(e) = &self.err {
-                        ui.colored_label(pal.error, e);
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let find = ui.add(crate::app::main_button(crate::i18n::t("   Знайти   "))).on_hover_text("Enter");
-                        let refine = ui.add_enabled(cx.can_refine, egui::Button::new(crate::i18n::t("Уточнити"))).on_hover_text(crate::i18n::t("Шукати серед результатів в активній вкладці"));
-                        let mut go = |refine: bool| match self.st.spec() {
-                            Ok(s) => {
-                                self.err = None;
-                                self.st.remember();
-                                let o = (s, self.st.output, self.st.coll_name.trim().to_string(), self.st.clear_prev);
-                                out = Some(if refine { FindOut::Refine(o.0, o.1, o.2, o.3) } else { FindOut::Find(o.0, o.1, o.2, o.3) });
-                            }
-                            Err(e) => self.err = Some(e),
-                        };
-                        if find.clicked() || enter {
-                            go(false);
-                        } else if refine.clicked() {
-                            go(true);
-                        }
-                    });
-                });
+                self.send_row(ui, cx, w, enter, &mut out);
             });
         });
         out
+    }
+
+    fn left(&mut self, ui: &mut Ui, cx: &FindCx, enter: &mut bool, tf: &mut bool, out: &mut Option<FindOut>) {
+        if self.st.advanced {
+            if let Some(o) = self.advanced_ui(ui, cx, tf) {
+                *out = Some(o);
+            }
+        } else {
+            self.conditions(ui, enter, tf);
+        }
+    }
+
+    /// “Refine” and “Find” at the right edge of a column `w` points wide: the place is counted, not taken from the content
+    /// above, which may be wider (the buttons went out of a narrow window until 0.56.1).
+    fn send_row(&mut self, ui: &mut Ui, cx: &FindCx, w: f32, enter: bool, out: &mut Option<FindOut>) {
+        let at = ui.cursor().min;
+        ui.painter().hline(at.x..=at.x + w, at.y + 1.0, ui.visuals().widgets.noninteractive.bg_stroke);
+        let r = egui::Rect::from_min_size(at + egui::vec2(0.0, 5.0), egui::vec2(w, 26.0));
+        ui.allocate_rect(egui::Rect::from_min_max(at, r.max), egui::Sense::hover());
+        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        let ui = &mut row;
+        let find = ui.add(crate::app::main_button(crate::i18n::t("   Знайти   "))).on_hover_text("Enter");
+        let refine = ui.add_enabled(cx.can_refine, egui::Button::new(crate::i18n::t("Уточнити"))).on_hover_text(crate::i18n::t("Шукати серед результатів в активній вкладці"));
+        if let Some(e) = &self.err {
+            ui.add(egui::Label::new(RichText::new(e).color(crate::theme::pal().error)).truncate());
+        }
+        if !(find.clicked() || enter || refine.clicked()) {
+            return;
+        }
+        match self.st.spec() {
+            Ok(s) => {
+                self.err = None;
+                self.st.remember();
+                let (o, name, clear) = (self.st.output, self.st.coll_name.trim().to_string(), self.st.clear_prev);
+                *out = Some(if find.clicked() || enter { FindOut::Find(s, o, name, clear) } else { FindOut::Refine(s, o, name, clear) });
+            }
+            Err(e) => self.err = Some(e),
+        }
     }
 
     /// Advanced mode: the editor of the tree of conditions + the filter library.
@@ -665,7 +697,6 @@ impl FindPanel {
     }
 
     fn where_ui(&mut self, ui: &mut Ui, cx: &FindCx, enter: &mut bool, tf: &mut bool) {
-        let pal = crate::theme::pal();
         let s = &mut self.st;
         ui.horizontal(|ui| {
             ui.label(crate::i18n::t("Шукати в:"));
@@ -683,14 +714,9 @@ impl FindPanel {
             let mut del = None;
             for (i, l) in s.locs.iter().enumerate() {
                 let name = l.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| l.display().to_string());
-                egui::Frame::new().fill(pal.hover).corner_radius(4.0).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(&name).on_hover_text(l.display().to_string());
-                        if ui.small_button("✕").on_hover_text(crate::i18n::t("Прибрати")).clicked() {
-                            del = Some(i);
-                        }
-                    });
-                });
+                if chip(ui, &name, &l.display().to_string()) {
+                    del = Some(i);
+                }
             }
             if let Some(i) = del {
                 s.locs.remove(i);
@@ -723,14 +749,9 @@ impl FindPanel {
         ui.horizontal_wrapped(|ui| {
             let mut del = None;
             for (i, x) in s.exclude.iter().enumerate() {
-                egui::Frame::new().fill(pal.hover).corner_radius(4.0).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(x);
-                        if ui.small_button("✕").clicked() {
-                            del = Some(i);
-                        }
-                    });
-                });
+                if chip(ui, x, x) {
+                    del = Some(i);
+                }
             }
             if let Some(i) = del {
                 s.exclude.remove(i);
@@ -782,6 +803,29 @@ impl FindPanel {
         });
         ui.checkbox(&mut s.clear_prev, crate::i18n::t("Очистити попередні результати")).on_hover_text(crate::i18n::t("Інакше результати відкриваються в новій вкладці (або додаються до колекції)"));
     }
+}
+
+/// A name with “✕” in a row that wraps: it goes to the next line when there is no room left, and a name longer than the
+/// whole line is shortened. True — take it away.
+fn chip(ui: &mut Ui, name: &str, hint: &str) -> bool {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let need = ui.painter().layout_no_wrap(name.to_owned(), font, egui::Color32::WHITE).size().x + 44.0;
+    let line = ui.max_rect().width();
+    if need > ui.available_size_before_wrap().x && ui.cursor().left() > ui.max_rect().left() + 1.0 {
+        ui.end_row();
+    }
+    let frame = egui::Frame::new().fill(crate::theme::pal().hover).corner_radius(4.0).inner_margin(egui::Margin::symmetric(6, 2));
+    frame.show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.scope(|ui| {
+                ui.set_max_width((need.min(line) - 40.0).max(30.0));
+                ui.add(egui::Label::new(name).truncate()).on_hover_text(hint);
+            });
+            ui.small_button("✕").on_hover_text(crate::i18n::t("Прибрати")).clicked()
+        })
+        .inner
+    })
+    .inner
 }
 
 fn combo(ui: &mut Ui, id: &str, v: &mut u8, names: &[crate::i18n::TextKey], w: f32) {

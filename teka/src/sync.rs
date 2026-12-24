@@ -513,11 +513,11 @@ impl SyncWin {
             .default_size(egui::vec2(980.0, 560.0).min(ctx.content_rect().size() - egui::vec2(40.0, 70.0)))
             // egui’s own choice is the corner, over the menu
             .default_pos(ctx.content_rect().center() - egui::vec2(980.0, 560.0).min(ctx.content_rect().size() - egui::vec2(40.0, 70.0)) / 2.0)
-            .min_size([820.0, 320.0])
-            .show(ctx, |ui| {
+            .min_size([820.0_f32.min(ctx.content_rect().width() - 16.0), 320.0])
+            .show(ctx, |ui| { crate::app::wide(ui, 780.0, |ui| {
                 crate::app::dialog_style(ui);
                 self.body(ui, ctx, busy, &mut out);
-            });
+}) });
         if !open {
             out = Some(SyncOut::Close);
         }

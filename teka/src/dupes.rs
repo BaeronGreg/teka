@@ -445,7 +445,7 @@ impl DupWin {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
         let mut err: Option<String> = None;
-        egui::Window::new(crate::i18n::t("Пошук дублікатів")).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        egui::Window::new(crate::i18n::t("Пошук дублікатів")).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| { crate::app::wide(ui, WIDTH, |ui| {
             crate::app::dialog_style(ui);
             // the conditions one under another: in one row they made the window 980 points wide and 260 high
             ui.set_width(WIDTH);
@@ -576,7 +576,7 @@ impl DupWin {
                     }
                 });
             });
-        });
+}) });
         if let Some(v) = self.ask.take() {
             match crate::app::ask_recycle(ctx, "dupes-recycle", &v) {
                 Some(true) => self.recycle(ctx, v),

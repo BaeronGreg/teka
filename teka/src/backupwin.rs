@@ -193,7 +193,7 @@ impl BackupWin {
             .resizable(false)
             .default_pos(ctx.content_rect().center() - vec2(390.0, 260.0))
             .open(&mut open)
-            .show(ctx, |ui| {
+            .show(ctx, |ui| { crate::app::wide(ui, 774.0, |ui| {
                 crate::app::dialog_style(ui);
                 crate::app::dialog_modal(ui);
                 ui.horizontal_top(|ui| {
@@ -232,8 +232,8 @@ impl BackupWin {
                     let x = ui.cursor().left() + 4.0;
                     let top = ui.min_rect().top();
                     ui.add_space(16.0);
-                    // in a low window the page scrolls: the title bar and the edges of the window take 96
-                    let tall = (ui.ctx().content_rect().height() - 96.0).max(200.0);
+                    // in a low window the page scrolls: the title bar and the edges of the window take 96, the bar sideways 12
+                    let tall = (ui.ctx().content_rect().height() - 108.0).max(200.0);
                     ui.vertical(|ui| {
                         egui::ScrollArea::vertical().id_salt(("backup-page", self.page)).max_height(tall).min_scrolled_height(tall).auto_shrink([true, true]).show(ui, |ui| {
                             ui.set_width(600.0);
@@ -253,7 +253,7 @@ impl BackupWin {
                     let bottom = ui.min_rect().bottom();
                     ui.painter().vline(x, top..=bottom, egui::Stroke::new(1.0, pl.line));
                 });
-            });
+}) });
         if !open || crate::app::esc_closes(ctx) {
             out = Some(BackupOut::Close);
         }

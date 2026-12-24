@@ -799,8 +799,10 @@ impl App {
                     }
                 }
                 Dialog::BatchRename(br) => {
-                    ui.set_min_width(900.0);
-                    batch = br.ui(ui);
+                    batch = wide(ui, 900.0, |ui| {
+                        ui.set_min_width(900.0);
+                        br.ui(ui)
+                    });
                     if std::mem::take(&mut br.presets_changed) {
                         self.rename_presets = br.presets.clone();
                         cfg_dirty = true;

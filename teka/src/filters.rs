@@ -600,7 +600,7 @@ impl FilterWin {
     pub fn ui(&mut self, ctx: &egui::Context) -> Option<FilterOut> {
         let mut out = None;
         let mut open = true;
-        egui::Window::new(crate::i18n::t("Бібліотека фільтрів")).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        egui::Window::new(crate::i18n::t("Бібліотека фільтрів")).pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| { crate::app::wide(ui, 760.0, |ui| {
             crate::app::dialog_style(ui);
             crate::app::dialog_modal(ui);
             // fixed height of the working part: otherwise the vertical separator stretches the window and hides the
@@ -685,7 +685,7 @@ impl FilterWin {
                     Err(e) => self.err = Some(e),
                 },
             }
-        });
+}) });
         if !open || crate::app::esc_closes(ctx) {
             out = Some(FilterOut::Close);
         }

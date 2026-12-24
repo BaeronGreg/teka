@@ -75,6 +75,25 @@ pub fn width_before(ui: &Ui, buttons: &[&str]) -> f32 {
     (ui.available_width() - taken).max(120.0)
 }
 
+/// The content of a window that needs `need` points of width: when the window of Teka is narrower (half of the screen at a
+/// scale of 150 %), it moves sideways, or its buttons would be out of reach.
+pub fn wide<R>(ui: &mut Ui, need: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let room = ui.ctx().content_rect().width() - 44.0;
+    if need <= room {
+        return add(ui);
+    }
+    egui::ScrollArea::horizontal()
+        .id_salt("wide")
+        .max_width(room)
+        .min_scrolled_width(room)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.set_width(need);
+            add(ui)
+        })
+        .inner
+}
+
 /// Lines that belong together (check boxes under one another, rows of a list): 24 from one to the next.
 pub fn close_lines(ui: &mut Ui) {
     ui.spacing_mut().item_spacing.y = 4.0;

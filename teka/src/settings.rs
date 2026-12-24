@@ -850,7 +850,7 @@ impl SettingsWin {
         match self.page {
             0 => {
                 head(ui, crate::i18n::t("Тема оформлення"));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 14.0;
                     let fill = |k: ThemeKind, t: &crate::theme::Theme| crate::theme::palette_of(&crate::theme::Theme { kind: k, ..t.clone() }).list_bg;
                     for (k, n) in [(ThemeKind::Dark, k!("Темна")), (ThemeKind::Light, k!("Світла")), (ThemeKind::System, k!("Як у Windows")), (ThemeKind::Oled, k!("Чорна (OLED)")), (ThemeKind::Custom, k!("Власна"))] {

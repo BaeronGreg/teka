@@ -344,7 +344,7 @@ impl PropWin {
             ui.end_row();
         };
         let title = crate::tr!("Властивості — {}", self.path.file_name().map_or_else(|| self.path.to_string_lossy().trim_end_matches('\\').to_string(), |n| n.to_string_lossy().into_owned()));
-        egui::Window::new(title).id(egui::Id::unique("prop-win")).collapsible(false).resizable(false).default_pos(ctx.content_rect().center() - vec2(360.0, 270.0)).open(&mut open).show(ctx, |ui| {
+        egui::Window::new(title).id(egui::Id::unique("prop-win")).collapsible(false).resizable(false).default_pos(ctx.content_rect().center() - vec2(360.0, 270.0)).open(&mut open).show(ctx, |ui| { crate::app::wide(ui, 744.0, |ui| {
             ui.set_width(744.0);
             // buttons with a thin frame: on the window background Teka's ordinary buttons merge with it
             crate::app::dialog_style(ui);
@@ -628,7 +628,7 @@ impl PropWin {
                     }
                 });
             });
-        });
+}) });
         self.first = false;
         if nat != self.card_h {
             self.card_h = nat;
