@@ -22,6 +22,7 @@ English release notes. The release description on GitHub is taken from the “Wh
 - **Row numbers and column letters no longer lie over one another** while a table without frozen rows is scrolled.
 - On PowerPoint slides the legend of a chart of points shows its real mark, and the legend of bars stands in the same order as in PowerPoint.
 - **The right-click menu has the colors of the theme.** Windows itself draws this menu, in grey or in white, so it did not fit the black theme or your own one. Now it, its submenus and the menu of the icon by the clock have the same colors as the menus of Teka. To switch it off: Settings → Interface → Themes and accent → “Windows menus in the colors of the theme”. It also no longer flashes white when it opens.
+- **The “Duration” column is among the music too** (Columns → Music), not only among the video; the same in the conditions of filters.
 
 ### What's new in 0.55.1
 

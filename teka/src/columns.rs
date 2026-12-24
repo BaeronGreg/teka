@@ -100,6 +100,17 @@ pub fn prop_title(i: usize) -> &'static str {
 
 pub const HASHES: [&str; 4] = ["CRC32", "MD5", "SHA-1", "SHA-256"];
 
+/// Windows properties of a category (numbers in `PROPS`). The duration belongs to video and to music alike: people looked
+/// for it among the music and did not find it (issue 18).
+pub fn props_of(cat: usize) -> Vec<usize> {
+    let mut v: Vec<usize> = (0..PROPS.len()).filter(|&i| PROPS[i].2 as usize == cat).collect();
+    if cat == 7 {
+        let at = v.iter().position(|&i| PROPS[i].0 == "System.Audio.EncodingBitrate").unwrap_or(v.len());
+        v.splice(at..at, PROPS.iter().position(|p| p.0 == "System.Media.Duration"));
+    }
+    v
+}
+
 /// Columns of a category in the order shown in the menu.
 pub fn cat_keys(cat: usize) -> Vec<SortKey> {
     let mut v = match cat {
@@ -111,13 +122,19 @@ pub fn cat_keys(cat: usize) -> Vec<SortKey> {
         CAT_CUSTOM => crate::evalcol::ids().into_iter().map(SortKey::Custom).collect(),
         _ => Vec::new(),
     };
-    v.extend(PROPS.iter().enumerate().filter(|(_, p)| p.2 as usize == cat).map(|(i, _)| SortKey::Prop(i as u16)));
+    v.extend(props_of(cat).into_iter().map(|i| SortKey::Prop(i as u16)));
     v
 }
 
-/// All columns.
+/// All columns, each once.
 pub fn all_keys() -> Vec<SortKey> {
-    (0..CATS.len()).flat_map(cat_keys).collect()
+    let mut v: Vec<SortKey> = Vec::new();
+    for k in (0..CATS.len()).flat_map(cat_keys) {
+        if !v.contains(&k) {
+            v.push(k);
+        }
+    }
+    v
 }
 
 /// A column whose values are read in the background.
@@ -345,6 +362,9 @@ mod tests {
         assert_eq!(hash_file(&p, 3).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         std::fs::remove_file(&p).unwrap();
         // every column is in exactly one category
+        let duration = SortKey::Prop(PROPS.iter().position(|p| p.0 == "System.Media.Duration").unwrap() as u16);
+        assert!(cat_keys(6).contains(&duration) && cat_keys(7).contains(&duration));
+        assert_eq!(all_keys().iter().filter(|k| **k == duration).count(), 1);
         let all = all_keys();
         let mut uniq = all.clone();
         uniq.dedup();

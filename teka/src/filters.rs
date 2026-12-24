@@ -484,7 +484,7 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
             ui.menu_button(crate::i18n::t("Властивість Windows ▸"), |ui| {
                 for (ci, cat) in crate::columns::CATS.iter().enumerate().skip(5).filter(|(ci, _)| *ci != crate::columns::CAT_CUSTOM) {
                     ui.menu_button(cat.t(), |ui| {
-                        for (i, _) in crate::columns::PROPS.iter().enumerate().filter(|(_, p)| p.2 as usize == ci) {
+                        for i in crate::columns::props_of(ci) {
                             if ui.button(crate::columns::prop_title(i)).clicked() {
                                 c.field = Field::Prop(i as u16);
                                 c.op = Op::Match;
@@ -495,7 +495,7 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
                     });
                 }
                 ui.menu_button(crate::i18n::t("Загальні"), |ui| {
-                    for (i, _) in crate::columns::PROPS.iter().enumerate().filter(|(_, p)| p.2 == 3) {
+                    for i in crate::columns::props_of(3) {
                         if ui.button(crate::columns::prop_title(i)).clicked() {
                             c.field = Field::Prop(i as u16);
                             c.op = Op::Match;
