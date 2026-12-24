@@ -69,13 +69,13 @@ pub fn seven_available() -> bool {
     seven::exe().is_some()
 }
 
-fn io(e: impl std::fmt::Display) -> String {
-    e.to_string()
+fn io(e: impl std::error::Error + 'static) -> String {
+    crate::model::any_err(&e)
 }
 
 fn open(zip: &Path) -> Result<zip::ZipArchive<std::fs::File>, String> {
     let f = std::fs::File::open(zip).map_err(|e| crate::model::io_err(&e))?;
-    zip::ZipArchive::new(f).map_err(|e| crate::tr!("Не вдалося прочитати архів: {e}", e))
+    zip::ZipArchive::new(f).map_err(|e| crate::tr!("Не вдалося прочитати архів: {e}", crate::model::any_err(&e)))
 }
 
 fn to_time(d: Option<zip::DateTime>) -> Option<SystemTime> {
@@ -100,25 +100,29 @@ pub fn temp_dir(kind: &str) -> PathBuf {
     std::env::temp_dir().join(kind).join(std::process::id().to_string())
 }
 
+/// Whether a process with this number exists.
+pub fn is_running(pid: u32) -> bool {
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if !h.is_null() {
+            windows_sys::Win32::Foundation::CloseHandle(h);
+        }
+        !h.is_null()
+    }
+}
+
 /// Remove the temporary copies (0.46.2): on exit — our own (`own`), at start-up — those left by processes that no
 /// longer exist. A file open in a program is not deleted — the next start removes it.
 pub fn clean_temp(own: bool) {
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-    for kind in ["teka-arc", "teka-view"] {
+    for kind in ["teka-arc", "teka-view", crate::virtdrop::TEMP] {
         let base = std::env::temp_dir().join(kind);
         if own {
             let _ = std::fs::remove_dir_all(temp_dir(kind));
             continue;
         }
         for e in std::fs::read_dir(&base).into_iter().flatten().flatten() {
-            let alive = e.file_name().to_string_lossy().parse::<u32>().is_ok_and(|pid| unsafe {
-                let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-                let live = !h.is_null();
-                if live {
-                    windows_sys::Win32::Foundation::CloseHandle(h);
-                }
-                live
-            });
+            let alive = e.file_name().to_string_lossy().parse::<u32>().is_ok_and(is_running);
             if !alive {
                 let p = e.path();
                 let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
@@ -291,7 +295,7 @@ fn read_fresh(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
             return Ok(b);
         }
         let mut a = open(arc)?;
-        let mut f = a.by_name(inner).map_err(|e| crate::tr!("«{}»: {}", inner, e))?;
+        let mut f = a.by_name(inner).map_err(|e| crate::tr!("«{}»: {}", inner, crate::model::any_err(&e)))?;
         let mut v = Vec::with_capacity(f.size() as usize);
         f.read_to_end(&mut v).map_err(io)?;
         Ok(v)
@@ -766,7 +770,7 @@ fn zip_create(files: &[PathBuf], out: &Path) -> Result<(), String> {
                     l.next - 1
                 };
                 let (p, name, ..) = &items[small[k]];
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| zip_in_memory(p, name, one_reader.as_ref()))).unwrap_or_else(|_| Err(io(p.display())));
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| zip_in_memory(p, name, one_reader.as_ref()))).unwrap_or_else(|_| Err(p.display().to_string()));
                 line.lock().unwrap().ready.insert(k, r);
                 turn.notify_all();
             });
@@ -883,7 +887,21 @@ mod seven {
         } else if msg.iter().any(|m| m.contains("password") || m.contains("Wrong password")) {
             crate::i18n::t("Архів захищено паролем — відкрийте його в 7-Zip").into()
         } else {
-            format!("7z: {}", msg.join("; "))
+            // the words of 7-Zip are English
+            let all = msg.join(" ").to_lowercase();
+            let has = |w: &[&str]| w.iter().any(|w| all.contains(w));
+            let s = if has(&["not enough space", "no space"]) {
+                crate::errtext::os(112)
+            } else if has(&["data error", "crc failed", "unexpected end", "headers error", "as archive", "is not archive"]) {
+                crate::i18n::t("Архів пошкоджено").into()
+            } else if has(&["access is denied"]) {
+                crate::errtext::os(5)
+            } else if has(&["being used", "output file", "create"]) {
+                crate::i18n::t("Не вдалося записати розпаковані файли").into()
+            } else {
+                crate::tr!("7z.exe завершився з кодом {}", out.status.code().unwrap_or(-1))
+            };
+            format!("7z: {s}")
         })
     }
 

@@ -72,6 +72,7 @@ pub fn icon(id: &str) -> Option<(&'static str, crate::menuicons::Tone)> {
         "view_tiles" => ("layout-grid", Blue),
         "sync" => ("arrow-left-right", Green),
         "dupes" => ("copy-check", Green),
+        "erase" => ("eraser", Red),
         "jobs" => ("clipboard-list", Blue),
         "dual" => ("columns-2", Blue),
         "vertical" => ("rows-2", Blue),

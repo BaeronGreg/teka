@@ -9,6 +9,7 @@ use std::sync::Arc;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, ColorImage, CursorIcon, FontFamily, FontId, Galley, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle, Ui, Vec2};
 use eframe::egui::text::{LayoutJob, TextFormat};
 
+use crate::office::cond::{Icon, Look as RuleLook};
 use crate::office::docx::{Align, Block, Cell as WordCell, Doc, Drawing, Look, Para, Piece, Raise, Rgb, Table};
 use crate::office::numfmt::Locale;
 use crate::office::xlsx::{col_name, Book, Side};
@@ -41,6 +42,11 @@ pub struct Words {
     pub cut: String,
     pub empty: String,
     pub chart_sheet: String,
+    pub partly: String,
+    /// By the bits of `Sheet::missing`.
+    pub lacks: [String; 4],
+    /// By the bits of `Doc::missing`.
+    pub doc_lacks: [String; 3],
 }
 
 impl Default for Words {
@@ -53,6 +59,9 @@ impl Default for Words {
             cut: "Документ завеликий: показано лише початок".into(),
             empty: "Порожній аркуш".into(),
             chart_sheet: "На цьому аркуші лише діаграма".into(),
+            partly: String::new(),
+            lacks: Default::default(),
+            doc_lacks: Default::default(),
         }
     }
 }
@@ -859,7 +868,7 @@ impl DocUi {
                 units.extend((0..n.blocks.len()).map(|b| Unit::Note(i, b)));
             }
         }
-        if doc.cut {
+        if doc.cut || doc.missing != 0 {
             units.push(Unit::Cut);
         }
         let guesses = units
@@ -995,7 +1004,13 @@ impl DocUi {
                 l.block(&note.blocks[b], pos2(28.0 * z, 0.0), w - 28.0 * z, c.back, &mut items, 0)
             }
             Unit::Cut => {
-                let g = label(&self.words.cut, 14.0, c.dim, FontFamily::Proportional);
+                let missing = self.doc.missing;
+                let mut t = if self.doc.cut { self.words.cut.clone() } else { self.words.partly.clone() };
+                for (_, s) in self.words.doc_lacks.iter().enumerate().filter(|(i, _)| missing >> i & 1 == 1) {
+                    t += "\n";
+                    t += s;
+                }
+                let g = label(&t, 13.0, c.dim, FontFamily::Proportional);
                 let h = g.size().y;
                 items.push(Item::Mark { pos: pos2(0.0, 16.0), galley: g });
                 h + 32.0
@@ -1373,6 +1388,13 @@ impl Grid {
         r as f64 * self.row() as f64 + more
     }
 
+    /// Left, top, right, bottom of an object: the cells here are not as big as in Excel, so it keeps to its cells.
+    fn object(&self, s: &crate::office::xlsx::Sheet, o: &crate::office::xlsx::Object) -> [f64; 4] {
+        let x = |col: u32, off: f64| self.x(col) + (off / s.wide(col).max(1.0)).min(1.0) * self.width(col) as f64;
+        let y = |row: u32, off: f64| self.y(row) + (off / s.high(row).max(1.0)).min(1.0) * (self.y(row + 1) - self.y(row));
+        [x(o.from.2, o.from.3), y(o.from.0, o.from.1), x(o.to.2, o.to.3), y(o.to.0, o.to.1)]
+    }
+
     fn row_at(&self, y: f64) -> u32 {
         // tops of rows only grow, so they can be halved
         let (mut a, mut b) = (0u32, 2_000_000u32);
@@ -1385,6 +1407,76 @@ impl Grid {
 }
 
 type At = (u32, u32);
+
+/// A chart, a picture or a shape to be drawn.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Wanted {
+    pub sheet: usize,
+    pub index: usize,
+    /// Points.
+    pub size: (f64, f64),
+    pub margin: f64,
+    /// Pixels, with the margins.
+    pub width: u32,
+    pub paper: bool,
+}
+
+/// The drawn objects of the sheets.
+pub struct Pieces {
+    ask: std::sync::mpsc::Sender<Wanted>,
+    told: std::sync::mpsc::Receiver<(Wanted, Option<ColorImage>)>,
+    /// The last picture and what has been asked for since.
+    have: HashMap<(usize, usize), Drawn>,
+    now: u64,
+}
+
+struct Drawn {
+    asked: Wanted,
+    tex: Option<egui::TextureHandle>,
+    /// Drawn, also when nothing came out of it.
+    done: bool,
+    seen: u64,
+}
+
+impl Pieces {
+    pub fn new(ask: std::sync::mpsc::Sender<Wanted>, told: std::sync::mpsc::Receiver<(Wanted, Option<ColorImage>)>) -> Self {
+        Pieces { ask, told, have: HashMap::new(), now: 0 }
+    }
+
+    fn poll(&mut self, ctx: &egui::Context) {
+        self.now += 1;
+        while let Ok((w, image)) = self.told.try_recv() {
+            let Some(p) = self.have.get_mut(&(w.sheet, w.index)) else { continue };
+            if let Some(i) = image {
+                p.tex = Some(ctx.load_texture("sheet-object", i, egui::TextureOptions::LINEAR));
+            }
+            p.done = p.asked == w;
+        }
+        // pictures out of view go when there are too many of them
+        let bytes = |p: &Drawn| p.tex.as_ref().map_or(0, |t| t.size()[0] * t.size()[1] * 4);
+        let mut all: usize = self.have.values().map(bytes).sum();
+        while all > MAX_TEXTURES {
+            let Some(k) = self.have.iter().filter(|p| p.1.seen + 2 < self.now && p.1.tex.is_some()).min_by_key(|p| p.1.seen).map(|p| *p.0) else { break };
+            all -= self.have.remove(&k).as_ref().map_or(0, bytes);
+        }
+    }
+
+    /// The picture of an object for this size; an older one, stretched, until the new one is ready. `false` — still to come.
+    fn get(&mut self, w: Wanted) -> (Option<(egui::TextureId, [usize; 2])>, bool) {
+        let now = self.now;
+        let p = self.have.entry((w.sheet, w.index)).or_insert_with(|| {
+            let _ = self.ask.send(w.clone());
+            Drawn { asked: w.clone(), tex: None, done: false, seen: now }
+        });
+        p.seen = now;
+        // one at a time: while the zoom goes on, the sizes between are left out
+        if p.asked != w && p.done {
+            let _ = self.ask.send(w.clone());
+            (p.asked, p.done) = (w, false);
+        }
+        (p.tex.as_ref().map(|t| (t.id(), t.size())), p.done)
+    }
+}
 
 pub struct BookUi {
     book: Book,
@@ -1404,6 +1496,7 @@ pub struct BookUi {
     zoom: f32,
     /// Bring the selected tab into view once.
     reveal: bool,
+    pub pieces: Option<Pieces>,
 }
 
 /// Where a part of the table lies: the rectangle on the screen and the place of the sheet at its corner.
@@ -1429,6 +1522,7 @@ impl BookUi {
             view: Vec2::ZERO,
             zoom: 1.0,
             reveal: true,
+            pieces: None,
         }
     }
 
@@ -1552,6 +1646,17 @@ impl BookUi {
         self.line(ui, line, c);
         self.tabs(ui, tabs, c);
         let s = &self.book.sheets[self.sheet];
+        if let Some(p) = &mut self.pieces {
+            p.poll(ui.ctx());
+        }
+        if let (true, Some(o), Some(all)) = (s.chart, s.objects.first().filter(|o| !o.unknown), &mut self.pieces) {
+            // a sheet that is only a chart: as big as the window lets it
+            let room = table.shrink(12.0);
+            let k = (room.width() / o.size.0 as f32).min(room.height() / o.size.1 as f32).max(0.05);
+            let r = Rect::from_center_size(table.center(), vec2(o.size.0 as f32, o.size.1 as f32) * k);
+            object(&ui.painter_at(table), all, self.sheet, o, r, c, &self.words);
+            return;
+        }
         if s.chart || (s.is_empty() && s.joined.is_empty()) {
             let word = if s.chart { &self.words.chart_sheet } else { &self.words.empty };
             p.text(table.center(), Align2::CENTER_CENTER, word, FontId::proportional(FONT), c.dim);
@@ -1593,10 +1698,35 @@ impl BookUi {
         ui.painter().rect_filled(r, 0.0, c.head);
         ui.painter().hline(r.x_range(), r.top() + 0.5, Stroke::new(1.0_f32, c.line));
         let mut place = r.shrink2(vec2(8.0, 0.0));
-        if self.book.sheets[self.sheet].cut {
-            let g = ui.painter().layout_no_wrap(self.words.cut.clone(), FontId::proportional(12.0), c.dim);
-            let x = place.right() - g.size().x;
+        let (cut, missing) = (self.book.sheets[self.sheet].cut, self.book.sheets[self.sheet].missing);
+        if cut || missing != 0 {
+            // what of the sheet is not here, or not as in Excel: said, not kept quiet
+            let word = if cut { &self.words.cut } else { &self.words.partly };
+            let g = ui.painter().layout_no_wrap(word.clone(), FontId::proportional(12.0), c.dim);
+            let x = place.right() - g.size().x - if missing != 0 { 20.0 } else { 0.0 };
             if x > place.left() + 160.0 {
+                let at = Rect::from_min_max(pos2(x - 6.0, r.top() + 3.0), pos2(place.right(), r.bottom() - 3.0));
+                if missing != 0 {
+                    let more: Vec<&str> = self.words.lacks.iter().enumerate().filter(|(i, _)| missing >> i & 1 == 1).map(|(_, w)| w.as_str()).collect();
+                    let h = ui.interact(at, ui.scope_id().with("partly"), Sense::click());
+                    h.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, word));
+                    if h.hovered() {
+                        ui.painter().rect_filled(at, 4.0, c.text.gamma_multiply(0.07));
+                    }
+                    // a sign that there is something to read
+                    let m = pos2(place.right() - 8.0, r.center().y);
+                    ui.painter().circle_stroke(m, 5.5, Stroke::new(1.0_f32, c.dim));
+                    ui.painter().text(m, Align2::CENTER_CENTER, "?", FontId::proportional(9.0), c.dim);
+                    let list = more.join("\n");
+                    let show = |ui: &mut Ui| {
+                        ui.set_max_width(420.0);
+                        ui.label(&list);
+                    };
+                    egui::Popup::from_toggle_button_response(&h).show(show);
+                    if !egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&h)) {
+                        h.on_hover_ui(show);
+                    }
+                }
                 ui.painter().galley(pos2(x, r.center().y - g.size().y / 2.0), g, c.dim);
                 place.max.x = x - 12.0;
             }
@@ -1700,6 +1830,16 @@ impl BookUi {
         let chosen = self.chosen.get(&si).copied();
         for p in &parts {
             cells(ui, &self.book, s, g, p, &self.locale, chosen, c);
+            if let Some(all) = self.pieces.as_mut().filter(|_| !s.objects.is_empty()) {
+                let painter = ui.painter().with_clip_rect(p.rect);
+                for o in &s.objects {
+                    let r = g.object(s, o);
+                    let r = Rect::from_min_max(p.rect.min + vec2((r[0] - p.x) as f32, (r[1] - p.y) as f32), p.rect.min + vec2((r[2] - p.x) as f32, (r[3] - p.y) as f32));
+                    if r.expand(o.margin as f32 * 2.0 * g.zoom).intersects(painter.clip_rect()) {
+                        object(&painter, all, si, o, r, c, &self.words);
+                    }
+                }
+            }
         }
         let painter = ui.painter_at(r);
         let strong = Stroke::new(1.0_f32, mix(c.line, c.text, 0.35));
@@ -1718,8 +1858,10 @@ impl BookUi {
         let marked = Color32::from(c.accent).gamma_multiply(0.22);
         let (cs, rs) = chosen.map_or((1..=0, 1..=0), |(a, b)| (a.1.min(b.1)..=a.1.max(b.1), a.0.min(b.0)..=a.0.max(b.0)));
         let mut widths = None;
-        for (from, x0, lo) in [(main.left(), x, frozen.1), (body.left(), 0.0, 0)] {
-            let to = if lo == frozen.1 && from == main.left() { right } else { main.left() };
+        // the part that moves, then the one that stays; without the latter both begin at the same place (until 0.56 the letters and
+        // the numbers were then drawn twice, one over another, as soon as the sheet was scrolled)
+        for (moves, from, x0, lo) in [(true, main.left(), x, frozen.1), (false, body.left(), 0.0, 0)] {
+            let to = if moves { right } else { main.left() };
             if to <= from {
                 continue;
             }
@@ -1754,8 +1896,8 @@ impl BookUi {
                 col += 1;
             }
         }
-        for (from, y0, lo) in [(main.top(), y, frozen.0), (body.top(), 0.0, 0)] {
-            let to = if lo == frozen.0 && from == main.top() { bottom } else { main.top() };
+        for (moves, from, y0, lo) in [(true, main.top(), y, frozen.0), (false, body.top(), 0.0, 0)] {
+            let to = if moves { bottom } else { main.top() };
             if to <= from {
                 continue;
             }
@@ -1825,6 +1967,42 @@ impl BookUi {
     }
 }
 
+/// Paints a chart, a picture or a shape into its place.
+fn object(p: &egui::Painter, all: &mut Pieces, sheet: usize, o: &crate::office::xlsx::Object, r: Rect, c: &Colors, words: &Words) {
+    if r.width() < 1.0 && r.height() < 1.0 {
+        return;
+    }
+    let named = |p: &egui::Painter| {
+        p.rect(r, 0.0, mix(c.back, c.text, 0.04), Stroke::new(1.0_f32, c.line), StrokeKind::Inside);
+        p.with_clip_rect(r.intersect(p.clip_rect())).text(r.center(), Align2::CENTER_CENTER, &words.chart, FontId::proportional(FONT), c.dim);
+    };
+    if o.unknown {
+        return named(p);
+    }
+    let ppp = p.ctx().pixels_per_point();
+    let m = o.margin as f32;
+    // points of Excel in the place on the screen, which has other proportions
+    let (kx, ky) = (r.width() / o.size.0.max(0.1) as f32, r.height() / o.size.1.max(0.1) as f32);
+    let k = kx.max(ky).max(0.05);
+    let width = ((o.size.0 as f32 + 2.0 * m) * k * ppp).round().clamp(8.0, 4096.0) as u32;
+    let size = ((r.width() / k) as f64, (r.height() / k) as f64);
+    let w = Wanted { sheet, index: o.index, size: (size.0.max(0.1), size.1.max(0.1)), margin: o.margin, width: ((size.0 as f32 + 2.0 * m) * k * ppp).round().clamp(8.0, width.max(8) as f32) as u32, paper: !o.bare && light(c.back) < 0.18 };
+    let (tex, done) = all.get(w);
+    let place = r.expand(m * k);
+    match tex {
+        Some((t, size)) => {
+            // pixel on pixel, or the letters are blurred
+            let real = vec2(size[0] as f32, size[1] as f32) / ppp;
+            let place = if done && (real - place.size()).abs().max_elem() < 1.5 { Rect::from_min_size((place.min * ppp).round() / ppp, real) } else { place };
+            p.image(t, place, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        None if !done && !o.bare => {
+            p.rect_filled(r, 0.0, mix(c.back, c.text, 0.04));
+        }
+        None => {}
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn cells(ui: &Ui, book: &Book, s: &crate::office::xlsx::Sheet, g: &Grid, part: &Part, l: &Locale, chosen: Option<(At, At)>, c: &Colors) {
     let clip = part.rect;
@@ -1853,20 +2031,38 @@ fn cells(ui: &Ui, book: &Book, s: &crate::office::xlsx::Sheet, g: &Grid, part: &
     let joined: Vec<&[u32; 4]> = s.joined.iter().take_while(|j| j[0] <= r1).filter(|j| j[2] >= r0 && j[3] >= c0 && j[1] <= c1).take(3000).collect();
     let covered = |r: u32, col: u32| joined.iter().any(|j| (j[0]..=j[2]).contains(&r) && (j[1]..=j[3]).contains(&col));
 
+    // what the rules of the sheet do to the cells in view, also to empty ones
+    let looks: HashMap<(u32, u32), std::sync::Arc<RuleLook>> = match &s.rules {
+        Some(_) => rows.iter().flat_map(|r| (c0..=c1).map(move |c| (r.0, c))).take(20_000).filter_map(|(r, c)| Some(((r, c), book.look(s, r, c)?))).collect(),
+        None => HashMap::new(),
+    };
+    let look_at = |r: u32, col: u32| looks.get(&(r, col)).map(|l| &**l);
+    let fill_at = |r: u32, col: u32| look_at(r, col).and_then(|l| l.dxf.fill).or_else(|| s.cell(r, col).and_then(|x| book.style(x).fill));
     for (r, top, bottom) in &rows {
         let row = s.row(*r);
         let from = row.partition_point(|x| (x.col as u32) < c0);
         for cell in row[from..].iter().take_while(|x| x.col as u32 <= c1) {
-            if let Some(f) = book.style(cell).fill {
-                let col = cell.col as u32;
+            let (st, col) = (book.style(cell), cell.col as u32);
+            if let Some(f) = st.fill.filter(|_| slope(st, bottom - top) == 0.0) {
                 p.rect_filled(Rect::from_min_max(pos2(sx(col) - 1.0, top - 1.0), pos2(sx(col + 1), *bottom)), 0.0, fill(f, c.back));
             }
         }
     }
+    for ((r, col), l) in &looks {
+        if let Some(f) = l.dxf.fill {
+            p.rect_filled(Rect::from_min_max(pos2(sx(*col) - 1.0, sy(*r) - 1.0), pos2(sx(col + 1), sy(r + 1))), 0.0, fill(f, c.back));
+        }
+        if let Some(b) = l.bar.as_ref().filter(|_| !covered(*r, *col)) {
+            bar(&p, b, Rect::from_min_max(pos2(sx(*col), sy(*r)), pos2(sx(col + 1), sy(r + 1))), c, g.zoom);
+        }
+    }
     for j in &joined {
         let r = area((j[0], j[1]), (j[2], j[3]));
-        let back = s.cell(j[0], j[1]).and_then(|x| book.style(x).fill).map_or(c.back, |f| fill(f, c.back));
+        let back = fill_at(j[0], j[1]).map_or(c.back, |f| fill(f, c.back));
         p.rect_filled(Rect::from_min_max(r.min - Vec2::splat(1.0), r.max), 0.0, back);
+        if let Some(b) = look_at(j[0], j[1]).and_then(|l| l.bar.as_ref()) {
+            bar(&p, b, r, c, g.zoom);
+        }
         if !s.no_grid {
             p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, c.line.gamma_multiply(0.6)));
             p.vline(r.right() - 0.5, r.y_range(), Stroke::new(1.0_f32, c.line.gamma_multiply(0.6)));
@@ -1876,8 +2072,25 @@ fn cells(ui: &Ui, book: &Book, s: &crate::office::xlsx::Sheet, g: &Grid, part: &
         let row = s.row(*r);
         let from = row.partition_point(|x| (x.col as u32) < c0);
         for cell in row[from..].iter().take_while(|x| x.col as u32 <= c1) {
-            let (l, col) = (&book.style(cell).lines, cell.col as u32);
-            if l.iter().all(Option::is_none) || g.width(col) <= 0.0 {
+            let (st, col) = (book.style(cell), cell.col as u32);
+            if st.lines.iter().all(Option::is_none) || g.width(col) <= 0.0 {
+                continue;
+            }
+            let l = &st.lines;
+            // borders and the fill of a cell go along with a sloping text
+            let lean = slope(st, bottom - top);
+            if lean != 0.0 {
+                let at = |x: f32, y: f32| pos2(x + if y == *top { lean } else { 0.0 }, y - 0.5);
+                let (left, right) = (sx(col) - 0.5, sx(col + 1) - 0.5);
+                let over = ui.painter().with_clip_rect(Rect::from_min_max(pos2(part.rect.left(), *top - 1.0), pos2(part.rect.right(), *bottom)).intersect(clip));
+                if let Some(f) = st.fill {
+                    over.add(Shape::convex_polygon(vec![at(left, *bottom), at(right, *bottom), at(right, *top), at(left, *top)], fill(f, c.back), Stroke::NONE));
+                }
+                for (l, a, b) in [(l[0], at(left, *bottom), at(left, *top)), (l[1], at(right, *bottom), at(right, *top)), (l[2], at(left, *top), at(right, *top)), (l[3], at(left, *bottom), at(right, *bottom))] {
+                    if let Some((wide, color)) = l {
+                        over.line_segment([a, b], Stroke::new(wide as f32, border(color, c.back, c.text)));
+                    }
+                }
                 continue;
             }
             let (left, right, top, bottom) = (sx(col) - 0.5, sx(col + 1) - 0.5, top - 0.5, bottom - 0.5);
@@ -1895,6 +2108,12 @@ fn cells(ui: &Ui, book: &Book, s: &crate::office::xlsx::Sheet, g: &Grid, part: &
                 };
             }
         }
+    }
+    let first = s.sparks.partition_point(|k| k.at.0 < r0);
+    for k in s.sparks[first..].iter().take_while(|k| k.at.0 <= r1).filter(|k| (c0..=c1).contains(&k.at.1)) {
+        let (r, col) = k.at;
+        let whole = joined.iter().find(|j| (j[0], j[1]) == (r, col)).map_or((r, col), |j| (j[2], j[3]));
+        spark(&p, &book.spark(s, k), k, area((r, col), whole), c, g.zoom);
     }
     let chosen = chosen.map(|(a, b)| {
         let (a, b) = ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)));
@@ -1933,12 +2152,19 @@ fn cells(ui: &Ui, book: &Book, s: &crate::office::xlsx::Sheet, g: &Grid, part: &
                 let prev = row[..i].iter().rev().find(|x| !x.is_empty()).map_or(c0, |x| (x.col as u32 + 1).max(c0));
                 sx(prev)
             };
+            let look = look_at(*r, col);
+            if let Some(i) = look.and_then(|l| l.icon) {
+                icon(&p, i, rect, c, g.zoom);
+            }
+            if look.is_some_and(|l| l.no_value) {
+                continue;
+            }
             let below = p.add(Shape::Noop);
-            let Some((from, to)) = text(&p, book, s, cell, rect, (&before, &|| free(i)), l, c, g.zoom) else { continue };
+            let Some((from, to)) = text(&p, book, s, cell, rect, (&before, &|| free(i)), l, c, g.zoom, look) else { continue };
             // lines between cells are not drawn through a text that goes over them
             let gaps = (c0..=c1 + 1).map(|k| (k, sx(k))).filter(|(_, x)| *x > from && *x < to && (*x <= rect.left() || *x >= rect.right()));
             let gaps = gaps.map(|(k, x)| {
-                let back = s.cell(*r, k).and_then(|n| book.style(n).fill).map_or(c.back, |f| fill(f, c.back));
+                let back = fill_at(*r, k).map_or(c.back, |f| fill(f, c.back));
                 Shape::rect_filled(Rect::from_min_max(pos2(x - 1.5, top + 0.5), pos2(x + 0.5, bottom - 1.5)), 0.0, back)
             });
             let gaps: Vec<Shape> = if to > rect.right() || from < rect.left() { gaps.collect() } else { Vec::new() };
@@ -1950,7 +2176,13 @@ fn cells(ui: &Ui, book: &Book, s: &crate::office::xlsx::Sheet, g: &Grid, part: &
     for j in &joined {
         if let Some(cell) = s.cell(j[0], j[1]).filter(|x| !x.is_empty()) {
             let r = area((j[0], j[1]), (j[2], j[3]));
-            text(&p, book, s, cell, r, (&|| r.left(), &|| r.right()), l, c, g.zoom);
+            let look = look_at(j[0], j[1]);
+            if let Some(i) = look.and_then(|l| l.icon) {
+                icon(&p, i, r, c, g.zoom);
+            }
+            if !look.is_some_and(|l| l.no_value) {
+                text(&p, book, s, cell, r, (&|| r.left(), &|| r.right()), l, c, g.zoom, look);
+            }
         }
     }
     if let Some(r) = chosen {
@@ -1958,11 +2190,250 @@ fn cells(ui: &Ui, book: &Book, s: &crate::office::xlsx::Sheet, g: &Grid, part: &
     }
 }
 
+/// How far the top of a cell with a sloping text stands to the right of its bottom; only a cell with borders leans.
+fn slope(st: &crate::office::xlsx::CellStyle, height: f32) -> f32 {
+    if matches!(st.turn, 0 | 90 | -90 | 255) || st.lines.iter().all(Option::is_none) {
+        return 0.0;
+    }
+    height / (st.turn as f32).to_radians().tan()
+}
+
+/// A text that goes up, down, along a slope, or letter under letter.
+#[allow(clippy::too_many_arguments)]
+fn turned(p: &egui::Painter, t: &str, f: TextFormat, color: Color32, st: &crate::office::xlsx::CellStyle, side: Side, r: Rect, pad: f32) {
+    let t: String = t.chars().take(400).map(|c| if c == '\n' { ' ' } else { c }).collect();
+    let inside = p.with_clip_rect(r.intersect(p.clip_rect()));
+    let top_of = |h: f32| match st.vertical {
+        0 => r.top() + 2.0,
+        1 => r.center().y - h / 2.0,
+        _ => r.bottom() - h - 2.0,
+    };
+    if st.turn == 255 {
+        let mut j = LayoutJob::single_section(t.chars().take(100).flat_map(|c| [c, '\n']).collect::<String>().trim_end().to_owned(), f);
+        j.halign = egui::Align::Center;
+        let g = p.layout_job(j);
+        inside.galley(pos2(r.center().x, top_of(g.size().y)), g, color);
+        return;
+    }
+    let mut j = LayoutJob::single_section(t, f);
+    j.wrap.max_width = f32::INFINITY;
+    let g = p.layout_job(j);
+    let (w, h) = (g.size().x, g.size().y);
+    let a = -(st.turn as f32).to_radians();
+    let (sin, cos) = (a.sin().abs(), a.cos());
+    // the box around the turned text; its corner that the text begins from
+    let (bw, bh) = (w * cos + h * sin, w * sin + h * cos);
+    let up = st.turn > 0;
+    let straight = st.turn.abs() == 90;
+    let left = match (straight, side) {
+        // what goes up stands at the right edge, what goes down at the left one, unless the cell says otherwise
+        (true, Side::Center) => r.center().x - bw / 2.0,
+        (true, Side::Left) if st.side == Side::Left => r.left() + pad * 0.5,
+        (true, _) if st.side == Side::Right || up => r.right() - bw - pad * 0.5,
+        (true, _) => r.left() + pad * 0.5,
+        // a slope has its lower end in the middle of the cell
+        (false, _) if up => r.center().x - h * sin,
+        (false, _) => r.center().x + h * sin - bw,
+    };
+    let top = top_of(bh);
+    let pos = if up { pos2(left, top + w * sin) } else { pos2(left + h * sin, top) };
+    let on = if straight { inside } else { p.with_clip_rect(Rect::from_x_y_ranges(p.clip_rect().x_range(), r.y_range()).intersect(p.clip_rect())) };
+    on.add(egui::epaint::TextShape::new(pos, g, color).with_angle(a));
+}
+
+/// A small chart inside of a cell.
+fn spark(p: &egui::Painter, v: &[Option<f64>], k: &crate::office::xlsx::Spark, r: Rect, c: &Colors, z: f32) {
+    let r = r.shrink2(vec2(4.0, 3.0) * z);
+    let all = || v.iter().flatten().copied();
+    let (lo, hi) = (all().fold(f64::MAX, f64::min), all().fold(f64::MIN, f64::max));
+    if lo > hi || r.width() < 4.0 || r.height() < 3.0 {
+        return;
+    }
+    let col = |v: Rgb| if light(c.back) > 0.18 { Color32::from_rgb(v[0], v[1], v[2]) } else { ink(Some(v), c.back, c.text) };
+    if k.kind == 0 {
+        let step = r.width() / (v.len().max(2) - 1) as f32;
+        let y = |n: f64| if hi > lo { r.bottom() - ((n - lo) / (hi - lo)) as f32 * r.height() } else { r.center().y };
+        let mut run = Vec::new();
+        for (i, n) in v.iter().enumerate() {
+            match n {
+                Some(n) => run.push(pos2(r.left() + step * i as f32, y(*n))),
+                None if run.len() > 1 => {
+                    p.add(Shape::line(std::mem::take(&mut run), Stroke::new(1.2 * z, col(k.color))));
+                }
+                None => run.clear(),
+            }
+        }
+        if run.len() > 1 {
+            p.add(Shape::line(run, Stroke::new(1.2 * z, col(k.color))));
+        }
+        for (i, n) in v.iter().enumerate() {
+            if let Some(n) = n {
+                let color = k.minus.filter(|_| *n < 0.0).or(k.marks);
+                if let Some(m) = color {
+                    p.circle_filled(pos2(r.left() + step * i as f32, y(*n)), 1.8 * z, col(m));
+                }
+            }
+        }
+        return;
+    }
+    let step = r.width() / v.len().max(1) as f32;
+    // columns stand on zero; the least one is still seen
+    let (lo, hi) = if k.kind == 2 { (-1.0, 1.0) } else if lo >= 0.0 { (lo - (hi - lo).max(hi * 0.01) * 0.12, hi) } else { (lo, hi.max(0.0)) };
+    let base = lo.max(0.0).min(hi);
+    let y = |n: f64| if hi > lo { r.bottom() - ((n - lo) / (hi - lo)) as f32 * r.height() } else { r.top() };
+    for (i, n) in v.iter().enumerate() {
+        let Some(n) = n.filter(|n| *n != 0.0) else { continue };
+        let to = if k.kind == 2 { n.signum() * 0.9 } else { n };
+        let x = r.left() + step * i as f32;
+        let gap = (step * 0.12).min(2.0);
+        let color = k.minus.filter(|_| n < 0.0).unwrap_or(k.color);
+        p.rect_filled(Rect::from_two_pos(pos2(x + gap, y(base)), pos2(x + step - gap, y(to))), 0.0, col(color));
+    }
+}
+
+/// A bar of a rule behind the number.
+fn bar(p: &egui::Painter, b: &crate::office::cond::Bar, r: Rect, c: &Colors, z: f32) {
+    let r = Rect::from_min_max(r.min + Vec2::splat(1.5 * z), r.max - vec2(2.5 * z, 2.5 * z));
+    if b.to <= b.from {
+        return axis(p, b, r, c);
+    }
+    let (x0, x1) = (r.left() + r.width() * b.from.clamp(0.0, 1.0), r.left() + r.width() * b.to.clamp(0.0, 1.0));
+    let own = Color32::from_rgb(b.color[0], b.color[1], b.color[2]);
+    // on a dark paper a strong colour lies behind light letters
+    let own = if light(c.back) > 0.18 { own } else { mix(c.back, own, 0.6) };
+    let to = Rect::from_min_max(pos2(x0, r.top()), pos2(x1.max(x0 + 1.0), r.bottom()));
+    if b.solid {
+        p.rect_filled(to, 0.0, own);
+    } else {
+        // it fades away from the axis
+        let (near, far) = (own, mix(own, c.back, 0.85));
+        let (a, z) = if b.axis.is_some_and(|x| b.to <= x) { (far, near) } else { (near, far) };
+        let mut m = egui::Mesh::default();
+        for (at, col) in [(to.left_top(), a), (to.right_top(), z), (to.right_bottom(), z), (to.left_bottom(), a)] {
+            m.colored_vertex(at, col);
+        }
+        m.add_triangle(0, 1, 2);
+        m.add_triangle(0, 2, 3);
+        p.add(Shape::mesh(m));
+    }
+    if let Some(l) = b.border {
+        p.rect_stroke(to, 0.0, Stroke::new(1.0_f32, border(Some(l), c.back, c.text)), StrokeKind::Inside);
+    }
+    axis(p, b, r, c);
+}
+
+/// The line between the bars above and below zero.
+fn axis(p: &egui::Painter, b: &crate::office::cond::Bar, r: Rect, c: &Colors) {
+    if let Some(x) = b.axis {
+        p.extend(Shape::dashed_line(&[pos2(r.left() + r.width() * x, r.top() - 1.0), pos2(r.left() + r.width() * x, r.bottom() + 1.0)], Stroke::new(1.0_f32, c.text), 2.0, 2.0));
+    }
+}
+
+/// An icon of a rule at the left edge of a cell.
+fn icon(p: &egui::Painter, i: Icon, r: Rect, c: &Colors, z: f32) {
+    let s = (FONT * 1.15 * z).min(r.height() - 2.0).min(r.width()).max(3.0);
+    let m = pos2(r.left() + 2.0 * z + s / 2.0, r.center().y);
+    let p = p.with_clip_rect(r.intersect(p.clip_rect()));
+    let col = |v: Rgb| Color32::from_rgb(v[0], v[1], v[2]);
+    // a place in the icon: −1…1 from its middle
+    let at = |x: f32, y: f32| m + vec2(x, y) * s / 2.0;
+    let poly = |v: &[(f32, f32)], f: Color32| {
+        p.add(Shape::convex_polygon(v.iter().map(|(x, y)| at(*x, *y)).collect(), f, Stroke::NONE));
+    };
+    let sign = |k: u8, f: Color32, w: f32, big: f32| {
+        let at = |x: f32, y: f32| at(x * big, y * big);
+        let line = Stroke::new((s * w).max(1.2), f);
+        match k {
+            0 => {
+                p.add(Shape::line(vec![at(-0.5, 0.05), at(-0.12, 0.42), at(0.52, -0.42)], line));
+            }
+            1 => {
+                p.line_segment([at(0.0, -0.55), at(0.0, 0.15)], line);
+                p.circle_filled(at(0.0, 0.48), s * w * 0.6, f);
+            }
+            _ => {
+                p.line_segment([at(-0.4, -0.4), at(0.4, 0.4)], line);
+                p.line_segment([at(-0.4, 0.4), at(0.4, -0.4)], line);
+            }
+        }
+    };
+    let gray = Color32::from_gray(if light(c.back) > 0.18 { 200 } else { 90 });
+    let blue = Color32::from_rgb(66, 124, 180);
+    match i {
+        Icon::Arrow(turn, f) => {
+            let (sin, cos) = turn.to_radians().sin_cos();
+            let on = |v: &[(f32, f32)]| v.iter().map(|(x, y)| (x * cos - y * sin, x * sin + y * cos)).collect::<Vec<_>>();
+            poly(&on(&[(-0.22, -0.2), (0.22, -0.2), (0.22, 0.9), (-0.22, 0.9)]), col(f));
+            poly(&on(&[(0.0, -0.9), (0.8, 0.0), (0.45, 0.3), (0.0, -0.2)]), col(f));
+            poly(&on(&[(0.0, -0.9), (0.0, -0.2), (-0.45, 0.3), (-0.8, 0.0)]), col(f));
+        }
+        Icon::Light(f) => {
+            p.circle_filled(m, s * 0.45, col(f));
+        }
+        Icon::Lamp(f) => {
+            p.rect_filled(Rect::from_center_size(m, Vec2::splat(s * 0.95)), s * 0.12, Color32::from_gray(if light(c.back) > 0.18 { 64 } else { 100 }));
+            p.circle_filled(m, s * 0.34, col(f));
+        }
+        Icon::Flag(f) => {
+            p.line_segment([at(-0.6, -0.85), at(-0.6, 0.9)], Stroke::new((s * 0.1).max(1.0), c.dim));
+            poly(&[(-0.5, -0.8), (0.8, -0.3), (-0.5, 0.25)], col(f));
+        }
+        Icon::Triangle(f) => {
+            poly(&[(0.0, -0.85), (0.95, 0.8), (-0.95, 0.8)], col(f));
+        }
+        Icon::Diamond(f) => poly(&[(0.0, -0.95), (0.95, 0.0), (0.0, 0.95), (-0.95, 0.0)], col(f)),
+        Icon::Sign(k, f, round) => {
+            if round {
+                p.circle_filled(m, s * 0.47, col(f));
+            }
+            sign(k, if round { Color32::WHITE } else { col(f) }, if round { 0.11 } else { 0.18 }, if round { 1.0 } else { 1.6 });
+        }
+        Icon::Bars(n, of) => {
+            for k in 0..of {
+                let x = -0.9 + 1.8 * k as f32 / of as f32;
+                let h = 1.6 * (k + 1) as f32 / of as f32;
+                p.rect_filled(Rect::from_min_max(at(x, 0.8 - h), at(x + 1.5 / of as f32, 0.8)), 0.0, if k < n { blue } else { gray });
+            }
+        }
+        Icon::Pie(empty) => {
+            // so many quarters are white, from the top along the clock
+            p.circle_filled(m, s * 0.45, Color32::from_gray(if light(c.back) > 0.18 { 90 } else { 200 }));
+            for k in 0..empty.min(4) {
+                let from = k as f32 * std::f32::consts::FRAC_PI_2;
+                let mut v = vec![m];
+                v.extend((0..=8).map(|i| {
+                    let a = from + i as f32 / 8.0 * std::f32::consts::FRAC_PI_2;
+                    m + vec2(a.sin(), -a.cos()) * s * 0.37
+                }));
+                p.add(Shape::convex_polygon(v, c.back, Stroke::NONE));
+            }
+        }
+        Icon::Boxes(n) => {
+            for k in 0..4u8 {
+                let (x, y) = ([-0.8, 0.05, -0.8, 0.05][k as usize], [0.05, 0.05, -0.8, -0.8][k as usize]);
+                p.rect_filled(Rect::from_min_max(at(x, y), at(x + 0.75, y + 0.75)), 0.0, if k < n { blue } else { gray });
+            }
+        }
+        Icon::Star(n) => {
+            let v: Vec<Pos2> = (0..10).map(|k| (k as f32 * std::f32::consts::PI / 5.0, if k % 2 == 0 { 0.95 } else { 0.4 })).map(|(a, d)| at(a.sin() * d, -a.cos() * d)).collect();
+            let gold = Color32::from_rgb(234, 194, 130);
+            for k in 0..10 {
+                let on = n == 2 || n == 1 && k >= 5;
+                p.add(Shape::convex_polygon(vec![m, v[k], v[(k + 1) % 10]], if on { gold } else { gray }, Stroke::NONE));
+            }
+        }
+        Icon::Wedge(0) => poly(&[(-0.8, -0.5), (0.8, -0.5), (0.0, 0.6)], col([214, 85, 50])),
+        Icon::Wedge(1) => poly(&[(-0.8, -0.18), (0.8, -0.18), (0.8, 0.18), (-0.8, 0.18)], col([234, 194, 130])),
+        Icon::Wedge(_) => poly(&[(0.0, -0.6), (0.8, 0.5), (-0.8, 0.5)], col([104, 163, 144])),
+    }
+}
+
 /// Paints the text of a cell; from where to where it goes.
 #[allow(clippy::too_many_arguments)]
-fn text(p: &egui::Painter, book: &Book, s: &crate::office::xlsx::Sheet, cell: &crate::office::xlsx::Cell, r: Rect, room: (&dyn Fn() -> f32, &dyn Fn() -> f32), l: &Locale, c: &Colors, z: f32) -> Option<(f32, f32)> {
+fn text(p: &egui::Painter, book: &Book, s: &crate::office::xlsx::Sheet, cell: &crate::office::xlsx::Cell, r: Rect, room: (&dyn Fn() -> f32, &dyn Fn() -> f32), l: &Locale, c: &Colors, z: f32, look: Option<&RuleLook>) -> Option<(f32, f32)> {
     let pad = PAD * z;
-    let st = book.style(cell);
+    let changed = look.map(|l| l.dxf.on(book.style(cell)));
+    let st = changed.as_ref().unwrap_or_else(|| book.style(cell));
     let mut shown = book.shown(s, cell, l);
     if shown.text.is_empty() && !shown.bad {
         return None;
@@ -1978,7 +2449,10 @@ fn text(p: &egui::Painter, book: &Book, s: &crate::office::xlsx::Sheet, cell: &c
     if st.strike {
         f.strikethrough = Stroke::new(1.0_f32, color);
     }
-    let indent = st.indent as f32 * 9.0 * z;
+    let mut indent = st.indent as f32 * 9.0 * z;
+    if look.is_some_and(|l| l.icon.is_some()) && (st.side == Side::Left || st.side == Side::ByKind && !cell.is_number()) {
+        indent += FONT * 1.3 * z;
+    }
     let inner = (r.width() - 2.0 * pad - indent).max(1.0);
     let side = match st.side {
         Side::ByKind if cell.is_number() => Side::Right,
@@ -1986,6 +2460,10 @@ fn text(p: &egui::Painter, book: &Book, s: &crate::office::xlsx::Sheet, cell: &c
         Side::ByKind => Side::Left,
         s => s,
     };
+    if st.turn != 0 {
+        turned(p, &shown.text, f, color, st, side, r, pad);
+        return Some((r.left(), r.right()));
+    }
     // the end of a very long text cannot be seen anyway
     let most = if st.wrap { 3000 } else { 400 };
     if shown.text.len() > most {

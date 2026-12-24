@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.55.1** (2026-12-24). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.56** (2026-12-24). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -34,16 +34,9 @@ The original plan is done; what has been done is in section 1 and in the History
 | What | Difficulty | Note |
 |---|---|---|
 | Languages: proofreading by native speakers; right-to-left languages | M | A new language — see STRUCTURE.en.md “A new language” |
-| Excel files in Teka’s own view: charts on a sheet, colour scales (conditional formatting), turned text | M | Charts are already drawn for PowerPoint |
-| Viewing old Office files without other programs: `.xls`, then `.doc` and `.ppt` | L | After Teka’s own view of PDF, `.docx`, `.xlsx` and `.pptx`: the drawing is shared with it, what is left is reading the binary formats. Their description is public (Microsoft Open Specifications) |
-| Settings backups: encryption with a password | M | Backups hold server addresses and paths of folders. Without the password a backup cannot be restored: say so before making one |
-| Secure erase of files (overwriting before deleting) | M | On an SSD overwriting does not guarantee that the data is gone: say so in the dialog. A confirmation of its own, no undo |
-| Wiping the free space of a drive | M | A long operation: in the queue, with progress and a stop, temporary files removed however it ends; the same warning for SSDs |
-| Installer: installing “for all users” (an HKLM entry, shared shortcuts) | M | Now the program entry and shortcuts are for the user who installed it |
 | Cloud: testing OneDrive and Dropbox with the real services | M | Only on a mock server so far: they need client IDs from the owner. Google Drive is checked, except exporting Google documents: that too was only tried on a mock server |
 | Cloud: Google shared drives, SharePoint | M | Optional |
 | README: animations of the properties and the context menu | M | Optional. They show programs installed on the PC, so record them only on a clean system with made-up files: no user names, real drives, folders, addresses or accounts; review every frame and strip the metadata |
-| Dragging pictures and attachments from browsers and mail | M | Such programs give a “virtual” file (`FileGroupDescriptorW`), not one on the disk; Teka takes only real files so far |
 
 Always: after every version update the documentation in both languages (Ukrainian is the primary one).
 
@@ -53,6 +46,7 @@ Limitation: of the cloud services, only Google Drive, OneDrive, Dropbox and Next
 
 ## History of completed plans
 - 0.54: room in the menu bar, drive buttons, documents checked against the program.
+- **0.56**: files from browsers and mail (`FileGroupDescriptorW`), erasing for good, erasing the free space of a drive; Excel: charts, conditional formatting, turned text; the old `.doc`, `.xls`, `.ppt`; settings backups with a password; installing for all users; the menus of Windows in the colors of the theme.
 - 0.55.1: the compiler itself checks that texts are translated; a test language.
 - 0.55: “?” marks, moving GIFs in Markdown, a viewer window that keeps its size, “More thumbnails”, the group “Advanced”.
 - 0.53: a menu of the right mouse button in the photo viewer; Explorer replacement for the commands `open` and `explore`.

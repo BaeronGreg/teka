@@ -210,6 +210,8 @@ impl App {
                                 sel_menu(ui, has_sel, timg(i_del), k!("Видалити ▾"), k!("Видалити вибране: у Кошик (Del) або назавжди (Shift+Del)"), |ui| {
                                     mi(ui, a, k!("У Кошик"), "Del", Action::Delete(false));
                                     mi(ui, a, k!("Назавжди"), "Shift+Del", Action::Delete(true));
+                                    ui.separator();
+                                    mi(ui, a, k!("Стерти без відновлення…"), "", Action::StartErase);
                                 });
                             }
                             "admin" => {
@@ -270,10 +272,13 @@ impl App {
                     let msg = self.status.as_ref().is_some_and(|(_, t)| t.elapsed() < Duration::from_secs(6));
                     // copy progress on the toolbar — if chosen so, or the window was hidden
                     let copy_now = crate::copier::current();
-                    let copy_here = copy_now.as_ref().is_some_and(|p| !self.copy_win.shown(p, self.nav.copy_progress == 0));
+                    let copy_place = copy_now.as_ref().map(|p| self.copy_win.place(p, self.nav.copy_progress == 0));
+                    let copy_here = copy_place == Some(crate::copywin::Place::Toolbar);
+                    // a copy that is over in a moment shows nothing at all
+                    let quiet = copy_place == Some(crate::copywin::Place::Nowhere);
                     let busy_w = if copy_here {
                         36.0 // the copy progress ring
-                    } else if self.jobs.busy() > 0 || msg {
+                    } else if self.jobs.busy() > 0 && !quiet || msg {
                         220.0
                     } else {
                         0.0
@@ -309,7 +314,7 @@ impl App {
                             use std::sync::atomic::Ordering::Relaxed;
                             let paused = pr.paused.load(Relaxed);
                             let f = pr.fraction();
-                            let title = if pr.mv { crate::i18n::t("Переміщення") } else { crate::i18n::t("Копіювання") };
+                            let title = pr.title();
                             let eta = pr.eta().filter(|_| !paused).map(|s| if s >= 60 { crate::tr!(" · ще {} хв {} с", s / 60, s % 60) } else { crate::tr!(" · ще {s} с", s) }).unwrap_or_default();
                             let txt = crate::tr!("{} {}/{} · {}/с{eta}", title, pr.files_done.load(Relaxed), pr.files_total.load(Relaxed), crate::model::fmt_size(pr.speed() as u64), eta);
                             let cur = pr.current.lock().unwrap().clone();
@@ -347,7 +352,7 @@ impl App {
                             // inside — the icon of the action (copying / moving), for a question — a file with a
                             // question mark; when paused the icon is the same but yellow (a pause icon would read as
                             // a “pause” button)
-                            let icon = if failing { "triangle-alert" } else if asking { "file-question" } else if pr.mv { "move" } else { "copy" };
+                            let icon = if failing { "triangle-alert" } else if asking { "file-question" } else { match pr.kind { crate::copier::Kind::Copy => "copy", crate::copier::Kind::Move => "move", _ => "eraser" } };
                             if let Some(t) = crate::menuicons::icon_color(ui.ctx(), icon, if stopped { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.text }) {
                                 p.image(t, egui::Rect::from_center_size(c, vec2(12.0, 12.0)), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
                             }
@@ -357,7 +362,7 @@ impl App {
                                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
                             }
                             resp.context_menu(|ui| {
-                                if ui.add(crate::menuicons::gbutton(ui, k!("⛶ Відкрити вікно копіювання")).frame(false)).clicked() {
+                                if ui.add(crate::menuicons::gbutton(ui, k!("⛶ Відкрити вікно перебігу")).frame(false)).clicked() {
                                     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
                                     ui.close();
                                 }
@@ -373,7 +378,7 @@ impl App {
                                 }
                             });
                             ui.ctx().request_repaint_after(Duration::from_millis(250));
-                        } else if busy > 0 {
+                        } else if busy > 0 && !quiet {
                             ui.add(egui::Spinner::new());
                             let t = self.jobs.running_title().unwrap_or_default();
                             let txt = if busy > 1 { crate::tr!("{t}  (+{} у черзі)", t, busy - 1) } else { t };

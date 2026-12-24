@@ -38,7 +38,7 @@ pub fn source(program: &str) -> Result<String, String> {
         return Ok(p.to_string());
     }
     let path = crate::win::expand_env(p.trim_matches('"'));
-    std::fs::read_to_string(&path).map_err(|e| crate::tr!("не вдалося прочитати {path}: {e}", path, e))
+    std::fs::read_to_string(&path).map_err(|e| crate::tr!("не вдалося прочитати {path}: {e}", path, crate::model::any_err(&e)))
 }
 
 fn s(x: &ImmutableString) -> String {
@@ -135,11 +135,11 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
     eng.register_fn("exists", |p: ImmutableString| Path::new(p.as_str()).exists());
     eng.register_fn("is_dir", |p: ImmutableString| Path::new(p.as_str()).is_dir());
     eng.register_fn("read_text", |p: ImmutableString| -> Result<String, Box<EvalAltResult>> {
-        let md = std::fs::metadata(p.as_str()).map_err(|e| format!("read_text: {e}"))?;
+        let md = std::fs::metadata(p.as_str()).map_err(|e| format!("read_text: {}", crate::errtext::io(&e)))?;
         if md.len() > 8 << 20 {
             return Err(crate::i18n::t("read_text: файл більший за 8 МБ").into());
         }
-        let b = std::fs::read(p.as_str()).map_err(|e| format!("read_text: {e}"))?;
+        let b = std::fs::read(p.as_str()).map_err(|e| format!("read_text: {}", crate::errtext::io(&e)))?;
         Ok(String::from_utf8_lossy(&b).into_owned())
     });
     eng.register_fn("file_name", |p: ImmutableString| Path::new(p.as_str()).file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default());
@@ -188,7 +188,7 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
         });
     }
     let body = src.trim_start().strip_prefix("#rhai").unwrap_or(src);
-    eng.run(body).map_err(|e| e.to_string())?;
+    eng.run(body).map_err(|e| crate::model::any_err(&e))?;
     drop(eng);
     let ops = Rc::try_unwrap(ops).map(|c| c.into_inner()).unwrap_or_default();
     let out = Rc::try_unwrap(out).map(|c| c.into_inner()).unwrap_or_default();

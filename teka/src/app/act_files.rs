@@ -26,7 +26,10 @@ impl App {
                         }
                     }
                     // a text or a picture: without a word it looked as if the key did not work
-                    _ => self.status(crate::i18n::t("У буфері обміну немає файлів")),
+                    _ => match crate::virtdrop::from_clipboard() {
+                        Some(from) => self.receive(from, dir),
+                        None => self.status(crate::i18n::t("У буфері обміну немає файлів")),
+                    },
                 }
             }
             Action::Transfer { paths, dest, mv } => {
@@ -347,7 +350,7 @@ impl App {
             Action::DropMenu { paths, dest } => {
                 use crate::ctxmenu::item;
                 // archive entries and server files do not exist on disk: they can only be copied
-                let real = paths.iter().all(|f| f.exists()) && dest.is_dir();
+                let real = paths.iter().all(|f| f.exists() && !crate::virtdrop::is_ours(f)) && dest.is_dir();
                 let same = paths.iter().all(|f| f.parent() == Some(dest.as_path()));
                 let mut items = vec![item(k!("Копіювати сюди"), "", Action::Transfer { paths: paths.clone(), dest: dest.clone(), mv: false })];
                 if real && !same {
@@ -375,6 +378,25 @@ impl App {
                         self.jobs.submit(title, move || crate::tools::make_links(kind, sel, dest));
                     }
                     _ => self.status(crate::i18n::t("Виберіть, на що створити посилання")),
+                }
+            }
+            Action::StartErase => {
+                let sel = self.sel();
+                if sel.is_empty() {
+                    self.status(crate::i18n::t("Виберіть файли або теки"));
+                } else if !sel.iter().all(|f| std::fs::symlink_metadata(f).is_ok()) || self.tab(p).loc == Loc::Recycle {
+                    self.status(crate::i18n::t("Стерти можна лише те, що лежить на диску: не в архіві, не на сервері й не в Кошику"));
+                } else if let Some(f) = sel.iter().find(|f| crate::erase::closed(f)) {
+                    self.status(crate::tr!("«{}»: {}", f.display(), crate::i18n::t("це місце належить Windows або програмам")));
+                } else {
+                    self.dialog = Some(Dialog::Erase(Box::new(crate::erase::EraseDlg::files(sel, ctx))));
+                }
+            }
+            Action::StartWipe(root) => {
+                if win::can_wipe(&root) {
+                    self.dialog = Some(Dialog::Erase(Box::new(crate::erase::EraseDlg::drive(root))));
+                } else {
+                    self.status(crate::i18n::t("Стерти вільне місце можна лише на диску цього комп'ютера"));
                 }
             }
             Action::StartSplit => {

@@ -15,12 +15,26 @@ const SPAN: f64 = 60.0;
 /// How often to take a speed sample, s.
 const STEP: f64 = 0.1;
 
+/// Where the progress of copying is shown.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Place {
+    Nowhere,
+    Window,
+    Toolbar,
+}
+
 #[derive(Default)]
 pub struct CopyWin {
     /// Samples (time, bytes copied) of the current operation.
     hist: Vec<(f64, u64)>,
     /// The operation the history belongs to (the address of `Progress`).
     key: usize,
+    /// How long the operation has really been working, s: without pauses and questions.
+    work: f64,
+    /// When `work` was counted last.
+    seen: Option<std::time::Instant>,
+    /// The operation is long enough to be shown; stays so to its end.
+    long: bool,
     /// The user hid the window for this operation.
     pub hidden: bool,
     /// The window was opened with the button on the toolbar, although “on the toolbar” is chosen in the settings.
@@ -58,6 +72,9 @@ impl CopyWin {
         if k != self.key {
             self.key = k;
             self.hist.clear();
+            self.work = 0.0;
+            self.seen = None;
+            self.long = false;
             self.hidden = false;
             self.forced = false;
             if self.hide_next {
@@ -74,11 +91,32 @@ impl CopyWin {
         }
     }
 
-    /// Whether the window is visible for this operation (`window_mode` — a separate window is chosen in the
-    /// settings).
-    pub fn shown(&mut self, pr: &Arc<Progress>, window_mode: bool) -> bool {
+    /// Where the progress is shown now (`window_mode` — a separate window is chosen in the settings). Nowhere, while the
+    /// question “file already exists” waits for its first answer (nothing has been copied yet), and for an operation that
+    /// is over in a moment: the window would only flash.
+    pub fn place(&mut self, pr: &Arc<Progress>, window_mode: bool) -> Place {
         self.sync(pr);
-        !self.hidden && (window_mode || self.forced)
+        if !self.long {
+            let dt = self.seen.replace(std::time::Instant::now()).map_or(0.0, |t| t.elapsed().as_secs_f64());
+            self.long = self.step(dt, pr.waiting(), pr.eta());
+        }
+        if !self.long {
+            Place::Nowhere
+        } else if !self.hidden && (window_mode || self.forced) {
+            Place::Window
+        } else {
+            Place::Toolbar
+        }
+    }
+
+    /// `dt` s have passed; `left` — an estimate of the seconds left. Whether the progress is worth showing.
+    fn step(&mut self, dt: f64, waiting: bool, left: Option<u64>) -> bool {
+        if waiting {
+            return false;
+        }
+        // after a question the whole time of thinking would come at once
+        self.work += dt.min(0.1);
+        self.work >= 0.6 && left.is_none_or(|s| s >= 1)
     }
 
     /// A new “file already exists” question — draw attention (flashing in the taskbar), once per question.
@@ -209,7 +247,7 @@ impl CopyWin {
         let pl = crate::theme::pal();
         // while paused everything that “moves” is yellow
         let tint = if paused { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
-        let title = if pr.mv { crate::i18n::t("Переміщення") } else { crate::i18n::t("Копіювання") };
+        let title = pr.title();
         let area = ctx.content_rect();
         const W: f32 = 460.0;
         let mut hide = false;
@@ -284,8 +322,10 @@ impl CopyWin {
                     });
                 };
                 card(ui, &mut |ui| {
-                    place(ui, crate::i18n::t("Звідки:"), &pr.from, "📁");
-                    place(ui, crate::i18n::t("Куди:"), &pr.to, "➡");
+                    place(ui, if pr.kind == crate::copier::Kind::Wipe { crate::i18n::t("Диск:") } else { crate::i18n::t("Звідки:") }, &pr.from, "📁");
+                    if !pr.to.is_empty() {
+                        place(ui, crate::i18n::t("Куди:"), &pr.to, "➡");
+                    }
                 });
 
                 // ── tiles with numbers ──
@@ -465,6 +505,18 @@ impl CopyWin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// No window during the first question and for a short operation; once open, it stays.
+    #[test]
+    fn shown_only_when_it_takes_time() {
+        let mut w = CopyWin::default();
+        assert!((0..200).all(|_| !w.step(0.05, true, None)), "a question");
+        assert!(!w.step(10.0, false, Some(9)), "the time of thinking is not work");
+        assert!((0..9).all(|_| !w.step(0.05, false, Some(9))));
+        assert!((0..3).any(|_| w.step(0.05, false, Some(9))));
+        let mut w = CopyWin::default();
+        assert!((0..100).all(|_| !w.step(0.05, false, Some(0))), "almost done");
+    }
 
     #[test]
     fn speed_now_from_history() {

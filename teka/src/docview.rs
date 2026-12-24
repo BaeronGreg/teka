@@ -80,7 +80,7 @@ pub enum DocView {
     /// A PDF drawn by Teka; it is opened in the first frame.
     Pdf { src: Option<crate::pdfview::Source>, pdf: Option<crate::pdfview::Pdf>, dark: bool, slides: bool },
     /// Word and Excel files read and drawn by Teka.
-    Office { doc: crate::office::Office, dark: bool },
+    Office { file: PathBuf, doc: crate::office::Office, dark: bool },
     /// The file is being extracted from an archive in the background: in a big solid archive this takes seconds
     /// (0.46.1).
     Loading { path: PathBuf, hex: bool, rx: std::sync::mpsc::Receiver<Result<Fetched, String>> },
@@ -209,8 +209,8 @@ pub const DOC_GROUPS: &[(&str, crate::i18n::TextKey, &[&str])] = &[
     ("html", k!("Веб-сторінки"), &["html", "htm", "mht", "mhtml"]),
     ("pdf", k!("PDF"), &["pdf"]),
     ("word", k!("Документи Word"), &["doc", "docx", "docm", "dot", "dotx", "rtf", "odt"]),
-    ("excel", k!("Таблиці Excel"), &["xls", "xlsx", "xlsm", "xlsb", "csv", "ods"]),
-    ("ppt", k!("Презентації PowerPoint"), &["ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "potx", "odp"]),
+    ("excel", k!("Таблиці Excel"), &["xls", "xlt", "xlsx", "xlsm", "xlsb", "csv", "ods"]),
+    ("ppt", k!("Презентації PowerPoint"), &["ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "pot", "potx", "odp"]),
     ("other", k!("Інші"), &[]),
 ];
 
@@ -306,7 +306,7 @@ pub fn set_by_others(groups: &[String]) {
 
 /// Whether Teka can draw the file itself.
 pub fn draws(ext: &str) -> bool {
-    TEXT_EXT.contains(&ext) || matches!(ext, "pdf" | "docx" | "docm" | "dotx" | "xlsx" | "xlsm" | "pptx" | "pptm" | "ppsx" | "ppsm" | "potx")
+    TEXT_EXT.contains(&ext) || matches!(ext, "pdf" | "docx" | "docm" | "dotx" | "xlsx" | "xlsm" | "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" | "doc" | "dot" | "xls" | "xlt" | "ppt" | "pps" | "pot")
 }
 
 /// A document (not usual text) that will be drawn by Teka: by the choice in the settings, or as there is nothing else for it.
@@ -347,7 +347,7 @@ fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
         return DocView::Pdf { src: Some(src), pdf: None, dark: crate::preview::darkens(path), slides };
     }
     if draws(&ext) && matches!(group, "word" | "excel") && ext != "csv" {
-        return DocView::Office { doc: crate::office::Office::open(real, bytes, group == "excel"), dark: crate::preview::darkens(path) };
+        return DocView::Office { file: real.clone(), doc: crate::office::Office::open(real, bytes, group == "excel"), dark: crate::preview::darkens(path) };
     }
     // PDF and Office without a preview: their bytes say nothing to anybody
     if !has_handler && matches!(doc_group(&ext), "pdf" | "word" | "excel" | "ppt") && ext != "csv" {
@@ -443,10 +443,16 @@ impl DocView {
                 *self = DocView::NoViewer { why: Some(why), pressed: None };
                 ui.ctx().request_repaint();
             }
-            DocView::Office { doc, dark } => {
+            DocView::Office { file, doc, dark } => {
                 use crate::office::Why;
                 let dark = *dark && crate::preview::is_dark();
                 let Some(e) = ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| doc.ui(ui, dark, !hide && !ui.ctx().text_edit_focused())).inner else { return };
+                // something else under this extension (a page or a text of RTF named .doc): another program may know it
+                if matches!(e, Why::Other) && crate::preview::handler_clsid(file).is_some() {
+                    *self = DocView::Host { file: file.clone(), host: None, error: None, still: Default::default(), before: Default::default() };
+                    ui.ctx().request_repaint();
+                    return;
+                }
                 let why = match e {
                     Why::Other => None,
                     Why::Password => Some(crate::i18n::t("Файл захищено паролем.").to_string()),

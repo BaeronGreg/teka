@@ -1,0 +1,194 @@
+app.rs: frame {n} begins
+app.rs: frame {} ends, {ms} ms
+app.rs: frames {} avg {:.2} ms max {:.2} ms
+app/asks.rs: It did not work: {e}
+app/asks.rs: The user did not answer.
+app/asks.rs: The user refused.
+app/asks.rs: Too many requests are waiting for the user.
+app/dialogs.rs: === 2026-01-01 12:00:00 · Teka 0.0.0 ===\nSample panic at sample.rs:1\nline two\n
+app/dialogs.rs: Google Drive
+app/dialogs.rs: Nextcloud
+app/dialogs.rs: https://github.com/{}
+app/frame.rs: tree y {:.0} of {:.0} wheel {w:.1} dy {dy:.1} shift {:.0} wide {:.0} reveal {}
+app/init.rs: App::new: window and OpenGL ready
+app/init.rs: autostart, tray, desktop hook
+app/init.rs: explorer commands
+app/init.rs: folder watchers
+app/init.rs: fonts read
+app/init.rs: hotkey, watchers, menu warm-up started
+app/init.rs: known folders, tabs
+app/load.rs: bad request
+app/load.rs: no such command
+app/load.rs: no such dialog
+app/scripting.rs: {} (Rhai): {e}
+app/util.rs: /K pushd "\\srv\x"
+archive.rs: Can not
+archive.rs: Wrong password
+archive.rs: access is denied
+archive.rs: as archive
+archive.rs: being used
+archive.rs: crc failed
+archive.rs: data error
+archive.rs: headers error
+archive.rs: is not archive
+archive.rs: no space
+archive.rs: not enough space
+archive.rs: output file
+archive.rs: unexpected end
+background.rs: <?xml version="1.0" encoding="UTF-16"?>⏎<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">⏎  <RegistrationInfo><Description>Teka: start in the background at sign-in</De
+background.rs: Software\Microsoft\Windows\CurrentVersion\Run
+cloud.rs: '{}' in parents and name = '{}' and trashed = false
+cloud.rs: '{}' in parents and trashed = false
+cloud.rs: 400 Bad Request
+cloud.rs: Authorization: Bearer {tok}\r\n{headers}
+cloud.rs: Google Drive
+cloud.rs: HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n
+cloud.rs: HTTP/1.1 {code}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}
+crashlog.rs: , as administrator
+crashlog.rs: Code: 0x{:08X}, address 0x{addr:X}\n
+crashlog.rs: Crash (Windows exception)\n
+crashlog.rs: Crash report
+crashlog.rs: Endless frames without input: {} frames in {secs} s\nRepaint requests:\n{list}
+crashlog.rs: Panic in thread “{}”: {msg}\nPlace: {place}\n
+crashlog.rs: Teka {} ({kind}{admin}), {}, language {}
+crashlog.rs: The window responds again, the hang lasted {:.1} s\n\n
+crashlog.rs: {}The window has not responded for over 2 s\nLast action: {}\nStack of the window thread (module + offset):\n{}\n
+darkdoc.rs: dark frame, age {}
+darkdoc.rs: ⏎cbuffer P : register(b0) { float2 off; float2 n; float2 size; float2 pad; float4 back; float4 holes[8]; };⏎Texture2D<float4> t : register(t0);⏎Texture2D<uint> kind : register(t1); // `find_kinds`: 0 
+decoders.rs: ai, cdr
+decoders.rs: mp4, m4v, mkv, avi, mov, webm, wmv, flv, mpg, mpeg, ts, m2ts, 3gp
+decoders.rs: xcf, exr, jp2, j2k, jpf, dpx, sgi, fits
+findex.rs: system volume information
+findpanel.rs: Enter
+findpanel.rs: jpg; png
+ftp.rs: Google Drive
+install.rs: Microsoft\Windows\Start Menu\Programs
+install.rs: Software\Microsoft\Windows\CurrentVersion\Uninstall\Teka
+install.rs: Software\TekaTest\Setup
+install.rs: for /l %i in (1,1,300) do @if exist \"{d}\\{EXE}*\" (ping -n 2 127.0.0.1 >nul & del /f /q {list} 2>nul) & rmdir \"{d}\" 2>nul
+keys.rs: Plus, Equals
+langfiles.rs: # Keep {name}, {} and \\n, \\t as they are. An empty line is shown in English. Save as UTF-8: Teka shows the changes at once.\n
+langfiles.rs: # Teka translation\n# name: {name}\n# Made for Teka {}\n#\n# Write the translation after \"{code}:\". Do not change the lines \"uk:\"; \"en:\" is there to help you.\n
+langfiles.rs: # This language is built in: \"# now:\" is its present text. Fill in only what you want to change.\n
+langfiles.rs: Bahasa Indonesia
+langfiles.rs: \n# ---------------- not used by this version ----------------\n
+list.rs: <!doctype html><html lang="{lang}"><head><meta charset="utf-8"><title>{t} — {app}</title>⏎<style>⏎body{{font:13px "Segoe UI",sans-serif;margin:18px;color:#111}}⏎h1{{font-size:16px;margin:0 0 2px}} .m{
+main.rs: main: before the settings
+main.rs: main: settings loaded, creating the window
+office/docx.rs: cascadia code
+office/docx.rs: color
+office/docx.rs: cx
+office/docx.rs: fill
+office/docx.rs: lucida console
+office/docx.rs: type
+office/docx.rs: val
+office/numfmt.rs: Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
+office/numfmt.rs: January February March April May June July August September October November December
+office/numfmt.rs: Sun Mon Tue Wed Thu Fri Sat
+office/numfmt.rs: Sunday Monday Tuesday Wednesday Thursday Friday Saturday
+office/numfmt.rs: d mmmm yyyy
+office/numfmt.rs: never empty
+office/old/doc.rs: </w:t><w:br w:type=\"page\"/><w:t xml:space=\"preserve\">
+office/old/doc.rs: </w:t><w:br/><w:t xml:space=\"preserve\">
+office/old/doc.rs: <w:p><w:r><w:t xml:space=\"preserve\">
+office/old/doc.rs: <w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{}\"/>
+office/old/doc.rs: <w:{tag} xml:space=\"preserve\">{}</w:{tag}>
+office/old/escher.rs: <a:avLst><a:gd name=\"adj\" fmla=\"val {}\"/></a:avLst>
+office/old/escher.rs: <p:sp>{name}<p:spPr>{}<a:prstGeom prst=\"rect\"/><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap=\"none\" lIns=\"0\" rIns=\"0\" tIns=\"0\" bIns=\"0\" anchor=\"ctr\"/>{body}</p:txB
+office/old/ppt.rs: Current User
+office/old/xls.rs: <si><t xml:space=\"preserve\">{}</t></si>
+office/old/xlschart.rs: <c:majorTickMark val=\"out\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/>
+office/old/xlschart.rs: bar{three}Chart
+office/old/xlschart.rs: pie{three}Chart
+office/old/xlschart.rs: surface{three}Chart
+office/ooxml.rs: another kind of document
+office/ooxml.rs: damaged file
+office/ooxml.rs: old binary format
+office/ooxml.rs: protected with a password
+office/ooxml.rs: too big
+office/pptx/color.rs: Calibri Light
+office/pptx/text.rs: Arial Narrow
+office/pptx/text.rs: Century Gothic
+office/pptx/text.rs: Courier New
+office/pptx/text.rs: Franklin Gothic Medium
+office/pptx/text.rs: Palatino Linotype
+office/pptx/text.rs: Segoe UI Symbol
+office/pptx/text.rs: Times New Roman
+office/pptx/text.rs: century schoolbook
+office/pptx/text.rs: fira code
+office/pptx/text.rs: franklin gothic
+office/pptx/text.rs: gill sans
+office/pptx/text.rs: liberation sans
+office/pptx/text.rs: liberation serif
+office/pptx/text.rs: noto sans
+office/pptx/text.rs: noto serif
+office/pptx/text.rs: open sans
+office/pptx/text.rs: roboto condensed
+office/pptx/text.rs: roboto slab
+office/pptx/text.rs: source sans
+office/pptx/text.rs: tw cen
+office/xlsx.rs: horizontal
+office/xlsx.rs: ref
+office/xlsx.rs: rgb
+office/xlsx.rs: state
+office/xlsx.rs: style
+office/xlsx.rs: tint
+office/xlsx.rs: val
+office/xlsx.rs: vertical
+present.rs: {size:?} fps {:.0} gap median {:.2} p95 {:.2} p99 {:.2} max {:.2} blit {:.2} ms
+preview.rs: dark look failed: {e}
+search.rs: System Volume Information\\*
+settings.rs: Thumbs.db; desktop.ini; *.tmp
+settings.rs: docx; xlsx; html
+settings.rs: md; txt; log
+settings/extra.rs: App key
+settings/extra.rs: Application (client) ID
+settings/extra.rs: Client ID (…apps.googleusercontent.com)
+settings/extra.rs: Client secret (GOCSPX-…)
+settings/extra.rs: Dropbox App Console
+settings/extra.rs: Dropbox:
+settings/extra.rs: Google Cloud Console
+settings/extra.rs: Google Drive:
+settings/extra.rs: Microsoft Entra
+settings/extra.rs: Teka.exe --open \"D:\\Photos\" --pane=right --new-tab
+settings/extra.rs: Teka.exe --select \"D:\\Photos\\1.jpg\" \"D:\\Photos\\2.jpg\"
+settings/extra.rs: cr2; nef; arw
+settings/extra.rs: heic, mp4
+settings/extra.rs: if dir().ends_with(\"Downloads\") { command(\"refresh\"); }
+settings/extra.rs: lang\\{}.txt
+sftp.rs: Timed out
+shellmenu.rs: abrir con
+shellmenu.rs: open with
+shellmenu.rs: ouvrir avec
+shellwin.rs: Teka shell window
+system.rs: AppData\Local\Microsoft\Windows\UsrClass.dat
+system.rs: SOFTWARE\Microsoft\Windows NT\CurrentVersion
+system.rs: SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList
+system.rs: SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}
+system.rs: Software\Classes
+system.rs: Software\Classes\.{e}\OpenWithProgids
+system.rs: Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}
+system.rs: Software\Classes\CLSID\{clsid}\shell
+system.rs: Software\Classes\Directory\shell
+system.rs: Software\Classes\Directory\shell\teka\command
+system.rs: Software\Classes\Teka.Archive
+system.rs: Software\Classes\{c}\shell
+system.rs: Software\Microsoft\Windows\CurrentVersion\Run
+system.rs: Software\TekaTest\Sandbox\{key}
+system.rs: Software\Teka\Capabilities
+system.rs: Window Class
+system.rs: {ARCHIVE_PROGID}\shell\open\command
+system.rs: {WIN_E_KEY}\shell\opennewwindow\command
+system.rs: {root}\teka\command
+system.rs: {root}\tekahere\command
+system.rs: {}\teka\command
+theme.rs: Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize
+trace.rs: {:7.1} ms  thread {:6.0} ms  process {:6.0} ms  {:6.1} MB  {name}
+tree.rs: tree row {} -> {h}: {name}
+update.rs: - **Bold**: *Settings*, `code`.\n- A second line that is long enough to be wrapped in the window of the update.
+update.rs: Sample error
+webdav.rs: Authorization: Basic {}\r\n
+webdav.rs: Destination: {dest}\r\nOverwrite: F\r\n
+win/fileops.rs: Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{id}
+win/icons.rs: Software\Classes\CLSID\{c}
+win/icons.rs: Software\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace

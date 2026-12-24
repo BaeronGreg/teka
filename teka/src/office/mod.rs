@@ -1,8 +1,10 @@
 //! Word and Excel files (.docx, .xlsx and their kin) shown without any other program: the readers (`ooxml`, `docx`, `xlsx`,
 //! `numfmt`) and the views (`view`). A readable content, not a print layout.
 
+pub mod cond;
 pub mod docx;
 pub mod numfmt;
+pub mod old;
 pub mod ooxml;
 pub mod pptx;
 pub mod view;
@@ -156,8 +158,17 @@ fn load(path: PathBuf, bytes: Option<Vec<u8>>, book: bool) -> Result<Shown, Why>
         Fault::Damaged => Why::Damaged,
         Fault::OldFormat | Fault::NotThis => Why::Other,
     };
+    // a page or a text of RTF under this name is not damaged, it is something else
+    if matches!(bytes.trim_ascii_start().first(), Some(b'{' | b'<')) {
+        return Err(Why::Other);
+    }
+    // a file of before 2007 is written anew, in memory, as the one of today
+    let bytes = if bytes.starts_with(&old::SIGN) { old::convert(&bytes).map_err(why)? } else { bytes };
     Ok(if book {
-        let mut b = view::BookUi::new(xlsx::parse(&bytes).map_err(why)?);
+        let book = xlsx::parse(&bytes).map_err(why)?;
+        let pieces = book.sheets.iter().any(|s| !s.objects.is_empty()).then(|| pieces(bytes, &book));
+        let mut b = view::BookUi::new(book);
+        b.pieces = pieces;
         b.words = words();
         b.locale = locale();
         Shown::Book(Box::new(b))
@@ -166,6 +177,27 @@ fn load(path: PathBuf, bytes: Option<Vec<u8>>, book: bool) -> Result<Shown, Why>
         d.words = words();
         Shown::Doc(Box::new(d))
     })
+}
+
+/// Draws the charts, pictures and shapes of the sheets in a background thread.
+fn pieces(bytes: Vec<u8>, book: &xlsx::Book) -> view::Pieces {
+    let parts: Vec<String> = book.sheets.iter().map(|s| s.drawing.clone()).collect();
+    let theme = book.theme.clone();
+    let (ask, asked) = channel::<view::Wanted>();
+    let (tell, told) = channel();
+    std::thread::spawn(move || {
+        crate::win::com_init();
+        let all = pptx::Pieces::new(bytes, &theme);
+        while let Ok(w) = asked.recv() {
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| all.draw(parts.get(w.sheet)?, w.index, w.size, w.margin, w.width, w.paper))).ok().flatten();
+            let image = made.map(|(a, b, px)| ColorImage::from_rgba_premultiplied([a as usize, b as usize], &px));
+            if tell.send((w, image)).is_err() {
+                break;
+            }
+            crate::win::wake();
+        }
+    });
+    view::Pieces::new(ask, told)
 }
 
 /// A picture of a document, in a background thread.
@@ -185,6 +217,18 @@ fn words() -> view::Words {
         cut: t("Документ завеликий: показано лише початок"),
         empty: t("Порожній аркуш"),
         chart_sheet: t("На цьому аркуші лише діаграма"),
+        partly: crate::i18n::t("Показано не все").into(),
+        lacks: [
+            crate::i18n::t("• Діаграми нових видів (карта, водоспад, дерево) позначено рамкою.").into(),
+            crate::i18n::t("• Об'ємні діаграми намальовано плоскими.").into(),
+            crate::i18n::t("• Деякі правила умовного форматування «Тека» не розуміє: їхніх кольорів тут немає.").into(),
+            crate::i18n::t("• Кнопок, зрізів та інших елементів керування не показано.").into(),
+        ],
+        doc_lacks: [
+            crate::i18n::t("• Фігур, стрілок і ліній не показано.").into(),
+            crate::i18n::t("• Діаграми та схеми позначено рамкою.").into(),
+            crate::i18n::t("• Верхніх і нижніх колонтитулів не показано.").into(),
+        ],
     }
 }
 

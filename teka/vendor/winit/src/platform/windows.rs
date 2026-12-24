@@ -20,6 +20,15 @@ pub static NEVER_ACTIVATE: std::sync::atomic::AtomicBool = std::sync::atomic::At
 pub static LAST_DRAG_KEY_STATE: std::sync::atomic::AtomicU32 =
     std::sync::atomic::AtomicU32::new(0);
 
+/// Teka patch: drags without files on disk (`CF_HDROP`): the pictures and links of a browser, attachments of a mail
+/// program. `enter` tells which paths they will have (none: not accepted), `take` receives the files and returns the
+/// paths. The argument is the `IDataObject` of the drag, valid during the call.
+pub struct VirtualDrop {
+    pub enter: fn(*const std::ffi::c_void) -> Vec<std::path::PathBuf>,
+    pub take: fn(*const std::ffi::c_void) -> Vec<std::path::PathBuf>,
+}
+pub static VIRTUAL_DROP: std::sync::OnceLock<VirtualDrop> = std::sync::OnceLock::new();
+
 /// Window Handle type used by Win32 API
 pub type HWND = isize;
 /// Menu Handle type used by Win32 API

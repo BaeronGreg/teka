@@ -48,12 +48,50 @@ fn run_command() -> Option<String> {
 
 /// Task Scheduler task for autostart (0.44.10).
 fn task_name() -> &'static str {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     // a copy for tests has a task of its own
     #[cfg(debug_assertions)]
     if crate::testapi::enabled() {
         return "TekaTestLive";
     }
-    "Teka"
+    // tasks belong to the whole PC: with one Teka for all users each has a task of their own
+    NAME.get_or_init(|| match std::env::var("USERNAME") {
+        Ok(u) if crate::install::is_for_all() => format!("{OLD_TASK} ({u})"),
+        _ => OLD_TASK.into(),
+    })
+}
+
+const OLD_TASK: &str = "Teka";
+
+/// The task from before Teka was installed for all users, if it is of this user: it would start Teka a second time.
+fn drop_old_task() {
+    if !task_name().starts_with("Teka (") {
+        return;
+    }
+    let Some(x) = task_text(OLD_TASK) else { return };
+    let me = [std::env::var("USERDOMAIN").and_then(|d| Ok(format!("{d}\\{}", std::env::var("USERNAME")?))).unwrap_or_default(), crate::system::user_sid().unwrap_or_default()];
+    if tag(&x, "UserId").is_some_and(|u| me.iter().any(|m| !m.is_empty() && m.eq_ignore_ascii_case(&u))) {
+        task_delete(OLD_TASK);
+    }
+}
+
+/// The value in Run of this user (or of the one being cleaned) if it starts this exe.
+pub fn clear_run_value() {
+    if run_value_is_ours(RUN_NAME) {
+        crate::system::reg_delete_value(RUN_KEY, Some(RUN_NAME));
+    }
+}
+
+/// Tasks of all users that start this exe (with administrator rights). `only` — the beginning of their names.
+pub fn delete_all_tasks(only: &str) {
+    let Some(exe) = std::env::current_exe().ok() else { return };
+    let dir = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\Tasks");
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = f.file_name().to_string_lossy().into_owned();
+        if name.starts_with(only) && task_exe(&name).is_some_and(|e| same_path(&e, &exe)) {
+            task_delete(&name);
+        }
+    }
 }
 
 /// Start Teka with Windows. Since 0.44.10 — with an “at log on” task: Windows runs it right after signing in, while
@@ -61,6 +99,7 @@ fn task_name() -> &'static str {
 /// or more later, and the double click on the desktop did not work for a long time). If the task could not be
 /// created — as before, the value “Teka” in HKCU\…\Run. Turning it off removes both.
 pub fn set_autostart(enable: bool) -> Result<(), String> {
+    drop_old_task();
     if !enable {
         task_delete(task_name());
         return set_run_value(RUN_NAME, false);
@@ -140,26 +179,34 @@ fn task_create(name: &str, exe: &std::path::Path) -> Result<(), String> {
     let _ = std::fs::remove_file(&f);
     match out {
         Some(o) if o.status.success() => Ok(()),
-        Some(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
-        None => Err("schtasks.exe".into()),
+        Some(o) => Err(crate::tr!("Планувальник завдань Windows відмовив (код {})", o.status.code().unwrap_or(-1))),
+        None => Err(crate::errtext::os(2)),
     }
 }
 
-/// The exe the task runs (`None` — no task).
-fn task_exe(name: &str) -> Option<String> {
+fn task_text(name: &str) -> Option<String> {
     let o = schtasks(&["/Query", "/TN", name, "/XML"])?;
     if !o.status.success() {
         return None;
     }
     // the output is XML; look for <Command>…</Command>
     let b = &o.stdout;
-    let text = if b.len() >= 2 && b[0] == 0xFF && b[1] == 0xFE {
+    Some(if b.len() >= 2 && b[0] == 0xFF && b[1] == 0xFE {
         String::from_utf16_lossy(&b[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>())
     } else {
         String::from_utf8_lossy(b).into_owned()
-    };
-    let start = text.find("<Command>")? + "<Command>".len();
-    let end = text[start..].find("</Command>")? + start;
+    })
+}
+
+/// The exe the task runs (`None` — no task).
+fn task_exe(name: &str) -> Option<String> {
+    tag(&task_text(name)?, "Command")
+}
+
+/// The text of the first element of this name.
+fn tag(text: &str, name: &str) -> Option<String> {
+    let start = text.find(&format!("<{name}>"))? + name.len() + 2;
+    let end = text[start..].find(&format!("</{name}>"))? + start;
     Some(text[start..end].replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\""))
 }
 
@@ -186,6 +233,7 @@ fn set_run_value(name: &str, enable: bool) -> Result<(), String> {
 /// portable, test or debug one) took over the autostart of the installed one.
 pub fn refresh_autostart() {
     let exe = std::env::current_exe().ok();
+    drop_old_task();
     match task_exe(task_name()) {
         // the task is about this exe — only remove the old Run value if it is still there
         Some(e) if exe.as_deref().is_some_and(|x| same_path(&e, x)) => {
@@ -309,7 +357,9 @@ unsafe fn tray_menu(hwnd: *mut c_void) {
     let mut pt = POINT { x: 0, y: 0 };
     GetCursorPos(&mut pt);
     SetForegroundWindow(hwnd as _); // otherwise the menu does not go away on a click outside it
+    let skin = crate::win::MenuSkin::new();
     let cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd as _, null());
+    drop(skin);
     PostMessageW(hwnd as _, WM_NULL, 0, 0);
     DestroyMenu(m);
     match cmd {
@@ -404,8 +454,8 @@ impl Tray {
                     DispatchMessageW(&msg);
                 }
             })
-            .map_err(|e| e.to_string())?;
-        let hwnd = rx.recv().map_err(|e| e.to_string())??;
+            .map_err(|e| crate::model::any_err(&e))?;
+        let hwnd = rx.recv().map_err(|e| crate::model::any_err(&e))??;
         TRAY_HWND.store(hwnd, Ordering::Relaxed);
         Ok(Tray { hwnd })
     }
@@ -555,8 +605,8 @@ impl DesktopHook {
                 while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
                 UnhookWindowsHookEx(hook);
             })
-            .map_err(|e| e.to_string())?;
-        let tid = rx.recv().map_err(|e| e.to_string())??;
+            .map_err(|e| crate::model::any_err(&e))?;
+        let tid = rx.recv().map_err(|e| crate::model::any_err(&e))??;
         Ok(DesktopHook { tid })
     }
 }
@@ -620,12 +670,12 @@ pub struct WinEHook {
 
 impl WinEHook {
     pub fn start(_ctx: egui::Context) -> Result<WinEHook, String> {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe = std::env::current_exe().map_err(|e| crate::model::any_err(&e))?;
         let child = std::process::Command::new(exe)
             .arg("--win-e-hook")
             .arg(std::process::id().to_string())
             .spawn()
-            .map_err(|e| crate::tr!("Не вдалося перехопити Win+E: {}", e))?;
+            .map_err(|e| crate::tr!("Не вдалося перехопити Win+E: {}", crate::model::any_err(&e)))?;
         Ok(WinEHook { child })
     }
 }

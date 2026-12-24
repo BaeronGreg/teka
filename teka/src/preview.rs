@@ -1176,7 +1176,7 @@ unsafe fn load(ctl: &Control, parent: HWND, path: &Path) -> Result<(HWND, IPrevi
     unsafe {
         let unk: windows::core::IUnknown = CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER)
             .or_else(|_| CoCreateInstance(&clsid, None, CLSCTX_INPROC_SERVER))
-            .map_err(|e| crate::tr!("Обробник перегляду недоступний: {}", e.message()))?;
+            .map_err(|e| crate::tr!("Обробник перегляду недоступний: {}", crate::errtext::com(&e)))?;
         let pw = w(&path.to_string_lossy());
         let inited = if let Ok(i) = unk.cast::<IInitializeWithFile>() {
             i.Initialize(PCWSTR(pw.as_ptr()), 0).is_ok()
@@ -1195,7 +1195,7 @@ unsafe fn load(ctl: &Control, parent: HWND, path: &Path) -> Result<(HWND, IPrevi
         if !inited {
             return Err(crate::i18n::t("Обробник не прийняв файл").into());
         }
-        let handler: IPreviewHandler = unk.cast().map_err(|e| e.message())?;
+        let handler: IPreviewHandler = unk.cast().map_err(|e| crate::errtext::com(&e))?;
         // background and text colour to match the theme (for handlers that support it)
         if let Ok(v) = unk.cast::<IPreviewHandlerVisuals>() {
             // under the dark layer everything is turned over
@@ -1216,9 +1216,9 @@ unsafe fn load(ctl: &Control, parent: HWND, path: &Path) -> Result<(HWND, IPrevi
         // window may be waiting for this thread (`Drop`)
         let cls = host_class();
         let child = CreateWindowExW(WS_EX_NOPARENTNOTIFY, PCWSTR(cls.as_ptr()), PCWSTR::null(), WS_CHILD | WS_CLIPCHILDREN, r[0], r[1], r[2] - r[0], r[3] - r[1], Some(parent), None, None, None)
-            .map_err(|e| e.message())?;
+            .map_err(|e| crate::errtext::com(&e))?;
         let rc = RECT { left: 0, top: 0, right: r[2] - r[0], bottom: r[3] - r[1] };
-        let res = handler.SetWindow(child, &rc).map_err(|e| e.message()).and_then(|_| handler.DoPreview().map_err(|e| crate::tr!("Не вдалося показати: {}", e.message())));
+        let res = handler.SetWindow(child, &rc).map_err(|e| crate::errtext::com(&e)).and_then(|_| handler.DoPreview().map_err(|e| crate::tr!("Не вдалося показати: {}", crate::errtext::com(&e))));
         if let Err(e) = res {
             let _ = handler.Unload();
             let _ = DestroyWindow(child);

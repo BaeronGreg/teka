@@ -744,28 +744,15 @@ pub fn plural(n: usize, one: &str, few: &str, many: &str) -> String {
     format!("{n} {}", crate::i18n::plural_word(n, one, few, many))
 }
 
-/// An I/O error in the language of Teka for the common codes. The other texts come from Windows, whose own translation is not complete:
-/// a Ukrainian Windows says many of them in English.
+/// The text of any error in the language of Teka (`errtext.rs`). Never `e.to_string()` for what is shown (test
+/// `errors_are_translated`).
+pub fn any_err(e: &(dyn std::error::Error + 'static)) -> String {
+    crate::errtext::any(e)
+}
+
+/// The same for an error of reading or writing.
 pub fn io_err(e: &std::io::Error) -> String {
-    match e.raw_os_error() {
-        Some(2) => crate::i18n::t("Файл не знайдено").into(),
-        Some(3) => crate::i18n::t("Шлях не знайдено").into(),
-        Some(5) => crate::i18n::t("Доступ заборонено").into(),
-        Some(21) => crate::i18n::t("Пристрій не готовий").into(),
-        Some(32) | Some(33) => crate::i18n::t("Файл використовується іншою програмою").into(),
-        Some(19) => crate::i18n::t("Диск захищено від запису").into(),
-        Some(39) | Some(112) => crate::i18n::t("На диску не вистачає місця").into(),
-        Some(23) | Some(1117) => crate::i18n::t("Диск не відповідає: помилка читання чи запису").into(),
-        Some(59) | Some(64) | Some(121) => crate::i18n::t("Зв'язок із мережею обірвався").into(),
-        Some(206) => crate::i18n::t("Надто довгий шлях").into(),
-        Some(86) | Some(1326) | Some(2202) => crate::i18n::t("Сервер не прийняв ім'я користувача або пароль").into(),
-        Some(53) | Some(67) => crate::i18n::t("Мережевий шлях не знайдено").into(),
-        Some(80) | Some(183) => crate::i18n::t("Об'єкт з такою назвою вже існує").into(),
-        Some(123) => crate::i18n::t("Неприпустима назва").into(),
-        Some(145) => crate::i18n::t("Тека не порожня").into(),
-        Some(1920) => crate::i18n::t("Файл недоступний системі").into(),
-        _ => e.to_string(),
-    }
+    crate::errtext::io(e)
 }
 
 #[cfg(test)]

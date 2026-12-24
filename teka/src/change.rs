@@ -104,6 +104,11 @@ fn allowed(p: &Path, whole: bool, closed: &[PathBuf]) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether this place belongs to Windows, to programs or to Teka (also for erasing, `erase`).
+pub fn is_closed(p: &Path) -> bool {
+    allowed(p, true, &closed()).is_err()
+}
+
 fn there(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok()
 }

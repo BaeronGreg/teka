@@ -12,15 +12,60 @@ use std::sync::{Arc, Mutex};
 pub enum BackupOut {
     Close,
     /// Save a backup: name, description, groups.
-    Save { name: String, note: String, groups: Vec<&'static str> },
+    Save { name: String, note: String, groups: Vec<&'static str>, pass: Option<String> },
     /// Restore from a file (then a restart).
-    Restore { path: PathBuf, groups: Vec<&'static str>, replace: bool },
+    Restore { path: PathBuf, groups: Vec<&'static str>, replace: bool, pass: String },
     /// Reset everything except these groups (then a restart).
     Reset(Vec<&'static str>),
     /// A portable copy into this folder (drive) with these groups.
     Portable(PathBuf, Vec<&'static str>),
     /// The backup folder was changed ("" — the default one).
     SetDir(String),
+}
+
+/// A new password: typed twice, for it cannot be found out later.
+#[derive(Default)]
+pub struct PassForm {
+    one: String,
+    two: String,
+    show: bool,
+    /// The first field has got the keyboard once.
+    begun: bool,
+}
+
+impl PassForm {
+    /// The password, when both are the same.
+    pub fn pass(&self) -> Option<&str> {
+        (!self.one.is_empty() && self.one == self.two).then_some(self.one.as_str())
+    }
+
+    /// Returns whether a field has the keyboard.
+    pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
+        let pl = crate::theme::pal();
+        let mut has = false;
+        ui.horizontal(|ui| {
+            for (text, hint) in [(&mut self.one, t("Пароль")), (&mut self.two, t("Пароль ще раз"))] {
+                let r = ui.add(TextEdit::singleline(text).password(!self.show).hint_text(hint).desired_width(190.0));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, hint));
+                if !std::mem::replace(&mut self.begun, true) {
+                    r.request_focus();
+                    has = true;
+                }
+                has |= r.has_focus();
+            }
+            ui.checkbox(&mut self.show, t("Показати"));
+        });
+        // always one line, or the window would jump with every letter
+        let (s, bad) = if !self.two.is_empty() && self.one != self.two {
+            (t("Паролі різні."), true)
+        } else if (1..10).contains(&self.one.chars().count()) {
+            (t("Закороткий пароль можна підібрати. Краще кілька слів."), false)
+        } else {
+            (t("Запишіть пароль: без нього копію не відновити, і скинути його не можна."), false)
+        };
+        ui.label(RichText::new(s).small().color(if bad { pl.error } else { pl.dim }));
+        has
+    }
 }
 
 type Job = Arc<Mutex<Option<Result<PathBuf, String>>>>;
@@ -41,6 +86,12 @@ pub struct BackupWin {
     job: Option<Job>,
     done: Option<Result<PathBuf, String>>,
     keep_g: Vec<bool>,
+    /// The backup gets a password: a new one, or the one kept on this PC.
+    lock: bool,
+    new_pass: PassForm,
+    kept: bool,
+    /// The password of the backup to restore.
+    pass: String,
     confirm: bool,
     /// The message under the buttons (success or an error).
     pub msg: Option<(String, bool)>,
@@ -94,6 +145,10 @@ impl BackupWin {
             job: None,
             done: None,
             keep_g: GROUPS.iter().map(|g| g.key != backups::REST).collect(),
+            lock: crate::seal::is_on(),
+            new_pass: PassForm::default(),
+            kept: crate::seal::is_on(),
+            pass: String::new(),
             confirm: false,
             msg: None,
         }
@@ -276,9 +331,25 @@ impl BackupWin {
         if r.has_focus() {
             *tf = true;
         }
+        crate::app::check_help(ui, &mut self.lock, t("Зашифрувати паролем"), t("Копію не прочитає ніхто, хто не знає пароля: ні в хмарній теці, ні на загубленій флешці. Назву файлу, опис і перелік розділів видно й без пароля.\nСам teka.json, з яким «Тека» працює на цьому ПК, не шифрується."));
+        if self.lock && self.kept {
+            ui.label(RichText::new(t("Паролем, який задано в налаштуваннях для автоматичних копій.")).small().color(crate::theme::pal().dim));
+        } else if self.lock && self.new_pass.ui(ui) {
+            *tf = true;
+        }
         let groups = Self::chosen(&self.save_g);
-        if Self::bottom_button(ui, k!("Зберегти"), !groups.is_empty()) {
-            *out = Some(BackupOut::Save { name: self.name.clone(), note: self.note.clone(), groups });
+        if Self::bottom_button(ui, k!("Зберегти"), !groups.is_empty() && (!self.lock || self.kept || self.new_pass.pass().is_some())) {
+            let pass = match (self.lock, self.kept) {
+                (false, _) => Ok(None),
+                (true, true) => crate::seal::kept(),
+                (true, false) => Ok(self.new_pass.pass().map(str::to_owned)),
+            };
+            match pass {
+                // asked for a password and there is none: no backup rather than an open one
+                Ok(None) if self.lock => self.msg = Some((t("Пароля немає").into(), false)),
+                Ok(pass) => *out = Some(BackupOut::Save { name: self.name.clone(), note: self.note.clone(), groups, pass }),
+                Err(e) => self.msg = Some((e, false)),
+            }
         }
     }
 
@@ -314,12 +385,19 @@ impl BackupWin {
                         name = format!("{name} — {}", b.note.lines().next().unwrap_or(""));
                     }
                     let clip = egui::Rect::from_min_max(r.min, egui::pos2(r.right() - 156.0, r.bottom()));
-                    ui.painter().with_clip_rect(clip).text(r.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, name, f.clone(), pl.text);
+                    let mut left = 6.0;
+                    if let Some(tex) = crate::menuicons::icon(ui.ctx(), "lock", Tone::Yellow).filter(|_| b.locked) {
+                        ui.painter().image(tex, egui::Rect::from_center_size(r.left_center() + vec2(14.0, 0.0), vec2(15.0, 15.0)), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                        left = 26.0;
+                    }
+                    ui.painter().with_clip_rect(clip).text(r.left_center() + vec2(left, 0.0), Align2::LEFT_CENTER, name, f.clone(), pl.text);
                     ui.painter().text(r.right_center() - vec2(146.0, 0.0), Align2::LEFT_CENTER, crate::model::fmt_time(Some(b.time)), f.clone(), pl.dim);
                     let resp = if b.note.is_empty() { resp } else { resp.on_hover_text(&b.note) };
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, self.sel == Some(i), &b.name));
                     if resp.clicked() {
                         self.sel = Some(i);
+                        self.pass.clear();
+                        self.msg = None;
                         self.confirm = false;
                     }
                 }
@@ -332,6 +410,7 @@ impl BackupWin {
                         Some(i) => {
                             self.list.insert(0, i);
                             self.sel = Some(0);
+                            self.pass.clear();
                         }
                         None => self.msg = Some((t("Це не файл налаштувань «Теки»").into(), false)),
                     }
@@ -340,20 +419,38 @@ impl BackupWin {
             if ui.button(t("Оновити")).clicked() {
                 self.refresh();
             }
+            // the place of the password is in this row: nothing below moves when a locked backup is chosen
+            if self.locked() {
+                ui.add_space(8.0);
+                let hint = if self.kept { t("Пароль (порожньо — з налаштувань)") } else { t("Пароль копії") };
+                let r = ui.add_sized([ui.available_width(), 28.0], TextEdit::singleline(&mut self.pass).password(true).hint_text(hint));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, t("Пароль копії")));
+                if r.has_focus() {
+                    *tf = true;
+                }
+            }
         });
         Self::heading(ui, k!("Що відновити"));
         let avail = self.sel.and_then(|i| self.list.get(i)).map(|b| b.groups.clone());
         ui.add_enabled_ui(!self.replace, |ui| Self::groups(ui, &mut self.rest_g, avail.as_deref()));
         ui.checkbox(&mut self.replace, t("Замінити налаштування повністю (чого немає в копії — стане типовим)"));
         let groups: Vec<&'static str> = Self::chosen(&self.rest_g).into_iter().filter(|k| avail.as_ref().is_some_and(|a| a.contains(k))).collect();
-        let ready = self.sel.is_some() && (self.replace || !groups.is_empty());
+        let ready = self.sel.is_some() && (self.replace || !groups.is_empty()) && (!self.locked() || self.kept || !self.pass.is_empty());
         if self.confirm {
-            self.confirm_row(ui, k!("Налаштування з копії застосуються одразу; поточні перед цим збережуться копією."), k!("Так, відновити"), |s| {
-                s.sel.and_then(|i| s.list.get(i)).map(|b| BackupOut::Restore { path: b.path.clone(), groups: groups.clone(), replace: s.replace })
+            // somebody could have put it in the place of a locked one: with buttons that run programs of theirs
+            let open = self.kept && !self.locked();
+            let text = if open { k!("Ця копія без пароля: її міг змінити кожен, хто має доступ до теки копій. Відновлюйте, лише якщо зробили її самі.") } else { k!("Налаштування з копії застосуються одразу; поточні перед цим збережуться копією.") };
+            self.confirm_row(ui, text, k!("Так, відновити"), |s| {
+                s.sel.and_then(|i| s.list.get(i)).map(|b| BackupOut::Restore { path: b.path.clone(), groups: groups.clone(), replace: s.replace, pass: if s.pass.is_empty() && s.locked() { crate::seal::kept().ok().flatten().unwrap_or_default() } else { s.pass.clone() } })
             }, out);
         } else if Self::bottom_button(ui, k!("Відновити…"), ready) {
             self.confirm = true;
         }
+    }
+
+    /// The chosen backup has a password.
+    fn locked(&self) -> bool {
+        self.sel.and_then(|i| self.list.get(i)).is_some_and(|b| b.locked)
     }
 
     fn confirm_row(&mut self, ui: &mut egui::Ui, text: crate::i18n::TextKey, yes: crate::i18n::TextKey, act: impl FnOnce(&Self) -> Option<BackupOut>, out: &mut Option<BackupOut>) {
@@ -412,6 +509,9 @@ impl BackupWin {
         Self::heading(ui, k!("Що взяти з собою"));
         Self::groups(ui, &mut self.usb_g, None);
         ui.label(RichText::new(t("Без позначок — чиста «Тека» з типовими налаштуваннями. Автозапуск, фоновий режим і заміна Провідника стосуються цього ПК і не переносяться.")).small().color(pl.dim));
+        if self.kept {
+            ui.label(RichText::new(t("Налаштування на флешці не шифруються, хоч для копій і задано пароль.")).small().color(pl.dim));
+        }
         ui.add_space(4.0);
         if let Some(tg) = &self.target {
             ui.label(crate::tr!("Буде створено «{}» — портативна «Тека»: налаштування поруч з програмою, на іншому ПК нічого встановлювати не треба.", tg.join("Teka").join("Teka.exe").display()));

@@ -529,7 +529,7 @@ impl App {
     pub(super) fn drag_tooltip(&mut self, ctx: &egui::Context) {
         let Some(pl) = DragAndDrop::payload::<DragFiles>(ctx) else { return };
         let Some(pos) = ctx.pointer_hover_pos() else { return };
-        let shift = ctx.input(|i| i.modifiers.shift);
+        let shift = ctx.input(|i| i.modifiers.shift) && !pl.paths.iter().any(|p| crate::virtdrop::is_ours(p));
         let n = pl.paths.len();
         // up to the first three items: (texture, size)
         let mut pics: Vec<(egui::TextureId, egui::Vec2)> = Vec::new();
@@ -671,9 +671,9 @@ impl App {
         let out = w.ui(ctx, &mut self.text_focus);
         match out {
             Some(BackupOut::Close) => self.backup_win = None,
-            Some(BackupOut::Save { name, note, groups }) => {
+            Some(BackupOut::Save { name, note, groups, pass }) => {
                 self.save_config();
-                let r = crate::backups::save(&crate::settings::backup_dir(), &name, &groups, &note);
+                let r = crate::backups::save(&crate::settings::backup_dir(), &name, &groups, &note, pass.as_deref());
                 if let Some(w) = &mut self.backup_win {
                     w.msg = Some(match &r {
                         Ok(p) => (crate::tr!("Резервну копію збережено: {}", p.display()), true),
@@ -682,9 +682,9 @@ impl App {
                     w.refresh();
                 }
             }
-            Some(BackupOut::Restore { path, groups, replace }) => {
+            Some(BackupOut::Restore { path, groups, replace, pass }) => {
                 self.save_config();
-                let r = crate::backups::restore(&path, &groups, replace);
+                let r = crate::backups::restore(&path, &groups, replace, &pass);
                 self.after_restore(r, crate::i18n::t("Налаштування відновлено з копії"));
             }
             Some(BackupOut::Reset(keep)) => {
@@ -744,9 +744,14 @@ impl App {
                 self.copy_win.reopen();
             }
             self.copy_win.notice_conflict(&pr);
-            if self.copy_win.shown(&pr, self.nav.copy_progress == 0) {
-                let q = self.jobs.queued_titles();
-                self.copy_win.ui(ctx, &pr, &q);
+            match self.copy_win.place(&pr, self.nav.copy_progress == 0) {
+                crate::copywin::Place::Window => {
+                    let q = self.jobs.queued_titles();
+                    self.copy_win.ui(ctx, &pr, &q);
+                }
+                // whether it takes long is seen only from frame to frame
+                crate::copywin::Place::Nowhere if !pr.waiting() => ctx.request_repaint_after(Duration::from_millis(50)),
+                _ => {}
             }
         }
         self.replace_dialog(ctx);

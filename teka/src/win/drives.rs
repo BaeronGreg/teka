@@ -799,6 +799,29 @@ pub(super) fn seek_penalty(letter: char) -> Option<bool> {
     }
 }
 
+/// Whether the path lies on an SSD; `None` — not known (memory sticks do not say).
+pub fn is_ssd(p: &Path) -> Option<bool> {
+    seek_penalty(drive_letter(p)?).map(|slow| !slow)
+}
+
+fn drive_letter(p: &Path) -> Option<char> {
+    let s = p.to_string_lossy();
+    let mut c = s.strip_prefix(r"\\?\").unwrap_or(&s).chars();
+    c.next().filter(|l| l.is_ascii_alphabetic() && c.next() == Some(':'))
+}
+
+/// Name of the file system of a drive (“NTFS”, “FAT32”, “exFAT”), empty if unknown.
+pub fn file_system(root: &Path) -> String {
+    let mut b = [0u16; 32];
+    let ok = unsafe { GetVolumeInformationW(wide(root).as_ptr(), null_mut(), 0, null_mut(), null_mut(), null_mut(), b.as_mut_ptr(), b.len() as u32) };
+    if ok == 0 { String::new() } else { from_wide(&b) }
+}
+
+/// Whether the free space of this drive can be written over: a drive of this computer, not a network or a disc.
+pub fn can_wipe(root: &Path) -> bool {
+    root.parent().is_none() && drive_letter(root).is_some() && matches!(unsafe { GetDriveTypeW(wide(root).as_ptr()) }, 2 | 3)
+}
+
 /// How many files to copy at once for a pair of folders (0.46.16): on HDDs, USB sticks and unknown media — one by
 /// one (several threads on one mechanical head only slow it down), between SSDs and network folders — 4.
 pub fn copy_threads_auto(src: &std::path::Path, dst: &std::path::Path) -> usize {

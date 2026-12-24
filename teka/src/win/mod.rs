@@ -70,6 +70,7 @@ mod media;
 mod dialogs;
 mod props;
 mod openwith;
+mod menuskin;
 pub use drives::*;
 pub use icons::*;
 pub use shell::*;
@@ -79,6 +80,7 @@ pub use media::*;
 pub use dialogs::*;
 pub use props::*;
 pub use openwith::*;
+pub use menuskin::*;
 
 #[cfg(test)]
 mod tests {

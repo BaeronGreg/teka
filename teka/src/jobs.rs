@@ -338,7 +338,7 @@ impl Jobs {
                     let _ = std::fs::remove_file(&p);
                     out = Some(JobsOut::Status(match append_csv(&p, &lines) {
                         Ok(()) => crate::tr!("Журнал збережено: {} ({} записів)", p.display(), lines.len()),
-                        Err(e) => crate::tr!("Не вдалося зберегти журнал: {e}", e),
+                        Err(e) => crate::tr!("Не вдалося зберегти журнал: {e}", crate::model::any_err(&e)),
                     }));
                 }
             }
@@ -447,7 +447,15 @@ pub fn detail(paths: &[PathBuf], dest: Option<&std::path::Path>) -> String {
 /// Copying with our own engine (`copier.rs`): progress, pause, questions about replacing; undo removes the new
 /// copies.
 pub fn copy_job(paths: Vec<PathBuf>, dest: PathBuf) -> impl FnOnce() -> Result<Option<Undo>, String> + Send {
-    move || crate::copier::run(paths, dest, false)
+    move || {
+        // received files are copied, not moved: a file moved from the temporary folder would keep its access rights
+        let received = paths.first().is_some_and(|p| crate::virtdrop::is_ours(p)).then(|| paths.clone());
+        let r = crate::copier::run(paths, dest, false);
+        if let Some(p) = received {
+            crate::virtdrop::forget(&p);
+        }
+        r
+    }
 }
 
 /// Moving: within a volume — by renaming, otherwise by copying and deleting the original.

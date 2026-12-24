@@ -47,9 +47,9 @@ fn factory() -> windows::core::Result<IWICImagingFactory> {
 
 fn err(e: windows::core::Error) -> String {
     match e.code().0 as u32 {
-        0x88982F50 => crate::i18n::t("Формат зображення не підтримується (немає кодека Windows)").into(),
-        0x88982F60 | 0x88982F61 | 0x88982F62 => crate::i18n::t("Зображення пошкоджене").into(),
-        _ => crate::tr!("Не вдалося відкрити зображення: {}", e.message()),
+        // these say it all
+        0x88982F50 | 0x88982F07 | 0x88982F60..=0x88982F63 | 0x88982F70 | 0x88982F72 => crate::errtext::com(&e),
+        _ => crate::tr!("Не вдалося відкрити зображення: {}", crate::errtext::com(&e)),
     }
 }
 
@@ -350,7 +350,7 @@ pub fn decode_svg(data: &[u8], max: u32) -> Result<Image, String> {
     // a drawing may name other files; one on `\\\\server` would sign in there with the account of the user. Only pictures inside
     // the drawing itself are shown
     opt.image_href_resolver.resolve_string = Box::new(|_, _| None);
-    let tree = usvg::Tree::from_data(data, &opt).map_err(|e| format!("SVG: {e}"))?;
+    let tree = usvg::Tree::from_data(data, &opt).map_err(|_| format!("SVG: {}", crate::i18n::t("Зображення пошкоджене")))?;
     let sz = tree.size();
     let (sw, sh) = (sz.width().max(1.0), sz.height().max(1.0));
     let target = (max as f32).min(sw.max(sh).max(512.0));

@@ -91,7 +91,7 @@ impl App {
 
     /// Windows for looking at that are hard to bring up in a test copy.
     #[cfg(debug_assertions)]
-    pub(super) fn test_dialog(&mut self, name: &str) -> bool {
+    pub(super) fn test_dialog(&mut self, name: &str, ctx: &egui::Context) -> bool {
         let first = true;
         let text = String::from("Sample");
         let dir = PathBuf::from(r"C:\Sample");
@@ -111,6 +111,11 @@ impl App {
                 let to = f.parent().map(Path::to_path_buf).unwrap_or_default();
                 Dialog::Split(Box::new(SplitDlg::new(f, to)))
             }
+            "erase" => {
+                let sel = self.sel();
+                Dialog::Erase(Box::new(crate::erase::EraseDlg::files(if sel.is_empty() { vec![dir] } else { sel }, ctx)))
+            }
+            "wipe" => Dialog::Erase(Box::new(crate::erase::EraseDlg::drive(PathBuf::from(r"C:\")))),
             "script" => Dialog::Confirm { title: crate::i18n::t("Сценарій").into(), text, danger: false, then: ConfirmThen::Script },
             "crash" => {
                 self.crash_report = Some(("=== 2026-01-01 12:00:00 · Teka 0.0.0 ===\nSample panic at sample.rs:1\nline two\n".into(), true));
@@ -386,6 +391,7 @@ impl App {
             Dialog::SelectPattern { deselect: true, .. } => crate::i18n::t("Зняти виділення за шаблоном"),
             Dialog::Attrs(_) => crate::i18n::t("Атрибути й дати"),
             Dialog::Split(_) => crate::i18n::t("Розбити файл"),
+            Dialog::Erase(d) => d.title(),
             Dialog::TypeSummary(_) => crate::i18n::t("Зведення типів файлів"),
             Dialog::CollectionName { rename: Some(_), .. } => crate::i18n::t("Перейменувати колекцію"),
             Dialog::ZipName { .. } => crate::i18n::t("Стиснути в архів"),
@@ -409,6 +415,7 @@ impl App {
         let (new_folder, new_file) = (matches!(d, Dialog::NewFolder { .. }), matches!(d, Dialog::NewFile { .. }));
         let mut attr_out = None;
         let mut split_out = None;
+        let mut erase_out = None;
         let mut net_out = None;
         let mut pick_type: Option<String> = None;
         let mut batch: Option<Outcome> = None;
@@ -454,6 +461,7 @@ impl App {
                 }
                 Dialog::Attrs(d) => attr_out = d.ui(ui),
                 Dialog::Split(d) => split_out = d.ui(ui),
+                Dialog::Erase(d) => erase_out = d.ui(ui),
                 Dialog::NetMap(d) => net_out = d.ui(ui),
                 Dialog::NetUnmap(d) => net_out = d.ui(ui),
                 Dialog::TypeSummary(rows) => {
@@ -876,6 +884,22 @@ impl App {
                     d.start(roots, force);
                 }
             }
+            None => {}
+        }
+        match erase_out {
+            Some(DlgOut::Apply(crate::erase::Job::Files(paths, passes, deep))) => {
+                self.dialog = None;
+                // the log keeps the number only: the names are to be forgotten too
+                let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+                self.jobs.submit(crate::tr!("Стирання без відновлення: {}", what), move || crate::erase::run(&paths, passes, deep));
+                return;
+            }
+            Some(DlgOut::Apply(crate::erase::Job::Free(root))) => {
+                self.dialog = None;
+                self.jobs.submit(crate::tr!("Стирання вільного місця: {}", root.display().to_string().trim_end_matches('\\')), move || crate::erase::wipe_free(&root));
+                return;
+            }
+            Some(DlgOut::Cancel) => close = true,
             None => {}
         }
         match split_out {

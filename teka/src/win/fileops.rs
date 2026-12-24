@@ -148,7 +148,7 @@ pub fn recycle_only(from: &[PathBuf]) -> Result<(), String> {
     let left = from.iter().filter(|p| std::fs::symlink_metadata(p).is_ok()).count();
     match r {
         Ok(false) if left == 0 => Ok(()),
-        Err(e) if left == from.len() && e.code().0 as u32 != 0x8000_4004 => Err(e.message()),
+        Err(e) if left == from.len() && e.code().0 as u32 != 0x8000_4004 => Err(crate::errtext::com(&e)),
         _ => refused(left),
     }
 }

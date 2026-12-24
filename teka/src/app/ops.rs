@@ -63,6 +63,16 @@ impl App {
             self.status(crate::i18n::t("Нічого не обрано"));
             return;
         }
+        // files of a browser or a mail program are not on disk yet
+        if let (Some(dir), Some(d)) = (crate::virtdrop::waiting(&paths[0]), dest.as_ref()) {
+            self.receive(dir, d.clone());
+            return;
+        }
+        self.run_op_new(op, paths, dest);
+    }
+
+    /// `run_op` for files that are on disk already.
+    fn run_op_new(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
         // the copy engine asks about every file that exists; archives and servers go past it and replaced silently (until
         // 0.54), so the question is asked here
         if let Some(d) = dest.as_ref().filter(|_| matches!(op, FileOp::Copy | FileOp::Move)) {
@@ -85,6 +95,28 @@ impl App {
             }
         }
         self.run_op_sure(op, paths, dest);
+    }
+
+    /// Files from another program into `dest`, as soon as it has given them.
+    pub(super) fn receive(&mut self, dir: PathBuf, dest: PathBuf) {
+        self.receiving.push((dir, dest));
+        self.poll_received();
+        if !self.receiving.is_empty() {
+            self.status(crate::i18n::t("Чекаю на файли від іншої програми…"));
+        }
+    }
+
+    /// Always a copy, also with Shift: the program keeps its own (a mail program would delete the letter).
+    pub(super) fn poll_received(&mut self) {
+        for (dir, dest) in std::mem::take(&mut self.receiving) {
+            // one question at a time
+            let r = if self.dialog.is_some() { None } else { crate::virtdrop::poll(&dir) };
+            match r {
+                None => self.receiving.push((dir, dest)),
+                Some(Ok(files)) => self.run_op_new(FileOp::Copy, files, Some(dest)),
+                Some(Err(e)) => self.status(e),
+            }
+        }
     }
 
     /// The tabs of all windows.
@@ -143,7 +175,13 @@ impl App {
             match op {
                 FileOp::Copy | FileOp::Move => {
                     let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
-                    self.jobs.submit_net(crate::tr!("Вивантаження {what} на сервер", what), move || crate::ftp::upload(&paths, &d).map(|_| None));
+                    self.jobs.submit_net(crate::tr!("Вивантаження {what} на сервер", what), move || {
+                        let r = crate::ftp::upload(&paths, &d).map(|_| None);
+                        if crate::virtdrop::is_ours(&paths[0]) {
+                            crate::virtdrop::forget(&paths);
+                        }
+                        r
+                    });
                 }
                 _ => self.status(crate::i18n::t("На FTP можна лише копіювати")),
             }

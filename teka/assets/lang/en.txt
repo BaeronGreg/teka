@@ -1995,8 +1995,6 @@ uk: <!doctype html><meta charset=utf-8><title>Тека</title><body style=\"font
 en: <!doctype html><meta charset=utf-8><title>Teka</title><body style=\"font-family:Segoe UI,sans-serif;margin:3em;background:#1e1f22;color:#ddd\"><h2>{text}</h2><p>You can close this tab and return to Teka.</p>
 uk: Вхід у {} скасовано
 en: Sign-in to {} cancelled
-uk: {}: вхід скасовано ({err}{d})
-en: {}: sign-in cancelled ({err}{d})
 uk: Невірна відповідь сервісу
 en: Invalid service response
 uk: {}: відповідь входу не збігається з запитом
@@ -4168,8 +4166,8 @@ uk: — — середня
 en: — — average
 uk: {} с
 en: {} s
-uk: Відкрити вікно копіювання
-en: Open the copy window
+uk: Відкрити вікно перебігу
+en: Open the progress window
 uk: Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування
 en: Click to open the window; right-click to pause or cancel
 uk: чекає відповіді: файл уже існує
@@ -4347,10 +4345,10 @@ uk: Почати з теми:
 en: Start from theme:
 
 uk: Скинути всі кольори до цієї теми
-en: Reset all colours to this theme
+en: Reset all colors to this theme
 
 uk: Кольори застосовуються кнопкою «Застосувати» чи «OK». Змінені кольори позначено ●; правий клік по кольору повертає колір основи.
-en: Colours take effect with “Apply” or “OK”. Changed colours are marked ●; right-click a colour to return it to the base theme’s.
+en: Colors take effect with “Apply” or “OK”. Changed colors are marked ●; right-click a color to return it to the base theme’s.
 
 
 
@@ -4445,7 +4443,7 @@ uk: Додати до збережених (тема з такою ж назво
 en: Add to saved themes (a theme with the same name is replaced)
 
 uk: Тему збережено. Вона лишиться в списку, навіть якщо змінити кольори далі.
-en: Theme saved. It stays in the list even if you keep changing the colours.
+en: Theme saved. It stays in the list even if you keep changing the colors.
 
 uk: Експортувати у файл…
 en: Export to file…
@@ -4496,10 +4494,10 @@ uk: Фото лежить під списком файлів; що менше в
 en: The photo lies under the file list; the less visible it is, the easier names are to read. Changes take effect after “Apply”.
 
 uk: Тема з одного кольору:
-en: Theme from one colour:
+en: Theme from one color:
 
 uk: Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.
-en: The colour becomes the accent, and the background, panels and text become shades of the same hue. You can change any colour afterwards.
+en: The color becomes the accent, and the background, panels and text become shades of the same hue. You can change any color afterwards.
 
 uk: Копіювати сюди
 en: Copy here
@@ -4612,7 +4610,7 @@ uk: PSD: глибина {depth} біт не підтримується
 en: PSD: a depth of {depth} bits is not supported
 
 uk: PSD: колірний режим {m} не підтримується
-en: PSD: colour mode {m} is not supported
+en: PSD: color mode {m} is not supported
 
 uk: PSD: стиснення {c} (ZIP) не підтримується
 en: PSD: compression {c} (ZIP) is not supported
@@ -4655,9 +4653,6 @@ en: “)” is missing after the arguments of “{w}”
 
 uk: «{w}» потребує аргументів: {n}
 en: “{w}” needs arguments: {n}
-
-uk: Неправильний regex: {}
-en: Wrong regex: {}
 
 uk: Невідоме слово «{w}»
 en: Unknown word “{w}”
@@ -5110,8 +5105,8 @@ en: ⏸ Pause
 uk: ▶ Продовжити
 en: ▶ Resume
 
-uk: ⛶ Відкрити вікно копіювання
-en: ⛶ Open the copy window
+uk: ⛶ Відкрити вікно перебігу
+en: ⛶ Open the progress window
 
 uk: ✕ Скасувати
 en: ✕ Cancel
@@ -5214,3 +5209,429 @@ en: File name:
 
 uk: У буфері обміну немає файлів
 en: There are no files in the clipboard
+
+uk: Стерти вільне місце можна лише на диску цього комп'ютера
+en: Free space can be erased only on a drive of this computer
+
+uk: Стерти можна лише те, що лежить на диску: не в архіві, не на сервері й не в Кошику
+en: Only what lies on a drive can be erased: not in an archive, on a server or in the Recycle Bin
+
+uk: це місце належить Windows або програмам
+en: this place belongs to Windows or to programs
+
+uk: Стерти без відновлення…
+en: Erase for good…
+
+uk: Стерти без відновлення
+en: Erase for good
+
+uk: Стирання без відновлення
+en: Erase for good
+
+uk: Стирання без відновлення: {}
+en: Erasing for good: {}
+
+uk: Стерти вільне місце…
+en: Erase free space…
+
+uk: Стирання вільного місця
+en: Erasing free space
+
+uk: Стирання вільного місця: {}
+en: Erasing free space: {}
+
+uk: Стирання
+en: Erasing
+
+uk: Чекаю на файли від іншої програми…
+en: Waiting for the files from the other program…
+
+uk: інша програма
+en: another program
+
+uk: Диск:
+en: Drive:
+
+uk: 1 раз
+en: Once
+
+uk: 3 рази
+en: 3 times
+
+uk: «Тека» стирає лише те, що лежить тут. Копії в хмарі, резервних копіях, історії файлів Windows і на інших дисках лишаться. Назви стертих файлів вона витісняє з журналів диска, це триває кілька секунд; на повільному диску частина назв може ще якийсь час лишатися.
+en: Teka erases only what lies here. Copies in a cloud, in backups, in File History of Windows and on other drives stay. It pushes the names of the erased files out of the logs of the drive, which takes a few seconds; on a slow drive some names may stay for a while.
+
+uk: Вміст буде перезаписано випадковими даними, а файли видалено повз Кошик. Скасувати це не можна, і в Кошику їх не буде.
+en: The contents will be overwritten with random data, and the files deleted. This cannot be undone, and they will not be in the Recycle Bin.
+
+uk: Диск {} · вільно {}
+en: Drive {} · {} free
+
+uk: Для сучасних дисків досить одного разу. Три рази тривають утричі довше й мають сенс лише для дуже старих дисків або якщо так вимагають правила вашої організації.
+en: Once is enough for modern drives. Three times take three times as long and make sense only for very old drives or if the rules of your organization ask for it.
+
+uk: Зупинено: решту файлів не чіпали
+en: Stopped: the other files were not touched
+
+uk: Перезаписати:
+en: Overwrite:
+
+uk: Почати
+en: Start
+
+uk: Рахую файли…
+en: Counting the files…
+
+uk: Розумію, що відновити файли буде неможливо
+en: I understand that the files cannot be brought back
+
+uk: Стерти
+en: Erase
+
+uk: Стерти {}?
+en: Erase {}?
+
+uk: Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли вже не повернути програмами для відновлення. Ваші файли на диску не зміняться.
+en: All the free space will be filled with random data and given back at once. After that, recovery programs cannot bring back files deleted earlier. Your files on the drive do not change.
+
+uk: Файлів, які лишаться недоторканими: {}. Вони мають інші назви (жорсткі посилання) або їхній вміст лише в хмарі.
+en: Files that will be left alone: {}. They have other names (hard links), or their contents are only in the cloud.
+
+uk: Файлів: {}, разом {}
+en: Files: {}, {} in total
+
+uk: Це може тривати годинами. Наприкінці на диску кілька секунд не буде вільного місця, тож не зберігайте в цей час нічого важливого.
+en: This may take hours. At the end the drive has no free space for a few seconds, so do not save anything important at that moment.
+
+uk: вміст файлу лише в хмарі, стирати на диску нічого
+en: the contents of the file are only in the cloud, there is nothing to erase on the drive
+
+uk: вільне місце
+en: free space
+
+uk: файл має інші назви (жорсткі посилання), і вони теж утратили б вміст
+en: the file has other names (hard links), and they would lose their contents too
+
+uk: Інша програма не віддала файл (код {})
+en: The other program did not give the file (code {})
+
+uk: Програма не віддала файлів
+en: The program gave no files
+
+uk: На SSD це зазвичай зайве й зношує диск: місце видалених файлів він очищає сам.
+en: On an SSD this is usually needless and wears the drive out: it clears the place of deleted files by itself.
+
+uk: Це SSD: місце видалених файлів він очищає сам, тож відновити їх і так дуже важко. Перезапис додає небагато, а найкраще захищає шифрування всього диска (BitLocker).
+en: This is an SSD: it clears the place of deleted files by itself, so they are very hard to bring back anyway. Overwriting adds little; encrypting the whole drive (BitLocker) protects best.
+
+uk: Схоже, це флешка або карта пам'яті. Програми для відновлення нічого не знайдуть, але рештки даних можуть лишитися в самій мікросхемі: дістати їх можна лише в лабораторії.
+en: This looks like a memory stick or card. Recovery programs will find nothing, but remains of the data may stay in the chip itself: only a laboratory can get them out.
+
+uk: Потрібен дозвіл адміністратора (запит Windows було відхилено).
+en: Administrator rights are needed (the request of Windows was declined).
+
+uk: старі місця стиснених файлів
+en: old places of compressed files
+
+uk: назви в журналі диска
+en: names in the log of the drive
+
+uk: Файли стерто, але старий вміст стиснених міг лишитися на диску ({}). Зітріть ще й вільне місце.
+en: The files are erased, but the old contents of the compressed ones may still be on the drive ({}). Erase the free space as well.
+
+uk: код {}
+en: code {}
+
+uk: Стерти й старі місця стиснених файлів: {}
+en: Also erase the old places of compressed files: {}
+
+uk: Новий вміст файлу, стисненого Windows, записується в інше місце диска, а старий лишається там, де був. Щоб перезаписати й те місце, потрібні права адміністратора: Windows про них запитає.
+en: The new contents of a file compressed by Windows go to another place of the drive, and the old ones stay where they were. To overwrite that place too, administrator rights are needed: Windows will ask for them.
+
+uk: Архів пошкоджено
+en: The archive is damaged
+
+uk: Не вдалося записати розпаковані файли
+en: Could not write the extracted files
+
+uk: Планувальник завдань Windows відмовив (код {})
+en: The Windows Task Scheduler refused (code {})
+
+uk: Інша програма зайнята й не відповідає
+en: Another program is busy and does not answer
+
+uk: Інша програма несподівано завершилася
+en: Another program ended unexpectedly
+
+uk: Внутрішня помилка програми
+en: An internal error of the program
+
+uk: Відкрито забагато файлів
+en: Too many files are open
+
+uk: Диск або тека пошкоджені: перевірте диск засобами Windows
+en: The drive or the folder is damaged: check the drive with the tools of Windows
+
+uk: Диск не знайдено
+en: The drive was not found
+
+uk: Захист Windows заблокував файл: у ньому може бути вірус
+en: Windows Security has blocked the file: it may contain a virus
+
+uk: Не вистачає пам'яті
+en: Not enough memory
+
+uk: Немає програми, яка відкриває такі файли
+en: There is no program that opens such files
+
+uk: Неправильний пароль
+en: Wrong password
+
+uk: Неправильні дані
+en: Wrong data
+
+uk: Помилка Windows {}
+en: Windows error {}
+
+uk: Помилка читання чи запису
+en: A reading or writing error
+
+uk: Посилання пошкоджене
+en: The link is damaged
+
+uk: Потрібної частини Windows немає на цьому комп'ютері
+en: The needed part of Windows is missing on this computer
+
+uk: Потрібні права адміністратора
+en: Administrator rights are needed
+
+uk: Пристрій відключено
+en: The device was disconnected
+
+uk: Сервер і «Тека» не мають спільного способу шифрування
+en: The server and Teka have no way of encryption in common
+
+uk: Файл завеликий для цього диска
+en: The file is too big for this drive
+
+uk: Файл зайнятий або саме видаляється
+en: The file is busy or is being deleted
+
+uk: Файл зашифровано Windows, відкрити його не вдалося
+en: The file is encrypted by Windows and could not be opened
+
+uk: Файл обірвано на середині
+en: The file ends in the middle
+
+uk: Хмарне сховище не віддало файл
+en: The cloud storage did not give the file
+
+uk: Це не тека
+en: This is not a folder
+
+uk: Цей вид архіву не підтримується
+en: This kind of archive is not supported
+
+uk: Цей диск, сервер або файл такого не підтримує
+en: This drive, server or file does not support that
+
+uk: Ця програма не працює на вашій версії Windows
+en: This program does not work on your version of Windows
+
+uk: Час очікування вичерпано
+en: The time ran out
+
+uk: немає властивості «{}»
+en: there is no property “{}”
+
+uk: немає змінної «{}»
+en: there is no variable “{}”
+
+uk: немає функції «{}» для таких аргументів
+en: there is no function “{}” for such arguments
+
+uk: неправильний тип значення
+en: a value of the wrong type
+
+uk: помилка в обчисленні
+en: an error in the calculation
+
+uk: помилка в рядку {}, символ {}
+en: an error in line {}, character {}
+
+uk: помилка в сценарії
+en: an error in the script
+
+uk: помилка з'єднання {}
+en: connection error {}
+
+uk: рядок {}, символ {}: {}
+en: line {}, character {}: {}
+
+uk: рядок {}: {}
+en: line {}: {}
+
+uk: сервер відповів помилкою {}
+en: the server answered with error {}
+
+uk: синтаксична помилка
+en: a syntax error
+
+uk: сценарій працює надто довго або займає забагато пам'яті
+en: the script runs too long or takes too much memory
+
+uk: такого елемента немає
+en: there is no such element
+
+uk: сервер відповів: «{}»
+en: the server answered: “{}”
+
+uk: {}: вхід скасовано ({})
+en: {}: signing in was cancelled ({})
+
+uk: Не вдалося створити з'єднання тек (junction)
+en: Could not create the junction
+
+uk: Назва діаграми
+en: Chart Title
+
+uk: Показано не все
+en: Not everything is shown
+
+uk: • Діаграми нових видів (карта, водоспад, дерево) позначено рамкою.
+en: • Charts of the newer kinds (map, waterfall, treemap) have a frame in their place.
+
+uk: • Об'ємні діаграми намальовано плоскими.
+en: • 3-D charts are drawn flat.
+
+uk: • Деякі правила умовного форматування «Тека» не розуміє: їхніх кольорів тут немає.
+en: • Teka does not understand some conditional formatting rules: their colors are missing here.
+
+uk: • Кнопок, зрізів та інших елементів керування не показано.
+en: • Buttons, slicers and other controls are not shown.
+
+uk: • Фігур, стрілок і ліній не показано.
+en: • Shapes, arrows and lines are not shown.
+
+uk: • Діаграми та схеми позначено рамкою.
+en: • Charts and diagrams have a frame in their place.
+
+uk: • Верхніх і нижніх колонтитулів не показано.
+en: • Headers and footers are not shown.
+
+uk: Windows не дала зашифрувати чи розшифрувати копію
+en: Windows could not encrypt or decrypt the backup
+
+uk: Неправильний пароль, або файл копії змінено чи пошкоджено
+en: The password is wrong, or the backup file has been changed or damaged
+
+uk: Цю копію зроблено новішою версією «Теки»
+en: This backup was made by a newer version of Teka
+
+uk: Збережений пароль копій на цьому ПК не читається. Задайте його знову: Налаштування → Система → Скидання й резервна копія.
+en: The saved password for backups cannot be read on this PC. Set it again: Settings → System → Reset and backup.
+
+uk: Пароль ще раз
+en: Password again
+
+uk: Паролі різні.
+en: The passwords differ.
+
+uk: Закороткий пароль можна підібрати. Краще кілька слів.
+en: A short password can be guessed. Several words are better.
+
+uk: Запишіть пароль: без нього копію не відновити, і скинути його не можна.
+en: Write the password down: the backup cannot be restored without it, and it cannot be reset.
+
+uk: Зашифрувати паролем
+en: Encrypt with a password
+
+uk: Копію не прочитає ніхто, хто не знає пароля: ні в хмарній теці, ні на загубленій флешці. Назву файлу, опис і перелік розділів видно й без пароля.\nСам teka.json, з яким «Тека» працює на цьому ПК, не шифрується.
+en: Nobody can read the backup without the password: not in a cloud folder, not on a lost USB stick. The file name, the description and the list of sections can be seen without it.\nThe teka.json that Teka itself uses on this PC is not encrypted.
+
+uk: Паролем, який задано в налаштуваннях для автоматичних копій.
+en: With the password set in the settings for automatic backups.
+
+uk: Пароля немає
+en: There is no password
+
+uk: Пароль (порожньо — з налаштувань)
+en: Password (empty — from the settings)
+
+uk: Пароль копії
+en: Password of the backup
+
+uk: Шифрування копій
+en: Encryption of backups
+
+uk: Пароль дістають автоматичні копії, кнопка «Зберегти резервну копію» вище й копія, яку «Тека» робить перед відновленням чи скиданням. На цьому ПК він зберігається зашифрованим засобами Windows, тож вводити його щоразу не треба; на іншому ПК, після перевстановлення Windows або в разі втрати пароля прочитати його звідси не вдасться.
+en: The password is used for automatic backups, for the “Save backup” button above and for the backup Teka makes before restoring or resetting. On this PC Windows keeps it encrypted, so you need not type it each time; on another PC, after reinstalling Windows or if you forget it, it cannot be read from here.
+
+uk: Увімкнено: нові копії зашифровано вашим паролем.
+en: On: new backups are encrypted with your password.
+
+uk: Вимкнено: копії може прочитати кожен, хто має доступ до їхньої теки.
+en: Off: anyone with access to their folder can read the backups.
+
+uk: Шифрувати цим паролем
+en: Encrypt with this password
+
+uk: Змінити пароль…
+en: Change the password…
+
+uk: Задати пароль…
+en: Set a password…
+
+uk: Вимкнути шифрування
+en: Turn encryption off
+
+uk: Пароль задано.
+en: The password is set.
+
+uk: Пароль
+en: Password
+
+uk: Показати
+en: Show
+
+uk: Для всіх користувачів виберіть теку в Program Files: там програму не змінить ніхто без прав адміністратора.
+en: For all users choose a folder in Program Files: nobody can change the program there without administrator rights.
+
+uk: Не вдалося встановити «Теку» для всіх користувачів.
+en: Could not install Teka for all users.
+
+uk: Для всіх користувачів цього комп'ютера
+en: For all users of this computer
+
+uk: Ярлики й запис у «Встановлених програмах» будуть спільні, а налаштування — у кожного свої. Мова, фоновий режим і автозапуск, вибрані тут, стосуються лише вас: інші виберуть своє.\nОновити чи видалити таку «Теку» можна лише з дозволом адміністратора.
+en: The shortcuts and the entry in “Installed apps” are shared, while everybody has settings of their own. The language, background mode and autostart chosen here are only yours: the others choose theirs.\nSuch a Teka can be updated or uninstalled only with the permission of an administrator.
+
+uk: Видалити «Теку» для всіх користувачів цього комп'ютера?\nНалаштування інших користувачів лишаться.
+en: Uninstall Teka for all users of this computer?\nThe settings of the other users stay.
+
+uk: Не вдалося перевірити зашифровану копію — стару лишено як є.
+en: Could not check the encrypted backup — the old one is left as it is.
+
+uk: Зашифровано копій: {n}
+en: Backups encrypted: {n}
+
+uk: У теці ще є копії без пароля, їх прочитає кожен: {}
+en: There are still backups without a password in the folder, anybody can read them: {}
+
+uk: Зашифрувати і їх
+en: Encrypt them too
+
+uk: Тим самим паролем. Відкритий вміст буде перезаписано.\nЯкщо тека копій у хмарі, попередні версії файлів могли лишитися там: видаліть їх на сайті сховища.
+en: With the same password. The open contents are overwritten.\nIf the backup folder is in the cloud, earlier versions of the files may still be there: delete them on the website of the storage.
+
+uk: Ця копія без пароля: її міг змінити кожен, хто має доступ до теки копій. Відновлюйте, лише якщо зробили її самі.
+en: This backup has no password: anybody with access to the backup folder could have changed it. Restore it only if you made it yourself.
+
+uk: Налаштування на флешці не шифруються, хоч для копій і задано пароль.
+en: The settings on the stick are not encrypted, although a password is set for backups.
+
+uk: Меню Windows у кольорах теми
+en: Windows menus in the colors of the theme
+
+uk: Меню правої кнопки у списку файлів і меню значка біля годинника малює сама Windows — сірими або світлими. З цією галочкою вони мають ті самі кольори, що й меню «Теки». У власній темі їхнє тло — «Тло діалогів і меню».
+en: The right-click menu in the file list and the menu of the icon by the clock are drawn by Windows itself, in grey or in white. With this box ticked they have the same colors as the menus of Teka. In a custom theme their background is “Dialog and menu background”.

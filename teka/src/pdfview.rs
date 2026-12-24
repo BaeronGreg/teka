@@ -179,7 +179,7 @@ impl Pdf {
         });
         let state = match run {
             Ok(_) => State::Loading,
-            Err(e) => State::Failed(Reason::Read(e.to_string())),
+            Err(e) => State::Failed(Reason::Read(crate::errtext::io(&e))),
         };
         Pdf {
             link,
@@ -771,7 +771,7 @@ fn load(src: Source, stop: &dyn Fn() -> bool) -> Result<Opened, Reason> {
     let stream = InMemoryRandomAccessStream::new().map_err(|e| Reason::NoRenderer(e.code().0))?;
     // Windows reads from a copy in memory: the file can be renamed, changed and deleted while it is shown
     let read = |r: &mut dyn Read| -> Result<u64, Reason> {
-        let text = |e: windows::core::Error| Reason::Read(e.message());
+        let text = |e: windows::core::Error| Reason::Read(crate::errtext::com(&e));
         let out = DataWriter::CreateDataWriter(&stream).map_err(text)?;
         let mut buf = vec![0u8; 4 << 20];
         let mut sum = 0u64;
@@ -780,7 +780,7 @@ fn load(src: Source, stop: &dyn Fn() -> bool) -> Result<Opened, Reason> {
                 Ok(0) => break,
                 Ok(n) => n,
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(Reason::Read(e.to_string())),
+                Err(e) => return Err(Reason::Read(crate::errtext::io(&e))),
             };
             sum += n as u64;
             if sum > MAX_FILE {
@@ -798,7 +798,7 @@ fn load(src: Source, stop: &dyn Fn() -> bool) -> Result<Opened, Reason> {
     let len = match src {
         Source::Bytes(v) => read(&mut v.as_slice())?,
         Source::Path(p) => {
-            let mut f = std::fs::File::open(p).map_err(|e| Reason::Read(e.to_string()))?;
+            let mut f = std::fs::File::open(p).map_err(|e| Reason::Read(crate::errtext::io(&e)))?;
             if f.metadata().is_ok_and(|m| m.len() > MAX_FILE) {
                 return Err(Reason::TooBig);
             }

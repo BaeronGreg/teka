@@ -193,6 +193,10 @@ pub enum Action {
     /// Create shortcuts to the files in the folder.
     ShortcutsIn { paths: Vec<PathBuf>, dest: PathBuf },
     StartSplit,
+    /// Erase the selected files so that they cannot be brought back (after a question).
+    StartErase,
+    /// The same for the free space of a drive.
+    StartWipe(PathBuf),
     JoinParts,
     TypeSummary,
     SelectType(String),
@@ -294,6 +298,7 @@ pub enum Dialog {
     SelectPattern { text: String, deselect: bool, first: bool },
     Attrs(Box<AttrDlg>),
     Split(Box<SplitDlg>),
+    Erase(Box<crate::erase::EraseDlg>),
     TypeSummary(Vec<(String, usize, u64)>),
     /// Name of a collection: a new one (with the files `add`) or the renaming of `rename`.
     CollectionName { text: String, first: bool, add: Vec<PathBuf>, rename: Option<String> },

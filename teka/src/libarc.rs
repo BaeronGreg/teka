@@ -277,7 +277,7 @@ pub fn serve(args: &[String]) -> i32 {
                         let _ = o.write_all(&[2]).and_then(|_| o.write_all(&(d.len() as u64).to_le_bytes())).and_then(|_| o.write_all(&d)).and_then(|_| o.flush());
                     }
                 };
-                items_here_with(arc, &mut part).and_then(|v| serde_json::to_vec(&v).map_err(|e| e.to_string()))
+                items_here_with(arc, &mut part).and_then(|v| serde_json::to_vec(&v).map_err(|e| crate::model::any_err(&e)))
             }
             // the files one by one as they come: the number in `names`, a zero, the content
             "many" => {
@@ -290,7 +290,7 @@ pub fn serve(args: &[String]) -> i32 {
                 many_here(arc, &names, &mut on).map(|_| Vec::new())
             }
             "read" => read_here(arc, names.first().map(String::as_str).unwrap_or("")),
-            "extract" => extract_here(arc, &names, dest).and_then(|v| serde_json::to_vec(&v).map_err(|e| e.to_string())),
+            "extract" => extract_here(arc, &names, dest).and_then(|v| serde_json::to_vec(&v).map_err(|e| crate::model::any_err(&e))),
             _ => return 2,
         };
         let (ok, data) = match res {
@@ -325,7 +325,7 @@ pub fn items_with(arc: &Path, part: &mut dyn FnMut(Vec<Row>)) -> Result<Vec<Row>
             part(r)
         }
     };
-    serde_json::from_slice(&ask_with("list", arc, Path::new("."), &[], &mut on)?).map_err(|e| e.to_string())
+    serde_json::from_slice(&ask_with("list", arc, Path::new("."), &[], &mut on)?).map_err(|e| crate::model::any_err(&e))
 }
 
 /// One file of an archive into memory.
@@ -356,7 +356,7 @@ pub fn extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<PathB
     if cfg!(test) {
         return extract_here(arc, selected, dest);
     }
-    serde_json::from_slice(&ask("extract", arc, dest, selected)?).map_err(|e| e.to_string())
+    serde_json::from_slice(&ask("extract", arc, dest, selected)?).map_err(|e| crate::model::any_err(&e))
 }
 
 /// An open archive; the items go in turn.
@@ -392,7 +392,7 @@ impl Reader {
         unsafe {
             let h = (a.new)();
             if h.is_null() {
-                return Err(crate::tr!("Не вдалося прочитати архів: {e}", "archive_read_new"));
+                return Err(crate::errtext::os(8));
             }
             let stem = arc.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             let r = Reader { a, h, single, stem };
@@ -433,7 +433,9 @@ impl Reader {
         if low.contains("encrypt") || low.contains("passphrase") || low.contains("password") {
             return locked();
         }
-        crate::tr!("Не вдалося прочитати архів: {e}", s)
+        // what the library says is English
+        let known = if low.contains("unsupported") || low.contains("unrecognized") { crate::i18n::t("Цей вид архіву не підтримується") } else { crate::i18n::t("Архів пошкоджено") };
+        crate::tr!("Не вдалося прочитати архів: {e}", known)
     }
 
     fn next(&mut self) -> Result<Option<Item>, String> {

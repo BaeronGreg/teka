@@ -1995,8 +1995,6 @@ uk: <!doctype html><meta charset=utf-8><title>Тека</title><body style=\"font
 fr: <!doctype html><meta charset=utf-8><title>Teka</title><body style=\"font-family:Segoe UI,sans-serif;margin:3em;background:#1e1f22;color:#ddd\"><h2>{text}</h2><p>Vous pouvez fermer cet onglet et revenir à Teka.</p>
 uk: Вхід у {} скасовано
 fr: Connexion à {} annulée
-uk: {}: вхід скасовано ({err}{d})
-fr: {} : connexion annulée ({err}{d})
 uk: Невірна відповідь сервісу
 fr: Réponse du service non valide
 uk: {}: відповідь входу не збігається з запитом
@@ -2844,7 +2842,7 @@ fr: Compact
 uk: Звичайні
 fr: Normal
 uk: Галочка показує кнопку на панелі. Порядок змінюється перетягуванням за значок ліворуч або кнопками під списком (спершу клацніть пункт).
-fr: La coche affiche le bouton dans la barre. Changez l'ordre en faisant glisser l'icône à gauche ou avec les boutons sous la liste (cliquez d'abord sur un élément).
+fr: La coche affiche le bouton dans la barre. Changez l’ordre en faisant glisser l’icône à gauche ou avec les boutons sous la liste (cliquez d’abord sur un élément).
 uk: {l}  (власна)
 fr: {l}  (personnalisé)
 uk: Типовий порядок
@@ -2930,11 +2928,11 @@ fr: Mode Power : les clics et les flèches conservent la sélection (clic, Espac
 uk: Кнопки дисків над списком (C: D: … зі смужкою заповнення)
 fr: Boutons des lecteurs au-dessus de la liste (C: D: … avec barre d’occupation)
 uk: Розгортати диски на місці (⏵ або клік по значку диска): теки й файли рядками під диском
-fr: Déplier les lecteurs sur place (⏵ ou clic sur l'icône du lecteur) : dossiers et fichiers en lignes sous le lecteur
+fr: Déplier les lecteurs sur place (⏵ ou clic sur l’icône du lecteur) : dossiers et fichiers en lignes sous le lecteur
 uk: Відсотки на смужках заповнення дисків
-fr: Pourcentages sur les barres d'occupation des lecteurs
+fr: Pourcentages sur les barres d’occupation des lecteurs
 uk: Розмір теки в розгорнутому диску з'являється, коли навести на неї курсор (як у списку файлів).
-fr: La taille d'un dossier dans un lecteur déplié apparaît quand vous le survolez (comme dans la liste de fichiers).
+fr: La taille d’un dossier dans un lecteur déplié apparaît quand vous le survolez (comme dans la liste de fichiers).
 uk: Контекстне меню (правий клік)
 fr: Menu contextuel (clic droit)
 uk: Компактне: кілька пунктів «Теки», решта — у «Ще «Теки» ▸»
@@ -2966,7 +2964,7 @@ fr: Développer dans l’arborescence le chemin du dossier du volet actif et y f
 uk: Перехід у «Цей ПК» (кнопка «Додому») згортає всі гілки дерева
 fr: Aller dans Ce PC (bouton Accueil) réduit toutes les branches de l’arborescence
 uk: Клік по значку теки розгортає чи згортає її гілку (клік по назві — перейти в теку)
-fr: Un clic sur l'icône d'un dossier déplie ou replie sa branche (un clic sur le nom ouvre le dossier)
+fr: Un clic sur l’icône d’un dossier déplie ou replie sa branche (un clic sur le nom ouvre le dossier)
 uk: Дерево з клавіатури: клацніть теку в дереві — далі стрілки, +/−/*, Enter, F2. «⊟» у заголовку — згорнути все, крім шляху.
 fr: Arborescence au clavier : cliquez sur un dossier de l’arborescence, puis utilisez les flèches, +/−/*, Entrée, F2. « ⊟ » dans l’en-tête réduit tout sauf le chemin.
 uk: Видалення
@@ -3654,7 +3652,7 @@ fr: Paramètres de Teka (*.json)
 uk: Вкладки, вікна й розкладки
 fr: Onglets, fenêtres et dispositions
 uk: Мітки, значки стану й колекції
-fr: Étiquettes, icônes d'état et collections
+fr: Étiquettes, icônes d’état et collections
 uk: Фільтри, пошук і завдання синхронізації
 fr: Filtres, recherche et tâches de synchronisation
 uk: Кнопки, панелі, меню й клавіші
@@ -3664,9 +3662,9 @@ fr: Serveurs et stockage cloud
 uk: Інші налаштування (тема, формати тек, поведінка)
 fr: Autres paramètres (thème, formats de dossier, comportement)
 uk: Не вибрано, що зберігати
-fr: Rien n'est sélectionné à enregistrer
+fr: Rien n’est sélectionné à enregistrer
 uk: Не вибрано, що відновлювати
-fr: Rien n'est sélectionné à restaurer
+fr: Rien n’est sélectionné à restaurer
 uk: Не вдалося скопіювати програму: {}
 fr: Impossible de copier le programme : {}
 uk: На флешку
@@ -3698,7 +3696,7 @@ fr: Quoi restaurer
 uk: Замінити налаштування повністю (чого немає в копії — стане типовим)
 fr: Remplacer entièrement les paramètres (ce qui manque dans la sauvegarde redevient par défaut)
 uk: Налаштування з копії застосуються одразу; поточні перед цим збережуться копією.
-fr: Les paramètres de la sauvegarde sont appliqués immédiatement ; les paramètres actuels sont d'abord sauvegardés.
+fr: Les paramètres de la sauvegarde sont appliqués immédiatement ; les paramètres actuels sont d’abord sauvegardés.
 uk: Відновити…
 fr: Restaurer…
 uk: Куди записати
@@ -3714,7 +3712,7 @@ fr: Où écrire Teka portable
 uk: Що взяти з собою
 fr: Quoi emporter
 uk: Без позначок — чиста «Тека» з типовими налаштуваннями. Автозапуск, фоновий режим і заміна Провідника стосуються цього ПК і не переносяться.
-fr: Sans rien coché — un Teka vierge aux paramètres par défaut. Le démarrage automatique, le mode arrière-plan et le remplacement de l'Explorateur concernent ce PC et ne sont pas repris.
+fr: Sans rien coché — un Teka vierge aux paramètres par défaut. Le démarrage automatique, le mode arrière-plan et le remplacement de l’Explorateur concernent ce PC et ne sont pas repris.
 uk: Буде створено «{}» — портативна «Тека»: налаштування поруч з програмою, на іншому ПК нічого встановлювати не треба.
 fr: « {} » sera créé — Teka portable : paramètres à côté du programme, rien à installer sur un autre PC.
 uk: Потрібно місця: {}
@@ -3732,15 +3730,15 @@ fr: Réinitialiser les paramètres
 uk: Усі налаштування, крім позначених нижче, стануть типовими.
 fr: Tous les paramètres sauf ceux cochés ci-dessous reviennent aux valeurs par défaut.
 uk: Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».
-fr: Les paramètres actuels sont d'abord sauvegardés — la réinitialisation peut être annulée dans « Restaurer ».
+fr: Les paramètres actuels sont d’abord sauvegardés — la réinitialisation peut être annulée dans « Restaurer ».
 uk: Лишити як є
 fr: Conserver tel quel
 uk: Окрему сторінку налаштувань можна скинути кнопкою «↺ Типові для сторінки» у вікні «Налаштування».
 fr: Une seule page de paramètres peut être réinitialisée avec le bouton « ↺ Valeurs par défaut de la page » dans la fenêtre Paramètres.
 uk: Скинути все до заводських?
-fr: Tout réinitialiser aux paramètres d'usine ?
+fr: Tout réinitialiser aux paramètres d’usine ?
 uk: Скинути решту налаштувань до заводських?
-fr: Réinitialiser les autres paramètres aux valeurs d'usine ?
+fr: Réinitialiser les autres paramètres aux valeurs d’usine ?
 uk: Скинути…
 fr: Réinitialiser…
 uk: Резервні копії налаштувань…
@@ -3752,7 +3750,7 @@ fr: Dossier des sauvegardes : {}
 uk: Налаштування відновлено з копії
 fr: Paramètres restaurés depuis la sauvegarde
 uk: Налаштування скинуто до заводських
-fr: Paramètres réinitialisés aux valeurs d'usine
+fr: Paramètres réinitialisés aux valeurs d’usine
 uk: Готово — налаштування застосовано без перезапуску.
 fr: Terminé — les paramètres sont appliqués sans redémarrage.
 uk: ВСІ ВЕЛИКІ
@@ -4127,9 +4125,9 @@ fr: De :
 uk: Сховати
 fr: Masquer
 uk: У черзі: {}
-fr: En file d'attente : {}
+fr: En file d’attente : {}
 uk: Хід лишиться на панелі інструментів; клік по ньому відкриє вікно
-fr: La progression reste dans la barre d'outils ; un clic dessus rouvre la fenêtre
+fr: La progression reste dans la barre d’outils ; un clic dessus rouvre la fenêtre
 uk: ще {} с
 fr: encore {} s
 uk: ще {} хв {} с
@@ -4137,15 +4135,15 @@ fr: encore {} min {} s
 uk: … і ще {}
 fr: … et {} de plus
 uk: В окремому вікні (графік швидкості, файли, черга)
-fr: Dans une fenêtre séparée (graphique de vitesse, fichiers, file d'attente)
+fr: Dans une fenêtre séparée (graphique de vitesse, fichiers, file d’attente)
 uk: Великі файли (від 256 МБ) копіювати без кешу Windows
 fr: Copier les gros fichiers (à partir de 256 Mo) sans le cache de Windows
 uk: Вікно можна сховати — тоді хід видно на панелі інструментів, а клік по ньому знову відкриває вікно.
-fr: La fenêtre peut être masquée : la progression s'affiche alors dans la barre d'outils, et un clic la rouvre.
+fr: La fenêtre peut être masquée : la progression s’affiche alors dans la barre d’outils, et un clic la rouvre.
 uk: Кілька файлів водночас пришвидшують копіювання багатьох дрібних файлів, особливо по мережі. На одному жорсткому диску (HDD) це сповільнює — там краще по одному.
 fr: Plusieurs fichiers à la fois accélèrent la copie de nombreux petits fichiers, surtout sur le réseau. Sur un seul disque dur (HDD), cela ralentit : mieux vaut un par un.
 uk: На панелі інструментів
-fr: Dans la barre d'outils
+fr: Dans la barre d’outils
 uk: По одному файлу
 fr: Un fichier à la fois
 uk: Скільки файлів копіювати водночас:
@@ -4168,24 +4166,24 @@ uk: — — середня
 fr: — — moyenne
 uk: {} с
 fr: {} s
-uk: Відкрити вікно копіювання
-fr: Ouvrir la fenêtre de copie
+uk: Відкрити вікно перебігу
+fr: Ouvrir la fenêtre de progression
 uk: Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування
 fr: Cliquez pour ouvrir la fenêtre ; clic droit pour mettre en pause ou annuler
 uk: чекає відповіді: файл уже існує
 fr: en attente de réponse : le fichier existe déjà
 uk: чекає відповіді: файл не вдалося скопіювати
-fr: en attente de réponse : un fichier n'a pas pu être copié
+fr: en attente de réponse : un fichier n’a pas pu être copié
 uk: Не все переміщено
-fr: Tout n'a pas été déplacé
+fr: Tout n’a pas été déplacé
 uk: Не все скопійовано
-fr: Tout n'a pas été copié
+fr: Tout n’a pas été copié
 uk: Пропущено файлів: {}
 fr: Fichiers ignorés : {}
 uk: Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».
-fr: Corrigez la cause (fermez le programme qui bloque le fichier, libérez de l'espace, reconnectez le lecteur) puis appuyez sur « Réessayer ».
+fr: Corrigez la cause (fermez le programme qui bloque le fichier, libérez de l’espace, reconnectez le lecteur) puis appuyez sur « Réessayer ».
 uk: Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.
-fr: Libérez de l'espace et appuyez sur « Vérifier à nouveau ». Les fichiers remplacés libèrent aussi un peu d'espace.
+fr: Libérez de l’espace et appuyez sur « Vérifier à nouveau ». Les fichiers remplacés libèrent aussi un peu d’espace.
 uk: Копіювати все одно
 fr: Copier quand même
 uk: Не вдалося перемістити
@@ -4215,7 +4213,7 @@ fr: Retirer de la pile
 uk: Розібрати стос
 fr: Défaire la pile
 uk: Стоси вкладок у два рівні: кинута на середину іншої вкладка складає з нею стос
-fr: Piles d'onglets à deux niveaux : déposez un onglet au milieu d'un autre pour les empiler
+fr: Piles d’onglets à deux niveaux : déposez un onglet au milieu d’un autre pour les empiler
 uk: Додати до стосу
 fr: Ajouter à la pile
 uk: Копіювати {what}{to}?
@@ -4231,13 +4229,13 @@ fr: Demander avant de déplacer
 uk: Питати перед копіюванням і переміщенням
 fr: Demander avant de copier et de déplacer
 uk: Закрити вкладку (Ctrl+W)
-fr: Fermer l'onglet (Ctrl+W)
+fr: Fermer l’onglet (Ctrl+W)
 uk: Кнопка «✕» на кожній вкладці (крім закріплених і єдиної)
-fr: Bouton « ✕ » sur chaque onglet (sauf les onglets épinglés et l'onglet unique)
+fr: Bouton « ✕ » sur chaque onglet (sauf les onglets épinglés et l’onglet unique)
 uk: Кнопка «+» одразу після останньої вкладки (інакше — біля краю панелі)
 fr: Bouton « + » juste après le dernier onglet (sinon au bord du panneau)
 uk: Розділи дерева
-fr: Sections de l'arborescence
+fr: Sections de l’arborescence
 uk: Розділ
 fr: Section
 uk: Розгорнуто на старті
@@ -4279,13 +4277,13 @@ fr: Lecteur réseau {}: connecté
 uk: Відключити мережеві диски
 fr: Déconnecter les lecteurs réseau
 uk: Комп'ютерів у мережі не знайдено. Введіть адресу самі, напр. \\\\192.168.0.10\\Фото
-fr: Aucun ordinateur trouvé sur le réseau. Saisissez l'adresse, p. ex. \\\\192.168.0.10\\Photos
+fr: Aucun ordinateur trouvé sur le réseau. Saisissez l’adresse, p. ex. \\\\192.168.0.10\\Photos
 uk: Вкажіть сервер і теку: \\\\сервер\\тека
 fr: Indiquez le serveur et le dossier : \\\\serveur\\dossier
 uk: \\\\сервер\\тека
 fr: \\\\serveur\\dossier
 uk: Вільних літер дисків немає.
-fr: Aucune lettre de lecteur n'est libre.
+fr: Aucune lettre de lecteur n’est libre.
 uk: Літера диска:
 fr: Lettre de lecteur :
 uk: Спільні теки сервера з поля; якщо поле порожнє — комп'ютери в мережі
@@ -4293,7 +4291,7 @@ fr: Dossiers partagés du serveur indiqué ; si le champ est vide, les ordinateu
 uk: Пошук у мережі…
 fr: Recherche sur le réseau…
 uk: Підключати під час входу у Windows
-fr: Reconnecter à l'ouverture de session Windows
+fr: Reconnecter à l’ouverture de session Windows
 uk: Увійти під іншим іменем
 fr: Se connecter avec un autre compte
 uk: Ім'я й пароль спитає Windows
@@ -4309,7 +4307,7 @@ fr: Cette lettre est déjà utilisée
 uk: на диску відкриті файли
 fr: des fichiers du lecteur sont ouverts
 uk: Мережевих дисків немає.
-fr: Il n'y a pas de lecteurs réseau.
+fr: Il n’y a pas de lecteurs réseau.
 uk: Закрийте файли або відключіть диск усе одно — незбережені зміни в них буде втрачено.
 fr: Fermez les fichiers ou déconnectez quand même le lecteur : les modifications non enregistrées seront perdues.
 uk:    Відключити все одно   
@@ -4515,21 +4513,21 @@ fr: Lancez Everything (voidtools) et Teka prendra les noms de fichiers dans son 
 uk: Everything не відповідає
 fr: Everything ne répond pas
 uk: Everything не має цієї теки в індексі або не запущено
-fr: Everything n'est pas lancé ou n'a pas ce dossier dans son index
+fr: Everything n’est pas lancé ou n’a pas ce dossier dans son index
 uk: Програма Everything
 fr: Le programme Everything
 uk: Брати назви з індексу Everything, коли ця програма запущена
-fr: Prendre les noms dans l'index d'Everything quand il est lancé
+fr: Prendre les noms dans l’index d’Everything quand il est lancé
 uk: Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама.
 fr: Everything est lancé : la recherche rapide prend les noms dans son index. Teka vérifie elle-même les autres conditions.
 uk: Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює.
-fr: Everything n'est pas lancé : la recherche fonctionne comme d'habitude. Teka ne lance et n'installe rien.
+fr: Everything n’est pas lancé : la recherche fonctionne comme d’habitude. Teka ne lance et n’installe rien.
 uk: Власний індекс «Теки»
 fr: Index propre à Teka
 uk: Сумісний вивід вікна (якщо вікно мерехтить чи блимає)
 fr: Affichage compatible de la fenêtre (si elle scintille)
 uk: Готовий кадр виводиться як у звичайних програмах Windows, в обхід налаштувань драйвера відеокарти (G-SYNC, вертикальна синхронізація, накладки). Діє після перезапуску «Теки».
-fr: L'image terminée s'affiche comme dans les programmes Windows ordinaires, sans passer par les réglages du pilote graphique (G-SYNC, synchronisation verticale, superpositions). Prend effet après le redémarrage de Teka.
+fr: L’image terminée s’affiche comme dans les programmes Windows ordinaires, sans passer par les réglages du pilote graphique (G-SYNC, synchronisation verticale, superpositions). Prend effet après le redémarrage de Teka.
 uk: Щоб зміна подіяла, натисніть «Застосувати» і перезапустіть «Теку».
 fr: Appuyez sur « Appliquer » et redémarrez Teka pour que la modification prenne effet.
 uk: Вивід вікна
@@ -4655,9 +4653,6 @@ fr: « ) » manquante après les arguments de « {w} »
 
 uk: «{w}» потребує аргументів: {n}
 fr: « {w} » nécessite des arguments : {n}
-
-uk: Неправильний regex: {}
-fr: Regex incorrecte : {}
 
 uk: Невідоме слово «{w}»
 fr: Mot inconnu « {w} »
@@ -4958,9 +4953,9 @@ fr: S’applique aux boutons, aux menus, à Ctrl+V et au glisser-déposer. L’e
 uk: Картинки з інтернету «Тека» не завантажує: сайт дізнався б, що ви відкрили цей файл.
 fr: Teka ne télécharge pas les images depuis Internet : le site saurait que vous avez ouvert ce fichier.
 uk: Картинки немає поруч із файлом.
-fr: L'image ne se trouve pas à côté du fichier.
+fr: L’image ne se trouve pas à côté du fichier.
 uk: У Windows немає переглядача для цього типу файлів.
-fr: Windows n'a pas d'aperçu pour ce type de fichier.
+fr: Windows n’a pas d’aperçu pour ce type de fichier.
 uk: Він з'являється разом із програмою, що відкриває такі файли, напр. Microsoft Office.
 fr: Il est installé avec un programme qui ouvre ces fichiers, p. ex. Microsoft Office.
 uk: Відкрити звичайною програмою
@@ -4970,17 +4965,17 @@ fr: Afficher les octets du fichier
 uk: «Тека»
 fr: Teka
 uk: переглядач іншої програми
-fr: aperçu d'un autre programme
+fr: aperçu d’un autre programme
 uk: окрема програма Windows
 fr: un programme Windows à part
 uk: Переглядач іншої програми показує документ точніше, але з'являється лише разом із нею (Microsoft Office, PowerToys). Немає його — показує «Тека», а чого не вміє, відкриває окрема програма.
-fr: L'aperçu d'un autre programme montre le document plus fidèlement, mais il n'existe qu'avec ce programme (Microsoft Office, PowerToys). Sans lui, Teka montre le document ; ce qu'elle ne sait pas montrer s'ouvre dans un programme à part.
+fr: L’aperçu d’un autre programme montre le document plus fidèlement, mais il n’existe qu’avec ce programme (Microsoft Office, PowerToys). Sans lui, Teka montre le document ; ce qu’elle ne sait pas montrer s’ouvre dans un programme à part.
 uk: Файл захищено паролем.
 fr: Le fichier est protégé par un mot de passe.
 uk: Файл завеликий для перегляду.
 fr: Le fichier est trop volumineux pour être affiché.
 uk: Файл пошкоджено — показати його не вдалося.
-fr: Le fichier est endommagé et n'a pas pu être affiché.
+fr: Le fichier est endommagé et n’a pas pu être affiché.
 uk: За шириною вікна (0)
 fr: Ajuster à la largeur (0)
 uk: Сторінка: клацніть і введіть номер (PgUp, PgDn, Home, End)
@@ -5004,9 +4999,9 @@ fr: Le dossier « {} » du serveur n’est pas ouvert : on ne sait pas s’il
 uk: Інші
 fr: Autres
 uk: Тека на сервері, яка відкриється одразу після підключення, напр. /home/ivan/photos. Порожнє поле — найвища тека сервера (/).
-fr: Le dossier du serveur qui s'ouvre juste après la connexion, p. ex. /home/ivan/photos. Un champ vide désigne le dossier racine du serveur (/).
+fr: Le dossier du serveur qui s’ouvre juste après la connexion, p. ex. /home/ivan/photos. Un champ vide désigne le dossier racine du serveur (/).
 uk: Пароль зберігає сама Windows для вашого облікового запису, у файлах «Теки» його немає. Без позначки «Тека» спитає його знову після перезапуску.
-fr: Windows conserve lui-même le mot de passe pour votre compte ; il n'est pas dans les fichiers de Teka. Sans la coche, Teka le redemandera après un redémarrage.
+fr: Windows conserve lui-même le mot de passe pour votre compte ; il n’est pas dans les fichiers de Teka. Sans la coche, Teka le redemandera après un redémarrage.
 uk: Прибрати вибрані
 fr: Retirer la sélection
 uk: Позначте теки у списку
@@ -5014,23 +5009,23 @@ fr: Cochez les dossiers de la liste
 uk: Забути формати вибраних тек (Delete). Самі теки й файли лишаються.
 fr: Oublier les formats des dossiers sélectionnés (Suppr). Les dossiers et les fichiers restent.
 uk: Кожен клік додає файл до вибраних або прибирає з них, ніби затиснуто Ctrl. Зняти все — клік по порожньому місцю списку.
-fr: Chaque clic ajoute un fichier à la sélection ou l'en retire, comme si Ctrl était enfoncé. Pour tout désélectionner, cliquez sur un endroit vide de la liste.
+fr: Chaque clic ajoute un fichier à la sélection ou l’en retire, comme si Ctrl était enfoncé. Pour tout désélectionner, cliquez sur un endroit vide de la liste.
 uk: Кілька вкладок складаються в одну: у смузі стос займає місце однієї вкладки, а коли його відкрито, його вкладки видно в другому рядку.
-fr: Plusieurs onglets sont réunis en un seul : dans la barre, une pile occupe la place d'un onglet et, quand elle est ouverte, ses onglets sont visibles sur une deuxième ligne.
+fr: Plusieurs onglets sont réunis en un seul : dans la barre, une pile occupe la place d’un onglet et, quand elle est ouverte, ses onglets sont visibles sur une deuxième ligne.
 uk: Дані йдуть з диска на диск повз оперативну пам'ять, тож інші програми не гальмують. Вимкніть, якщо великі файли копіюються повільніше, ніж у Провіднику.
-fr: Les données vont d'un disque à l'autre sans passer par la mémoire, les autres programmes ne ralentissent donc pas. Désactivez si les gros fichiers se copient plus lentement que dans l'Explorateur.
+fr: Les données vont d’un disque à l’autre sans passer par la mémoire, les autres programmes ne ralentissent donc pas. Désactivez si les gros fichiers se copient plus lentement que dans l’Explorateur.
 uk: Шаблон: * — будь-який текст, ? — один знак, напр. *.jpeg → *.jpg.\nЗнайти й замінити: міняє шматок назви, решта лишається.\nРегулярний вираз — для складних правил; \\1 — те, що знайдено в перших дужках.
 fr: Modèle : * désigne un texte quelconque, ? un seul caractère, p. ex. *.jpeg → *.jpg.\nRechercher et remplacer : change une partie du nom, le reste demeure.\nExpression régulière : pour les règles difficiles ; \\1 est ce qui a été trouvé dans la première parenthèse.
 uk: Регістр і номер дістають і файли, назва яких не підходить під правило вгорі.
-fr: La casse et le numéro s'appliquent aussi aux fichiers dont le nom ne correspond pas à la règle ci-dessus.
+fr: La casse et le numéro s’appliquent aussi aux fichiers dont le nom ne correspond pas à la règle ci-dessus.
 uk: Якщо за правилом кілька файлів мали б однакову назву, до неї додається номер. Без позначки такі файли не перейменовуються.
 fr: Si la règle donnait le même nom à plusieurs fichiers, un numéro y est ajouté. Sans la coche, ces fichiers ne sont pas renommés.
 uk: Під час нумерації «фото.jpg» і «фото.raw» дістають той самий номер.
 fr: Lors de la numérotation, « photo.jpg » et « photo.raw » reçoivent le même numéro.
 uk: Адреса спільної теки в мережі: \\\\ім'я-комп'ютера\\тека, напр. \\\\server\\photos. Кнопка «Огляд…» шукає комп'ютери й теки сама.
-fr: L'adresse d'un dossier partagé du réseau : \\\nom-de-l'ordinateur\\dossier, p. ex. \\\\server\\photos. « Parcourir… » recherche lui-même les ordinateurs et les dossiers.
+fr: L’adresse d’un dossier partagé du réseau : \\\nom-de-l’ordinateur\\dossier, p. ex. \\\\server\\photos. « Parcourir… » recherche lui-même les ordinateurs et les dossiers.
 uk: Відео: кадр на мініатюрі й у панелі перегляду
-fr: Vidéos : une image sur la miniature et dans le volet d'aperçu
+fr: Vidéos : une image sur la miniature et dans le volet d’aperçu
 uk: Рідкісні зображення: GIMP (XCF), OpenEXR, JPEG 2000 та інші
 fr: Images rares : GIMP (XCF), OpenEXR, JPEG 2000 et autres
 uk: Векторні рисунки: Illustrator (AI), CorelDRAW (CDR)
@@ -5038,7 +5033,7 @@ fr: Dessins vectoriels : Illustrator (AI), CorelDRAW (CDR)
 uk: Більше мініатюр
 fr: Plus de miniatures
 uk: Для цих файлів «Теці» потрібна безкоштовна програма. Якщо вона є на комп'ютері, досить поставити позначку.
-fr: Pour ces fichiers, Teka a besoin d'un programme gratuit. S'il est sur l'ordinateur, il suffit de cocher la case.
+fr: Pour ces fichiers, Teka a besoin d’un programme gratuit. S’il est sur l’ordinateur, il suffit de cocher la case.
 uk: пошук програми…
 fr: recherche du programme…
 uk: Програми {} на цьому комп'ютері не знайдено.
@@ -5052,13 +5047,13 @@ fr: Vos propres règles
 uk: Інша програма й інші типи файлів
 fr: Autre programme et autres types de fichiers
 uk: Підходить будь-яка програма, що вміє зробити з файлу PNG. У «Аргументах» {in} — файл, {out} — PNG, який має з'явитися, {size} — потрібний розмір. Програма запускається без вікна, найдовше 30 с.
-fr: Tout programme capable de produire un PNG à partir d'un fichier convient. Dans « Arguments », {in} est le fichier, {out} le PNG qui doit apparaître, {size} la taille voulue. Le programme s'exécute sans fenêtre, 30 s au plus.
+fr: Tout programme capable de produire un PNG à partir d’un fichier convient. Dans « Arguments », {in} est le fichier, {out} le PNG qui doit apparaître, {size} la taille voulue. Le programme s’exécute sans fenêtre, 30 s au plus.
 uk: Додатково
 fr: Avancé
 uk: Не змінювати розмір вікна
 fr: Conserver la taille de la fenêtre
 uk: Вікно лишається таким, яким ви його зробили, а фото вписується в нього. Без позначки вікно щоразу набуває розміру фото.
-fr: La fenêtre reste telle que vous l'avez réglée et la photo s'y adapte. Sans la coche, la fenêtre prend la taille de chaque photo.
+fr: La fenêtre reste telle que vous l’avez réglée et la photo s’y adapte. Sans la coche, la fenêtre prend la taille de chaque photo.
 uk: Вибрати теку
 fr: Choisir un dossier
 uk: Вибрати програму
@@ -5088,7 +5083,7 @@ fr: Cochez des lignes de la liste
 uk: Окремі теки
 fr: Dossiers à part
 uk: Тека для індексу
-fr: Dossier pour l'index
+fr: Dossier pour l’index
 uk: PowerShell у поточній теці
 fr: PowerShell dans le dossier actuel
 uk: Клацніть збережену тему
@@ -5110,8 +5105,8 @@ fr: ⏸ Pause
 uk: ▶ Продовжити
 fr: ▶ Reprendre
 
-uk: ⛶ Відкрити вікно копіювання
-fr: ⛶ Ouvrir la fenêtre de copie
+uk: ⛶ Відкрити вікно перебігу
+fr: ⛶ Ouvrir la fenêtre de progression
 
 uk: ✕ Скасувати
 fr: ✕ Annuler
@@ -5214,3 +5209,429 @@ fr: Nom du fichier :
 
 uk: У буфері обміну немає файлів
 fr: Le presse-papiers ne contient aucun fichier
+
+uk: Стерти вільне місце можна лише на диску цього комп'ютера
+fr: L’espace libre ne peut être effacé que sur un lecteur de cet ordinateur
+
+uk: Стерти можна лише те, що лежить на диску: не в архіві, не на сервері й не в Кошику
+fr: Seul ce qui se trouve sur un lecteur peut être effacé : ni dans une archive, ni sur un serveur, ni dans la Corbeille
+
+uk: це місце належить Windows або програмам
+fr: cet emplacement appartient à Windows ou aux programmes
+
+uk: Стерти без відновлення…
+fr: Effacer définitivement…
+
+uk: Стерти без відновлення
+fr: Effacer définitivement
+
+uk: Стирання без відновлення
+fr: Effacement définitif
+
+uk: Стирання без відновлення: {}
+fr: Effacement définitif : {}
+
+uk: Стерти вільне місце…
+fr: Effacer l’espace libre…
+
+uk: Стирання вільного місця
+fr: Effacement de l’espace libre
+
+uk: Стирання вільного місця: {}
+fr: Effacement de l’espace libre : {}
+
+uk: Стирання
+fr: Effacement
+
+uk: Чекаю на файли від іншої програми…
+fr: En attente des fichiers de l’autre programme…
+
+uk: інша програма
+fr: autre programme
+
+uk: Диск:
+fr: Lecteur :
+
+uk: 1 раз
+fr: 1 fois
+
+uk: 3 рази
+fr: 3 fois
+
+uk: «Тека» стирає лише те, що лежить тут. Копії в хмарі, резервних копіях, історії файлів Windows і на інших дисках лишаться. Назви стертих файлів вона витісняє з журналів диска, це триває кілька секунд; на повільному диску частина назв може ще якийсь час лишатися.
+fr: Teka n’efface que ce qui se trouve ici. Les copies dans le cloud, les sauvegardes, l’Historique des fichiers de Windows et sur d’autres lecteurs restent. Il chasse aussi les noms des fichiers effacés des journaux du lecteur, ce qui prend quelques secondes ; sur un lecteur lent, certains peuvent rester un moment.
+
+uk: Вміст буде перезаписано випадковими даними, а файли видалено повз Кошик. Скасувати це не можна, і в Кошику їх не буде.
+fr: Le contenu sera remplacé par des données aléatoires, puis les fichiers seront supprimés. C’est irréversible, et ils ne seront pas dans la Corbeille.
+
+uk: Диск {} · вільно {}
+fr: Lecteur {} · {} libres
+
+uk: Для сучасних дисків досить одного разу. Три рази тривають утричі довше й мають сенс лише для дуже старих дисків або якщо так вимагають правила вашої організації.
+fr: Une seule fois suffit pour les disques modernes. Trois fois prend trois fois plus de temps et n’a de sens que pour de très vieux disques ou si les règles de votre organisation l’exigent.
+
+uk: Зупинено: решту файлів не чіпали
+fr: Arrêté : les autres fichiers n’ont pas été touchés
+
+uk: Перезаписати:
+fr: Écraser :
+
+uk: Почати
+fr: Démarrer
+
+uk: Рахую файли…
+fr: Comptage des fichiers…
+
+uk: Розумію, що відновити файли буде неможливо
+fr: Je comprends que les fichiers seront irrécupérables
+
+uk: Стерти
+fr: Effacer
+
+uk: Стерти {}?
+fr: Effacer {} ?
+
+uk: Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли вже не повернути програмами для відновлення. Ваші файли на диску не зміняться.
+fr: Tout l’espace libre sera rempli de données aléatoires puis libéré aussitôt. Ensuite, les logiciels de récupération ne pourront plus restaurer les fichiers supprimés auparavant. Vos fichiers sur le lecteur ne changent pas.
+
+uk: Файлів, які лишаться недоторканими: {}. Вони мають інші назви (жорсткі посилання) або їхній вміст лише в хмарі.
+fr: Fichiers qui ne seront pas touchés : {}. Ils ont d’autres noms (liens physiques) ou leur contenu n’est que dans le cloud.
+
+uk: Файлів: {}, разом {}
+fr: Fichiers : {}, {} au total
+
+uk: Це може тривати годинами. Наприкінці на диску кілька секунд не буде вільного місця, тож не зберігайте в цей час нічого важливого.
+fr: Cela peut prendre des heures. À la fin, le lecteur n’a plus d’espace libre pendant quelques secondes : n’enregistrez rien d’important à ce moment-là.
+
+uk: вміст файлу лише в хмарі, стирати на диску нічого
+fr: le contenu du fichier n’est que dans le cloud, il n’y a rien à effacer sur le lecteur
+
+uk: вільне місце
+fr: espace libre
+
+uk: файл має інші назви (жорсткі посилання), і вони теж утратили б вміст
+fr: le fichier a d’autres noms (liens physiques), et eux aussi perdraient leur contenu
+
+uk: Інша програма не віддала файл (код {})
+fr: L’autre programme n’a pas fourni le fichier (code {})
+
+uk: Програма не віддала файлів
+fr: Le programme n’a fourni aucun fichier
+
+uk: На SSD це зазвичай зайве й зношує диск: місце видалених файлів він очищає сам.
+fr: Sur un SSD, c’est généralement inutile et cela l’use : il vide lui-même la place des fichiers supprimés.
+
+uk: Це SSD: місце видалених файлів він очищає сам, тож відновити їх і так дуже важко. Перезапис додає небагато, а найкраще захищає шифрування всього диска (BitLocker).
+fr: C’est un SSD : il vide lui-même la place des fichiers supprimés, il est donc déjà très difficile de les récupérer. L’écrasement ajoute peu ; le chiffrement de tout le disque (BitLocker) protège le mieux.
+
+uk: Схоже, це флешка або карта пам'яті. Програми для відновлення нічого не знайдуть, але рештки даних можуть лишитися в самій мікросхемі: дістати їх можна лише в лабораторії.
+fr: Cela ressemble à une clé USB ou à une carte mémoire. Les logiciels de récupération ne trouveront rien, mais des restes de données peuvent subsister dans la puce : seul un laboratoire peut les extraire.
+
+uk: Потрібен дозвіл адміністратора (запит Windows було відхилено).
+fr: Des droits d’administrateur sont nécessaires (la demande de Windows a été refusée).
+
+uk: старі місця стиснених файлів
+fr: anciens emplacements des fichiers compressés
+
+uk: назви в журналі диска
+fr: noms dans le journal du lecteur
+
+uk: Файли стерто, але старий вміст стиснених міг лишитися на диску ({}). Зітріть ще й вільне місце.
+fr: Les fichiers sont effacés, mais l’ancien contenu des fichiers compressés peut être encore sur le lecteur ({}). Effacez aussi l’espace libre.
+
+uk: код {}
+fr: code {}
+
+uk: Стерти й старі місця стиснених файлів: {}
+fr: Effacer aussi les anciens emplacements des fichiers compressés : {}
+
+uk: Новий вміст файлу, стисненого Windows, записується в інше місце диска, а старий лишається там, де був. Щоб перезаписати й те місце, потрібні права адміністратора: Windows про них запитає.
+fr: Le nouveau contenu d’un fichier compressé par Windows va à un autre endroit du lecteur, et l’ancien reste où il était. Pour écraser aussi cet endroit, il faut des droits d’administrateur : Windows les demandera.
+
+uk: Архів пошкоджено
+fr: L’archive est endommagée
+
+uk: Не вдалося записати розпаковані файли
+fr: Impossible d’écrire les fichiers extraits
+
+uk: Планувальник завдань Windows відмовив (код {})
+fr: Le Planificateur de tâches de Windows a refusé (code {})
+
+uk: Інша програма зайнята й не відповідає
+fr: Un autre programme est occupé et ne répond pas
+
+uk: Інша програма несподівано завершилася
+fr: Un autre programme s’est arrêté de façon inattendue
+
+uk: Внутрішня помилка програми
+fr: Erreur interne du programme
+
+uk: Відкрито забагато файлів
+fr: Trop de fichiers sont ouverts
+
+uk: Диск або тека пошкоджені: перевірте диск засобами Windows
+fr: Le lecteur ou le dossier est endommagé : vérifiez le lecteur avec les outils de Windows
+
+uk: Диск не знайдено
+fr: Lecteur introuvable
+
+uk: Захист Windows заблокував файл: у ньому може бути вірус
+fr: La sécurité Windows a bloqué le fichier : il contient peut-être un virus
+
+uk: Не вистачає пам'яті
+fr: Mémoire insuffisante
+
+uk: Немає програми, яка відкриває такі файли
+fr: Aucun programme n’ouvre ce type de fichiers
+
+uk: Неправильний пароль
+fr: Mot de passe incorrect
+
+uk: Неправильні дані
+fr: Données incorrectes
+
+uk: Помилка Windows {}
+fr: Erreur Windows {}
+
+uk: Помилка читання чи запису
+fr: Erreur de lecture ou d’écriture
+
+uk: Посилання пошкоджене
+fr: Le lien est endommagé
+
+uk: Потрібної частини Windows немає на цьому комп'ютері
+fr: Le composant Windows nécessaire manque sur cet ordinateur
+
+uk: Потрібні права адміністратора
+fr: Des droits d’administrateur sont nécessaires
+
+uk: Пристрій відключено
+fr: Le périphérique a été déconnecté
+
+uk: Сервер і «Тека» не мають спільного способу шифрування
+fr: Le serveur et Teka n’ont pas de chiffrement en commun
+
+uk: Файл завеликий для цього диска
+fr: Le fichier est trop volumineux pour ce lecteur
+
+uk: Файл зайнятий або саме видаляється
+fr: Le fichier est occupé ou en cours de suppression
+
+uk: Файл зашифровано Windows, відкрити його не вдалося
+fr: Le fichier est chiffré par Windows et n’a pas pu être ouvert
+
+uk: Файл обірвано на середині
+fr: Le fichier s’arrête au milieu
+
+uk: Хмарне сховище не віддало файл
+fr: Le stockage cloud n’a pas fourni le fichier
+
+uk: Це не тека
+fr: Ce n’est pas un dossier
+
+uk: Цей вид архіву не підтримується
+fr: Ce type d’archive n’est pas pris en charge
+
+uk: Цей диск, сервер або файл такого не підтримує
+fr: Ce lecteur, ce serveur ou ce fichier ne le permet pas
+
+uk: Ця програма не працює на вашій версії Windows
+fr: Ce programme ne fonctionne pas sur votre version de Windows
+
+uk: Час очікування вичерпано
+fr: Le délai d’attente est dépassé
+
+uk: немає властивості «{}»
+fr: la propriété « {} » n’existe pas
+
+uk: немає змінної «{}»
+fr: la variable « {} » n’existe pas
+
+uk: немає функції «{}» для таких аргументів
+fr: la fonction « {} » n’existe pas pour ces arguments
+
+uk: неправильний тип значення
+fr: type de valeur incorrect
+
+uk: помилка в обчисленні
+fr: erreur de calcul
+
+uk: помилка в рядку {}, символ {}
+fr: erreur à la ligne {}, caractère {}
+
+uk: помилка в сценарії
+fr: erreur dans le script
+
+uk: помилка з'єднання {}
+fr: erreur de connexion {}
+
+uk: рядок {}, символ {}: {}
+fr: ligne {}, caractère {} : {}
+
+uk: рядок {}: {}
+fr: ligne {} : {}
+
+uk: сервер відповів помилкою {}
+fr: le serveur a répondu par l’erreur {}
+
+uk: синтаксична помилка
+fr: erreur de syntaxe
+
+uk: сценарій працює надто довго або займає забагато пам'яті
+fr: le script dure trop longtemps ou utilise trop de mémoire
+
+uk: такого елемента немає
+fr: cet élément n’existe pas
+
+uk: сервер відповів: «{}»
+fr: le serveur a répondu : « {} »
+
+uk: {}: вхід скасовано ({})
+fr: {} : connexion annulée ({})
+
+uk: Не вдалося створити з'єднання тек (junction)
+fr: Impossible de créer la jonction de dossiers (junction)
+
+uk: Назва діаграми
+fr: Titre du graphique
+
+uk: Показано не все
+fr: Tout n’est pas affiché
+
+uk: • Діаграми нових видів (карта, водоспад, дерево) позначено рамкою.
+fr: • Les graphiques de types récents (carte, cascade, compartimentage) sont remplacés par un cadre.
+
+uk: • Об'ємні діаграми намальовано плоскими.
+fr: • Les graphiques 3D sont dessinés à plat.
+
+uk: • Деякі правила умовного форматування «Тека» не розуміє: їхніх кольорів тут немає.
+fr: • Teka ne comprend pas certaines règles de mise en forme conditionnelle : leurs couleurs manquent ici.
+
+uk: • Кнопок, зрізів та інших елементів керування не показано.
+fr: • Les boutons, segments et autres contrôles ne sont pas affichés.
+
+uk: • Фігур, стрілок і ліній не показано.
+fr: • Les formes, flèches et lignes ne sont pas affichées.
+
+uk: • Діаграми та схеми позначено рамкою.
+fr: • Les graphiques et schémas sont remplacés par un cadre.
+
+uk: • Верхніх і нижніх колонтитулів не показано.
+fr: • Les en-têtes et pieds de page ne sont pas affichés.
+
+uk: Windows не дала зашифрувати чи розшифрувати копію
+fr: Windows n’a pas pu chiffrer ou déchiffrer la sauvegarde
+
+uk: Неправильний пароль, або файл копії змінено чи пошкоджено
+fr: Le mot de passe est incorrect, ou le fichier de sauvegarde a été modifié ou endommagé
+
+uk: Цю копію зроблено новішою версією «Теки»
+fr: Cette sauvegarde a été faite par une version plus récente de Teka
+
+uk: Збережений пароль копій на цьому ПК не читається. Задайте його знову: Налаштування → Система → Скидання й резервна копія.
+fr: Le mot de passe enregistré des sauvegardes est illisible sur ce PC. Définissez-le à nouveau : Paramètres → Système → Réinitialisation et sauvegarde.
+
+uk: Пароль ще раз
+fr: Répétez le mot de passe
+
+uk: Паролі різні.
+fr: Les mots de passe sont différents.
+
+uk: Закороткий пароль можна підібрати. Краще кілька слів.
+fr: Un mot de passe court peut être deviné. Plusieurs mots valent mieux.
+
+uk: Запишіть пароль: без нього копію не відновити, і скинути його не можна.
+fr: Notez le mot de passe : sans lui, la sauvegarde ne peut pas être restaurée, et il ne peut pas être réinitialisé.
+
+uk: Зашифрувати паролем
+fr: Chiffrer avec un mot de passe
+
+uk: Копію не прочитає ніхто, хто не знає пароля: ні в хмарній теці, ні на загубленій флешці. Назву файлу, опис і перелік розділів видно й без пароля.\nСам teka.json, з яким «Тека» працює на цьому ПК, не шифрується.
+fr: Sans le mot de passe, personne ne peut lire la sauvegarde : ni dans un dossier cloud, ni sur une clé USB perdue. Le nom du fichier, la description et la liste des sections restent visibles.\nLe fichier teka.json que Teka utilise sur ce PC n’est pas chiffré.
+
+uk: Паролем, який задано в налаштуваннях для автоматичних копій.
+fr: Avec le mot de passe défini dans les paramètres pour les sauvegardes automatiques.
+
+uk: Пароля немає
+fr: Il n’y a pas de mot de passe
+
+uk: Пароль (порожньо — з налаштувань)
+fr: Mot de passe (vide : des paramètres)
+
+uk: Пароль копії
+fr: Mot de passe de la sauvegarde
+
+uk: Шифрування копій
+fr: Chiffrement des sauvegardes
+
+uk: Пароль дістають автоматичні копії, кнопка «Зберегти резервну копію» вище й копія, яку «Тека» робить перед відновленням чи скиданням. На цьому ПК він зберігається зашифрованим засобами Windows, тож вводити його щоразу не треба; на іншому ПК, після перевстановлення Windows або в разі втрати пароля прочитати його звідси не вдасться.
+fr: Le mot de passe sert aux sauvegardes automatiques, au bouton « Enregistrer une sauvegarde » ci-dessus et à la sauvegarde que Teka fait avant une restauration ou une réinitialisation. Sur ce PC, Windows le conserve chiffré, inutile donc de le saisir à chaque fois ; sur un autre PC, après une réinstallation de Windows ou en cas d’oubli, il ne peut pas être lu ici.
+
+uk: Увімкнено: нові копії зашифровано вашим паролем.
+fr: Activé : les nouvelles sauvegardes sont chiffrées avec votre mot de passe.
+
+uk: Вимкнено: копії може прочитати кожен, хто має доступ до їхньої теки.
+fr: Désactivé : toute personne ayant accès à leur dossier peut lire les sauvegardes.
+
+uk: Шифрувати цим паролем
+fr: Chiffrer avec ce mot de passe
+
+uk: Змінити пароль…
+fr: Changer le mot de passe…
+
+uk: Задати пароль…
+fr: Définir un mot de passe…
+
+uk: Вимкнути шифрування
+fr: Désactiver le chiffrement
+
+uk: Пароль задано.
+fr: Le mot de passe est défini.
+
+uk: Пароль
+fr: Mot de passe
+
+uk: Показати
+fr: Afficher
+
+uk: Для всіх користувачів виберіть теку в Program Files: там програму не змінить ніхто без прав адміністратора.
+fr: Pour tous les utilisateurs, choisissez un dossier dans Program Files : personne ne peut y modifier le programme sans droits d’administrateur.
+
+uk: Не вдалося встановити «Теку» для всіх користувачів.
+fr: Impossible d’installer Teka pour tous les utilisateurs.
+
+uk: Для всіх користувачів цього комп'ютера
+fr: Pour tous les utilisateurs de cet ordinateur
+
+uk: Ярлики й запис у «Встановлених програмах» будуть спільні, а налаштування — у кожного свої. Мова, фоновий режим і автозапуск, вибрані тут, стосуються лише вас: інші виберуть своє.\nОновити чи видалити таку «Теку» можна лише з дозволом адміністратора.
+fr: Les raccourcis et l’entrée dans « Applications installées » sont communs, mais chacun a ses propres paramètres. La langue, le mode arrière-plan et le démarrage automatique choisis ici ne concernent que vous : les autres choisiront les leurs.\nUne telle installation de Teka ne peut être mise à jour ou désinstallée qu’avec l’autorisation d’un administrateur.
+
+uk: Видалити «Теку» для всіх користувачів цього комп'ютера?\nНалаштування інших користувачів лишаться.
+fr: Désinstaller Teka pour tous les utilisateurs de cet ordinateur ?\nLes paramètres des autres utilisateurs sont conservés.
+
+uk: Не вдалося перевірити зашифровану копію — стару лишено як є.
+fr: Impossible de vérifier la sauvegarde chiffrée : l’ancienne est laissée telle quelle.
+
+uk: Зашифровано копій: {n}
+fr: Sauvegardes chiffrées : {n}
+
+uk: У теці ще є копії без пароля, їх прочитає кожен: {}
+fr: Le dossier contient encore des sauvegardes sans mot de passe, lisibles par tous : {}
+
+uk: Зашифрувати і їх
+fr: Les chiffrer aussi
+
+uk: Тим самим паролем. Відкритий вміст буде перезаписано.\nЯкщо тека копій у хмарі, попередні версії файлів могли лишитися там: видаліть їх на сайті сховища.
+fr: Avec le même mot de passe. Le contenu en clair est écrasé.\nSi le dossier des sauvegardes est dans le cloud, d’anciennes versions des fichiers peuvent y rester : supprimez-les sur le site du stockage.
+
+uk: Ця копія без пароля: її міг змінити кожен, хто має доступ до теки копій. Відновлюйте, лише якщо зробили її самі.
+fr: Cette sauvegarde n’a pas de mot de passe : toute personne ayant accès au dossier a pu la modifier. Ne la restaurez que si vous l’avez faite vous-même.
+
+uk: Налаштування на флешці не шифруються, хоч для копій і задано пароль.
+fr: Les paramètres sur la clé ne sont pas chiffrés, même si un mot de passe est défini pour les sauvegardes.
+
+uk: Меню Windows у кольорах теми
+fr: Menus Windows aux couleurs du thème
+
+uk: Меню правої кнопки у списку файлів і меню значка біля годинника малює сама Windows — сірими або світлими. З цією галочкою вони мають ті самі кольори, що й меню «Теки». У власній темі їхнє тло — «Тло діалогів і меню».
+fr: Le menu du clic droit dans la liste des fichiers et le menu de l’icône près de l’horloge sont dessinés par Windows lui-même, en gris ou en blanc. Avec cette case cochée, ils ont les mêmes couleurs que les menus de Teka. Dans un thème personnalisé, leur fond est « Fond des dialogues et menus ».

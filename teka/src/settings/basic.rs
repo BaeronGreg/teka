@@ -160,6 +160,97 @@ impl SettingsWin {
             ui.add_space(4.0);
             say(ui, &crate::tr!("Тека копій: {}", backup_dir().display()));
         }
+        head(ui, crate::i18n::t("Шифрування копій"));
+        note(ui, crate::i18n::t("Пароль дістають автоматичні копії, кнопка «Зберегти резервну копію» вище й копія, яку «Тека» робить перед відновленням чи скиданням. На цьому ПК він зберігається зашифрованим засобами Windows, тож вводити його щоразу не треба; на іншому ПК, після перевстановлення Windows або в разі втрати пароля прочитати його звідси не вдасться."));
+        if self.lock_on {
+            say(ui, crate::i18n::t("Увімкнено: нові копії зашифровано вашим паролем."));
+        } else {
+            say(ui, crate::i18n::t("Вимкнено: копії може прочитати кожен, хто має доступ до їхньої теки."));
+        }
+        let mut done = None;
+        if let Some(f) = &mut self.lock {
+            f.ui(ui);
+            ui.horizontal(|ui| {
+                if ui.add_enabled(f.pass().is_some(), crate::app::main_button(crate::i18n::t("Шифрувати цим паролем"))).clicked() {
+                    done = Some(f.pass().map(str::to_owned));
+                }
+                if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                    done = Some(None);
+                }
+            });
+        } else {
+            let mut open = false;
+            ui.horizontal(|ui| {
+                open = ui.button(if self.lock_on { crate::i18n::t("Змінити пароль…") } else { crate::i18n::t("Задати пароль…") }).clicked();
+                if self.lock_on && ui.button(crate::i18n::t("Вимкнути шифрування")).clicked() {
+                    self.lock_msg = crate::seal::keep(None).err().map(|e| (e, false));
+                    self.lock_on = crate::seal::is_on();
+                }
+            });
+            if open {
+                self.lock = Some(Default::default());
+                self.lock_msg = None;
+            }
+        }
+        if let Some(pass) = done {
+            self.lock = None;
+            if let Some(p) = pass {
+                self.lock_msg = Some(match crate::seal::keep(Some(&p)) {
+                    Ok(()) => (crate::i18n::t("Пароль задано.").into(), true),
+                    Err(e) => (e, false),
+                });
+                self.lock_on = crate::seal::is_on();
+                self.lock_open = crate::backups::open_ones(&backup_dir());
+            }
+        }
+        // what lies open beside them makes the new backups with a password useless
+        if let Some(job) = &self.lock_job {
+            let ready = job.lock().unwrap().take();
+            if let Some((n, error)) = ready {
+                self.lock_job = None;
+                self.lock_open = crate::backups::open_ones(&backup_dir());
+                self.lock_msg = Some(match error {
+                    None => (crate::tr!("Зашифровано копій: {n}", n), true),
+                    Some(e) => (e, false),
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(crate::i18n::t("Шифрування копій"));
+                });
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+            }
+        } else if self.lock_on && !self.lock_open.is_empty() {
+            ui.label(egui::RichText::new(crate::tr!("У теці ще є копії без пароля, їх прочитає кожен: {}", self.lock_open.len())).color(crate::theme::pal().error));
+            if ui.button(crate::i18n::t("Зашифрувати і їх")).on_hover_text(crate::i18n::t("Тим самим паролем. Відкритий вміст буде перезаписано.\nЯкщо тека копій у хмарі, попередні версії файлів могли лишитися там: видаліть їх на сайті сховища.")).clicked() {
+                let job = std::sync::Arc::new(std::sync::Mutex::new(None));
+                let (j, files, ctx) = (job.clone(), self.lock_open.clone(), ui.ctx().clone());
+                std::thread::spawn(move || {
+                    let mut n = 0;
+                    let mut error = None;
+                    match crate::seal::kept() {
+                        Ok(Some(p)) => {
+                            for f in files {
+                                match crate::backups::lock_file(&f, &p) {
+                                    Ok(()) => n += 1,
+                                    Err(e) => error = Some(e),
+                                }
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(e) => error = Some(e),
+                    }
+                    *j.lock().unwrap() = Some((n, error));
+                    ctx.request_repaint();
+                });
+                self.lock_msg = None;
+                self.lock_job = Some(job);
+            }
+        }
+        if let Some((m, ok)) = &self.lock_msg {
+            let pl = crate::theme::pal();
+            ui.label(egui::RichText::new(m).color(if *ok { pl.dim } else { pl.error }));
+        }
         out
     }
 }

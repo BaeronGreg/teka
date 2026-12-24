@@ -70,8 +70,14 @@ pub fn open(bytes: &[u8]) -> Result<Deck, Fault> {
     open_vec(bytes.to_vec())
 }
 
+/// Whether the bytes are whole XML.
+pub fn dom_check(b: &[u8]) -> Option<()> {
+    Node::parse(b).map(|_| ())
+}
+
 /// The same without a copy.
 pub fn open_vec(bytes: Vec<u8>) -> Result<Deck, Fault> {
+    let bytes = if bytes.starts_with(&crate::office::old::SIGN) { crate::office::old::convert(&bytes)? } else { bytes };
     let mut deck = {
         let mut p = Package::open(&bytes)?;
         let main = p.main_part("ppt/presentation.xml");
@@ -108,6 +114,31 @@ pub fn open_vec(bytes: Vec<u8>) -> Result<Deck, Fault> {
     }
     Ok(deck)
 }
+
+/// Charts, pictures and shapes that lie on a sheet of Excel: the same drawings as on a slide, each drawn by itself.
+pub struct Pieces {
+    deck: Deck,
+    theme: String,
+}
+
+/// Points around a piece, for thick lines and shadows.
+pub const MARGIN: f64 = 6.0;
+
+impl Pieces {
+    pub fn new(bytes: Vec<u8>, theme: &str) -> Pieces {
+        let pres = Arc::new(Part { root: Node::default(), rels: HashMap::new() });
+        let deck = Deck { bytes, pres, size: (EMU_INCH, EMU_INCH), slides: Vec::new(), first: 1, table_styles: None, parts: Mutex::default(), themes: Mutex::default(), images: Mutex::default() };
+        Pieces { deck, theme: theme.to_owned() }
+    }
+
+    /// The object number `index` of a part with drawings, `size` points big, as RGBA with multiplied colours. `width` — of the
+    /// whole picture with its margins, in pixels. `paper` — white behind it: the letters of a chart are black.
+    pub fn draw(&self, part: &str, index: usize, size: (f64, f64), margin: f64, width: u32, paper: bool) -> Option<(u32, u32, Vec<u8>)> {
+        slide::piece(&self.deck, part, &self.theme, index, (size, margin), width, paper)
+    }
+}
+
+const EMU_INCH: f64 = 914_400.0;
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())

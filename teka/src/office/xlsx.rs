@@ -4,8 +4,10 @@
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::office::cond::{Look, Rules};
 use crate::office::numfmt::{general, Format, Locale, Shown};
 use crate::office::ooxml::{local, rgb, Ev, Fault, Package, Rel, Tag, Xml, MAX_PART, MAX_TOTAL, MAX_XML};
+use crate::office::pptx::dom::Node;
 
 /// Rows of one sheet; more is reported as `Sheet::cut`.
 pub const MAX_ROWS: usize = 200_000;
@@ -26,6 +28,172 @@ pub struct Book {
     texts: Texts,
     pub styles: Vec<CellStyle>,
     from_1904: bool,
+    /// The part with the colours: charts and shapes need it.
+    pub theme: String,
+}
+
+/// What a formula sees in a cell.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Empty,
+    Num(f64),
+    Text(String),
+    Bool(bool),
+    Error,
+}
+
+impl Value {
+    pub fn num(&self) -> Option<f64> {
+        match self {
+            Value::Empty => Some(0.0),
+            Value::Num(v) => Some(*v),
+            Value::Bool(b) => Some(*b as u8 as f64),
+            Value::Text(t) => t.trim().parse().ok().filter(|v: &f64| v.is_finite()),
+            Value::Error => None,
+        }
+    }
+
+    pub fn text(&self) -> String {
+        match self {
+            Value::Empty | Value::Error => String::new(),
+            Value::Num(v) => v.to_string(),
+            Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
+            Value::Text(t) => t.clone(),
+        }
+    }
+
+    pub fn truth(&self) -> Option<bool> {
+        match self {
+            Value::Text(_) | Value::Error => None,
+            v => v.num().map(|n| n != 0.0),
+        }
+    }
+
+    /// The same for equal values: Excel does not tell big letters from small ones.
+    pub fn key(&self) -> Option<String> {
+        match self {
+            Value::Empty | Value::Error => None,
+            Value::Num(v) => Some(format!("n{v}")),
+            v => Some(format!("t{}", v.text().to_lowercase())),
+        }
+    }
+
+    /// Numbers, then texts, then true and false; an empty cell is as a nought or as an empty text.
+    pub fn order(&self, o: &Value) -> Option<std::cmp::Ordering> {
+        let rank = |v: &Value| match v {
+            Value::Num(_) => 0,
+            Value::Text(_) => 1,
+            _ => 2,
+        };
+        match (self, o) {
+            (Value::Error, _) | (_, Value::Error) => None,
+            (Value::Empty, Value::Empty) => Some(std::cmp::Ordering::Equal),
+            (Value::Num(a), Value::Num(b)) => a.partial_cmp(b),
+            (Value::Text(a), Value::Text(b)) => Some(a.to_lowercase().cmp(&b.to_lowercase())),
+            (Value::Bool(a), Value::Bool(b)) => Some(a.cmp(b)),
+            (Value::Empty, Value::Num(b)) => 0.0.partial_cmp(b),
+            (Value::Num(a), Value::Empty) => a.partial_cmp(&0.0),
+            (Value::Empty, Value::Text(b)) => Some("".cmp(b.as_str())),
+            (Value::Text(a), Value::Empty) => Some(a.as_str().cmp("")),
+            (Value::Empty, Value::Bool(b)) => Some(false.cmp(b)),
+            (Value::Bool(a), Value::Empty) => Some(a.cmp(&false)),
+            (a, b) => Some(rank(a).cmp(&rank(b))),
+        }
+    }
+}
+
+/// What a rule changes in the look of a cell.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Dxf {
+    pub fill: Option<Rgb>,
+    pub color: Option<Rgb>,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub underline: Option<bool>,
+    pub strike: Option<bool>,
+    pub lines: [Option<(u8, Option<Rgb>)>; 4],
+}
+
+impl Dxf {
+    pub fn read(n: &Node, paint: &dyn Fn(&Node) -> Option<Rgb>) -> Dxf {
+        let mut out = Dxf::default();
+        if let Some(f) = n.kid("font") {
+            let on = |k: &str| f.kid(k).map(|n| !matches!(n.get("val"), Some("0" | "false" | "none")));
+            (out.bold, out.italic, out.underline, out.strike) = (on("b"), on("i"), on("u"), on("strike"));
+            out.color = f.kid("color").and_then(paint);
+        }
+        if let Some(p) = n.path(&["fill", "patternFill"]) {
+            // here the colour of a whole fill is written as the one behind the pattern
+            let (back, front) = (p.kid("bgColor").and_then(paint), p.kid("fgColor").and_then(paint));
+            out.fill = match p.get("patternType") {
+                Some("none") => None,
+                None | Some("solid") => back.or(front),
+                _ => front.or(back),
+            };
+        }
+        if let Some(b) = n.kid("border") {
+            for (i, names) in [["left", "start"], ["right", "end"], ["top", "top"], ["bottom", "bottom"]].iter().enumerate() {
+                let Some(l) = names.iter().find_map(|k| b.kid(k)) else { continue };
+                out.lines[i] = thick(l.get("style").map(str::as_bytes)).map(|w| (w, l.kid("color").and_then(paint)));
+            }
+        }
+        out
+    }
+
+    /// What this one does not say comes from the other.
+    pub fn under(&mut self, o: &Dxf) {
+        self.fill = self.fill.or(o.fill);
+        self.color = self.color.or(o.color);
+        self.bold = self.bold.or(o.bold);
+        self.italic = self.italic.or(o.italic);
+        self.underline = self.underline.or(o.underline);
+        self.strike = self.strike.or(o.strike);
+        for (a, b) in self.lines.iter_mut().zip(&o.lines) {
+            *a = a.or(*b);
+        }
+    }
+
+    /// The look of a cell with these changes.
+    pub fn on(&self, s: &CellStyle) -> CellStyle {
+        let mut s = s.clone();
+        s.fill = self.fill.or(s.fill);
+        s.color = self.color.or(s.color);
+        s.bold = self.bold.unwrap_or(s.bold);
+        s.italic = self.italic.unwrap_or(s.italic);
+        s.underline = self.underline.unwrap_or(s.underline);
+        s.strike = self.strike.unwrap_or(s.strike);
+        for (a, b) in s.lines.iter_mut().zip(&self.lines) {
+            *a = b.or(*a);
+        }
+        s
+    }
+}
+
+fn thick(style: Option<&[u8]>) -> Option<u8> {
+    match style {
+        None | Some(b"none") => None,
+        Some(b"thick" | b"double") => Some(3),
+        Some(s) if s.starts_with(b"medium") => Some(2),
+        _ => Some(1),
+    }
+}
+
+/// A chart, a picture or a shape over the cells. The places are cells and pixels in them, as Excel counts them.
+#[derive(Clone, Debug)]
+pub struct Object {
+    /// Its number in the part with the drawings.
+    pub index: usize,
+    /// Row, how far below its top, column, how far from its left edge.
+    pub from: (u32, f64, u32, f64),
+    pub to: (u32, f64, u32, f64),
+    /// In points, as Excel draws it.
+    pub size: (f64, f64),
+    /// So many points around it are drawn too: thick lines, shadows, the corners of a turned shape.
+    pub margin: f64,
+    /// A picture or a line: nothing is put behind it.
+    pub bare: bool,
+    /// A chart of a kind that is not drawn here (a map, a waterfall).
+    pub unknown: bool,
 }
 
 /// Many short texts in one piece of memory.
@@ -74,7 +242,40 @@ pub struct Sheet {
     /// The number of rows and columns in use.
     pub size: (u32, u32),
     pub no_grid: bool,
+    pub rules: Option<Rules>,
+    pub objects: Vec<Object>,
+    /// The part with them.
+    pub drawing: String,
+    pub sparks: Vec<Spark>,
+    /// What of this sheet is not shown, or not as in Excel: bits `NEW_CHART`…
+    pub missing: u8,
 }
+
+/// A chart of a kind that is not drawn.
+pub const NEW_CHART: u8 = 1;
+/// A chart with depth is drawn flat.
+pub const FLAT_CHART: u8 = 2;
+/// A rule of the conditional formatting that is not understood.
+pub const RULE: u8 = 4;
+/// Slicers, buttons, lists and other things to press.
+pub const CONTROL: u8 = 8;
+
+/// A small chart inside of a cell.
+#[derive(Clone, Debug)]
+pub struct Spark {
+    pub at: (u32, u32),
+    /// 0 — a line, 1 — columns, 2 — won and lost.
+    pub kind: u8,
+    sheet: Option<String>,
+    data: [u32; 4],
+    pub color: Rgb,
+    /// Of what is below zero.
+    pub minus: Option<Rgb>,
+    /// Points of a line.
+    pub marks: Option<Rgb>,
+}
+
+const MAX_SPARKS: usize = 50_000;
 
 #[derive(Clone, Copy)]
 struct RowAt {
@@ -131,11 +332,13 @@ pub struct CellStyle {
     pub vertical: u8,
     pub wrap: bool,
     pub indent: u8,
+    /// Degrees against the clock, −90…90; 255 — letters one under another.
+    pub turn: i16,
 }
 
 impl Default for CellStyle {
     fn default() -> Self {
-        CellStyle { format: Default::default(), size: 1.0, bold: false, italic: false, underline: false, strike: false, color: None, fill: None, lines: [None; 4], side: Side::ByKind, vertical: 2, wrap: false, indent: 0 }
+        CellStyle { format: Default::default(), size: 1.0, bold: false, italic: false, underline: false, strike: false, color: None, fill: None, lines: [None; 4], side: Side::ByKind, vertical: 2, wrap: false, indent: 0, turn: 0 }
     }
 }
 
@@ -153,7 +356,101 @@ impl Sheet {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.cells.is_empty()
+        self.cells.is_empty() && self.objects.is_empty() && self.sparks.is_empty()
+    }
+
+    /// The cells that are written in an area.
+    pub fn places(&self, a: [u32; 4]) -> impl Iterator<Item = (u32, u32)> + '_ {
+        let from = self.rows.partition_point(|r| r.row < a[0]);
+        self.rows[from..].iter().take_while(move |r| r.row <= a[2]).flat_map(move |r| {
+            let row = self.row(r.row);
+            let i = row.partition_point(|c| (c.col as u32) < a[1]);
+            row[i..].iter().take_while(move |c| c.col as u32 <= a[3]).filter(|c| !c.is_empty()).map(move |c| (r.row, c.col as u32))
+        })
+    }
+
+    /// The width of a column in Excel, in pixels.
+    pub fn wide(&self, col: u32) -> f64 {
+        let w = self.cols.iter().rev().find(|c| (c.0..=c.1).contains(&col)).map(|c| c.2).or(self.usual_width.filter(|w| *w > 0.0));
+        w.map_or(64.0, |w| (w as f64 * 7.0 + 0.02).round())
+    }
+
+    pub fn high(&self, row: u32) -> f64 {
+        self.tall.binary_search_by_key(&row, |t| t.0).map_or(20.0, |i| (self.tall[i].1 as f64 / 0.75).round())
+    }
+
+    /// From one place to another in pixels of Excel: to the right and down.
+    fn between(&self, a: (u32, f64, u32, f64), b: (u32, f64, u32, f64)) -> (f64, f64) {
+        let w: f64 = (a.2..b.2.min(LAST_COL)).map(|c| self.wide(c)).sum();
+        let (i, j) = (self.tall.partition_point(|t| t.0 < a.0), self.tall.partition_point(|t| t.0 < b.0));
+        let more: f64 = self.tall.get(i..j).unwrap_or(&[]).iter().map(|t| (t.1 as f64 / 0.75).round() - 20.0).sum();
+        (w + b.3 - a.3, (b.0.saturating_sub(a.0)) as f64 * 20.0 + more + b.1 - a.1)
+    }
+
+    /// The place so many pixels to the right of and below another.
+    fn beyond(&self, a: (u32, f64, u32, f64), w: f64, h: f64) -> (u32, f64, u32, f64) {
+        let (mut row, mut y, mut col, mut x) = (a.0, a.1 + h, a.2, a.3 + w);
+        while x > self.wide(col) && col < LAST_COL {
+            x -= self.wide(col);
+            col += 1;
+        }
+        while y > self.high(row) && row < LAST_ROW.min(a.0 + 20_000) {
+            y -= self.high(row);
+            row += 1;
+        }
+        (row, y, col, x)
+    }
+
+    /// Charts, pictures and shapes by the part that holds them.
+    fn read_objects(&mut self, root: &Node) {
+        const EMU: f64 = 9525.0;
+        let at = |s: &Sheet, n: &Node| {
+            let v = |k: &str| n.kid(k).and_then(|n| n.text.trim().parse::<f64>().ok()).unwrap_or(0.0);
+            let (row, col) = (v("row").clamp(0.0, LAST_ROW as f64) as u32, v("col").clamp(0.0, LAST_COL as f64) as u32);
+            // an old file has parts of a cell instead of lengths (`old::xls`)
+            let off = |k: &str, part: &str, size: f64| if n.kid(part).is_some() { (v(part) * size).clamp(0.0, size) } else { (v(k) / EMU).clamp(0.0, 1e4) };
+            (row, off("rowOff", "rowPart", s.high(row)), col, off("colOff", "colPart", s.wide(col)))
+        };
+        for (index, a) in root.kids.iter().enumerate().take(5000) {
+            let Some(what) = a.kids.iter().find(|k| ["sp", "pic", "cxnSp", "grpSp", "graphicFrame"].iter().any(|n| k.is(n))) else { continue };
+            if what.find("cNvPr").and_then(|n| n.flag("hidden")) == Some(true) {
+                continue;
+            }
+            let ext = a.kid("ext").map(|e| ((e.num("cx").unwrap_or(0.0) / EMU).clamp(0.0, 30_000.0), (e.num("cy").unwrap_or(0.0) / EMU).clamp(0.0, 30_000.0)));
+            let (from, to) = match (&*a.name, a.kid("from"), a.kid("to"), ext) {
+                ("twoCellAnchor", Some(f), Some(t), _) => {
+                    // an edge past the end of its cell stands at that end
+                    let fix = |mut p: (u32, f64, u32, f64)| {
+                        (p.1, p.3) = (p.1.min(self.high(p.0)), p.3.min(self.wide(p.2)));
+                        p
+                    };
+                    (fix(at(self, f)), fix(at(self, t)))
+                }
+                ("oneCellAnchor", Some(f), _, Some(e)) => (at(self, f), self.beyond(at(self, f), e.0, e.1)),
+                ("absoluteAnchor", _, _, Some(e)) => {
+                    let p = a.kid("pos").map_or((0.0, 0.0), |p| ((p.num("x").unwrap_or(0.0) / EMU).clamp(0.0, 1e6), (p.num("y").unwrap_or(0.0) / EMU).clamp(0.0, 1e6)));
+                    let from = self.beyond((0, 0.0, 0, 0.0), p.0, p.1);
+                    (from, self.beyond(from, e.0, e.1))
+                }
+                _ => continue,
+            };
+            let (w, h) = self.between(from, to);
+            if w < 0.0 || h < 0.0 || w + h < 1.0 {
+                continue;
+            }
+            let unknown = what.flag("newchart") == Some(true);
+            // a white paper is wanted behind a chart and behind letters that have nothing of their own under them
+            let filled = what.kid("spPr").is_some_and(|p| ["solidFill", "gradFill", "blipFill", "pattFill"].iter().any(|f| p.kid(f).is_some()))
+                || what.kid("spPr").is_some_and(|p| p.kid("noFill").is_none()) && what.path(&["style", "fillRef"]).is_some_and(|f| f.get("idx") != Some("0"));
+            let bare = !what.is("graphicFrame") && (!what.is("sp") || filled || what.find("t").is_none());
+            let (w, h) = (w * 0.75, h * 0.75);
+            let turned = what.find("xfrm").and_then(|x| x.num("rot")).unwrap_or(0.0) / 60_000.0;
+            // a turned box reaches as far as its diagonal
+            let margin = crate::office::pptx::MARGIN + if turned.rem_euclid(180.0) == 0.0 { 0.0 } else { ((w.hypot(h) - w.min(h)) / 2.0).min(2000.0) };
+            self.objects.push(Object { index, from, to, size: (w, h), margin, bare, unknown });
+            self.size.0 = self.size.0.max(to.0 + 2);
+            self.size.1 = self.size.1.max(to.2 + 2);
+        }
     }
 }
 
@@ -176,6 +473,33 @@ impl Book {
     pub fn style(&self, c: &Cell) -> &CellStyle {
         static USUAL: std::sync::OnceLock<CellStyle> = std::sync::OnceLock::new();
         self.styles.get(c.style as usize).unwrap_or_else(|| USUAL.get_or_init(CellStyle::default))
+    }
+
+    pub fn value(&self, s: &Sheet, row: u32, col: u32) -> Value {
+        let Some(c) = s.cell(row, col) else { return Value::Empty };
+        match c.kind {
+            Kind::Empty => Value::Empty,
+            Kind::Number => Value::Num(f64::from_bits(c.v)),
+            Kind::Bool => Value::Bool(c.v != 0),
+            Kind::Error => Value::Error,
+            Kind::Shared | Kind::Own => Value::Text(self.raw_text(s, c).into()),
+        }
+    }
+
+    /// The numbers of a small chart, in their order; None — an empty cell.
+    pub fn spark(&self, s: &Sheet, k: &Spark) -> Vec<Option<f64>> {
+        let from = match &k.sheet {
+            Some(n) => self.sheets.iter().find(|s| s.name == *n),
+            None => Some(s),
+        };
+        let Some(from) = from else { return Vec::new() };
+        let d = k.data;
+        (d[0]..=d[2]).flat_map(|r| (d[1]..=d[3]).map(move |c| (r, c))).take(2000).map(|(r, c)| if let Value::Num(n) = self.value(from, r, c) { Some(n) } else { None }).collect()
+    }
+
+    /// What the rules of the sheet do to a cell.
+    pub fn look(&self, s: &Sheet, row: u32, col: u32) -> Option<std::sync::Arc<Look>> {
+        s.rules.as_ref()?.look(s, row, col, &|r, c| self.value(s, r, c))
     }
 
     /// The text of a cell as it is without a format; empty for numbers.
@@ -243,7 +567,7 @@ pub fn col_name(mut c: u32) -> String {
 }
 
 /// “B12” → row 11, column 1.
-fn place(r: &[u8]) -> Option<(u32, u32)> {
+pub fn place(r: &[u8]) -> Option<(u32, u32)> {
     let (mut col, mut row, mut digits) = (0u32, 0u32, false);
     for c in r {
         match c {
@@ -261,7 +585,7 @@ fn place(r: &[u8]) -> Option<(u32, u32)> {
     (row <= LAST_ROW && col <= LAST_COL).then_some((row, col))
 }
 
-fn area(r: &[u8]) -> Option<[u32; 4]> {
+pub fn area(r: &[u8]) -> Option<[u32; 4]> {
     let i = r.iter().position(|c| *c == b':')?;
     let (a, b) = (place(&r[..i])?, place(&r[i + 1..])?);
     Some([a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)])
@@ -308,9 +632,11 @@ pub fn parse(bytes: &[u8]) -> Result<Book, Fault> {
     if book.sheets.is_empty() {
         return Err(Fault::Damaged);
     }
-    let theme = part("theme").and_then(|n| pack.xml(&n, MAX_XML)).map(|(b, _)| read_theme(&b)).unwrap_or_default();
+    book.theme = part("theme").unwrap_or_default();
+    let theme = pack.xml(&book.theme, MAX_XML).map(|(b, _)| read_theme(&b)).unwrap_or_default();
+    let mut paints = Paints { theme, ..Paints::default() };
     if let Some((b, _)) = part("styles").and_then(|n| pack.xml(&n, MAX_XML)) {
-        book.styles = read_styles(&b, &theme);
+        book.styles = read_styles(&b, &mut paints);
     }
     let mut texts_cut = false;
     if let Some((b, cut)) = part("sharedStrings").and_then(|n| pack.xml(&n, MAX_PART)) {
@@ -323,7 +649,7 @@ pub fn parse(bytes: &[u8]) -> Result<Book, Fault> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4).min(parts.len());
     let next = AtomicUsize::new(0);
     let room = AtomicUsize::new(MAX_TOTAL);
-    let (parts, styles) = (&parts, &book.styles);
+    let (parts, styles, paints) = (&parts, &book.styles, &paints);
     let mut read: Vec<(usize, Sheet)> = Vec::new();
     std::thread::scope(|sc| {
         let work = || {
@@ -340,8 +666,20 @@ pub fn parse(bytes: &[u8]) -> Result<Book, Fault> {
                     continue;
                 };
                 room.try_update(Ordering::Relaxed, Ordering::Relaxed, |r| Some(r.saturating_sub(b.len()))).ok();
-                let mut s = read_sheet(&b, styles, &left);
+                let mut s = read_sheet(&b, styles, paints, &left);
                 s.cut |= cut;
+                let drawing = p.as_deref().map(|p| pack.rels(p)).and_then(|r| r.values().find(|r| r.kind == "drawing" && !r.external).map(|r| r.target.clone()));
+                if let Some((n, root)) = drawing.and_then(|n| pack.xml(&n, MAX_XML).and_then(|(b, _)| Some((n, Node::parse(&b)?)))) {
+                    s.read_objects(&root);
+                    if s.objects.iter().any(|o| o.unknown) {
+                        s.missing |= NEW_CHART;
+                    }
+                    let charts: Vec<String> = pack.rels(&n).values().filter(|r| r.kind == "chart" && !r.external).take(200).map(|r| r.target.clone()).collect();
+                    if charts.iter().any(|c| pack.xml(c, MAX_XML).is_some_and(|(b, _)| b.windows(8).any(|w| w == b"3DChart>"))) {
+                        s.missing |= FLAT_CHART;
+                    }
+                    s.drawing = n;
+                }
                 out.push((i, s));
             }
         };
@@ -356,6 +694,11 @@ pub fn parse(bytes: &[u8]) -> Result<Book, Fault> {
         let new = &mut book.sheets[i];
         (new.name, new.hidden, new.chart) = (old.name, old.hidden, old.chart);
         new.cut |= texts_cut;
+    }
+    for s in &book.sheets {
+        if let Some(r) = &s.rules {
+            r.prepare(s, &|r, c| book.value(s, r, c));
+        }
     }
     if book.sheets.get(book.active).map_or(true, |s| s.hidden) {
         book.active = book.sheets.iter().position(|s| !s.hidden).unwrap_or(0);
@@ -432,8 +775,27 @@ fn read_texts(b: &[u8]) -> Texts {
 
 // ---------------------------------------------------------------- a sheet
 
-fn read_sheet(b: &[u8], styles: &[CellStyle], left: &AtomicUsize) -> Sheet {
+/// Colours and looks the rules of a sheet need.
+#[derive(Default)]
+struct Paints {
+    theme: Vec<Rgb>,
+    own: Vec<Rgb>,
+    dxfs: Vec<Dxf>,
+}
+
+impl Paints {
+    fn of(&self, n: &Node) -> Option<Rgb> {
+        let tag = |k: &str| n.get(k);
+        if n.flag("auto") == Some(true) {
+            return None;
+        }
+        pick(tag("rgb").and_then(|v| rgb(v.as_bytes())), n.num("theme"), n.num("indexed"), n.num("tint"), &self.theme, &self.own)
+    }
+}
+
+fn read_sheet(b: &[u8], styles: &[CellStyle], paints: &Paints, left: &AtomicUsize) -> Sheet {
     let mut s = Sheet::default();
+    let (mut rules, mut more) = (Vec::new(), Vec::new());
     let mut x = Xml::new(b);
     let mut next_row = 0u32;
     let mut seen = 0u32;
@@ -496,18 +858,65 @@ fn read_sheet(b: &[u8], styles: &[CellStyle], left: &AtomicUsize) -> Sheet {
                     s.joined.push(a);
                 }
             }
-            // rules, checks, links, drawings: not shown
-            "conditionalFormatting" | "dataValidations" | "extLst" => x.skip(),
+            "conditionalFormatting" if rules.len() < 20_000 => rules.push(Node::after(&t, &mut x)),
+            // the rules of the newer kind stand in an extension, between things that are not shown
+            "conditionalFormattings" => more = std::mem::take(&mut Node::after(&t, &mut x).kids),
+            "extLst" | "ext" => {}
+            // checks, links, small charts in cells: not shown
+            "conditionalFormatting" | "dataValidations" => x.skip(),
+            "sparklineGroups" => {
+                let all = Node::after(&t, &mut x);
+                read_sparks(&all, paints, &mut s.sparks);
+            }
+            "slicerList" | "controls" | "legacyDrawingHF" => {
+                s.missing |= if t.name == "legacyDrawingHF" { 0 } else { CONTROL };
+                x.skip();
+            }
             _ => {}
         }
     }
+    if !rules.is_empty() || !more.is_empty() {
+        s.rules = Some(Rules::read(&rules, &more, &paints.dxfs, &|n| paints.of(n))).filter(|r| !r.is_empty());
+        if s.rules.as_ref().is_some_and(|r| r.unknown) {
+            s.missing |= RULE;
+        }
+    }
     s.joined.sort_unstable();
+    if let Some(k) = s.sparks.iter().map(|k| k.at.1).max() {
+        s.size.1 = s.size.1.max(k + 1);
+        s.size.0 = s.size.0.max(s.sparks.last().map_or(0, |k| k.at.0) + 1);
+    }
     for j in &s.joined {
         s.size.1 = s.size.1.max(j[3] + 1);
         s.size.0 = s.size.0.max(j[2] + 1);
     }
     s.cells.shrink_to_fit();
     s
+}
+
+fn read_sparks(all: &Node, paints: &Paints, out: &mut Vec<Spark>) {
+    for g in all.all("sparklineGroup") {
+        let kind = match g.get("type") {
+            Some("column") => 1,
+            Some("stacked") => 2,
+            _ => 0,
+        };
+        let on = |k: &str| g.flag(k) == Some(true);
+        let color = |k: &str| g.kid(k).and_then(|n| paints.of(n));
+        let main = color("colorSeries").unwrap_or([55, 96, 146]);
+        for s in g.kid("sparklines").into_iter().flat_map(|l| l.all("sparkline")) {
+            let (Some(f), Some(at)) = (s.kid("f"), s.kid("sqref").and_then(|n| place(n.text.trim().as_bytes()))) else { continue };
+            let (sheet, cells) = match f.text.trim().rsplit_once('!') {
+                Some((n, c)) => (Some(n.trim_matches('\'').replace("\'\'", "'")), c),
+                None => (None, f.text.trim()),
+            };
+            let Some(data) = area(cells.as_bytes()).or_else(|| place(cells.as_bytes()).map(|c| [c.0, c.1, c.0, c.1])) else { continue };
+            if out.len() < MAX_SPARKS {
+                out.push(Spark { at, kind, sheet, data, color: main, minus: if on("negative") { color("colorNegative") } else { None }, marks: if on("markers") { color("colorMarkers").or(Some(main)) } else { None } });
+            }
+        }
+    }
+    out.sort_by_key(|s| s.at);
 }
 
 fn number(v: &[u8]) -> Option<f64> {
@@ -637,7 +1046,7 @@ fn read_theme(b: &[u8]) -> Vec<Rgb> {
 }
 
 /// The palette of the old Excel, still used by its number.
-const OLD: [u32; 56] = [
+pub const OLD: [u32; 56] = [
     0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0x800000, 0x008000, 0x000080, 0x808000, 0x800080, 0x008080, 0xC0C0C0, 0x808080, 0x9999FF, 0x993366, 0xFFFFCC, 0xCCFFFF,
     0x660066, 0xFF8080, 0x0066CC, 0xCCCCFF, 0x000080, 0xFF00FF, 0xFFFF00, 0x00FFFF, 0x800080, 0x800000, 0x008080, 0x0000FF, 0x00CCFF, 0xCCFFFF, 0xCCFFCC, 0xFFFF99, 0x99CCFF, 0xFF99CC, 0xCC99FF, 0xFFCC99,
     0x3366FF, 0x33CCCC, 0x99CC00, 0xFFCC00, 0xFF9900, 0xFF6600, 0x666699, 0x969696, 0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333,
@@ -647,17 +1056,21 @@ fn color(t: &Tag, theme: &[Rgb], own: &[Rgb]) -> Option<Rgb> {
     if t.flag("auto") == Some(true) {
         return None;
     }
-    let base = if let Some(c) = t.raw("rgb").and_then(rgb) {
+    pick(t.raw("rgb").and_then(rgb), t.num("theme"), t.num("indexed"), t.num("tint"), theme, own)
+}
+
+fn pick(rgb: Option<Rgb>, by_theme: Option<f64>, indexed: Option<f64>, by: Option<f64>, theme: &[Rgb], own: &[Rgb]) -> Option<Rgb> {
+    let base = if let Some(c) = rgb {
         c
-    } else if let Some(i) = t.num("theme") {
+    } else if let Some(i) = by_theme {
         *theme.get(i as usize)?
     } else {
-        let i = t.num("indexed")? as usize;
+        let i = indexed? as usize;
         // 0–7 repeat 8–15; 64 and 65 are the colours of the system
         let i = if i < 8 { i } else { i - 8 };
         own.get(i).copied().or_else(|| OLD.get(i).map(|c| [(c >> 16) as u8, (c >> 8) as u8, *c as u8]))?
     };
-    Some(tint(base, t.num("tint").unwrap_or(0.0).clamp(-1.0, 1.0) as f32))
+    Some(tint(base, by.unwrap_or(0.0).clamp(-1.0, 1.0) as f32))
 }
 
 /// Lighter (above zero) or darker; the hue stays.
@@ -675,7 +1088,8 @@ fn tint(c: Rgb, by: f32) -> Rgb {
     f.map(|v| ((new + (v - l) * k).clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
-fn read_styles(b: &[u8], theme: &[Rgb]) -> Vec<CellStyle> {
+fn read_styles(b: &[u8], paints: &mut Paints) -> Vec<CellStyle> {
+    let theme = &paints.theme.clone()[..];
     let mut formats: Vec<(u32, std::sync::Arc<Format>)> = Vec::new();
     let mut fonts: Vec<CellStyle> = Vec::new();
     let mut usual = 0.0_f32;
@@ -697,6 +1111,7 @@ fn read_styles(b: &[u8], theme: &[Rgb]) -> Vec<CellStyle> {
             own.drain(..8.min(own.len()));
         }
     }
+    paints.own = own.clone();
     let mut x = Xml::new(b);
     while let Some(ev) = x.next() {
         let Ev::Open(t) = ev else { continue };
@@ -788,16 +1203,15 @@ fn read_styles(b: &[u8], theme: &[Rgb]) -> Vec<CellStyle> {
                             _ => None,
                         };
                         if let Some(i) = at {
-                            b[i] = match t.raw("style") {
-                                None | Some(b"none") => None,
-                                Some(b"thick" | b"double") => Some((3, None)),
-                                Some(s) if s.starts_with(b"medium") => Some((2, None)),
-                                _ => Some((1, None)),
-                            };
+                            b[i] = thick(t.raw("style")).map(|w| (w, None));
                         }
                     }
                     borders.push(b);
                 }
+            }
+            "dxfs" => {
+                let all = Node::after(&t, &mut x);
+                paints.dxfs = all.all("dxf").take(65_535).map(|n| Dxf::read(n, &|n| paints.of(n))).collect();
             }
             "cellXfs" => {
                 while let Some(ev) = x.inside(d) {
@@ -831,6 +1245,11 @@ fn read_styles(b: &[u8], theme: &[Rgb]) -> Vec<CellStyle> {
                             };
                             s.wrap = t.flag("wrapText").unwrap_or(false);
                             s.indent = n("indent").min(50) as u8;
+                            s.turn = match n("textRotation") {
+                                255 => 255,
+                                v @ 91..=180 => 90 - v as i16,
+                                v => v.min(90) as i16,
+                            };
                         }
                         _ => {}
                     }
@@ -960,5 +1379,55 @@ pub mod tests {
         }
         assert_eq!(parse(&pack(&[("xl/workbook.bin", b"x")])).err(), Some(Fault::NotThis));
         assert_eq!(parse(&pack(&[("word/document.xml", b"<w:document/>")])).err(), Some(Fault::NotThis));
+    }
+
+    const RULES: &str = r#"<sheetData><row r="1"><c r="A1"><v>0</v></c><c r="B1"><v>-10</v></c><c r="C1" t="str"><v>Done</v></c></row><row r="2"><c r="A2"><v>50</v></c><c r="B2"><v>0</v></c><c r="C2" t="str"><v>late</v></c></row><row r="3"><c r="A3"><v>100</v></c><c r="B3"><v>30</v></c></row></sheetData>
+<conditionalFormatting sqref="A1:A3"><cfRule type="colorScale" priority="3"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule><cfRule type="cellIs" dxfId="0" priority="1" operator="greaterThan"><formula>60</formula></cfRule></conditionalFormatting>
+<conditionalFormatting sqref="B1:B3"><cfRule type="dataBar" priority="4"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar><extLst><ext><x14:id>{X}</x14:id></ext></extLst></cfRule></conditionalFormatting>
+<conditionalFormatting sqref="C1:C9"><cfRule type="containsText" dxfId="0" priority="5" stopIfTrue="1" text="done"/><cfRule type="expression" dxfId="1" priority="6"><formula>LEN($C1)=0</formula></cfRule><cfRule type="expression" dxfId="0" priority="7"><formula>VLOOKUP(C1,A1:B3,2)=1</formula></cfRule></conditionalFormatting>
+<drawing r:id="rId1"/><extLst><ext><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{X}"><x14:dataBar minLength="0" maxLength="100"><x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/><x14:negativeFillColor rgb="FFFF0000"/></x14:dataBar></x14:cfRule><xm:sqref>B1:B3</xm:sqref></x14:conditionalFormatting><x14:conditionalFormatting><x14:cfRule type="iconSet" priority="9" id="{Y}"><x14:iconSet iconSet="3Stars"><x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type="num"><xm:f>50</xm:f></x14:cfvo><x14:cfvo type="num"><xm:f>99</xm:f></x14:cfvo></x14:iconSet></x14:cfRule><xm:sqref>A1:A3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>"#;
+    const DXFS: &str = r#"<styleSheet><cellXfs><xf/><xf><alignment textRotation="135"/></xf><xf><alignment textRotation="255"/></xf></cellXfs><dxfs><dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf><dxf><fill><patternFill><bgColor rgb="FF010203"/></patternFill></fill></dxf></dxfs></styleSheet>"#;
+
+    #[test]
+    fn rules_of_a_sheet() {
+        let b = parse(&build(RULES, &[("xl/styles.xml", DXFS)])).unwrap();
+        let s = &b.sheets[0];
+        let look = |r, c| b.look(s, r, c).map(|l| (*l).clone());
+        // the first rule changes the fill and the letters, the scale is left only where it has not
+        let top = look(2, 0).unwrap();
+        assert_eq!((top.dxf.fill, top.dxf.color, top.dxf.bold), (Some([255, 199, 206]), Some([156, 0, 6]), Some(true)));
+        assert_eq!(look(1, 0).unwrap().dxf.fill, Some([128, 128, 128]));
+        assert_eq!(look(0, 0).unwrap().icon, Some(crate::office::cond::Icon::Star(0)));
+        assert_eq!(look(1, 0).unwrap().icon, Some(crate::office::cond::Icon::Star(1)));
+        // the axis stands at a quarter: from −10 to 30
+        let bar = |r| look(r, 1).unwrap().bar.unwrap();
+        assert_eq!((bar(0).from, bar(0).to, bar(0).axis, bar(0).color), (0.0, 0.25, Some(0.25), [255, 0, 0]));
+        assert_eq!((bar(2).from, bar(2).to, bar(2).color), (0.25, 1.0, [99, 142, 198]));
+        assert_eq!(look(0, 2).unwrap().dxf.fill, Some([255, 199, 206]));
+        assert_eq!(look(1, 2), None);
+        // an empty cell, too; a function that is not known does nothing
+        assert_eq!(look(6, 2).unwrap().dxf.fill, Some([1, 2, 3]));
+        assert_eq!(look(0, 5), None);
+        assert_eq!(b.styles.iter().map(|s| s.turn).collect::<Vec<_>>(), [0, -45, 255]);
+    }
+
+    #[test]
+    fn objects_of_a_sheet() {
+        let part = r#"<xdr:wsDr><xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>95250</xdr:rowOff></xdr:to><xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="c"/></xdr:nvGraphicFramePr></xdr:graphicFrame></xdr:twoCellAnchor>
+<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="952500" cy="285750"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="3" name="p"/></xdr:nvPicPr></xdr:pic></xdr:oneCellAnchor>
+<xdr:oneCellAnchor><xdr:from><xdr:col>99999999</xdr:col><xdr:colOff>-5</xdr:colOff><xdr:row>99999999</xdr:row><xdr:rowOff>1e300</xdr:rowOff></xdr:from><xdr:ext cx="9e99" cy="-1"/><xdr:sp/></xdr:oneCellAnchor><xdr:twoCellAnchor/>
+<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:row>9</xdr:row></xdr:from><xdr:ext cx="952500" cy="285750"/><mc:AlternateContent><mc:Choice Requires="cx1"><xdr:graphicFrame><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2014/chartex"/></a:graphic></xdr:graphicFrame></mc:Choice><mc:Fallback><xdr:sp><xdr:txBody><a:p><a:r><a:t>Ця діаграма недоступна</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent></xdr:oneCellAnchor>
+<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="9525" cy="9525"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="4" name="h" hidden="1"/></xdr:nvSpPr></xdr:sp></xdr:absoluteAnchor></xdr:wsDr>"#;
+        let rels = r#"<Relationships><Relationship Id="rId1" Type="http://x/drawing" Target="../drawings/drawing1.xml"/></Relationships>"#;
+        let b = parse(&build(RULES, &[("xl/worksheets/_rels/sheet1.xml.rels", rels), ("xl/drawings/drawing1.xml", part)])).unwrap();
+        let s = &b.sheets[0];
+        assert_eq!(s.drawing, "xl/drawings/drawing1.xml");
+        let o = &s.objects;
+        // two columns of 64 pixels without 10, two rows of 20 and 10 more
+        assert_eq!((o[0].from, o[0].to, o[0].size, o[0].bare), ((2, 0.0, 1, 10.0), (4, 10.0, 3, 0.0), (118.0 * 0.75, 50.0 * 0.75), false));
+        assert_eq!((o[1].to, o[1].size, o[1].bare), ((1, 10.0, 1, 36.0), (75.0, 22.5), true));
+        assert_eq!(o.iter().map(|o| o.unknown).collect::<Vec<_>>(), [false, false, false, true]);
+        assert!(o.iter().all(|o| o.index != 5), "a hidden one is not shown");
+        assert!(s.size.0 >= 6 && s.size.1 >= 5);
     }
 }

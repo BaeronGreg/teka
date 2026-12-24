@@ -1,0 +1,59 @@
+app.rs: 1 × status(e)
+app/act_files.rs: 3 × status(e)
+app/act_nav.rs: 1 × Err(e)
+app/act_nav.rs: 1 × status(e)
+app/act_tools.rs: 1 × tr!("Не вдалося зберегти: {e}", e)
+app/act_tools.rs: 2 × tr!("«{}»: {}", c.label, e)
+app/act_tools.rs: 3 × status(e)
+app/dialogs.rs: 2 × status(e)
+app/frame.rs: 6 × status(e)
+app/init.rs: 2 × Err(e)
+app/init.rs: 4 × status(e)
+app/load.rs: 1 × {e}
+app/ops.rs: 1 × Err(e)
+app/ops.rs: 1 × status(e)
+app/scripting.rs: 1 × status(e)
+app/scripting.rs: 1 × tr!("«{}»: {}", label, e)
+app/scripting.rs: 1 × tr!("Сценарій, @selectwhere: {e}", e)
+app/scripting.rs: 1 × {e}
+archive.rs: 1 × {e}
+archive.rs: 4 × Err(e)
+backups.rs: 1 × Err(e)
+backups.rs: 4 × {e}
+cloud.rs: 4 × {e}
+decoders.rs: 1 × {e}
+erase.rs: 1 × tr!("«{}»: {}", path.display(), e)
+erase.rs: 1 × tr!("Файли стерто, але старий вміст стиснених міг лишитися на диску ({}). Зітріть ще й вільне місце.", e)
+filters.rs: 1 × tr!("«{}»: {}", f.name, e)
+imaging.rs: 1 × Err(e)
+imaging.rs: 1 × tr!("«{}»: {}", src.display(), e)
+imgview.rs: 1 × Err(e)
+imgview.rs: 1 × tr!("Не вдалося зберегти: {e}", e)
+install.rs: 1 × Err(e)
+install.rs: 2 × {e}
+jobs.rs: 1 × tr!("помилка: {e}", e)
+jobs.rs: 1 × {err}
+jobs.rs: 2 × {e}
+libarc.rs: 1 × Err(e)
+pane.rs: 1 × Err(e)
+pdfview_tests.rs: 1 × {e:?}
+preview.rs: 1 × Err(e)
+preview.rs: 1 × Failed(e)
+preview.rs: 2 × {e}
+propwin.rs: 2 × Err(e)
+rename.rs: 1 × {e}
+rhaiscript.rs: 2 × {e}
+script.rs: 1 × tr!("Рядок {}: {e}", n + 1, e)
+script.rs: 1 × {m}
+settings/extra.rs: 1 × {e}
+sftp.rs: 1 × tr!("«{}»", remote), x)
+sftp.rs: 1 × tr!("видалення «{remote}»", remote), x)
+sftp.rs: 1 × tr!("видалення теки «{remote}»", remote), x)
+sftp.rs: 1 × tr!("перейменування «{part}»", part), x)
+sftp.rs: 1 × tr!("тека «{dir}»", dir), x)
+sftp.rs: 2 × tr!("«{}»", part), x)
+sftp.rs: 2 × {x}
+update.rs: 1 × Failed(e)
+update.rs: 1 × tr!("Не вдалося завантажити оновлення: {e}", e)
+update.rs: 1 × tr!("Не вдалося оновити: {e}", e)
+update.rs: 6 × {e}

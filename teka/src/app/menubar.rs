@@ -630,6 +630,10 @@ impl App {
                     indented(ui, |ui| crate::list::file_tools_menu(ui, a, &colls, in_coll, None));
                     mii(ui, a, None, k!("Зведення типів файлів…"), "", Action::TypeSummary);
                     msep(ui);
+                    mii(ui, a, None, k!("Стерти без відновлення…"), "", Action::StartErase);
+                    let root = self.panes[p].tab().loc.dir().and_then(|d| d.ancestors().last()).map(Path::to_path_buf).unwrap_or_default();
+                    mii(ui, a, None, k!("Стерти вільне місце…"), "", Action::StartWipe(root));
+                    msep(ui);
                     mii(ui, a, None, k!("Слайд-шоу (переглядач фото)"), "", Action::Slideshow);
                     mii(ui, a, None, k!("Перетворити зображення…"), "", Action::StartConvert);
                     msep(ui);

@@ -196,6 +196,7 @@ impl App {
             "search" => Action::OpenSearch,
             "sync" => Action::OpenSync,
             "dupes" => Action::OpenDupes,
+            "erase" => Action::StartErase,
             "jobs" => Action::ShowJobs,
             "settings" => Action::OpenSettings,
             "terminal" => Action::Terminal,

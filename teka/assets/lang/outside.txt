@@ -234,6 +234,8 @@ menuicons.rs: Сортувати за
 menuicons.rs: Список
 menuicons.rs: Список для Excel
 menuicons.rs: Створити посилання (в іншій панелі)
+menuicons.rs: Стерти без відновлення
+menuicons.rs: Стерти вільне місце
 menuicons.rs: Стиснути вибране
 menuicons.rs: Стовпець мініатюр
 menuicons.rs: Стовпці
@@ -259,6 +261,13 @@ office/view.rs: Зображення
 office/view.rs: На цьому аркуші лише діаграма
 office/view.rs: Порожній аркуш
 office/view.rs: Схема
+pane.rs: відео
+pane.rs: документи
+pane.rs: дім
+pane.rs: завантаження
+pane.rs: зображення
+pane.rs: музика
+pane.rs: стіл
 script.rs: виділити_де
 script.rs: далі
 script.rs: для_кожного

@@ -134,7 +134,7 @@ pub fn write_meta(path: &Path, vals: &[(usize, String)]) -> Result<(), String> {
                     }
                     1 => {
                         let ws = wide(v);
-                        pv = InitPropVariantFromStringAsVector(PCWSTR(ws.as_ptr())).map_err(|e| e.message())?;
+                        pv = InitPropVariantFromStringAsVector(PCWSTR(ws.as_ptr())).map_err(|e| crate::errtext::com(&e))?;
                         owned = true;
                     }
                     _ => {

@@ -369,6 +369,17 @@ fn rgba_bitmap(px: &(usize, usize, Vec<u8>)) -> *mut c_void {
     }
 }
 
+/// A test copy is never in front, and the pointer belongs to whoever sits at the PC: its menu opens in its own window.
+#[cfg(debug_assertions)]
+fn test_place(wnd: &mut *mut c_void, pt: &mut windows_sys::Win32::Foundation::POINT) {
+    let main = crate::system::main_window() as *mut c_void;
+    if crate::testapi::enabled() && !main.is_null() {
+        let mut r: windows_sys::Win32::Foundation::RECT = unsafe { std::mem::zeroed() };
+        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect(main as _, &mut r) };
+        (*wnd, pt.x, pt.y) = (main, r.left + 60, r.top + 60);
+    }
+}
+
 /// Show one combined menu at the pointer: Windows items (Explorer, programs) + Teka's items.
 /// `files` is empty and `background` is None — only Teka's items.
 /// `extended` — the extended Windows menu (like Shift+right click in Explorer).
@@ -453,8 +464,19 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, new_in: Option<&Path>,
         let subclassed = (cm.is_some() || new.is_some()) && SetWindowSubclass(raw_hwnd as _, Some(subclass_proc), 0x7E4A, tptr) != 0;
         let mut pt = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
         GetCursorPos(&mut pt);
+        #[cfg(debug_assertions)]
+        test_place(&mut raw_hwnd, &mut pt);
         // TPM_RETURNCMD (0x100) | TPM_RIGHTBUTTON (0x2)
-        let cmd = TrackPopupMenuEx(menu, 0x100 | 0x2, pt.x, pt.y, raw_hwnd as _, null()) as u32;
+        let skin = crate::win::MenuSkin::new();
+        #[allow(unused_mut)]
+        let mut flags = 0x100 | 0x2;
+        // TPM_NOANIMATION: Windows leaves the fading out now and then, and only then a late picture is seen
+        #[cfg(debug_assertions)]
+        if std::env::var("TEKA_TEST_MENU").is_ok_and(|v| v.starts_with("slow")) {
+            flags |= 0x4000;
+        }
+        let cmd = TrackPopupMenuEx(menu, flags, pt.x, pt.y, raw_hwnd as _, null()) as u32;
+        drop(skin);
         if subclassed {
             RemoveWindowSubclass(raw_hwnd as _, Some(subclass_proc), 0x7E4A);
         }
@@ -625,7 +647,9 @@ pub fn drop_menu(files: &[PathBuf], dest: Option<&Path>, items: Vec<MI>) -> Resu
         let mut pt = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
         GetCursorPos(&mut pt);
         // TPM_RETURNCMD (0x100) | TPM_RIGHTBUTTON (0x2)
+        let skin = crate::win::MenuSkin::new();
         let cmd = TrackPopupMenuEx(menu, 0x100 | 0x2, pt.x, pt.y, wnd as _, null()) as u32;
+        drop(skin);
         let mut result = Ok(Picked::Nothing);
         if cmd >= TEKA_ID {
             let i = (cmd - TEKA_ID) as usize;

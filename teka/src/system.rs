@@ -572,8 +572,8 @@ impl Hotkey {
                 }
                 UnregisterHotKey(null_mut(), 1);
             })
-            .map_err(|e| e.to_string())?;
-        let tid = rx.recv().map_err(|e| e.to_string())??;
+            .map_err(|e| crate::model::any_err(&e))?;
+        let tid = rx.recv().map_err(|e| crate::model::any_err(&e))??;
         Ok(Hotkey { tid })
     }
 }
@@ -601,14 +601,36 @@ fn sandbox(key: &str) -> std::borrow::Cow<'_, str> {
     key.into()
 }
 
+thread_local! {
+    /// Another user whose registry is being cleaned: the name of the branch in HKEY_USERS (`clean_users`).
+    static AS_USER: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Where a key lies: of this user, of the whole PC (“HKLM\…”), or of the user being cleaned.
+fn place(key: &str) -> (windows_sys::Win32::System::Registry::HKEY, std::borrow::Cow<'_, str>) {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_USERS};
+    if let Some(k) = key.strip_prefix(r"HKLM\") {
+        return (HKEY_LOCAL_MACHINE, k.into());
+    }
+    if let Some(u) = AS_USER.with_borrow(Clone::clone) {
+        // `Software\Classes` of a user is a file and a branch of its own
+        return (HKEY_USERS, match key.strip_prefix(r"Software\Classes\") {
+            Some(k) => format!(r"{u}_Classes\{k}").into(),
+            None => format!(r"{u}\{key}").into(),
+        });
+    }
+    (HKEY_CURRENT_USER, sandbox(key))
+}
+
 pub(crate) fn reg_set(key: &str, name: Option<&str>, val: &str) -> Result<(), String> {
-    let key = &*sandbox(key);
-    use windows_sys::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+    let (root, key) = place(key);
+    let key = &*key;
+    use windows_sys::Win32::System::Registry::{RegSetKeyValueW, REG_SZ};
     let v = wide(val);
     let n = name.map(wide);
     let r = unsafe {
         RegSetKeyValueW(
-            HKEY_CURRENT_USER,
+            root,
             wide(key).as_ptr(),
             n.as_ref().map_or(null(), |x| x.as_ptr()),
             REG_SZ,
@@ -624,9 +646,10 @@ pub(crate) fn reg_set(key: &str, name: Option<&str>, val: &str) -> Result<(), St
 }
 
 pub(crate) fn reg_set_dword(key: &str, name: &str, val: u32) -> Result<(), String> {
-    let key = &*sandbox(key);
-    use windows_sys::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD};
-    let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr(), REG_DWORD, &val as *const u32 as *const c_void, 4) };
+    let (root, key) = place(key);
+    let key = &*key;
+    use windows_sys::Win32::System::Registry::{RegSetKeyValueW, REG_DWORD};
+    let r = unsafe { RegSetKeyValueW(root, wide(key).as_ptr(), wide(name).as_ptr(), REG_DWORD, &val as *const u32 as *const c_void, 4) };
     if r == 0 {
         Ok(())
     } else {
@@ -653,20 +676,22 @@ pub fn windows_version() -> String {
 }
 
 pub(crate) fn reg_get(key: &str, name: Option<&str>) -> Option<String> {
-    let key = &*sandbox(key);
-    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let (root, key) = place(key);
+    let key = &*key;
+    use windows_sys::Win32::System::Registry::{RegGetValueW, RRF_RT_REG_SZ};
     let mut buf = vec![0u16; 1024];
     let mut size = (buf.len() * 2) as u32;
     let n = name.map(wide);
-    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), n.as_ref().map_or(null(), |x| x.as_ptr()), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr() as _, &mut size) };
+    let r = unsafe { RegGetValueW(root, wide(key).as_ptr(), n.as_ref().map_or(null(), |x| x.as_ptr()), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr() as _, &mut size) };
     (r == 0).then(|| String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(0)]))
 }
 
 pub(crate) fn reg_delete_tree(key: &str) {
-    let key = &*sandbox(key);
-    use windows_sys::Win32::System::Registry::{RegDeleteTreeW, HKEY_CURRENT_USER};
+    let (root, key) = place(key);
+    let key = &*key;
+    use windows_sys::Win32::System::Registry::{RegDeleteTreeW};
     unsafe {
-        RegDeleteTreeW(HKEY_CURRENT_USER, wide(key).as_ptr());
+        RegDeleteTreeW(root, wide(key).as_ptr());
     }
 }
 
@@ -675,11 +700,12 @@ fn reg_delete_default(key: &str) {
 }
 
 pub(crate) fn reg_delete_value(key: &str, name: Option<&str>) {
-    let key = &*sandbox(key);
-    use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW, HKEY_CURRENT_USER};
+    let (root, key) = place(key);
+    let key = &*key;
+    use windows_sys::Win32::System::Registry::{RegDeleteKeyValueW};
     let n = name.map(wide);
     unsafe {
-        RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), n.as_ref().map_or(null(), |x| x.as_ptr()));
+        RegDeleteKeyValueW(root, wide(key).as_ptr(), n.as_ref().map_or(null(), |x| x.as_ptr()));
     }
 }
 
@@ -700,7 +726,7 @@ pub fn win_e_replaced() -> bool {
 }
 
 fn exe_str() -> Result<String, String> {
-    Ok(std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned())
+    Ok(std::env::current_exe().map_err(|e| crate::model::any_err(&e))?.to_string_lossy().into_owned())
 }
 
 /// Command of the verb “teka” for folders and drives. `--from-shell` — so that the launch knows the shell opened it
@@ -933,7 +959,7 @@ pub fn shell_passthrough(p: &str) -> bool {
 /// Open folders and drives in Teka (only for the current user; fully reversible). Win+E is `set_win_e`.
 pub fn set_explorer_replacement(enable: bool) -> Result<(), String> {
     use windows_sys::Win32::UI::Shell::SHChangeNotify;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map_err(|e| crate::model::any_err(&e))?;
     let exe = exe.to_string_lossy();
     for root in shell_roots() {
         let root = root.as_str();
@@ -1095,6 +1121,58 @@ pub fn run_custom(c: &CustomCmd, selection: &[std::path::PathBuf], dir: Option<&
 mod tests {
     use super::*;
 
+    /// Another user of the PC: what leads to this exe goes, what is another program's stays.
+    #[test]
+    fn traces_of_another_user() {
+        let Some(sid) = user_sid() else { return };
+        // a made-up user inside of the branch for tests
+        let user = format!(r"{sid}\Software\TekaTest\Other-{}", std::process::id());
+        let run = r"Software\Microsoft\Windows\CurrentVersion\Run";
+        let win_e = format!(r"{WIN_E_KEY}\shell\opennewwindow\command");
+        let exe = std::env::current_exe().unwrap();
+        AS_USER.set(Some(user.clone()));
+        set_explorer_replacement(true).unwrap();
+        set_win_e(true).unwrap();
+        register_archives(true).unwrap();
+        reg_set(run, Some("Teka"), &format!("\"{}\" --background", exe.display())).unwrap();
+        reg_set(run, Some("Other"), "other.exe").unwrap();
+        reg_set(r"Software\Classes\Directory\shell\other\command", None, "other.exe").unwrap();
+        assert!(explorer_replaced() && win_e_replaced() && archives_registered_here());
+        AS_USER.set(None);
+        assert!(!archives_registered_here(), "the real user is not touched");
+        clean_users(&[(user.clone(), PathBuf::from("?"))]);
+        AS_USER.set(Some(user.clone()));
+        assert!(!explorer_replaced() && !win_e_replaced() && !archives_registered_here());
+        for root in shell_roots() {
+            for v in ["teka", "tekahere", "open", "explore"] {
+                assert_eq!(reg_get(&format!(r"{root}\{v}\command"), None), None, "{root} {v}");
+            }
+        }
+        assert_eq!(reg_get(&win_e, None), None);
+        assert_eq!((reg_get(run, Some("Teka")), reg_get(run, Some("Other")).as_deref()), (None, Some("other.exe")));
+        assert_eq!(reg_get(r"Software\Classes\Directory\shell\other\command", None).as_deref(), Some("other.exe"));
+        // a Teka in another place: not this one's to clean
+        reg_set(r"Software\Classes\Directory\shell\teka\command", None, r#""D:\My\Teka.exe" --from-shell "%1""#).unwrap();
+        reg_set(r"Software\Classes\Directory\shell", None, DEFAULT_VERBS).unwrap();
+        AS_USER.set(None);
+        clean_users(&[(user.clone(), PathBuf::from("?"))]);
+        AS_USER.set(Some(user));
+        assert!(explorer_replaced());
+        AS_USER.set(None);
+        reg_delete_tree(&format!(r"Software\TekaTest\Other-{}", std::process::id()));
+        reg_delete_tree(&format!(r"Software\TekaTest\Other-{}_Classes", std::process::id()));
+    }
+
+    #[test]
+    fn users_of_this_pc() {
+        let me = user_sid().unwrap();
+        // the account of a build server is one of them too
+        assert!(profiles().iter().all(|p| p.0.starts_with("S-1-") && p.1.is_absolute()));
+        if me.starts_with("S-1-5-21-") {
+            assert!(profiles().iter().any(|p| p.0 == me));
+        }
+    }
+
     #[test]
     fn default_verbs() {
         assert!(is_our_default("teka") && is_our_default("tekahere,teka"));
@@ -1200,6 +1278,107 @@ mod tests {
     }
 }
 
+/// Take out of the registry of the user what leads to this exe: the replacement of File Explorer (without the exe no folder
+/// would open), Win+E, archives, autostart. A portable Teka elsewhere keeps its own.
+pub fn clear_traces() {
+    let Some(exe) = std::env::current_exe().ok().map(|e| e.to_string_lossy().to_lowercase()) else { return };
+    let ours = |key: String| reg_get(&key, None).is_some_and(|c| c.to_lowercase().contains(&exe));
+    if archives_registered_here() {
+        let _ = register_archives(false);
+    }
+    if ours(r"Software\Classes\Directory\shell\teka\command".into()) && explorer_replaced() {
+        let _ = set_explorer_replacement(false);
+    }
+    if ours(format!(r"{WIN_E_KEY}\shell\opennewwindow\command")) {
+        let _ = set_win_e(false);
+    }
+    crate::background::clear_run_value();
+}
+
+/// Users of this PC: their SID and the folder of their profile.
+pub fn profiles() -> Vec<(String, PathBuf)> {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, HKEY_LOCAL_MACHINE, KEY_READ};
+    const LIST: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+    let mut out = Vec::new();
+    unsafe {
+        let mut k = null_mut();
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, wide(LIST).as_ptr(), 0, KEY_READ, &mut k) != 0 {
+            return out;
+        }
+        for i in 0..10_000 {
+            let mut name = [0u16; 256];
+            let mut n = 255;
+            if RegEnumKeyExW(k, i, name.as_mut_ptr(), &mut n, null(), null_mut(), null_mut(), null_mut()) != 0 {
+                break;
+            }
+            let sid = String::from_utf16_lossy(&name[..n as usize]);
+            // people, also with a Microsoft or a work account; not the accounts of services
+            if sid.starts_with("S-1-5-21-") || sid.starts_with("S-1-12-1-") {
+                if let Some(p) = reg_get(&format!(r"HKLM\{LIST}\{sid}"), Some("ProfileImagePath")) {
+                    out.push((sid, p.into()));
+                }
+            }
+        }
+        RegCloseKey(k);
+    }
+    out
+}
+
+fn privilege(name: &str) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Security::{AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    unsafe {
+        let mut token = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) == 0 {
+            return;
+        }
+        let mut p: TOKEN_PRIVILEGES = std::mem::zeroed();
+        p.PrivilegeCount = 1;
+        p.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+        if LookupPrivilegeValueW(null(), wide(name).as_ptr(), &mut p.Privileges[0].Luid) != 0 {
+            AdjustTokenPrivileges(token, 0, &p, 0, null_mut(), null_mut());
+        }
+        CloseHandle(token);
+    }
+}
+
+/// `clear_traces` for every user of the list. The registry of a user who is not signed in is a file: it is opened for the
+/// moment (needs administrator rights).
+pub fn clean_users(users: &[(String, PathBuf)]) {
+    use windows_sys::Win32::System::Registry::{RegCloseKey, RegLoadKeyW, RegOpenKeyExW, RegUnLoadKeyW, HKEY_USERS, KEY_READ};
+    const TEMP: &str = "TekaClean";
+    privilege("SeBackupPrivilege");
+    privilege("SeRestorePrivilege");
+    let clear = |name: &str| {
+        AS_USER.set(Some(name.to_owned()));
+        clear_traces();
+        AS_USER.set(None);
+    };
+    for (sid, dir) in users {
+        unsafe {
+            let mut k = null_mut();
+            if RegOpenKeyExW(HKEY_USERS, wide(sid).as_ptr(), 0, KEY_READ, &mut k) == 0 {
+                RegCloseKey(k);
+                clear(sid);
+                continue;
+            }
+            let load = |name: &str, f: PathBuf| f.is_file() && RegLoadKeyW(HKEY_USERS, wide(name).as_ptr(), wide(&*f).as_ptr()) == 0;
+            let classes = format!("{TEMP}_Classes");
+            let a = load(TEMP, dir.join("NTUSER.DAT"));
+            let b = load(&classes, dir.join(r"AppData\Local\Microsoft\Windows\UsrClass.dat"));
+            if a || b {
+                clear(TEMP);
+            }
+            for (on, name) in [(a, TEMP), (b, classes.as_str())] {
+                if on {
+                    RegUnLoadKeyW(HKEY_USERS, wide(name).as_ptr());
+                }
+            }
+        }
+    }
+}
+
 /// Whether a folder is in a protected Windows place (Program Files, Windows) where the program cannot write without
 /// administrator rights.
 pub fn protected_dir(dir: &Path) -> bool {
@@ -1220,6 +1399,15 @@ pub fn under_any(dir: &Path, roots: &[PathBuf]) -> bool {
 /// Run a program with administrator rights (a UAC prompt) and wait until it ends. Returns the exit code; `Err` — the
 /// user refused or the launch failed.
 pub fn run_elevated(file: &str, params: &str) -> Result<u32, String> {
+    run_elevated_for(file, params, 120_000)
+}
+
+/// `run_elevated` with a time limit of its own, ms.
+pub fn run_elevated_for(file: &str, params: &str, limit: u32) -> Result<u32, String> {
+    #[cfg(debug_assertions)]
+    if crate::testapi::enabled() && std::env::var_os("TEKA_TEST_REFUSE").is_some() {
+        return Err(crate::i18n::t("Потрібен дозвіл адміністратора (запит Windows було відхилено).").into());
+    }
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
     use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW};
@@ -1236,9 +1424,9 @@ pub fn run_elevated(file: &str, params: &str) -> Result<u32, String> {
         // the UAC prompt goes above Teka's window, not behind it
         sei.hwnd = main_window() as _;
         if ShellExecuteExW(&mut sei) == 0 || sei.hProcess.is_null() {
-            return Err("Потрібен дозвіл адміністратора (запит Windows було відхилено).".into());
+            return Err(crate::i18n::t("Потрібен дозвіл адміністратора (запит Windows було відхилено).").into());
         }
-        WaitForSingleObject(sei.hProcess, 120_000);
+        WaitForSingleObject(sei.hProcess, limit);
         let mut code = 1u32;
         GetExitCodeProcess(sei.hProcess, &mut code);
         CloseHandle(sei.hProcess);

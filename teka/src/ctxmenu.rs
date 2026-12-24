@@ -163,6 +163,8 @@ fn tool_items(single_file: Option<&Path>) -> Vec<MI> {
             v.push(item(k!("Об'єднати частини"), "", Action::JoinParts));
         }
     }
+    v.push(MI::Sep);
+    v.push(item(k!("Стерти без відновлення…"), "", Action::StartErase));
     v
 }
 
@@ -378,6 +380,9 @@ fn drive_items_full(pi: usize, root: &Path) -> Vec<MI> {
         MI::Sep,
         item(k!("Додати в обране"), "", Action::AddFavorite(root.to_path_buf())),
     ];
+    if crate::win::can_wipe(root) {
+        v.push(item(k!("Стерти вільне місце…"), "", Action::StartWipe(root.to_path_buf())));
+    }
     v.extend(forget_drive(root));
     v
 }

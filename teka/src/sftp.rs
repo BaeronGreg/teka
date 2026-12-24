@@ -82,7 +82,7 @@ fn e(what: &str, err: ssh2::Error) -> String {
     if dead(&err) {
         return format!("SFTP: {what}: {}", NO_ANSWER.t());
     }
-    format!("SFTP: {what}: {}", err.message())
+    format!("SFTP: {what}: {}", crate::errtext::ssh(&err))
 }
 
 /// A timeout or a broken connection (the server fell asleep, was turned off, disappeared from the network), not a
@@ -99,7 +99,7 @@ fn io_msg(x: &std::io::Error) -> String {
     if x.kind() == std::io::ErrorKind::TimedOut || x.to_string().contains("Timed out") || x.to_string().contains("socket") {
         return NO_ANSWER.t().to_string();
     }
-    x.to_string()
+    crate::errtext::io(x)
 }
 
 /// How long to wait for the server's answer at every step.
@@ -245,7 +245,7 @@ fn get_tree(sftp: &Sftp, cut: &Cut, remote: &str, is_dir: bool, local: &Path) ->
     let part = crate::ftp::part_path(local);
     let off = crate::ftp::resume_offset(std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0), size);
     if off > 0 {
-        f.seek(std::io::SeekFrom::Start(off)).map_err(|x| format!("SFTP: {}", crate::tr!("«{}»: {}", remote, x)))?;
+        f.seek(std::io::SeekFrom::Start(off)).map_err(|x| format!("SFTP: {}", crate::tr!("«{}»: {}", remote, crate::errtext::io(&x))))?;
     }
     let mut o = std::fs::OpenOptions::new()
         .create(true)
@@ -298,15 +298,15 @@ fn put_tree(sftp: &Sftp, cut: &Cut, local: &Path, remote: &str) -> Result<(), St
         let mut w = sftp
             .open_mode(Path::new(&part), ssh2::OpenFlags::WRITE, 0o644, ssh2::OpenType::File)
             .map_err(|x| e(&crate::tr!("«{}»", part), x))?;
-        w.seek(std::io::SeekFrom::Start(off)).map_err(|x| format!("SFTP: {}", crate::tr!("«{}»: {}", part, x)))?;
-        r.seek(std::io::SeekFrom::Start(off)).map_err(|x| x.to_string())?;
+        w.seek(std::io::SeekFrom::Start(off)).map_err(|x| format!("SFTP: {}", crate::tr!("«{}»: {}", part, crate::errtext::io(&x))))?;
+        r.seek(std::io::SeekFrom::Start(off)).map_err(|x| crate::model::any_err(&x))?;
         w
     } else {
         sftp.create(Path::new(&part)).map_err(|x| e(&crate::tr!("«{}»", part), x))?
     };
     let mut buf = vec![0u8; 1 << 16];
     loop {
-        let n = r.read(&mut buf).map_err(|x| x.to_string())?;
+        let n = r.read(&mut buf).map_err(|x| crate::model::any_err(&x))?;
         if n == 0 {
             break;
         }

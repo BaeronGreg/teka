@@ -77,11 +77,13 @@ pub struct Theme {
     pub custom: CustomTheme,
     /// Saved custom themes (0.49): switched with one click in the settings.
     pub saved: Vec<CustomTheme>,
+    /// The menus of Windows take the colours of the theme (0.56).
+    pub win_menus: bool,
 }
 
 impl Default for Theme {
     fn default() -> Self {
-        Theme { kind: ThemeKind::Dark, accent: [58, 150, 221], custom: CustomTheme::default(), saved: Vec::new() }
+        Theme { kind: ThemeKind::Dark, accent: [58, 150, 221], custom: CustomTheme::default(), saved: Vec::new(), win_menus: true }
     }
 }
 
@@ -628,6 +630,9 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
             s.fg_stroke.color = p.text;
         }
     }
+    // Windows menus: the same colours as the menus of Teka
+    crate::win::set_menu_colors(crate::win::MenuColors { dark, back: p.window, hover: v.widgets.hovered.weak_bg_fill, text: p.text, border: v.window_stroke.color });
+    crate::win::set_menu_skin(t.win_menus);
     // the same colours for both egui modes (otherwise a change of the Windows theme would switch to an unstyled set)
     ctx.all_styles_mut(|s| {
         s.visuals = v.clone();
@@ -817,7 +822,7 @@ mod tests {
         assert_eq!(c.name, "Ніч");
         assert_eq!(c.colors.get("list_bg"), Some(&[1, 2, 3]));
         // the file has all the colours, and they give the same palette
-        let t2 = Theme { kind: ThemeKind::Custom, accent: [10, 20, 30], custom: c, saved: Vec::new() };
+        let t2 = Theme { kind: ThemeKind::Custom, accent: [10, 20, 30], custom: c, saved: Vec::new(), win_menus: true };
         let (p1, p2) = (palette_of(&t), palette_of(&t2));
         for (k, _) in KEYS {
             assert_eq!(p1.get(k), p2.get(k), "{k}");

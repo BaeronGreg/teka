@@ -63,15 +63,85 @@ impl Node {
         stack.pop()
     }
 
+    /// The element that has just been opened, with everything in it.
+    pub fn after(t: &crate::office::ooxml::Tag, x: &mut Xml) -> Node {
+        let new = |t: &crate::office::ooxml::Tag| {
+            let mut attrs = Vec::new();
+            for (n, v) in t.attrs().filter(|a| !a.0.starts_with(b"xmlns")) {
+                let l = String::from_utf8_lossy(local(n)).into_owned();
+                let key = if l.len() < n.len() { format!("r:{l}") } else { l };
+                attrs.push((key.into_boxed_str(), crate::office::ooxml::text_of(v).into_owned().into_boxed_str()));
+            }
+            Node { name: t.name.into(), attrs, kids: Vec::new(), text: String::new() }
+        };
+        let mut stack = vec![new(t)];
+        let mut count = 0;
+        let d = x.depth();
+        while let Some(ev) = x.inside(d) {
+            match ev {
+                Ev::Open(t) if count < 200_000 => {
+                    count += 1;
+                    stack.push(new(&t));
+                }
+                Ev::Open(_) => x.skip(),
+                Ev::Text(t) => {
+                    if let Some(n) = stack.last_mut() {
+                        n.text.push_str(&t);
+                    }
+                }
+                Ev::Close => {
+                    if stack.len() > 1 {
+                        if let (Some(n), Some(p)) = (stack.pop(), stack.last_mut()) {
+                            p.put(n);
+                        }
+                    }
+                }
+            }
+        }
+        while stack.len() > 1 {
+            if let (Some(n), Some(p)) = (stack.pop(), stack.last_mut()) {
+                p.put(n);
+            }
+        }
+        stack.pop().unwrap_or_default()
+    }
+
+    /// A new element with one child.
+    pub fn around(name: &str, kid: Node) -> Node {
+        Node { name: name.into(), kids: vec![kid], ..Node::default() }
+    }
+
+    /// The child of this name; made if there is none.
+    pub fn kid_mut(&mut self, name: &str) -> &mut Node {
+        let i = self.kids.iter().position(|k| &*k.name == name).unwrap_or_else(|| {
+            self.kids.insert(0, Node { name: name.into(), ..Node::default() });
+            0
+        });
+        &mut self.kids[i]
+    }
+
+    /// Change an attribute (without a prefix).
+    pub fn set(&mut self, name: &str, value: String) {
+        match self.attrs.iter_mut().find(|a| &*a.0 == name) {
+            Some(a) => a.1 = value.into_boxed_str(),
+            None => self.attrs.push((name.into(), value.into_boxed_str())),
+        }
+    }
+
     fn put(&mut self, n: Node) {
         if &*n.name != "AlternateContent" {
             self.kids.push(n);
             return;
         }
         // “Fallback” is what programs without the extension show (a picture of a formula, of a 3D model, of ink)
-        let mut choice = None;
-        for k in n.kids {
+        let mut choice: Option<Node> = None;
+        for mut k in n.kids {
             if &*k.name == "Fallback" && !k.kids.is_empty() {
+                // instead of a map or a waterfall there is only a sentence in the language of the Office that saved the file
+                let new_chart = choice.as_ref().and_then(|c| c.find("graphicData")).and_then(|g| g.get("uri")).is_some_and(|u| u.ends_with("chartex"));
+                if new_chart {
+                    k.kids.iter_mut().for_each(|k| k.set("newchart", "1".into()));
+                }
                 self.kids.extend(k.kids);
                 return;
             }

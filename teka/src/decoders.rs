@@ -547,7 +547,7 @@ pub fn run_ext(d: &ExtDecoder, path: &Path, max: Option<u32>) -> Result<Image, S
         .stderr(std::process::Stdio::null())
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .spawn()
-        .map_err(|e| crate::tr!("не вдалося запустити «{prog}»: {e}", prog, e))?;
+        .map_err(|e| crate::tr!("не вдалося запустити «{prog}»: {e}", prog, crate::model::any_err(&e)))?;
     let t0 = std::time::Instant::now();
     loop {
         match child.try_wait() {
@@ -558,7 +558,7 @@ pub fn run_ext(d: &ExtDecoder, path: &Path, max: Option<u32>) -> Result<Image, S
                 return Err(crate::tr!("«{prog}»: перевищено 30 с", prog));
             }
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(30)),
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(crate::errtext::io(&e)),
         }
     }
     if !out.is_file() {

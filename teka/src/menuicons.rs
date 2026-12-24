@@ -171,6 +171,8 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Розпакувати сюди", "package-open", Yellow),
     ("Розпакувати в іншу панель", "package-open", Yellow),
     ("Розбити файл на частини", "split", Purple),
+    ("Стерти без відновлення", "eraser", Red),
+    ("Стерти вільне місце", "eraser", Red),
     ("Об'єднати частини", "merge", Purple),
     ("Атрибути й дати", "calendar-clock", Blue),
     ("Створити посилання (в іншій панелі)", "link", Blue),

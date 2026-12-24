@@ -138,12 +138,7 @@ fn export_named(prefix: &str) -> Result<std::path::PathBuf, String> {
         None => format!("{}", now.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
     };
     let to = dir.join(format!("{prefix}{stamp}.json"));
-    std::fs::copy(crate::config::path(), &to).map_err(|e| crate::tr!("Не вдалося зберегти копію: {}", crate::model::io_err(&e)))?;
-    // copy keeps the modification time of teka.json — and backups are ordered and “grow old” by the time the backup
-    // was made
-    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&to) {
-        let _ = f.set_modified(now);
-    }
+    std::fs::write(&to, crate::backups::whole()?).map_err(|e| crate::tr!("Не вдалося зберегти копію: {}", crate::model::io_err(&e)))?;
     Ok(to)
 }
 
@@ -188,7 +183,7 @@ pub fn auto_backup(keep: usize, days: u32, force: bool) -> Result<Option<std::pa
     let last = autos().into_iter().next();
     let due = days.max(1) as u64 * 24 * 3600 - 4 * 3600;
     let fresh = last.as_ref().is_some_and(|(t, _)| t.elapsed().is_ok_and(|d| d.as_secs() < due));
-    let same = last.as_ref().is_some_and(|(_, p)| std::fs::read(p).ok() == std::fs::read(crate::config::path()).ok());
+    let same = last.as_ref().is_some_and(|(_, p)| crate::backups::same_as_now(p));
     let made = if (force || !fresh) && !same { Some(export_named(AUTO_PREFIX)?) } else { None };
     let old: Vec<std::path::PathBuf> = autos().into_iter().skip(keep.max(1)).map(|x| x.1).collect();
     if !old.is_empty() {
@@ -246,6 +241,13 @@ pub struct SettingsWin {
     theme_msg: String,
     /// “Own translation”: what is typed for a new file.
     own_lang: extra::OwnLang,
+    /// “Encryption of backups”: the password being typed (None — the fields are closed) and what came of it.
+    lock: Option<crate::backupwin::PassForm>,
+    lock_msg: Option<(String, bool)>,
+    lock_on: bool,
+    /// Backups without a password in the folder, and the work of giving them one.
+    lock_open: Vec<std::path::PathBuf>,
+    lock_job: Option<std::sync::Arc<std::sync::Mutex<Option<(usize, Option<String>)>>>>,
 }
 
 /// Settings pages grouped by topic: (group, name, search words, page number).
@@ -296,6 +298,11 @@ impl SettingsWin {
     pub fn new(s: Settings) -> Self {
         SettingsWin {
             own_lang: Default::default(),
+            lock: None,
+            lock_msg: crate::seal::kept().err().map(|e| (e, false)),
+            lock_on: crate::seal::is_on(),
+            lock_open: if crate::seal::is_on() { crate::backups::open_ones(&backup_dir()) } else { Vec::new() },
+            lock_job: None,
             applied: s.clone(),
             s,
             page: 0,
@@ -867,6 +874,8 @@ impl SettingsWin {
                     ui.label(crate::i18n::t("Власний:"));
                     ui.color_edit_button_srgb(&mut self.s.theme.accent);
                 });
+                head(ui, crate::i18n::t("Меню"));
+                crate::app::check_help(ui, &mut self.s.theme.win_menus, crate::i18n::t("Меню Windows у кольорах теми"), crate::i18n::t("Меню правої кнопки у списку файлів і меню значка біля годинника малює сама Windows — сірими або світлими. З цією галочкою вони мають ті самі кольори, що й меню «Теки». У власній темі їхнє тло — «Тло діалогів і меню»."));
             }
             1 => {
                 head(ui, crate::i18n::t("Розмір кнопок"));
@@ -1511,9 +1520,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let bad = dir.join("інше.json");
         std::fs::write(&bad, r#"{"name": "не Тека"}"#).unwrap();
-        assert!(crate::backups::restore(&bad, &[], true).unwrap_err().contains("не файл налаштувань"));
+        assert!(crate::backups::restore(&bad, &[], true, "").unwrap_err().contains("не файл налаштувань"));
         std::fs::write(&bad, "не json").unwrap();
-        assert!(crate::backups::restore(&bad, &[], true).is_err());
+        assert!(crate::backups::restore(&bad, &[], true, "").is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

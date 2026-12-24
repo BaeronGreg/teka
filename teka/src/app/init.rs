@@ -85,6 +85,7 @@ impl App {
         // opening a second one
         let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(startup));
         crate::system::start_server(cc.egui_ctx.clone(), inbox.clone());
+        crate::virtdrop::install();
         #[cfg(debug_assertions)]
         crate::testapi::install(&cc.egui_ctx);
         win::set_drives_waker(cc.egui_ctx.clone());
@@ -112,7 +113,10 @@ impl App {
         // updating: clean up what is left of the previous update, check for a new version in the background
         crate::trace::step("preferences");
         crate::update::cleanup();
-        std::thread::spawn(|| crate::archive::clean_temp(false));
+        std::thread::spawn(|| {
+            crate::archive::clean_temp(false);
+            crate::erase::clean();
+        });
         crate::update::set_waker(cc.egui_ctx.clone());
         if cfg.nav.update_check {
             crate::update::check();
@@ -120,6 +124,7 @@ impl App {
         // after an update or moving the exe, the Explorer replacement commands must lead here
         crate::trace::step("update clean-up");
         crate::system::refresh_explorer_commands();
+        std::thread::spawn(crate::install::tidy);
         crate::trace::step("explorer commands");
         let hotkey = if cfg.hotkey { crate::system::Hotkey::start(cc.egui_ctx.clone()).ok() } else { None };
         crate::system::remember_main();
@@ -181,7 +186,9 @@ impl App {
             dialog: None,
             dialog_err: None,
             extract_wait: None,
-            status: None,
+            receiving: Vec::new(),
+            // automatic backups stop when their password cannot be read: this must not go unnoticed
+            status: crate::seal::kept().err().map(|e| (e, Instant::now())),
             jobs: Jobs::new(cc.egui_ctx.clone()),
             labels: cfg.labels.clone(),
             status_marks: cfg.status_marks.clone(),

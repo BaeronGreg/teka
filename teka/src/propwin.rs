@@ -145,6 +145,11 @@ pub fn is_blocked(p: &Path) -> bool {
     std::fs::File::open(zone_stream(p)).is_ok()
 }
 
+/// Mark a file as downloaded from the internet.
+pub fn block(p: &Path) -> std::io::Result<()> {
+    std::fs::write(zone_stream(p), "[ZoneTransfer]\r\nZoneId=3\r\n")
+}
+
 pub fn unblock(p: &Path) -> Result<(), String> {
     std::fs::remove_file(zone_stream(p)).map_err(|e| crate::tr!("Не вдалося зняти позначку: {}", crate::model::io_err(&e)))
 }

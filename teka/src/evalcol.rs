@@ -387,7 +387,7 @@ impl P {
                     }
                     let re = match (en, args.get(1)) {
                         ("regex" | "matches" | "regex_replace", Some(Expr::Lit(Val::Str(p)))) => {
-                            Some(regex::Regex::new(p).map_err(|e| crate::tr!("Неправильний regex: {}", e.to_string().lines().last().unwrap_or("")))?)
+                            Some(regex::Regex::new(p).map_err(|_| crate::tr!("Помилка в регулярному виразі ({what})", p))?)
                         }
                         _ => None,
                     };

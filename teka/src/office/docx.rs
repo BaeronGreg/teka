@@ -31,7 +31,16 @@ pub struct Doc {
     pub text_pt: f32,
     /// Something was left out because of a limit.
     pub cut: bool,
+    /// What is not shown: bits `SHAPE`…
+    pub missing: u8,
 }
+
+/// Arrows, frames and other shapes without a text.
+pub const SHAPE: u8 = 1;
+/// A chart or a diagram has a frame in its place.
+pub const CHART: u8 = 2;
+/// Headers and footers of the pages.
+pub const EDGE: u8 = 4;
 
 #[derive(Debug)]
 pub struct Note {
@@ -958,13 +967,16 @@ pub fn parse(bytes: &[u8]) -> Result<Doc, Fault> {
     let styles = side(&mut pack, "styles").map(|(_, b)| Styles::read(&b)).unwrap_or_default();
     let lists = side(&mut pack, "numbering").map(|(_, b)| Lists::read(&b)).unwrap_or_default();
     let notes = [side(&mut pack, "footnotes"), side(&mut pack, "endnotes")];
+    // an empty header is no loss
+    let edges: Vec<String> = rels.values().filter(|r| !r.external && matches!(r.kind.as_str(), "header" | "footer")).take(40).map(|r| r.target.clone()).collect();
+    let edges = edges.iter().any(|n| pack.xml(n, 1 << 20).is_some_and(|(b, _)| [&b"<w:t>"[..], b"<w:t ", b"<w:drawing", b"<w:pict"].iter().any(|t| b.windows(t.len()).any(|w| w == *t))));
 
     let mut r = Reader {
         pack,
         rels,
         styles,
         lists,
-        doc: Doc { cut, ..Default::default() },
+        doc: Doc { cut, missing: if edges { EDGE } else { 0 }, ..Default::default() },
         pic_ids: HashMap::new(),
         pic_room: MAX_PICS,
         link_ids: HashMap::new(),
@@ -1436,6 +1448,7 @@ impl Reader<'_> {
         let mut found: Vec<Piece> = Vec::new();
         let link = o.link.or(self.field_link);
         let mut click = None;
+        let mut said = false;
         let d = x.depth();
         while let Some(ev) = x.inside(d) {
             let Ev::Open(t) = ev else { continue };
@@ -1489,6 +1502,7 @@ impl Reader<'_> {
                     self.blocks(x, &mut inner);
                     self.fields = fields;
                     self.nest -= 1;
+                    said = true;
                     // an empty box is only a frame
                     if inner.iter().any(|b| !matches!(b, Block::Para(p) if p.pieces.is_empty())) {
                         o.after.append(&mut inner);
@@ -1497,6 +1511,10 @@ impl Reader<'_> {
                 (Ns::Mc, "Fallback") => x.skip(),
                 _ => {}
             }
+        }
+        self.doc.missing |= if found.is_empty() && !said { SHAPE } else { 0 };
+        if found.iter().any(|p| matches!(p, Piece::Pic { what: Drawing::Chart | Drawing::Diagram, .. })) {
+            self.doc.missing |= CHART;
         }
         let one = found.len() == 1;
         for mut p in found {

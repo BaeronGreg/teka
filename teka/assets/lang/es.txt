@@ -1995,8 +1995,6 @@ uk: <!doctype html><meta charset=utf-8><title>Тека</title><body style=\"font
 es: <!doctype html><meta charset=utf-8><title>Teka</title><body style=\"font-family:Segoe UI,sans-serif;margin:3em;background:#1e1f22;color:#ddd\"><h2>{text}</h2><p>Puede cerrar esta pestaña y volver a Teka.</p>
 uk: Вхід у {} скасовано
 es: Inicio de sesión en {} cancelado
-uk: {}: вхід скасовано ({err}{d})
-es: {}: inicio de sesión cancelado ({err}{d})
 uk: Невірна відповідь сервісу
 es: Respuesta del servicio no válida
 uk: {}: відповідь входу не збігається з запитом
@@ -3744,7 +3742,7 @@ es: ¿Restablecer el resto de ajustes a los valores de fábrica?
 uk: Скинути…
 es: Restablecer…
 uk: Резервні копії налаштувань…
-es: Copias de seguridad de los ajustes…
+es: Copias de seguridad de la configuración…
 uk: Зберегти частину налаштувань, відновити з копії, портативна «Тека» на флешку, скидання
 es: Guardar parte de los ajustes, restaurar desde una copia, Teka portátil en USB, restablecer
 uk: Тека копій: {}
@@ -4168,8 +4166,8 @@ uk: — — середня
 es: — — media
 uk: {} с
 es: {} s
-uk: Відкрити вікно копіювання
-es: Abrir la ventana de copia
+uk: Відкрити вікно перебігу
+es: Abrir la ventana de progreso
 uk: Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування
 es: Haz clic para abrir la ventana; clic derecho para pausar o cancelar
 uk: чекає відповіді: файл уже існує
@@ -4656,9 +4654,6 @@ es: Falta «)» después de los argumentos de «{w}»
 uk: «{w}» потребує аргументів: {n}
 es: «{w}» necesita argumentos: {n}
 
-uk: Неправильний regex: {}
-es: Regex incorrecta: {}
-
 uk: Невідоме слово «{w}»
 es: Palabra desconocida «{w}»
 
@@ -5110,8 +5105,8 @@ es: ⏸ Pausa
 uk: ▶ Продовжити
 es: ▶ Reanudar
 
-uk: ⛶ Відкрити вікно копіювання
-es: ⛶ Abrir la ventana de copia
+uk: ⛶ Відкрити вікно перебігу
+es: ⛶ Abrir la ventana de progreso
 
 uk: ✕ Скасувати
 es: ✕ Cancelar
@@ -5214,3 +5209,429 @@ es: Nombre del archivo:
 
 uk: У буфері обміну немає файлів
 es: No hay archivos en el portapapeles
+
+uk: Стерти вільне місце можна лише на диску цього комп'ютера
+es: El espacio libre solo se puede borrar en una unidad de este equipo
+
+uk: Стерти можна лише те, що лежить на диску: не в архіві, не на сервері й не в Кошику
+es: Solo se puede borrar lo que está en una unidad: no en un archivo comprimido, un servidor ni la Papelera
+
+uk: це місце належить Windows або програмам
+es: este lugar pertenece a Windows o a los programas
+
+uk: Стерти без відновлення…
+es: Borrar sin recuperación…
+
+uk: Стерти без відновлення
+es: Borrar sin recuperación
+
+uk: Стирання без відновлення
+es: Borrado sin recuperación
+
+uk: Стирання без відновлення: {}
+es: Borrado sin recuperación: {}
+
+uk: Стерти вільне місце…
+es: Borrar el espacio libre…
+
+uk: Стирання вільного місця
+es: Borrado del espacio libre
+
+uk: Стирання вільного місця: {}
+es: Borrado del espacio libre: {}
+
+uk: Стирання
+es: Borrado
+
+uk: Чекаю на файли від іншої програми…
+es: Esperando los archivos del otro programa…
+
+uk: інша програма
+es: otro programa
+
+uk: Диск:
+es: Unidad:
+
+uk: 1 раз
+es: 1 vez
+
+uk: 3 рази
+es: 3 veces
+
+uk: «Тека» стирає лише те, що лежить тут. Копії в хмарі, резервних копіях, історії файлів Windows і на інших дисках лишаться. Назви стертих файлів вона витісняє з журналів диска, це триває кілька секунд; на повільному диску частина назв може ще якийсь час лишатися.
+es: Teka borra solo lo que está aquí. Las copias en la nube, en copias de seguridad, en el Historial de archivos de Windows y en otras unidades se conservan. También desplaza los nombres de los archivos borrados de los registros de la unidad, lo que tarda unos segundos; en una unidad lenta algunos pueden quedar un tiempo.
+
+uk: Вміст буде перезаписано випадковими даними, а файли видалено повз Кошик. Скасувати це не можна, і в Кошику їх не буде.
+es: El contenido se sobrescribirá con datos aleatorios y los archivos se eliminarán. No se puede deshacer, y no estarán en la Papelera.
+
+uk: Диск {} · вільно {}
+es: Unidad {} · {} libres
+
+uk: Для сучасних дисків досить одного разу. Три рази тривають утричі довше й мають сенс лише для дуже старих дисків або якщо так вимагають правила вашої організації.
+es: Para las unidades modernas basta una vez. Tres veces tarda el triple y solo tiene sentido en unidades muy antiguas o si lo exigen las normas de su organización.
+
+uk: Зупинено: решту файлів не чіпали
+es: Detenido: los demás archivos no se han tocado
+
+uk: Перезаписати:
+es: Sobrescribir:
+
+uk: Почати
+es: Empezar
+
+uk: Рахую файли…
+es: Contando los archivos…
+
+uk: Розумію, що відновити файли буде неможливо
+es: Entiendo que los archivos no se podrán recuperar
+
+uk: Стерти
+es: Borrar
+
+uk: Стерти {}?
+es: ¿Borrar {}?
+
+uk: Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли вже не повернути програмами для відновлення. Ваші файли на диску не зміняться.
+es: Todo el espacio libre se llenará con datos aleatorios y se liberará enseguida. Después, los programas de recuperación ya no podrán restaurar los archivos eliminados antes. Sus archivos de la unidad no cambian.
+
+uk: Файлів, які лишаться недоторканими: {}. Вони мають інші назви (жорсткі посилання) або їхній вміст лише в хмарі.
+es: Archivos que no se tocarán: {}. Tienen otros nombres (enlaces físicos) o su contenido está solo en la nube.
+
+uk: Файлів: {}, разом {}
+es: Archivos: {}, {} en total
+
+uk: Це може тривати годинами. Наприкінці на диску кілька секунд не буде вільного місця, тож не зберігайте в цей час нічого важливого.
+es: Puede tardar horas. Al final, la unidad se queda unos segundos sin espacio libre, así que no guarde nada importante en ese momento.
+
+uk: вміст файлу лише в хмарі, стирати на диску нічого
+es: el contenido del archivo está solo en la nube, no hay nada que borrar en la unidad
+
+uk: вільне місце
+es: espacio libre
+
+uk: файл має інші назви (жорсткі посилання), і вони теж утратили б вміст
+es: el archivo tiene otros nombres (enlaces físicos), y también perderían su contenido
+
+uk: Інша програма не віддала файл (код {})
+es: El otro programa no entregó el archivo (código {})
+
+uk: Програма не віддала файлів
+es: El programa no entregó archivos
+
+uk: На SSD це зазвичай зайве й зношує диск: місце видалених файлів він очищає сам.
+es: En un SSD suele ser innecesario y lo desgasta: él mismo limpia el espacio de los archivos eliminados.
+
+uk: Це SSD: місце видалених файлів він очищає сам, тож відновити їх і так дуже важко. Перезапис додає небагато, а найкраще захищає шифрування всього диска (BitLocker).
+es: Es un SSD: él mismo limpia el espacio de los archivos eliminados, así que ya es muy difícil recuperarlos. Sobrescribir añade poco; lo que mejor protege es cifrar toda la unidad (BitLocker).
+
+uk: Схоже, це флешка або карта пам'яті. Програми для відновлення нічого не знайдуть, але рештки даних можуть лишитися в самій мікросхемі: дістати їх можна лише в лабораторії.
+es: Parece una memoria USB o una tarjeta de memoria. Los programas de recuperación no encontrarán nada, pero en el propio chip pueden quedar restos de datos que solo un laboratorio puede extraer.
+
+uk: Потрібен дозвіл адміністратора (запит Windows було відхилено).
+es: Se necesitan permisos de administrador (se rechazó la solicitud de Windows).
+
+uk: старі місця стиснених файлів
+es: lugares antiguos de archivos comprimidos
+
+uk: назви в журналі диска
+es: nombres en el registro de la unidad
+
+uk: Файли стерто, але старий вміст стиснених міг лишитися на диску ({}). Зітріть ще й вільне місце.
+es: Los archivos se han borrado, pero el contenido antiguo de los comprimidos puede seguir en la unidad ({}). Borre también el espacio libre.
+
+uk: код {}
+es: código {}
+
+uk: Стерти й старі місця стиснених файлів: {}
+es: Borrar también los lugares antiguos de archivos comprimidos: {}
+
+uk: Новий вміст файлу, стисненого Windows, записується в інше місце диска, а старий лишається там, де був. Щоб перезаписати й те місце, потрібні права адміністратора: Windows про них запитає.
+es: El contenido nuevo de un archivo comprimido por Windows va a otro lugar de la unidad y el antiguo se queda donde estaba. Para sobrescribir también ese lugar se necesitan permisos de administrador: Windows los pedirá.
+
+uk: Архів пошкоджено
+es: El archivo comprimido está dañado
+
+uk: Не вдалося записати розпаковані файли
+es: No se pudieron escribir los archivos extraídos
+
+uk: Планувальник завдань Windows відмовив (код {})
+es: El Programador de tareas de Windows lo rechazó (código {})
+
+uk: Інша програма зайнята й не відповідає
+es: Otro programa está ocupado y no responde
+
+uk: Інша програма несподівано завершилася
+es: Otro programa se cerró inesperadamente
+
+uk: Внутрішня помилка програми
+es: Error interno del programa
+
+uk: Відкрито забагато файлів
+es: Hay demasiados archivos abiertos
+
+uk: Диск або тека пошкоджені: перевірте диск засобами Windows
+es: La unidad o la carpeta está dañada: compruebe la unidad con las herramientas de Windows
+
+uk: Диск не знайдено
+es: No se encontró la unidad
+
+uk: Захист Windows заблокував файл: у ньому може бути вірус
+es: Seguridad de Windows bloqueó el archivo: puede contener un virus
+
+uk: Не вистачає пам'яті
+es: No hay memoria suficiente
+
+uk: Немає програми, яка відкриває такі файли
+es: No hay ningún programa que abra estos archivos
+
+uk: Неправильний пароль
+es: Contraseña incorrecta
+
+uk: Неправильні дані
+es: Datos incorrectos
+
+uk: Помилка Windows {}
+es: Error de Windows {}
+
+uk: Помилка читання чи запису
+es: Error de lectura o escritura
+
+uk: Посилання пошкоджене
+es: El enlace está dañado
+
+uk: Потрібної частини Windows немає на цьому комп'ютері
+es: Falta en este equipo el componente necesario de Windows
+
+uk: Потрібні права адміністратора
+es: Se necesitan permisos de administrador
+
+uk: Пристрій відключено
+es: El dispositivo se ha desconectado
+
+uk: Сервер і «Тека» не мають спільного способу шифрування
+es: El servidor y Teka no tienen un cifrado en común
+
+uk: Файл завеликий для цього диска
+es: El archivo es demasiado grande para esta unidad
+
+uk: Файл зайнятий або саме видаляється
+es: El archivo está ocupado o se está eliminando
+
+uk: Файл зашифровано Windows, відкрити його не вдалося
+es: Windows cifró el archivo y no se pudo abrir
+
+uk: Файл обірвано на середині
+es: El archivo se corta a la mitad
+
+uk: Хмарне сховище не віддало файл
+es: El almacenamiento en la nube no entregó el archivo
+
+uk: Це не тека
+es: No es una carpeta
+
+uk: Цей вид архіву не підтримується
+es: Este tipo de archivo comprimido no es compatible
+
+uk: Цей диск, сервер або файл такого не підтримує
+es: Esta unidad, servidor o archivo no lo admite
+
+uk: Ця програма не працює на вашій версії Windows
+es: Este programa no funciona en su versión de Windows
+
+uk: Час очікування вичерпано
+es: Se agotó el tiempo de espera
+
+uk: немає властивості «{}»
+es: no existe la propiedad «{}»
+
+uk: немає змінної «{}»
+es: no existe la variable «{}»
+
+uk: немає функції «{}» для таких аргументів
+es: no existe la función «{}» para esos argumentos
+
+uk: неправильний тип значення
+es: tipo de valor incorrecto
+
+uk: помилка в обчисленні
+es: error en el cálculo
+
+uk: помилка в рядку {}, символ {}
+es: error en la línea {}, carácter {}
+
+uk: помилка в сценарії
+es: error en el script
+
+uk: помилка з'єднання {}
+es: error de conexión {}
+
+uk: рядок {}, символ {}: {}
+es: línea {}, carácter {}: {}
+
+uk: рядок {}: {}
+es: línea {}: {}
+
+uk: сервер відповів помилкою {}
+es: el servidor respondió con el error {}
+
+uk: синтаксична помилка
+es: error de sintaxis
+
+uk: сценарій працює надто довго або займає забагато пам'яті
+es: el script tarda demasiado o usa demasiada memoria
+
+uk: такого елемента немає
+es: no existe ese elemento
+
+uk: сервер відповів: «{}»
+es: el servidor respondió: «{}»
+
+uk: {}: вхід скасовано ({})
+es: {}: inicio de sesión cancelado ({})
+
+uk: Не вдалося створити з'єднання тек (junction)
+es: No se pudo crear la unión de carpetas (junction)
+
+uk: Назва діаграми
+es: Título del gráfico
+
+uk: Показано не все
+es: No se muestra todo
+
+uk: • Діаграми нових видів (карта, водоспад, дерево) позначено рамкою.
+es: • Los gráficos de tipos nuevos (mapa, cascada, rectángulos) se sustituyen por un marco.
+
+uk: • Об'ємні діаграми намальовано плоскими.
+es: • Los gráficos 3D se dibujan planos.
+
+uk: • Деякі правила умовного форматування «Тека» не розуміє: їхніх кольорів тут немає.
+es: • Teka no entiende algunas reglas de formato condicional: aquí faltan sus colores.
+
+uk: • Кнопок, зрізів та інших елементів керування не показано.
+es: • Los botones, segmentaciones y otros controles no se muestran.
+
+uk: • Фігур, стрілок і ліній не показано.
+es: • Las formas, flechas y líneas no se muestran.
+
+uk: • Діаграми та схеми позначено рамкою.
+es: • Los gráficos y diagramas se sustituyen por un marco.
+
+uk: • Верхніх і нижніх колонтитулів не показано.
+es: • Los encabezados y pies de página no se muestran.
+
+uk: Windows не дала зашифрувати чи розшифрувати копію
+es: Windows no pudo cifrar o descifrar la copia
+
+uk: Неправильний пароль, або файл копії змінено чи пошкоджено
+es: La contraseña es incorrecta o el archivo de la copia se ha modificado o dañado
+
+uk: Цю копію зроблено новішою версією «Теки»
+es: Esta copia se hizo con una versión más reciente de Teka
+
+uk: Збережений пароль копій на цьому ПК не читається. Задайте його знову: Налаштування → Система → Скидання й резервна копія.
+es: La contraseña guardada de las copias no se puede leer en este PC. Establézcala de nuevo: Configuración → Sistema → Restablecer y copia de seguridad.
+
+uk: Пароль ще раз
+es: Repita la contraseña
+
+uk: Паролі різні.
+es: Las contraseñas no coinciden.
+
+uk: Закороткий пароль можна підібрати. Краще кілька слів.
+es: Una contraseña corta se puede adivinar. Es mejor usar varias palabras.
+
+uk: Запишіть пароль: без нього копію не відновити, і скинути його не можна.
+es: Anote la contraseña: sin ella no se puede restaurar la copia, y no se puede restablecer.
+
+uk: Зашифрувати паролем
+es: Cifrar con contraseña
+
+uk: Копію не прочитає ніхто, хто не знає пароля: ні в хмарній теці, ні на загубленій флешці. Назву файлу, опис і перелік розділів видно й без пароля.\nСам teka.json, з яким «Тека» працює на цьому ПК, не шифрується.
+es: Sin la contraseña nadie puede leer la copia: ni en una carpeta en la nube ni en una memoria USB perdida. El nombre del archivo, la descripción y la lista de secciones se ven también sin ella.\nEl teka.json que Teka usa en este PC no se cifra.
+
+uk: Паролем, який задано в налаштуваннях для автоматичних копій.
+es: Con la contraseña establecida en los ajustes para las copias automáticas.
+
+uk: Пароля немає
+es: No hay contraseña
+
+uk: Пароль (порожньо — з налаштувань)
+es: Contraseña (vacío: la de los ajustes)
+
+uk: Пароль копії
+es: Contraseña de la copia
+
+uk: Шифрування копій
+es: Cifrado de las copias
+
+uk: Пароль дістають автоматичні копії, кнопка «Зберегти резервну копію» вище й копія, яку «Тека» робить перед відновленням чи скиданням. На цьому ПК він зберігається зашифрованим засобами Windows, тож вводити його щоразу не треба; на іншому ПК, після перевстановлення Windows або в разі втрати пароля прочитати його звідси не вдасться.
+es: La contraseña se usa en las copias automáticas, en el botón «Guardar copia de seguridad» de arriba y en la copia que Teka hace antes de restaurar o restablecer. En este PC Windows la guarda cifrada, así que no hay que escribirla cada vez; en otro PC, tras reinstalar Windows o si la olvida, no se puede leer desde aquí.
+
+uk: Увімкнено: нові копії зашифровано вашим паролем.
+es: Activado: las copias nuevas se cifran con su contraseña.
+
+uk: Вимкнено: копії може прочитати кожен, хто має доступ до їхньої теки.
+es: Desactivado: cualquiera con acceso a su carpeta puede leer las copias.
+
+uk: Шифрувати цим паролем
+es: Cifrar con esta contraseña
+
+uk: Змінити пароль…
+es: Cambiar la contraseña…
+
+uk: Задати пароль…
+es: Establecer una contraseña…
+
+uk: Вимкнути шифрування
+es: Desactivar el cifrado
+
+uk: Пароль задано.
+es: La contraseña está establecida.
+
+uk: Пароль
+es: Contraseña
+
+uk: Показати
+es: Mostrar
+
+uk: Для всіх користувачів виберіть теку в Program Files: там програму не змінить ніхто без прав адміністратора.
+es: Para todos los usuarios, elija una carpeta en Program Files: allí nadie puede modificar el programa sin permisos de administrador.
+
+uk: Не вдалося встановити «Теку» для всіх користувачів.
+es: No se pudo instalar Teka para todos los usuarios.
+
+uk: Для всіх користувачів цього комп'ютера
+es: Para todos los usuarios de este equipo
+
+uk: Ярлики й запис у «Встановлених програмах» будуть спільні, а налаштування — у кожного свої. Мова, фоновий режим і автозапуск, вибрані тут, стосуються лише вас: інші виберуть своє.\nОновити чи видалити таку «Теку» можна лише з дозволом адміністратора.
+es: Los accesos directos y la entrada en «Aplicaciones instaladas» son comunes, pero cada uno tiene sus propios ajustes. El idioma, el modo en segundo plano y el inicio automático elegidos aquí son solo suyos: los demás elegirán los suyos.\nEsta instalación de Teka solo se puede actualizar o desinstalar con permiso de un administrador.
+
+uk: Видалити «Теку» для всіх користувачів цього комп'ютера?\nНалаштування інших користувачів лишаться.
+es: ¿Desinstalar Teka para todos los usuarios de este equipo?\nLos ajustes de los demás usuarios se conservan.
+
+uk: Не вдалося перевірити зашифровану копію — стару лишено як є.
+es: No se pudo comprobar la copia cifrada: la anterior se deja como está.
+
+uk: Зашифровано копій: {n}
+es: Copias cifradas: {n}
+
+uk: У теці ще є копії без пароля, їх прочитає кожен: {}
+es: En la carpeta quedan copias sin contraseña que cualquiera puede leer: {}
+
+uk: Зашифрувати і їх
+es: Cifrarlas también
+
+uk: Тим самим паролем. Відкритий вміст буде перезаписано.\nЯкщо тека копій у хмарі, попередні версії файлів могли лишитися там: видаліть їх на сайті сховища.
+es: Con la misma contraseña. El contenido abierto se sobrescribe.\nSi la carpeta de copias está en la nube, allí pueden quedar versiones anteriores de los archivos: elimínelas en el sitio web del almacenamiento.
+
+uk: Ця копія без пароля: її міг змінити кожен, хто має доступ до теки копій. Відновлюйте, лише якщо зробили її самі.
+es: Esta copia no tiene contraseña: cualquiera con acceso a la carpeta de copias pudo modificarla. Restáurela solo si la hizo usted.
+
+uk: Налаштування на флешці не шифруються, хоч для копій і задано пароль.
+es: Los ajustes de la memoria USB no se cifran, aunque las copias tengan contraseña.
+
+uk: Меню Windows у кольорах теми
+es: Menús de Windows con los colores del tema
+
+uk: Меню правої кнопки у списку файлів і меню значка біля годинника малює сама Windows — сірими або світлими. З цією галочкою вони мають ті самі кольори, що й меню «Теки». У власній темі їхнє тло — «Тло діалогів і меню».
+es: El menú del botón derecho en la lista de archivos y el menú del icono junto al reloj los dibuja el propio Windows, en gris o en blanco. Con esta casilla marcada tienen los mismos colores que los menús de Teka. En un tema propio su fondo es «Fondo de diálogos y menús».

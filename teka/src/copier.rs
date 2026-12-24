@@ -76,7 +76,19 @@ pub struct Conflict {
     pub dst_time: Option<SystemTime>,
 }
 
+/// What the operation does.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Copy,
+    Move,
+    /// Files are written over and deleted (`erase`).
+    Erase,
+    /// The free space of a drive is written over.
+    Wipe,
+}
+
 pub struct Progress {
+    pub kind: Kind,
     pub mv: bool,
     pub total: AtomicU64,
     pub done: AtomicU64,
@@ -156,7 +168,7 @@ pub fn set_ctx(ctx: eframe::egui::Context) {
     let _ = CTX.set(ctx);
 }
 
-fn repaint() {
+pub fn repaint() {
     if let Some(c) = CTX.get() {
         c.request_repaint();
     }
@@ -172,6 +184,60 @@ pub fn current() -> Option<Arc<Progress>> {
 }
 
 impl Progress {
+    /// Start an operation: it is the current one until `end`.
+    pub fn begin(kind: Kind, from: String, to: String) -> Arc<Progress> {
+        let p = Arc::new(Progress {
+            kind,
+            mv: kind == Kind::Move,
+            total: AtomicU64::new(0),
+            done: AtomicU64::new(0),
+            files_total: AtomicU64::new(0),
+            files_done: AtomicU64::new(0),
+            paused: AtomicBool::new(false),
+            cancel: AtomicBool::new(false),
+            current: Mutex::new(crate::i18n::t("підрахунок…").into()),
+            active: Mutex::new(Vec::new()),
+            threads: AtomicU64::new(1),
+            from,
+            to,
+            started: Instant::now(),
+            idle_ms: AtomicU64::new(0),
+            idle_mark: AtomicU64::new(0),
+            last_speed: AtomicU64::new(0),
+            conflict: Mutex::new(None),
+            answer: Mutex::new(None),
+            rename_to: Mutex::new(None),
+            cv: Condvar::new(),
+            failure: Mutex::new(None),
+            err_answer: Mutex::new(None),
+            err_cv: Condvar::new(),
+            ask_lock: Mutex::new(()),
+            err_gen: AtomicU64::new(0),
+            last_err: AtomicU8::new(0),
+            skip_codes: Mutex::new(Vec::new()),
+            failed: Mutex::new(Vec::new()),
+        });
+        *CURRENT.lock().unwrap() = Some(p.clone());
+        repaint();
+        p
+    }
+
+    /// The operation is over.
+    pub fn end(&self) {
+        *CURRENT.lock().unwrap() = None;
+        repaint();
+    }
+
+    /// Name of the operation for the progress window.
+    pub fn title(&self) -> &'static str {
+        match self.kind {
+            Kind::Copy => crate::i18n::t("Копіювання"),
+            Kind::Move => crate::i18n::t("Переміщення"),
+            Kind::Erase => crate::i18n::t("Стирання"),
+            Kind::Wipe => crate::i18n::t("Стирання вільного місця"),
+        }
+    }
+
     /// Answer a question about a conflict (`all` — for all the next ones). The answer “rename the new one to …” with
     /// an own name.
     pub fn answer_rename(&self, name: String) {
@@ -230,7 +296,7 @@ impl Progress {
         (s > 1.0).then(|| ((self.total.load(Ordering::Relaxed).saturating_sub(self.done.load(Ordering::Relaxed))) as f64 / s) as u64)
     }
 
-    fn wait_if_paused(&self) {
+    pub fn wait_if_paused(&self) {
         while self.paused.load(Ordering::Relaxed) && !self.cancel.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(100));
             // every thread adds only the time since the previous mark of any thread
@@ -608,38 +674,12 @@ fn same_volume(a: &Path, b: &Path) -> bool {
 
 /// Copy or move `paths` to the folder `dest`. Returns the undo (for the log).
 pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>, String> {
-    let p = Arc::new(Progress {
-        mv,
-        total: AtomicU64::new(0),
-        done: AtomicU64::new(0),
-        files_total: AtomicU64::new(0),
-        files_done: AtomicU64::new(0),
-        paused: AtomicBool::new(false),
-        cancel: AtomicBool::new(false),
-        current: Mutex::new(crate::i18n::t("підрахунок…").into()),
-        active: Mutex::new(Vec::new()),
-        threads: AtomicU64::new(1),
-        from: paths.first().and_then(|s| s.parent()).map(|d| d.display().to_string()).unwrap_or_default(),
-        to: dest.display().to_string(),
-        started: Instant::now(),
-        idle_ms: AtomicU64::new(0),
-        idle_mark: AtomicU64::new(0),
-        last_speed: AtomicU64::new(0),
-        conflict: Mutex::new(None),
-        answer: Mutex::new(None),
-        rename_to: Mutex::new(None),
-        cv: Condvar::new(),
-        failure: Mutex::new(None),
-        err_answer: Mutex::new(None),
-        err_cv: Condvar::new(),
-        ask_lock: Mutex::new(()),
-        err_gen: AtomicU64::new(0),
-        last_err: AtomicU8::new(0),
-        skip_codes: Mutex::new(Vec::new()),
-        failed: Mutex::new(Vec::new()),
-    });
-    *CURRENT.lock().unwrap() = Some(p.clone());
-    repaint();
+    let from = match paths.first() {
+        // the temporary folder would say nothing
+        Some(p) if crate::virtdrop::is_ours(p) => crate::i18n::t("інша програма").into(),
+        p => p.and_then(|s| s.parent()).map(|d| d.display().to_string()).unwrap_or_default(),
+    };
+    let p = Progress::begin(if mv { Kind::Move } else { Kind::Copy }, from, dest.display().to_string());
     let mut run = Run { p: p.clone(), all: default_answer(), errors: Vec::new(), pool: None, top_fail: Arc::default(), rm_dirs: Vec::new() };
     // what to move instantly (moving within a volume) and what to copy
     let (mut files, mut bytes) = (0u64, 0u64);

@@ -28,7 +28,7 @@ impl App {
             #[cfg(debug_assertions)]
             if r.body["cmd"] == "test-command" {
                 if let Some(name) = r.body["id"].as_str().and_then(|id| id.strip_prefix("dlg:")) {
-                    let known = self.test_dialog(name);
+                    let known = self.test_dialog(name, ctx);
                     let _ = r.reply.send(if known { serde_json::json!({"ok": true}) } else { serde_json::json!({"error": "no such dialog"}) });
                     ctx.request_repaint();
                     continue;

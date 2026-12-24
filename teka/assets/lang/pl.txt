@@ -1995,8 +1995,6 @@ uk: <!doctype html><meta charset=utf-8><title>Тека</title><body style=\"font
 pl: <!doctype html><meta charset=utf-8><title>Teka</title><body style=\"font-family:Segoe UI,sans-serif;margin:3em;background:#1e1f22;color:#ddd\"><h2>{text}</h2><p>Możesz zamknąć tę kartę i wrócić do Teka.</p>
 uk: Вхід у {} скасовано
 pl: Anulowano logowanie do {}
-uk: {}: вхід скасовано ({err}{d})
-pl: {}: anulowano logowanie ({err}{d})
 uk: Невірна відповідь сервісу
 pl: Nieprawidłowa odpowiedź usługi
 uk: {}: відповідь входу не збігається з запитом
@@ -4168,8 +4166,8 @@ uk: — — середня
 pl: — — średnia
 uk: {} с
 pl: {} s
-uk: Відкрити вікно копіювання
-pl: Otwórz okno kopiowania
+uk: Відкрити вікно перебігу
+pl: Otwórz okno postępu
 uk: Клацніть, щоб відкрити вікно; права кнопка — пауза й скасування
 pl: Kliknij, aby otworzyć okno; prawy przycisk — wstrzymanie lub anulowanie
 uk: чекає відповіді: файл уже існує
@@ -4656,9 +4654,6 @@ pl: Brak „)” po argumentach „{w}”
 uk: «{w}» потребує аргументів: {n}
 pl: „{w}” wymaga argumentów: {n}
 
-uk: Неправильний regex: {}
-pl: Nieprawidłowy regex: {}
-
 uk: Невідоме слово «{w}»
 pl: Nieznane słowo „{w}”
 
@@ -5110,8 +5105,8 @@ pl: ⏸ Wstrzymaj
 uk: ▶ Продовжити
 pl: ▶ Wznów
 
-uk: ⛶ Відкрити вікно копіювання
-pl: ⛶ Otwórz okno kopiowania
+uk: ⛶ Відкрити вікно перебігу
+pl: ⛶ Otwórz okno postępu
 
 uk: ✕ Скасувати
 pl: ✕ Anuluj
@@ -5214,3 +5209,429 @@ pl: Nazwa pliku:
 
 uk: У буфері обміну немає файлів
 pl: W schowku nie ma plików
+
+uk: Стерти вільне місце можна лише на диску цього комп'ютера
+pl: Wolne miejsce można wymazać tylko na dysku tego komputera
+
+uk: Стерти можна лише те, що лежить на диску: не в архіві, не на сервері й не в Кошику
+pl: Wymazać można tylko to, co leży na dysku: nie w archiwum, nie na serwerze i nie w Koszu
+
+uk: це місце належить Windows або програмам
+pl: to miejsce należy do systemu Windows lub programów
+
+uk: Стерти без відновлення…
+pl: Wymaż bez możliwości odzyskania…
+
+uk: Стерти без відновлення
+pl: Wymaż bez możliwości odzyskania
+
+uk: Стирання без відновлення
+pl: Wymazywanie bez możliwości odzyskania
+
+uk: Стирання без відновлення: {}
+pl: Wymazywanie bez możliwości odzyskania: {}
+
+uk: Стерти вільне місце…
+pl: Wymaż wolne miejsce…
+
+uk: Стирання вільного місця
+pl: Wymazywanie wolnego miejsca
+
+uk: Стирання вільного місця: {}
+pl: Wymazywanie wolnego miejsca: {}
+
+uk: Стирання
+pl: Wymazywanie
+
+uk: Чекаю на файли від іншої програми…
+pl: Czekam na pliki z innego programu…
+
+uk: інша програма
+pl: inny program
+
+uk: Диск:
+pl: Dysk:
+
+uk: 1 раз
+pl: 1 raz
+
+uk: 3 рази
+pl: 3 razy
+
+uk: «Тека» стирає лише те, що лежить тут. Копії в хмарі, резервних копіях, історії файлів Windows і на інших дисках лишаться. Назви стертих файлів вона витісняє з журналів диска, це триває кілька секунд; на повільному диску частина назв може ще якийсь час лишатися.
+pl: Teka wymazuje tylko to, co leży tutaj. Kopie w chmurze, w kopiach zapasowych, w Historii plików systemu Windows i na innych dyskach pozostaną. Nazwy wymazanych plików wypiera z dzienników dysku, co trwa kilka sekund; na wolnym dysku część nazw może jeszcze przez jakiś czas pozostać.
+
+uk: Вміст буде перезаписано випадковими даними, а файли видалено повз Кошик. Скасувати це не можна, і в Кошику їх не буде.
+pl: Zawartość zostanie nadpisana losowymi danymi, a pliki usunięte. Nie można tego cofnąć, a plików nie będzie w Koszu.
+
+uk: Диск {} · вільно {}
+pl: Dysk {} · wolne {}
+
+uk: Для сучасних дисків досить одного разу. Три рази тривають утричі довше й мають сенс лише для дуже старих дисків або якщо так вимагають правила вашої організації.
+pl: Dla współczesnych dysków wystarczy raz. Trzy razy trwa trzykrotnie dłużej i ma sens tylko dla bardzo starych dysków albo gdy wymagają tego zasady organizacji.
+
+uk: Зупинено: решту файлів не чіпали
+pl: Zatrzymano: pozostałych plików nie ruszono
+
+uk: Перезаписати:
+pl: Nadpisz:
+
+uk: Почати
+pl: Rozpocznij
+
+uk: Рахую файли…
+pl: Liczę pliki…
+
+uk: Розумію, що відновити файли буде неможливо
+pl: Rozumiem, że plików nie da się odzyskać
+
+uk: Стерти
+pl: Wymaż
+
+uk: Стерти {}?
+pl: Wymazać {}?
+
+uk: Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли вже не повернути програмами для відновлення. Ваші файли на диску не зміняться.
+pl: Całe wolne miejsce zostanie zapełnione losowymi danymi i od razu zwolnione. Potem programy do odzyskiwania nie przywrócą już wcześniej usuniętych plików. Twoje pliki na dysku się nie zmienią.
+
+uk: Файлів, які лишаться недоторканими: {}. Вони мають інші назви (жорсткі посилання) або їхній вміст лише в хмарі.
+pl: Pliki, które pozostaną nietknięte: {}. Mają inne nazwy (twarde dowiązania) albo ich zawartość jest tylko w chmurze.
+
+uk: Файлів: {}, разом {}
+pl: Pliki: {}, razem {}
+
+uk: Це може тривати годинами. Наприкінці на диску кілька секунд не буде вільного місця, тож не зберігайте в цей час нічого важливого.
+pl: Może to potrwać godziny. Na koniec przez kilka sekund na dysku nie będzie wolnego miejsca, więc nie zapisuj wtedy niczego ważnego.
+
+uk: вміст файлу лише в хмарі, стирати на диску нічого
+pl: zawartość pliku jest tylko w chmurze, na dysku nie ma czego wymazywać
+
+uk: вільне місце
+pl: wolne miejsce
+
+uk: файл має інші назви (жорсткі посилання), і вони теж утратили б вміст
+pl: plik ma inne nazwy (twarde dowiązania) i one też straciłyby zawartość
+
+uk: Інша програма не віддала файл (код {})
+pl: Inny program nie przekazał pliku (kod {})
+
+uk: Програма не віддала файлів
+pl: Program nie przekazał plików
+
+uk: На SSD це зазвичай зайве й зношує диск: місце видалених файлів він очищає сам.
+pl: Na dysku SSD jest to zwykle zbędne i zużywa go: miejsce po usuniętych plikach czyści sam.
+
+uk: Це SSD: місце видалених файлів він очищає сам, тож відновити їх і так дуже важко. Перезапис додає небагато, а найкраще захищає шифрування всього диска (BitLocker).
+pl: To dysk SSD: miejsce po usuniętych plikach czyści sam, więc i tak bardzo trudno je odzyskać. Nadpisanie daje niewiele więcej; najlepiej chroni szyfrowanie całego dysku (BitLocker).
+
+uk: Схоже, це флешка або карта пам'яті. Програми для відновлення нічого не знайдуть, але рештки даних можуть лишитися в самій мікросхемі: дістати їх можна лише в лабораторії.
+pl: Wygląda to na pendrive lub kartę pamięci. Programy do odzyskiwania nic nie znajdą, ale resztki danych mogą pozostać w samym układzie: wydobyć je można tylko w laboratorium.
+
+uk: Потрібен дозвіл адміністратора (запит Windows було відхилено).
+pl: Potrzebne są uprawnienia administratora (prośba systemu Windows została odrzucona).
+
+uk: старі місця стиснених файлів
+pl: dawne miejsca skompresowanych plików
+
+uk: назви в журналі диска
+pl: nazwy w dzienniku dysku
+
+uk: Файли стерто, але старий вміст стиснених міг лишитися на диску ({}). Зітріть ще й вільне місце.
+pl: Pliki wymazano, ale dawna zawartość skompresowanych mogła pozostać na dysku ({}). Wymaż także wolne miejsce.
+
+uk: код {}
+pl: kod {}
+
+uk: Стерти й старі місця стиснених файлів: {}
+pl: Wymaż też dawne miejsca skompresowanych plików: {}
+
+uk: Новий вміст файлу, стисненого Windows, записується в інше місце диска, а старий лишається там, де був. Щоб перезаписати й те місце, потрібні права адміністратора: Windows про них запитає.
+pl: Nowa zawartość pliku skompresowanego przez Windows trafia w inne miejsce dysku, a stara pozostaje tam, gdzie była. Aby nadpisać także to miejsce, potrzebne są uprawnienia administratora: Windows o nie zapyta.
+
+uk: Архів пошкоджено
+pl: Archiwum jest uszkodzone
+
+uk: Не вдалося записати розпаковані файли
+pl: Nie udało się zapisać rozpakowanych plików
+
+uk: Планувальник завдань Windows відмовив (код {})
+pl: Harmonogram zadań systemu Windows odmówił (kod {})
+
+uk: Інша програма зайнята й не відповідає
+pl: Inny program jest zajęty i nie odpowiada
+
+uk: Інша програма несподівано завершилася
+pl: Inny program nieoczekiwanie zakończył działanie
+
+uk: Внутрішня помилка програми
+pl: Wewnętrzny błąd programu
+
+uk: Відкрито забагато файлів
+pl: Otwarto zbyt wiele plików
+
+uk: Диск або тека пошкоджені: перевірте диск засобами Windows
+pl: Dysk lub folder jest uszkodzony: sprawdź dysk narzędziami systemu Windows
+
+uk: Диск не знайдено
+pl: Nie znaleziono dysku
+
+uk: Захист Windows заблокував файл: у ньому може бути вірус
+pl: Zabezpieczenia Windows zablokowały plik: może zawierać wirusa
+
+uk: Не вистачає пам'яті
+pl: Za mało pamięci
+
+uk: Немає програми, яка відкриває такі файли
+pl: Brak programu, który otwiera takie pliki
+
+uk: Неправильний пароль
+pl: Nieprawidłowe hasło
+
+uk: Неправильні дані
+pl: Nieprawidłowe dane
+
+uk: Помилка Windows {}
+pl: Błąd systemu Windows {}
+
+uk: Помилка читання чи запису
+pl: Błąd odczytu lub zapisu
+
+uk: Посилання пошкоджене
+pl: Łącze jest uszkodzone
+
+uk: Потрібної частини Windows немає на цьому комп'ютері
+pl: Na tym komputerze brakuje potrzebnego składnika systemu Windows
+
+uk: Потрібні права адміністратора
+pl: Potrzebne są uprawnienia administratora
+
+uk: Пристрій відключено
+pl: Urządzenie zostało odłączone
+
+uk: Сервер і «Тека» не мають спільного способу шифрування
+pl: Serwer i Teka nie mają wspólnej metody szyfrowania
+
+uk: Файл завеликий для цього диска
+pl: Plik jest za duży dla tego dysku
+
+uk: Файл зайнятий або саме видаляється
+pl: Plik jest zajęty lub właśnie usuwany
+
+uk: Файл зашифровано Windows, відкрити його не вдалося
+pl: Plik jest zaszyfrowany przez Windows i nie udało się go otworzyć
+
+uk: Файл обірвано на середині
+pl: Plik urywa się w połowie
+
+uk: Хмарне сховище не віддало файл
+pl: Magazyn w chmurze nie przekazał pliku
+
+uk: Це не тека
+pl: To nie jest folder
+
+uk: Цей вид архіву не підтримується
+pl: Ten rodzaj archiwum nie jest obsługiwany
+
+uk: Цей диск, сервер або файл такого не підтримує
+pl: Ten dysk, serwer lub plik tego nie obsługuje
+
+uk: Ця програма не працює на вашій версії Windows
+pl: Ten program nie działa w Twojej wersji systemu Windows
+
+uk: Час очікування вичерпано
+pl: Upłynął limit czasu
+
+uk: немає властивості «{}»
+pl: nie ma właściwości „{}”
+
+uk: немає змінної «{}»
+pl: nie ma zmiennej „{}”
+
+uk: немає функції «{}» для таких аргументів
+pl: nie ma funkcji „{}” dla takich argumentów
+
+uk: неправильний тип значення
+pl: nieprawidłowy typ wartości
+
+uk: помилка в обчисленні
+pl: błąd w obliczeniu
+
+uk: помилка в рядку {}, символ {}
+pl: błąd w wierszu {}, znak {}
+
+uk: помилка в сценарії
+pl: błąd w skrypcie
+
+uk: помилка з'єднання {}
+pl: błąd połączenia {}
+
+uk: рядок {}, символ {}: {}
+pl: wiersz {}, znak {}: {}
+
+uk: рядок {}: {}
+pl: wiersz {}: {}
+
+uk: сервер відповів помилкою {}
+pl: serwer odpowiedział błędem {}
+
+uk: синтаксична помилка
+pl: błąd składni
+
+uk: сценарій працює надто довго або займає забагато пам'яті
+pl: skrypt działa zbyt długo lub zajmuje za dużo pamięci
+
+uk: такого елемента немає
+pl: nie ma takiego elementu
+
+uk: сервер відповів: «{}»
+pl: serwer odpowiedział: „{}”
+
+uk: {}: вхід скасовано ({})
+pl: {}: logowanie anulowane ({})
+
+uk: Не вдалося створити з'єднання тек (junction)
+pl: Nie udało się utworzyć połączenia folderów (junction)
+
+uk: Назва діаграми
+pl: Tytuł wykresu
+
+uk: Показано не все
+pl: Nie wszystko jest pokazane
+
+uk: • Діаграми нових видів (карта, водоспад, дерево) позначено рамкою.
+pl: • Wykresy nowszych rodzajów (mapa, wykres kaskadowy, mapa drzewa) zastąpiono ramką.
+
+uk: • Об'ємні діаграми намальовано плоскими.
+pl: • Wykresy trójwymiarowe narysowano płasko.
+
+uk: • Деякі правила умовного форматування «Тека» не розуміє: їхніх кольорів тут немає.
+pl: • Niektórych reguł formatowania warunkowego Teka nie rozumie: brakuje tu ich kolorów.
+
+uk: • Кнопок, зрізів та інших елементів керування не показано.
+pl: • Przyciski, fragmentatory i inne kontrolki nie są pokazane.
+
+uk: • Фігур, стрілок і ліній не показано.
+pl: • Kształty, strzałki i linie nie są pokazane.
+
+uk: • Діаграми та схеми позначено рамкою.
+pl: • Wykresy i diagramy zastąpiono ramką.
+
+uk: • Верхніх і нижніх колонтитулів не показано.
+pl: • Nagłówki i stopki nie są pokazane.
+
+uk: Windows не дала зашифрувати чи розшифрувати копію
+pl: System Windows nie zdołał zaszyfrować lub odszyfrować kopii
+
+uk: Неправильний пароль, або файл копії змінено чи пошкоджено
+pl: Hasło jest nieprawidłowe albo plik kopii został zmieniony lub uszkodzony
+
+uk: Цю копію зроблено новішою версією «Теки»
+pl: Tę kopię utworzono w nowszej wersji programu Teka
+
+uk: Збережений пароль копій на цьому ПК не читається. Задайте його знову: Налаштування → Система → Скидання й резервна копія.
+pl: Zapisanego hasła kopii nie można odczytać na tym komputerze. Ustaw je ponownie: Ustawienia → System → Reset i kopia zapasowa.
+
+uk: Пароль ще раз
+pl: Powtórz hasło
+
+uk: Паролі різні.
+pl: Hasła są różne.
+
+uk: Закороткий пароль можна підібрати. Краще кілька слів.
+pl: Krótkie hasło można odgadnąć. Lepiej użyć kilku słów.
+
+uk: Запишіть пароль: без нього копію не відновити, і скинути його не можна.
+pl: Zapisz hasło: bez niego nie da się przywrócić kopii, a zresetować go nie można.
+
+uk: Зашифрувати паролем
+pl: Zaszyfruj hasłem
+
+uk: Копію не прочитає ніхто, хто не знає пароля: ні в хмарній теці, ні на загубленій флешці. Назву файлу, опис і перелік розділів видно й без пароля.\nСам teka.json, з яким «Тека» працює на цьому ПК, не шифрується.
+pl: Bez hasła nikt nie odczyta kopii: ani w folderze w chmurze, ani na zgubionym pendrivie. Nazwa pliku, opis i lista sekcji są widoczne także bez hasła.\nPlik teka.json, którego Teka używa na tym komputerze, nie jest szyfrowany.
+
+uk: Паролем, який задано в налаштуваннях для автоматичних копій.
+pl: Hasłem ustawionym w ustawieniach dla kopii automatycznych.
+
+uk: Пароля немає
+pl: Brak hasła
+
+uk: Пароль (порожньо — з налаштувань)
+pl: Hasło (puste — z ustawień)
+
+uk: Пароль копії
+pl: Hasło kopii
+
+uk: Шифрування копій
+pl: Szyfrowanie kopii
+
+uk: Пароль дістають автоматичні копії, кнопка «Зберегти резервну копію» вище й копія, яку «Тека» робить перед відновленням чи скиданням. На цьому ПК він зберігається зашифрованим засобами Windows, тож вводити його щоразу не треба; на іншому ПК, після перевстановлення Windows або в разі втрати пароля прочитати його звідси не вдасться.
+pl: Hasło dotyczy kopii automatycznych, przycisku „Zapisz kopię zapasową” powyżej oraz kopii, którą Teka tworzy przed przywróceniem lub resetem. Na tym komputerze system Windows przechowuje je zaszyfrowane, więc nie trzeba wpisywać go za każdym razem; na innym komputerze, po ponownej instalacji systemu Windows albo w razie zapomnienia nie da się go stąd odczytać.
+
+uk: Увімкнено: нові копії зашифровано вашим паролем.
+pl: Włączone: nowe kopie są szyfrowane Twoim hasłem.
+
+uk: Вимкнено: копії може прочитати кожен, хто має доступ до їхньої теки.
+pl: Wyłączone: kopie może odczytać każdy, kto ma dostęp do ich folderu.
+
+uk: Шифрувати цим паролем
+pl: Szyfruj tym hasłem
+
+uk: Змінити пароль…
+pl: Zmień hasło…
+
+uk: Задати пароль…
+pl: Ustaw hasło…
+
+uk: Вимкнути шифрування
+pl: Wyłącz szyfrowanie
+
+uk: Пароль задано.
+pl: Hasło jest ustawione.
+
+uk: Пароль
+pl: Hasło
+
+uk: Показати
+pl: Pokaż
+
+uk: Для всіх користувачів виберіть теку в Program Files: там програму не змінить ніхто без прав адміністратора.
+pl: Dla wszystkich użytkowników wybierz folder w Program Files: tam nikt nie zmieni programu bez uprawnień administratora.
+
+uk: Не вдалося встановити «Теку» для всіх користувачів.
+pl: Nie udało się zainstalować programu Teka dla wszystkich użytkowników.
+
+uk: Для всіх користувачів цього комп'ютера
+pl: Dla wszystkich użytkowników tego komputera
+
+uk: Ярлики й запис у «Встановлених програмах» будуть спільні, а налаштування — у кожного свої. Мова, фоновий режим і автозапуск, вибрані тут, стосуються лише вас: інші виберуть своє.\nОновити чи видалити таку «Теку» можна лише з дозволом адміністратора.
+pl: Skróty i wpis w „Zainstalowanych aplikacjach” są wspólne, a ustawienia każdy ma własne. Język, tryb w tle i autostart wybrane tutaj dotyczą tylko Ciebie: inni wybiorą swoje.\nTaki program Teka można zaktualizować lub odinstalować tylko za zgodą administratora.
+
+uk: Видалити «Теку» для всіх користувачів цього комп'ютера?\nНалаштування інших користувачів лишаться.
+pl: Odinstalować program Teka dla wszystkich użytkowników tego komputera?\nUstawienia innych użytkowników pozostaną.
+
+uk: Не вдалося перевірити зашифровану копію — стару лишено як є.
+pl: Nie udało się sprawdzić zaszyfrowanej kopii — stara pozostaje bez zmian.
+
+uk: Зашифровано копій: {n}
+pl: Zaszyfrowane kopie: {n}
+
+uk: У теці ще є копії без пароля, їх прочитає кожен: {}
+pl: W folderze są jeszcze kopie bez hasła, które każdy może odczytać: {}
+
+uk: Зашифрувати і їх
+pl: Zaszyfruj także je
+
+uk: Тим самим паролем. Відкритий вміст буде перезаписано.\nЯкщо тека копій у хмарі, попередні версії файлів могли лишитися там: видаліть їх на сайті сховища.
+pl: Tym samym hasłem. Jawna zawartość zostanie nadpisana.\nJeśli folder kopii jest w chmurze, mogły tam zostać wcześniejsze wersje plików: usuń je w witrynie magazynu.
+
+uk: Ця копія без пароля: її міг змінити кожен, хто має доступ до теки копій. Відновлюйте, лише якщо зробили її самі.
+pl: Ta kopia nie ma hasła: mógł ją zmienić każdy, kto ma dostęp do folderu kopii. Przywracaj tylko kopię, która jest Twoja.
+
+uk: Налаштування на флешці не шифруються, хоч для копій і задано пароль.
+pl: Ustawienia na pendrivie nie są szyfrowane, chociaż dla kopii ustawiono hasło.
+
+uk: Меню Windows у кольорах теми
+pl: Menu systemu Windows w kolorach motywu
+
+uk: Меню правої кнопки у списку файлів і меню значка біля годинника малює сама Windows — сірими або світлими. З цією галочкою вони мають ті самі кольори, що й меню «Теки». У власній темі їхнє тло — «Тло діалогів і меню».
+pl: Menu pod prawym przyciskiem na liście plików i menu ikony przy zegarze rysuje sam system Windows, na szaro albo na biało. Po zaznaczeniu tej opcji mają one te same kolory co menu programu Teka. We własnym motywie ich tło to „Tło okien dialogowych i menu”.

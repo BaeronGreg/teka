@@ -168,6 +168,8 @@ pub fn draw(s: &Show, c: &Canvas, part: &Part, b: &Place) {
     let full = [0.0, 0.0, b.w, b.h];
     if let Some(p) = part.root.kid("spPr") {
         d.shape(p, full);
+    } else if s.excel {
+        d.boxed(full, &Fill::Solid(Rgba::WHITE), &Line::solid(d.dim(), 0.75));
     } else if (33..=40).contains(&d.number()) {
         d.boxed(full, &Fill::None, &Line::solid(d.dim().mix(Rgba::WHITE, 0.4), 0.75));
     }
@@ -205,7 +207,9 @@ pub fn draw(s: &Show, c: &Canvas, part: &Part, b: &Place) {
     let auto = one && ch.val("autoTitleDeleted").is_none_or(|v| v == "0");
     let title = ch.kid("title");
     if title.is_some() || (auto && groups.first().is_some_and(|g| g.series.first().is_some_and(|s| !s.name.is_empty()))) {
-        let name = groups.first().and_then(|g| g.series.first()).map_or("", |s| s.name.as_str());
+        // several series, or one without a name, have none for the chart: Excel and PowerPoint write “Chart Title” in their own language
+        let own = groups.first().and_then(|g| g.series.first()).map_or("", |s| s.name.as_str());
+        let name = if one && !own.is_empty() { own } else { crate::i18n::t("Назва діаграми") };
         let t = d.title(title, name, b.w * 0.9, 1.2);
         let (w, h) = (t.width, t.height);
         let at = title.and_then(|t| manual(t, b)).map_or([(b.w - w) / 2.0, area[1] + 3.0], |m| [m[0], m[1]]);
@@ -403,15 +407,19 @@ impl Draw<'_, '_> {
             } else {
                 for (i, s) in g.series.iter().enumerate() {
                     let (mut f, l) = self.look(g, s, None, [0.0, 0.0, 8.0, 8.0]);
-                    let mut line = line;
+                    let (mut line, mut mark) = (line, None);
                     if line && l.is_none() {
                         // points without a line: their mark
                         if let Some(m) = self.marker(g, s, i) {
-                            f = m.2;
+                            f = m.2.clone();
                             line = false;
+                            mark = Some(m);
                         }
                     }
-                    items.push((if s.name.is_empty() { format!("Series{}", s.idx + 1) } else { s.name.clone() }, f, l, line, if line { self.marker(g, s, i) } else { None }));
+                    if line {
+                        mark = self.marker(g, s, i);
+                    }
+                    items.push((if s.name.is_empty() { format!("Series{}", s.idx + 1) } else { s.name.clone() }, f, l, line, mark));
                 }
             }
         }
@@ -427,7 +435,7 @@ impl Draw<'_, '_> {
         let pos = l.val("legendPos").unwrap_or("r");
         let side = matches!(pos, "r" | "l" | "tr");
         // beside the chart the order is the one seen in it: from the top down
-        if side && turned {
+        if turned && (side || groups.iter().any(|g| g.kind == Kind::Bar && g.stack == 0)) {
             items.reverse();
         }
         let hand = manual(l, self.b);
@@ -489,6 +497,8 @@ impl Draw<'_, '_> {
                     if let Some(m) = &marks[*i] {
                         self.mark(m, [x + key / 2.0, mid]);
                     }
+                } else if let Some(m) = &marks[*i] {
+                    self.mark(m, [x + key / 2.0, mid]);
                 } else {
                     let k = run.size * 0.55;
                     self.boxed([x, mid - k / 2.0, x + key.max(k), mid + k / 2.0], f, ln);
@@ -710,6 +720,11 @@ impl Draw<'_, '_> {
 
     /// The colour of axes and grids that have none.
     fn dim(&self) -> Rgba {
+        if self.s.excel {
+            // measured on Excel 16
+            let g = 134.0 / 255.0;
+            return Rgba { r: g, g, b: g, a: 1.0 };
+        }
         self.s.cx().scheme("tx1").unwrap_or(Rgba::BLACK)
     }
 

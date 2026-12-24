@@ -262,7 +262,8 @@ pub(crate) fn last_error(what: &str) -> String {
             ERROR_INTERNET_TIMEOUT => crate::i18n::t("час очікування вичерпано").to_string(),
             ERROR_INTERNET_CANNOT_CONNECT => crate::i18n::t("не вдалося з'єднатися").to_string(),
             ERROR_INTERNET_LOGIN_FAILURE | ERROR_INTERNET_INCORRECT_PASSWORD | ERROR_INTERNET_INCORRECT_USER_NAME => crate::i18n::t("невірне ім'я або пароль").to_string(),
-            ERROR_INTERNET_EXTENDED_ERROR => detail.clone(),
+            // the words of the server itself, as a quotation
+            ERROR_INTERNET_EXTENDED_ERROR => crate::tr!("сервер відповів: «{}»", detail),
             c => crate::tr!("помилка {c}", c),
         };
         if detail.starts_with("530") || matches!(code, ERROR_INTERNET_LOGIN_FAILURE | ERROR_INTERNET_INCORRECT_PASSWORD) {

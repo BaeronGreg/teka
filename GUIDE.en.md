@@ -81,6 +81,8 @@ Not sure where something is? **Right-click** a file, a folder, a tab or a column
 | Rename | **F2** |
 | Rename many files | Select them and press **Shift+F2** |
 | Delete to the Recycle Bin, permanently | **Del**, **Shift+Del** |
+| Erase a file so that it cannot be brought back | “Delete ▾ → Erase for good…” |
+| Save a picture, a link or an attachment from a browser or a mail program | drag it onto a pane of Teka |
 | Get a deleted file back | Recycle Bin in the folder tree → right-click → Restore |
 | Undo the last action | **Ctrl+Z** |
 | See what is running and what was done | **Ctrl+Shift+J** |

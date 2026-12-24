@@ -33,6 +33,8 @@ pub struct Show<'a> {
     until: Instant,
     pub scale: f64,
     count: Cell<usize>,
+    /// A sheet of Excel: charts have other usual looks there.
+    pub excel: bool,
 }
 
 /// How the children of a group come to the slide.
@@ -107,6 +109,7 @@ pub fn render(deck: &Deck, name: &str, number: i64, w: u32, h: u32) -> Result<(u
         until: Instant::now() + PATIENCE,
         scale,
         count: Cell::new(0),
+        excel: false,
     };
     let c = Canvas::new(kit, w, h, scale).map_err(bad)?;
     s.all(&c);
@@ -116,6 +119,70 @@ pub fn render(deck: &Deck, name: &str, number: i64, w: u32, h: u32) -> Result<(u
         p[3] = 255;
     }
     Ok((w, h, px))
+}
+
+pub fn piece(deck: &Deck, name: &str, theme_name: &str, index: usize, (size, margin): ((f64, f64), f64), width: u32, paper: bool) -> Option<(u32, u32, Vec<u8>)> {
+    let mut pkg = Package::open(&deck.bytes).ok()?;
+    let rels = pkg.rels(name);
+    let mut root = Node::parse(&pkg.xml(name, super::MAX_XML)?.0)?;
+    if index >= root.kids.len() {
+        return None;
+    }
+    let anchor = root.kids.swap_remove(index);
+    let mut what = anchor.kids.into_iter().find(|k| ["sp", "pic", "cxnSp", "grpSp", "graphicFrame"].iter().any(|n| k.is(n)))?;
+    // where it lies is known from the cells; what the file says of it was true for the widths of another computer
+    let x = match &*what.name {
+        "graphicFrame" => &mut what,
+        "grpSp" => what.kid_mut("grpSpPr"),
+        _ => what.kid_mut("spPr"),
+    }
+    .kid_mut("xfrm");
+    let turned = x.num("rot").unwrap_or(0.0) / 60_000.0;
+    // the place of a shape on its side is the one of the turned shape
+    let (w, h) = if (turned.rem_euclid(180.0) - 90.0).abs() < 45.0 { (size.1, size.0) } else { size };
+    for (n, a, b, va, vb) in [("ext", "cx", "cy", w, h), ("off", "x", "y", (size.0 - w) / 2.0, (size.1 - h) / 2.0)] {
+        let k = x.kid_mut(n);
+        k.set(a, format!("{:.0}", va * EMU));
+        k.set(b, format!("{:.0}", vb * EMU));
+    }
+    let part = Part { root: Node::around("spTree", what), rels };
+    let theme = deck.theme(&mut pkg, Some(theme_name));
+    let theme_part = deck.part(&mut pkg, theme_name);
+    let (map, none) = (ClrMap::default(), Part { root: Node::default(), rels: Default::default() });
+    let kit = Rc::new(Kit::new().ok()?);
+    let all = (size.0 + 2.0 * margin, size.1 + 2.0 * margin);
+    let w = width.clamp(8, 8192);
+    let scale = f64::from(w) / all.0;
+    let h = (all.1 * scale).round().clamp(1.0, 8192.0) as u32;
+    let s = Show {
+        deck,
+        pkg: RefCell::new(pkg),
+        kit: kit.clone(),
+        fonts: Fonts::get().ok()?,
+        theme: &theme,
+        theme_part,
+        map: &map,
+        slide: &none,
+        layout: None,
+        master: None,
+        number: 1,
+        until: Instant::now() + PATIENCE,
+        scale,
+        count: Cell::new(0),
+        excel: true,
+    };
+    let c = Canvas::new(kit, w, h, scale).ok()?;
+    if paper {
+        c.place(Mat::ID);
+        c.fill_rect([margin, margin, margin + size.0, margin + size.1], Rgba::WHITE);
+    }
+    let g = Group { m: Mat::shift(margin, margin), sx: 1.0 / EMU, sy: 1.0 / EMU, ox: 0.0, oy: 0.0, turn: 0.0, fill: None };
+    s.shapes(&c, &part.root, &g, &part, true, 0);
+    let mut px = c.finish().ok()?;
+    for p in px.chunks_exact_mut(4) {
+        p.swap(0, 2);
+    }
+    Some((w, h, px))
 }
 
 fn ph(n: &Node) -> Option<&Node> {
@@ -1042,6 +1109,7 @@ impl<'a> Show<'a> {
             until: self.until,
             scale: self.scale,
             count: Cell::new(self.count.get()),
+            excel: self.excel,
         };
         s.shapes(c, t, &g, &d, false, 0);
         self.count.set(s.count.get());

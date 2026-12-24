@@ -91,6 +91,8 @@ pub struct App {
     /// What is wrong with the input of the open dialog.
     dialog_err: Option<String>,
     /// “Extract to the other pane”: the names in the archive are being read; the archive, where to.
+    /// Files another program is still giving (`virtdrop`): (their folder, where to).
+    receiving: Vec<(PathBuf, PathBuf)>,
     extract_wait: Option<(std::sync::mpsc::Receiver<Option<Vec<PathBuf>>>, PathBuf, PathBuf)>,
     status: Option<(String, Instant)>,
     jobs: Jobs,
@@ -514,6 +516,7 @@ impl eframe::App for App {
         self.poll_searches(ctx);
         self.poll_columns();
         self.poll_extract();
+        self.poll_received();
         self.poll_ftp(ctx);
         self.poll_net();
         self.poll_label_reads();

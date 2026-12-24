@@ -289,7 +289,7 @@ impl Resp {
         if b.is_empty() {
             return Ok(Value::Null);
         }
-        serde_json::from_slice(&b).map_err(|e| crate::tr!("невірна відповідь сервера: {e}", e))
+        serde_json::from_slice(&b).map_err(|e| crate::tr!("невірна відповідь сервера: {e}", crate::model::any_err(&e)))
     }
 
     fn header(&self, name: &str) -> Option<String> {
@@ -395,7 +395,7 @@ pub fn http_download(url: &str, headers: &str, to: &Path, cancel: &std::sync::at
     if r.status != 200 {
         return Ok(r.status);
     }
-    let mut f = std::fs::File::create(to).map_err(|e| crate::tr!("не вдалося створити «{}»: {e}", to.display(), e))?;
+    let mut f = std::fs::File::create(to).map_err(|e| crate::tr!("не вдалося створити «{}»: {e}", to.display(), crate::model::any_err(&e)))?;
     let mut buf = vec![0u8; 1 << 16];
     let mut total = 0u64;
     loop {
@@ -409,7 +409,7 @@ pub fn http_download(url: &str, headers: &str, to: &Path, cancel: &std::sync::at
         if n == 0 {
             break;
         }
-        f.write_all(&buf[..n as usize]).map_err(|e| crate::tr!("запис «{}»: {e}", to.display(), e))?;
+        f.write_all(&buf[..n as usize]).map_err(|e| crate::tr!("запис «{}»: {e}", to.display(), crate::model::any_err(&e)))?;
         total += n as u64;
         progress(total);
     }
@@ -445,7 +445,7 @@ fn fail(k: Kind, what: &str, r: &Resp) -> String {
                 .map(String::from)
         })
         .unwrap_or_default();
-    format!("{}: {what}: {}{}", k.name(), status_text(r.status), if msg.is_empty() { String::new() } else { format!(" ({msg})") })
+    format!("{}: {what}: {}{}", k.name(), status_text(r.status), if msg.is_empty() { String::new() } else { format!(" ({})", crate::tr!("сервер відповів: «{}»", msg)) })
 }
 
 // ---------------------------------------------------------------- access tokens
@@ -461,7 +461,7 @@ static TOKENS: Mutex<Option<HashMap<String, Tok>>> = Mutex::new(None);
 static LOGGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Encrypt/decrypt with DPAPI (for the current Windows user).
-fn dpapi(data: &[u8], protect: bool) -> Option<Vec<u8>> {
+pub fn dpapi(data: &[u8], protect: bool) -> Option<Vec<u8>> {
     use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
     unsafe {
         let inp = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
@@ -637,10 +637,10 @@ pub fn login_with(base: &str, open: impl FnOnce(String) + Send + 'static) -> Res
     let (id, secret) = client(k)?;
     let verifier = b64url(&random(48));
     let state = b64url(&random(16));
-    let l4 = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| crate::tr!("Вхід: порт {PORT} зайнятий іншою програмою ({e})", PORT, e))?;
+    let l4 = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| crate::tr!("Вхід: порт {PORT} зайнятий іншою програмою ({e})", PORT, crate::model::any_err(&e)))?;
     let l6 = TcpListener::bind(("::1", PORT)).ok();
     for l in std::iter::once(&l4).chain(l6.as_ref()) {
-        l.set_nonblocking(true).map_err(|e| e.to_string())?;
+        l.set_nonblocking(true).map_err(|e| crate::model::any_err(&e))?;
     }
     let redirect = format!("http://localhost:{PORT}/");
     let e = ep(k);
@@ -709,8 +709,9 @@ fn answer(mut s: std::net::TcpStream, state: &str, k: Kind) -> Result<Option<Str
     let p = query_params(q);
     if let Some(err) = p.get("error") {
         reply(&mut s, "200 OK", &crate::tr!("Вхід у {} скасовано", k.name()));
-        let d = p.get("error_description").map(|d| format!(": {d}")).unwrap_or_default();
-        return Err(crate::tr!("{}: вхід скасовано ({err}{d})", k.name(), err, d));
+        // the words of the service, as a quotation
+        let d = crate::tr!("сервер відповів: «{}»", p.get("error_description").unwrap_or(err));
+        return Err(crate::tr!("{}: вхід скасовано ({})", k.name(), d));
     }
     if p.get("state").map(String::as_str) != Some(state) {
         reply(&mut s, "400 Bad Request", crate::i18n::t("Невірна відповідь сервісу"));
@@ -969,7 +970,7 @@ fn db_meta(site: &Site, path: &str) -> Result<Option<Meta>, String> {
     let r = db_rpc(site, "files/get_metadata", json!({ "path": db_path(path) }))?;
     if r.status == 409 {
         let s = db_summary(&r);
-        return if s.contains("not_found") { Ok(None) } else { Err(format!("Dropbox: {}", crate::tr!("«{}»: {}", path, s))) };
+        return if s.contains("not_found") { Ok(None) } else { Err(format!("Dropbox: {}", crate::tr!("«{}»: {}", path, crate::tr!("сервер відповів: «{}»", s)))) };
     }
     if !r.ok() {
         return Err(fail(Kind::Dropbox, &crate::tr!("«{}»", path), &r));
@@ -1027,7 +1028,7 @@ fn db_simple(site: &Site, ep: &str, arg: Value, what: &str, ok_if: &str) -> Resu
         if !ok_if.is_empty() && s.contains(ok_if) {
             return Ok(());
         }
-        return Err(format!("Dropbox: {what}: {s}"));
+        return Err(format!("Dropbox: {what}: {}", crate::tr!("сервер відповів: «{}»", s)));
     }
     Err(fail(Kind::Dropbox, what, &r))
 }

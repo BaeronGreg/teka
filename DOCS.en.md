@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.55.1)
+## Features (version 0.56)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -105,12 +105,32 @@ Menu, button and setting names below are given as they appear in the English int
 - **Toolbar**: Copy ▾, Move ▾, Rename, New folder, Delete ▾, Admin, Archive ▾, Properties, Slideshow, Search, FTP, Terminal, custom buttons; on the right — the state of running jobs and Help. Which buttons are shown — in the settings; buttons that do not fit go to the “»” menu.
 - **Favorites bar**: folder buttons (drag a folder onto the bar to add it), “Other favorites ▾”, “Quick access ▾”. Turn it on: View ▾ → Favorites bar.
 - **Dragging files**: the left button copies, with Shift — moves; the right button shows a menu with the actions. Files can be dragged out of the window, or held while you switch to another window with Alt+Tab.
-- **Themes**: dark, light, as in Windows, black (OLED) and your own (Settings → Interface → Themes and accent). Your own theme can start from one colour; every colour can be changed, photos can be put under the panes, themes can be imported and exported. Ready-made themes with pictures: [themes/](themes/README.md).
+- **Themes**: dark, light, as in Windows, black (OLED) and your own (Settings → Interface → Themes and accent). Your own theme can start from one colour; every colour can be changed, photos can be put under the panes, themes can be imported and exported. Ready-made themes with pictures: [themes/](themes/README.md). The right-click menu takes the colors of the theme too.
 - **Network drives**: Servers → Map network drive…; saved drives that are not connected are shown in This PC as “not connected”.
 - **File → Reopen closed tab** (Ctrl+Shift+T). **Tools**: PowerShell / command prompt in the current folder (also as administrator), Control Panel, Open in File Explorer.
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.56
+- **Pictures, links and attachments straight from a browser or a mail program.** Drag them onto a pane, a folder or a tab, and Teka saves the file there. Until now it took only files that were already on a drive. A link from a page becomes a `.url` shortcut. “Paste” (Ctrl+V) works the same way for files copied in a mail program or a remote desktop. If the name is taken, Teka asks; “Undo” removes what was saved. It is always a copy, also with Shift: the letter stays in your mail. The files get the Windows mark “from the internet”, as after a download.
+- **“Erase for good…”** (the “Delete” menu of the toolbar, “Tools”, and right-click → “Tools”): the contents of the files are overwritten with random data, and only then the file is deleted, not to the Recycle Bin. Checked in the raw bytes of a disk: nothing of the erased contents is left there, while after an ordinary deletion they lie untouched. Teka pushes the names of the erased files out of the logs of the drive, so erasing takes a few seconds longer. For files compressed by Windows the places where their contents lay before are overwritten too: Windows asks for administrator rights for that. The window says how many files will be erased and what an SSD or a memory stick means, and asks for a check mark of its own; Enter does nothing in it. Left alone: what a link leads to, files with several names (hard links), files whose contents are only in the cloud, folders of Windows and of programs. The operation log keeps only the number, no names.
+- **“Erase free space…”** (“Tools”, and right-click on a drive): fills the free space of the drive with random data and gives it back at once, so that what was deleted earlier cannot be brought back. There are progress, pause and cancel; the space comes back however it ends. On an SSD this is usually needless, and the window says so.
+- **The copying window opens only when there is something to look at**: not during the question “replace or skip”, and not for a copy that is over in a moment. It used to appear at once and flashed with small files.
+- **All errors are in the language of the program**, not in the words of Windows or of a library: files, archives, updating, installing, clouds, SFTP, scripts. A rare error Teka does not know has a number to look it up (“Windows error 1234”). What a server itself has answered stands in quotation marks. The message about refused administrator rights was still in Ukrainian in every language.
+- **Excel tables with charts, pictures and shapes.** The viewer of Teka draws them in their places over the cells, and a sheet that is only a chart is shown whole. A chart of a rare kind (a map, a waterfall) is marked by a frame with a word.
+- **Conditional formatting in tables**: colour scales, data bars, all the icon sets, rules such as “greater than”, “top 10”, “duplicates”, “contains text”, and formulas. A rule with a function Teka does not know changes nothing.
+- **Turned text in tables**: upright, sloping (with the borders and the fill of the cell, as in Excel), and letters one under another.
+- **Old Office files — `.doc`, `.xls`, `.ppt` — without other programs**, like the new ones: in the viewer and in the F3 panel. Documents of Word 97–2003 with styles, lists, tables, notes, pictures and text boxes; workbooks of Excel 5–2003 with formatting, charts, shapes and conditional formatting; shows of PowerPoint 97–2003 with their master, shapes, tables and numbered lists. Of documents of Word 6 and 95 only the text is seen. If you prefer the preview of Office, as before, choose it: Settings → Viewer → Photos and documents.
+- **What is not shown is said.** When a sheet has something Teka does not draw (a chart of a newer kind, a 3-D chart, a rule it does not understand, buttons), “Not everything is shown” stands at the bottom; point at it or click it to see what is missing. In Word documents the same line stands at the end: shapes, charts, headers and footers.
+- **Sparklines** — the small charts inside of Excel cells: lines, columns, win and loss.
+- **Settings backups can be encrypted with a password.** Tick “Encrypt with a password” in the “Settings backups” window; for automatic backups the password is set once: Settings → System → Reset and backup → “Encryption of backups”. It is meant for backups kept in the cloud or on a USB stick. When backups without a password are left in the folder, Teka says so and encrypts them if you wish; before restoring an open one it warns that somebody could have changed it. A backup cannot be restored without its password, so write it down. The `teka.json` Teka itself uses on this PC is not encrypted. Off by default.
+- **Installing for all users of the computer.** A new check box in the installer: the shortcuts and the entry in “Installed apps” are shared, while everybody has settings of their own. It needs a folder in Program Files and the permission of an administrator, asked once. Uninstalling is for all too and takes the traces of Teka out of every account: otherwise folders would no longer open for somebody who had replaced File Explorer with it. Without a window — `TekaSetup.exe --install --silent --all-users` as an administrator.
+- **“Installed apps” shows the new version after an update**: until now the version installed first stayed there.
+- The installer window fits its height to the language.
+- **Row numbers and column letters no longer lie over one another** while a table without frozen rows is scrolled.
+- On PowerPoint slides the legend of a chart of points shows its real mark, and the legend of bars stands in the same order as in PowerPoint.
+- **The right-click menu has the colors of the theme.** Windows itself draws this menu, in grey or in white, so it did not fit the black theme or your own one. Now it, its submenus and the menu of the icon by the clock have the same colors as the menus of Teka. To switch it off: Settings → Interface → Themes and accent → “Windows menus in the colors of the theme”. It also no longer flashes white when it opens.
 
 ### What's new in 0.55.1
 - **Help → Report a problem.** Opens a short form on GitHub with the versions of Teka and Windows already filled in: you only say what happened. The same button is in the crash log, and “Report on GitHub” beside an entry adds that entry to the form. Nothing is sent until you press “Create”.
@@ -921,7 +941,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Rotate (R, L), flip (H, V), slideshow (S), set as wallpaper, rename (F2), move to the Recycle Bin (Del), show in folder. Select an area (C or Shift+dragging) to copy it (Ctrl+C) or crop and save it as a separate file (Ctrl+S).
 - At the bottom: name, number, dimensions, format, zoom, file size, decoding time. Neighbouring photos are loaded in advance. Photos are rotated according to EXIF, colours follow the ICC profile.
 - Formats: JPEG, PNG, GIF (animated), BMP, TIFF, ICO, SVG, PSD, TGA, HDR, DDS, KRA and others; WebP, HEIC, AVIF, JPEG XL and RAW — through the codecs of Windows.
-- **Documents**: PDF, Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), Markdown, text and code — by Teka itself, without other programs; light text on dark if you like (D). For each type you can choose the preview of another program if there is one. The old `.doc`, `.xls`, `.ppt` and other formats — only by such a preview; the rest — in hex (Ctrl+H).
+- **Documents**: PDF, Word (`.docx`, `.doc`), Excel (`.xlsx`, `.xls`), PowerPoint (`.pptx`, `.ppt`), Markdown, text and code — by Teka itself, without other programs; light text on dark if you like (D). For each type you can choose the preview of another program if there is one. Other formats (`.rtf`, `.odt`, `.xlsb`…) — only by such a preview; the rest — in hex (Ctrl+H).
 - **Files inside archives** (ZIP, 7z, RAR…) open **without extracting**. A path inside an archive can be typed in the path bar: `D:\photos.zip\Vacation`.
 - What opens in Teka and what in a Windows program: Settings → Viewer → Photos and documents.
 - “Slideshow” on the toolbar — all photos of the current folder.
@@ -996,7 +1016,7 @@ What is on which page — [GUIDE.en.md](GUIDE.en.md#settings-what-is-on-which-pa
 - Copy / move to the other pane (toolbar, menu, context menu).
 - **Dragging** between panes or onto a folder (Shift — move, the right button — a menu with a choice); from other programs into Teka and out of Teka.
 - **Clipboard** compatible with File Explorer (Ctrl+C / Ctrl+X / Ctrl+V).
-- Delete to the Recycle Bin (Del) or permanently (Shift+Del).
+- Delete to the Recycle Bin (Del) or permanently (Shift+Del); “Erase for good…” first overwrites the contents with random data.
 - Copying and moving use Teka's own engine: progress, pause, a replace dialog with thumbnails, retrying or skipping files that could not be copied; in the background, the window does not freeze.
 - **Renaming right in the list** (F2, the name without the extension is selected; Enter — save, Esc — cancel).
 - **Batch rename** (F2 on several files or Shift+F2): a pattern with `*` and `?` (parts of the old name) and the macros `[#]` number, `[N]` name, `[E]` extension, `[D]` date modified, `[T]` time, `[P]` folder name; find and replace, regular expressions with `$1`; case; names from the clipboard; your own sets of rules; a “before → after” preview with a conflict check. **Ctrl+Z** undoes the last rename.

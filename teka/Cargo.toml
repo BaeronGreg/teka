@@ -1,6 +1,6 @@
 [package]
 name = "teka"
-version = "0.55.1"
+version = "0.56.0"
 edition = "2021"
 description = "Teka — a two-pane file manager for Windows"
 
@@ -13,7 +13,7 @@ eframe = { version = "0.37", default-features = false, features = ["glow", "defa
 # icon glyphs (🖥 📁 🗑 ⓘ…) are a separate feature since 0.37
 egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }
 egui_extras = "0.37"
-# only for `LAST_DRAG_KEY_STATE` of the patched copy (which mouse button drags files into the window)
+# only for the statics of the patched copy (`LAST_DRAG_KEY_STATE`, `VIRTUAL_DROP`, `NEVER_ACTIVATE`)
 winit = { version = "0.30.13", default-features = false }
 arboard = { version = "3", default-features = false }
 notify = "6.1"
@@ -31,7 +31,7 @@ windows-numerics = "0.101.0"
 # progressive JPEGs: Windows decodes them 1.8 times slower (0.51); resvg needs it anyway
 zune-jpeg = "0.5.15"
 zune-core = "0.5"
-windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Graphics_Gdi", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_WindowsAndMessaging", "Win32_Storage_EnhancedStorage", "Win32_Graphics_Imaging", "Win32_System_Ole", "Win32_System_Registry", "Win32_UI_Controls", "Win32_Web_InternetExplorer", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_Storage_Xps", "Win32_UI_HiDpi", "Data_Pdf", "Foundation", "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Storage_Streams", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_System_DataExchange", "Win32_Globalization", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dwm", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture", "Win32_UI_Accessibility"] }
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Com_Marshal", "Win32_System_Memory", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Graphics_Gdi", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_WindowsAndMessaging", "Win32_Storage_EnhancedStorage", "Win32_Graphics_Imaging", "Win32_System_Ole", "Win32_System_Registry", "Win32_UI_Controls", "Win32_Web_InternetExplorer", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_Storage_Xps", "Win32_UI_HiDpi", "Data_Pdf", "Foundation", "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Storage_Streams", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_System_DataExchange", "Win32_Globalization", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dwm", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture", "Win32_UI_Accessibility"] }
 resvg = "0.50.0"
 # scripts of custom buttons (0.30)
 rhai = "1"
@@ -68,7 +68,7 @@ features = [
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",
     "Win32_UI_Input_KeyboardAndMouse",
-    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_WindowsAndMessaging", "Win32_UI_Accessibility", "Win32_UI_Controls",
     "Win32_System_LibraryLoader",
     "Win32_Graphics_Dwm",
     "Win32_NetworkManagement_NetManagement",

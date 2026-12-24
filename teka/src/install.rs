@@ -20,9 +20,10 @@ const UNINSTALL_KEY_REAL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uni
 
 /// A sandbox for manual checks (debug build only): `TEKA_SETUP_TEST=folder` — the default folder, the shortcuts and
 /// the registry entry (`Software\TekaTest\Setup`) go there instead of the system.
+/// A process with administrator rights does not get the variables of this one: `--box=folder` tells it.
 fn sandbox() -> Option<PathBuf> {
     if cfg!(debug_assertions) {
-        std::env::var_os("TEKA_SETUP_TEST").map(PathBuf::from)
+        std::env::args().find_map(|a| a.strip_prefix("--box=").map(PathBuf::from)).or_else(|| std::env::var_os("TEKA_SETUP_TEST").map(PathBuf::from))
     } else {
         None
     }
@@ -35,6 +36,12 @@ fn uninstall_key() -> &'static str {
         UNINSTALL_KEY_REAL
     }
 }
+
+/// The entry about the program for all users of the PC.
+fn all_key() -> String {
+    format!(r"HKLM\{}", uninstall_key())
+}
+
 const EXE: &str = "Teka.exe";
 
 /// The name of a shortcut, in the language of the program (“Тека” in every language until 0.55.1).
@@ -44,8 +51,12 @@ fn lnk() -> String {
 
 /// Whether one of the recorded shortcuts (`Shortcuts` in the registry) was on the desktop, whatever its name.
 fn had_desktop() -> bool {
-    let Some(desk) = desktop_lnk().and_then(|l| Some(l.parent()?.to_string_lossy().to_lowercase())) else { return false };
-    reg_get(uninstall_key(), Some("Shortcuts")).unwrap_or_default().to_lowercase().split('|').any(|l| Path::new(l).parent().is_some_and(|p| p.to_string_lossy() == desk.as_str()))
+    had_in(uninstall_key(), desktop_lnk()) || had_in(&all_key(), shared_lnks().1)
+}
+
+fn had_in(key: &str, lnk: Option<PathBuf>) -> bool {
+    let Some(desk) = lnk.and_then(|l| Some(l.parent()?.to_string_lossy().to_lowercase())) else { return false };
+    reg_get(key, Some("Shortcuts")).unwrap_or_default().to_lowercase().split('|').any(|l| Path::new(l).parent().is_some_and(|p| p.to_string_lossy() == desk.as_str()))
 }
 
 /// Where to install: the program folder, the shortcuts, the registry key with the entry about the program.
@@ -87,16 +98,72 @@ fn desktop_lnk() -> Option<PathBuf> {
     crate::win::known_folder(&crate::win::folders::DESKTOP).map(|d| d.join(lnk()))
 }
 
-/// Folder of the installed Teka (from the entry about the program) if its exe is still in place.
-pub fn installed_dir() -> Option<PathBuf> {
-    let d = PathBuf::from(reg_get(uninstall_key(), Some("InstallLocation"))?);
-    d.join(EXE).exists().then_some(d)
+/// The shortcuts all users see: in the Start menu and on the desktop.
+fn shared_lnks() -> (Option<PathBuf>, Option<PathBuf>) {
+    if let Some(s) = sandbox() {
+        return (Some(s.join("AllMenu").join(lnk())), Some(s.join("AllDesktop").join(lnk())));
+    }
+    let var = |n: &str, more: &str| std::env::var_os(n).map(|d| PathBuf::from(d).join(more).join(lnk()));
+    (var("ProgramData", r"Microsoft\Windows\Start Menu\Programs"), var("PUBLIC", "Desktop"))
+}
+
+/// Folder of the installed Teka (from the entry about the program) if its exe is still in place, and the key of the entry.
+fn installed() -> Option<(PathBuf, String)> {
+    [all_key(), uninstall_key().to_owned()].into_iter().find_map(|k| {
+        let d = PathBuf::from(reg_get(&k, Some("InstallLocation"))?);
+        d.join(EXE).exists().then_some((d, k))
+    })
+}
+
+/// The entry is about the folder of this exe.
+fn is_here(key: &str) -> bool {
+    let (Some(loc), Ok(exe)) = (reg_get(key, Some("InstallLocation")), std::env::current_exe()) else { return false };
+    exe.parent().is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(loc.trim_end_matches('\\')))
+}
+
+/// Whether this exe is the copy installed for all users of the PC.
+pub fn is_for_all() -> bool {
+    is_here(&all_key())
 }
 
 /// Whether this exe is the installed copy (started from the folder recorded in the registry).
 pub fn is_installed() -> bool {
-    let (Some(loc), Ok(exe)) = (reg_get(uninstall_key(), Some("InstallLocation")), std::env::current_exe()) else { return false };
-    exe.parent().is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(loc.trim_end_matches('\\')))
+    is_here(uninstall_key()) || is_for_all()
+}
+
+/// At start-up: the entry of this user tells the version after an update from the program (until 0.56 “Installed apps” kept
+/// the old one); an own entry beside the one for all users would show Teka twice.
+pub fn tidy() {
+    let own = uninstall_key();
+    if !is_here(own) {
+        return;
+    }
+    if is_for_all() {
+        // the shortcut in the Start menu is there twice too; one on the desktop is this user's wish
+        let menu = start_menu_lnk().and_then(|l| Some(l.parent()?.to_owned()));
+        for l in reg_get(own, Some("Shortcuts")).unwrap_or_default().split('|').map(Path::new).filter(|l| l.parent() == menu.as_deref()) {
+            let _ = std::fs::remove_file(l);
+        }
+        reg_delete_tree(own);
+    } else {
+        set_version(own, &crate::update::current());
+    }
+}
+
+/// The version in the entry about the program.
+fn set_version(key: &str, version: &str) {
+    if reg_get(key, Some("DisplayVersion")).is_some_and(|v| v != version) {
+        let _ = reg_set(key, Some("DisplayVersion"), version);
+    }
+}
+
+/// After an update with administrator rights: the entry for all users.
+pub fn updated(exe: &Path, version: Option<String>) {
+    let key = all_key();
+    let here = reg_get(&key, Some("InstallLocation")).zip(exe.parent()).is_some_and(|(l, d)| d.to_string_lossy().eq_ignore_ascii_case(l.trim_end_matches('\\')));
+    if let Some(v) = version.filter(|_| here) {
+        set_version(&key, &v);
+    }
 }
 
 /// Whether started as the installer: a file `TekaSetup*.exe` or the parameter `--install`.
@@ -120,9 +187,10 @@ pub fn check_dir(dir: &Path) -> Result<(), String> {
 /// Make the folder and put the exe into it (in Program Files a separate launch with administrator rights does this
 /// step — `--install-files`).
 pub fn copy_files(src: &Path, dir: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| crate::tr!("Не вдалося створити теку «{}»: {e}", dir.display(), e))?;
+    std::fs::create_dir_all(dir).map_err(|e| crate::tr!("Не вдалося створити теку «{}»: {e}", dir.display(), crate::model::any_err(&e)))?;
     let exe = dir.join(EXE);
-    if same_file(src, &exe) {
+    // the same bytes: done already, by a launch with administrator rights
+    if same_file(src, &exe) || std::fs::read(src).ok().is_some_and(|a| std::fs::read(&exe).is_ok_and(|b| a == b)) {
         return Ok(());
     }
     if std::fs::copy(src, &exe).is_ok() {
@@ -143,7 +211,7 @@ pub fn copy_files(src: &Path, dir: &Path) -> Result<(), String> {
             if moved {
                 let _ = std::fs::rename(&old, &exe);
             }
-            Err(crate::tr!("Не вдалося записати «{}»: {e}", exe.display(), e))
+            Err(crate::tr!("Не вдалося записати «{}»: {e}", exe.display(), crate::model::any_err(&e)))
         }
     }
 }
@@ -189,6 +257,102 @@ pub fn install_to(src: &Path, t: &Target, version: &str) -> Result<PathBuf, Stri
     Ok(exe)
 }
 
+fn boxed() -> String {
+    // for tests only: a process with administrator rights has the variables of Windows, not of this one
+    sandbox().map_or(String::new(), |s| format!(" \"--box={}\"", s.display()))
+}
+
+/// The part for all users, with administrator rights: `--install-all <folder> <language or -> <m: Start menu, d: desktop>`.
+pub fn install_all(dir: &Path, lang: &str, what: &str) -> Result<(), String> {
+    crate::win::com_init();
+    if !crate::system::protected_dir(dir) && sandbox().is_none() {
+        return Err(all_place().into());
+    }
+    crate::i18n::set(if lang == "-" { "" } else { lang });
+    let src = std::env::current_exe().map_err(|e| crate::model::any_err(&e))?;
+    unregister(&all_key());
+    let (menu, desk) = shared_lnks();
+    let lnks = menu.filter(|_| what.contains('m')).into_iter().chain(desk.filter(|_| what.contains('d'))).collect();
+    install_to(&src, &Target { dir: dir.into(), lnks, key: all_key() }, &crate::update::current()).map(|_| ())
+}
+
+/// Forget the entry and the shortcuts for all users (with administrator rights): from now on Teka is one user's.
+pub fn forget_all() {
+    unregister(&all_key());
+}
+
+/// Uninstalling for all users, with administrator rights.
+pub fn remove_all() -> i32 {
+    let Some(dir) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_path_buf())).filter(|_| is_for_all()) else { return 1 };
+    // what leads to this exe must go for everybody: a replaced File Explorer without its program opens no folder
+    match sandbox() {
+        Some(s) => {
+            crate::system::clean_users(&std::fs::read_dir(s.join("users")).into_iter().flatten().flatten().map(|e| ("-".into(), e.path())).collect::<Vec<_>>());
+            crate::background::delete_all_tasks("TekaTest");
+        }
+        None => {
+            crate::system::clean_users(&crate::system::profiles());
+            crate::background::delete_all_tasks("Teka");
+        }
+    }
+    unregister(&all_key());
+    // Teka may be open at another user's: a running exe can be renamed, and goes later. A new installation before the
+    // restart is not touched by that
+    let old = dir.join(format!("{EXE}.old"));
+    let _ = std::fs::remove_file(&old);
+    if std::fs::rename(dir.join(EXE), &old).is_ok() && sandbox().is_none() {
+        crate::system::delete_on_reboot(&old);
+        crate::system::delete_on_reboot(&dir); // only if it is empty then
+    }
+    start_removal(&dir);
+    0
+}
+
+fn all_place() -> &'static str {
+    crate::i18n::t("Для всіх користувачів виберіть теку в Program Files: там програму не змінить ніхто без прав адміністратора.")
+}
+
+/// The whole installation, asking for administrator rights where they are needed.
+fn put(dir: PathBuf, menu: bool, desktop: bool, all: bool, lang: &str) -> Result<PathBuf, String> {
+    let src = std::env::current_exe().map_err(|_| crate::i18n::t("Не вдалося визначити файл установника.").to_string())?;
+    let admin = crate::system::is_admin();
+    let me = src.to_string_lossy();
+    if all {
+        if !crate::system::protected_dir(&dir) && sandbox().is_none() {
+            return Err(all_place().into());
+        }
+        let (lang, what) = (if lang.is_empty() { "-" } else { lang }, format!("-{}{}", if menu { "m" } else { "" }, if desktop { "d" } else { "" }));
+        if admin {
+            install_all(&dir, lang, &what)?;
+        } else {
+            let code = crate::system::run_elevated(&me, &format!("--install-all \"{}\" {lang} {what}{}", dir.display(), boxed()))?;
+            if code != 0 || !is_entry(&all_key(), &dir) {
+                return Err(crate::i18n::t("Не вдалося встановити «Теку» для всіх користувачів.").into());
+            }
+        }
+        // the entry of this user alone, from an earlier installation
+        unregister(uninstall_key());
+        return Ok(dir.join(EXE));
+    }
+    if reg_get(&all_key(), Some("InstallLocation")).is_some() {
+        if admin {
+            forget_all();
+        } else {
+            // one question of Windows for both
+            let files = if crate::system::protected_dir(&dir) { format!(" --install-files \"{me}\" \"{}\"", dir.display()) } else { String::new() };
+            crate::system::run_elevated(&me, &format!("--forget-all{files}{}", boxed()))?;
+        }
+    }
+    // if Teka is being moved to another folder — remove the old shortcuts and entry (the files of the old folder stay)
+    unregister(uninstall_key());
+    let lnks = start_menu_lnk().filter(|_| menu).into_iter().chain(desktop_lnk().filter(|_| desktop)).collect();
+    install_to(&src, &Target { dir, lnks, key: uninstall_key().into() }, &crate::update::current())
+}
+
+fn is_entry(key: &str, dir: &Path) -> bool {
+    reg_get(key, Some("InstallLocation")).is_some_and(|l| l.eq_ignore_ascii_case(&dir.to_string_lossy())) && dir.join(EXE).is_file()
+}
+
 /// Remove the shortcuts (recorded when installing) and the entry about the program.
 pub fn unregister(key: &str) {
     for l in reg_get(key, Some("Shortcuts")).unwrap_or_default().split('|').filter(|l| l.to_lowercase().ends_with(".lnk")) {
@@ -198,7 +362,7 @@ pub fn unregister(key: &str) {
 }
 
 /// Files and folders with the user's settings and data (in the folder `config::data_dir`).
-pub const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
+pub const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-backup.key", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
 const DATA_DIRS: &[&str] = &[crate::settings::BACKUP_DIR, "Резервні копії налаштувань"];
 
 /// A command for `cmd /c` that deletes the program after a short pause (so that this process has time to end). Only
@@ -208,7 +372,7 @@ pub fn removal_command(dir: &Path) -> String {
     let d = dir.to_string_lossy();
     let list = [EXE.to_string(), format!("{EXE}.old"), format!("{EXE}.new")].iter().map(|f| format!("\"{d}\\{f}\"")).collect::<Vec<_>>().join(" ");
     // again every second, for 5 minutes at most: the program may still show its last message
-    format!("for /l %i in (1,1,300) do @if exist \"{d}\\{EXE}\" (ping -n 2 127.0.0.1 >nul & del /f /q {list} 2>nul) & rmdir \"{d}\" 2>nul")
+    format!("for /l %i in (1,1,300) do @if exist \"{d}\\{EXE}*\" (ping -n 2 127.0.0.1 >nul & del /f /q {list} 2>nul) & rmdir \"{d}\" 2>nul")
 }
 
 /// Delete the user's settings and data; the folder — only if it is a separate data folder and is now empty.
@@ -231,17 +395,20 @@ pub fn remove_data(data: &Path, exe_dir: &Path) {
     }
 }
 
-/// false — the user has refused the permission of an administrator.
-fn remove_files_later(dir: &Path) -> bool {
+fn start_removal(dir: &Path) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let cmd = format!("/c \"{}\"", removal_command(dir));
+    // cmd parses the line itself: write the quotes by hand; the current folder is not the one being deleted
+    let _ = std::process::Command::new("cmd").raw_arg(format!("/c \"{}\"", removal_command(dir))).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW).spawn();
+}
+
+/// false — the user has refused the permission of an administrator.
+fn remove_files_later(dir: &Path) -> bool {
     if crate::system::protected_dir(dir) {
         // Program Files: only an administrator can delete (a Windows prompt)
-        return crate::system::start_elevated("cmd.exe", &cmd);
+        return crate::system::start_elevated("cmd.exe", &format!("/c \"{}\"", removal_command(dir)));
     }
-    // cmd parses the line itself: write the quotes by hand; the current folder is not the one being deleted
-    let _ = std::process::Command::new("cmd").raw_arg(cmd).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW).spawn();
+    start_removal(dir);
     true
 }
 
@@ -324,6 +491,10 @@ pub(crate) fn pick_folder_titled(start: &Path, title: &str) -> Option<PathBuf> {
 /// Whether working without windows was asked for (`--silent`; `/S`, `/silent`, `/quiet` are the usual switches of
 /// installers).
 pub fn is_silent(args: &[String]) -> bool {
+    #[cfg(debug_assertions)]
+    if args.iter().any(|a| a == "--to-one") {
+        return true;
+    }
     args.iter().any(|a| matches!(a.to_lowercase().as_str(), "--silent" | "/s" | "/silent" | "/quiet" | "/verysilent"))
 }
 
@@ -339,14 +510,19 @@ pub fn run_silent(args: &[String]) -> i32 {
     crate::win::init();
     crate::win::com_init();
     let (dir_arg, desktop_arg) = silent_opts(args);
-    let old_dir = installed_dir();
+    let old = installed();
+    // `--all-users`, or an update of such an installation
+    // for the check: the way back is a click in the window
+    let one = sandbox().is_some() && args.iter().any(|a| a == "--to-one");
+    let all = !one && (args.iter().any(|a| a.eq_ignore_ascii_case("--all-users")) || old.as_ref().is_some_and(|o| o.1 == all_key()));
+    let old_dir = old.map(|o| o.0);
     let explicit = dir_arg.is_some() || old_dir.is_some();
     let Some(mut dir) = dir_arg.or_else(|| old_dir.clone()).or_else(default_dir) else { return 1 };
     // without a window nobody will confirm the UAC prompt, and the installation would hang (winget validation,
     // 0.46.14): without administrator rights a new installation goes to the user's folder, and an explicitly given
     // protected folder is an error
-    if crate::system::protected_dir(&dir) && !crate::system::is_admin() {
-        if explicit {
+    if (all || crate::system::protected_dir(&dir)) && !crate::system::is_admin() && !one {
+        if explicit || all {
             return 1;
         }
         let Some(user) = std::env::var_os("LOCALAPPDATA") else { return 1 };
@@ -355,22 +531,15 @@ pub fn run_silent(args: &[String]) -> i32 {
     if check_dir(&dir).is_err() {
         return 1;
     }
-    let Ok(src) = std::env::current_exe() else { return 1 };
     let had_desktop = had_desktop();
     let cfg: Option<crate::config::Config> = std::fs::read_to_string(crate::config::data_dir_for(&dir).join("teka.json")).ok().and_then(|s| serde_json::from_str(&s).ok());
     // the names in the list of programs and of the shortcuts: until 0.55.1 a silent installation wrote them in Ukrainian for all
     crate::i18n::set(cfg.as_ref().map_or("", |c| c.nav.lang.as_str()));
-    unregister(uninstall_key());
-    let mut lnks: Vec<PathBuf> = start_menu_lnk().into_iter().collect();
-    if desktop_arg || had_desktop {
-        lnks.extend(desktop_lnk());
-    }
-    let t = Target { dir, lnks, key: uninstall_key().into() };
-    match install_to(&src, &t, &crate::update::current()) {
+    match put(dir.clone(), true, desktop_arg || had_desktop, all, cfg.as_ref().map_or("", |c| c.nav.lang.as_str())) {
         Ok(_) => {
             // a new installation — as in the window (background mode yes, autostart no); an update — as it was
             let (bg, update_check, lang) = cfg.map_or((true, true, String::new()), |c| (c.nav.background, c.nav.update_check, c.nav.lang));
-            apply_options(&crate::config::data_dir_for(&t.dir), bg, false, update_check, None, &lang);
+            apply_options(&crate::config::data_dir_for(&dir), bg, false, update_check, None, &lang);
             0
         }
         Err(_) => 1,
@@ -386,6 +555,8 @@ enum Page {
 
 struct Setup {
     dir: String,
+    /// For all users of the PC.
+    all: bool,
     desktop: bool,
     start_menu: bool,
     background: bool,
@@ -401,14 +572,18 @@ struct Setup {
     page: Page,
     /// Frames drawn, up to the one that uncovers the window.
     frames: u8,
+    /// The height of the window.
+    high: f32,
 }
 
 impl Setup {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         crate::app::base_style(&cc.egui_ctx);
         crate::theme::apply(&cc.egui_ctx, &crate::theme::Theme::default());
-        let old_dir = installed_dir();
-        let old = old_dir.as_ref().and_then(|_| reg_get(uninstall_key(), Some("DisplayVersion")));
+        let found = installed();
+        let old = found.as_ref().and_then(|f| reg_get(&f.1, Some("DisplayVersion")));
+        let all = found.as_ref().is_some_and(|f| f.1 == all_key()) || sandbox().is_some() && std::env::var_os("TEKA_SETUP_ALL").is_some();
+        let old_dir = found.map(|f| f.0);
         let dir = old_dir.clone().or_else(default_dir).unwrap_or_else(|| PathBuf::from(r"C:\Teka"));
         // on an update — show what is already turned on
         let cfg: Option<crate::config::Config> = old_dir.as_ref().and_then(|d| std::fs::read_to_string(crate::config::data_dir_for(d).join("teka.json")).ok()).and_then(|s| serde_json::from_str(&s).ok());
@@ -418,6 +593,7 @@ impl Setup {
         cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Title(crate::i18n::t("Встановлення «Теки»").into()));
         Setup {
             lang,
+            all,
             dir: dir.to_string_lossy().into_owned(),
             desktop: old.is_some() && had_desktop(),
             start_menu: true,
@@ -430,6 +606,7 @@ impl Setup {
             error: None,
             page: Page::Form,
             frames: 0,
+            high: 510.0,
         }
     }
 
@@ -439,24 +616,9 @@ impl Setup {
             self.error = Some(e);
             return;
         }
-        let Ok(src) = std::env::current_exe() else {
-            self.error = Some(crate::i18n::t("Не вдалося визначити файл установника.").into());
-            return;
-        };
-        // if Teka is being moved to another folder — remove the old shortcuts and entry (the files of the old folder
-        // stay)
-        unregister(uninstall_key());
-        let mut lnks = Vec::new();
-        if self.start_menu {
-            lnks.extend(start_menu_lnk());
-        }
-        if self.desktop {
-            lnks.extend(desktop_lnk());
-        }
-        let t = Target { dir, lnks, key: uninstall_key().into() };
-        match install_to(&src, &t, &crate::update::current()) {
+        match put(dir.clone(), self.start_menu, self.desktop, self.all, &self.lang) {
             Ok(exe) => {
-                apply_options(&crate::config::data_dir_for(&t.dir), self.background, self.autostart, self.update_check, Some(self.gdi_output), &self.lang);
+                apply_options(&crate::config::data_dir_for(&dir), self.background, self.autostart, self.update_check, Some(self.gdi_output), &self.lang);
                 self.error = None;
                 self.page = Page::Done(exe);
             }
@@ -464,6 +626,9 @@ impl Setup {
         }
     }
 }
+
+/// Around the contents of the window.
+const MARGIN: f32 = 20.0;
 
 impl eframe::App for Setup {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -486,7 +651,7 @@ impl eframe::App for Setup {
             ctx.request_repaint();
         }
         let ver = crate::update::current();
-        egui::CentralPanel::default().frame(egui::Frame::default().fill(pl.side).inner_margin(20)).show(root, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::default().fill(pl.side).inner_margin(MARGIN)).show(root, |ui| {
             crate::app::dialog_style(ui);
             ui.spacing_mut().item_spacing.y = 7.0;
             ui.spacing_mut().button_padding = egui::vec2(12.0, 5.0);
@@ -516,7 +681,7 @@ impl eframe::App for Setup {
                         // window (until 0.52)
                         let font = egui::TextStyle::Button.resolve(ui.style());
                         let button = ui.painter().layout_no_wrap(crate::i18n::t("Огляд…").into(), font, egui::Color32::WHITE).size().x + 2.0 * ui.spacing().button_padding.x;
-                        let w = ui.available_width() - button - ui.spacing().item_spacing.x - 26.0;
+                        let w = ui.available_width() - button - ui.spacing().item_spacing.x - 1.0;
                         ui.add(egui::TextEdit::singleline(&mut self.dir).desired_width(w));
                         if ui.button(crate::i18n::t("Огляд…")).clicked() {
                             if let Some(p) = pick_folder(Path::new(self.dir.trim())) {
@@ -527,13 +692,20 @@ impl eframe::App for Setup {
                             }
                         }
                     });
-                    let note = if crate::system::protected_dir(Path::new(self.dir.trim())) {
+                    crate::app::check_help(ui, &mut self.all, crate::i18n::t("Для всіх користувачів цього комп'ютера"), crate::i18n::t("Ярлики й запис у «Встановлених програмах» будуть спільні, а налаштування — у кожного свої. Мова, фоновий режим і автозапуск, вибрані тут, стосуються лише вас: інші виберуть своє.\nОновити чи видалити таку «Теку» можна лише з дозволом адміністратора."));
+                    let protected = crate::system::protected_dir(Path::new(self.dir.trim())) || sandbox().is_some_and(|_| std::env::var_os("TEKA_SETUP_DIR").is_none());
+                    let bad = self.all && !protected;
+                    let note = if bad {
+                        all_place()
+                    } else if crate::system::protected_dir(Path::new(self.dir.trim())) {
                         crate::i18n::t("Для цієї теки Windows запитає дозвіл адміністратора. Ваші налаштування «Теки» зберігатимуться окремо — у %APPDATA%\\Teka.")
                     } else {
                         crate::i18n::t("Дозвіл адміністратора не потрібен. Налаштування «Теки» зберігатимуться в цій самій теці.")
                     };
-                    ui.add(egui::Label::new(RichText::new(note).small().color(dim)).wrap());
+                    ui.add(egui::Label::new(RichText::new(note).small().color(if bad { pl.error } else { dim })).wrap());
                     ui.add_space(8.0);
+                    let was = ui.spacing().clone();
+                    crate::app::close_lines(ui);
                     ui.checkbox(&mut self.start_menu, crate::i18n::t("Ярлик у меню «Пуск»"));
                     ui.checkbox(&mut self.desktop, crate::i18n::t("Ярлик на робочому столі"));
                     ui.checkbox(&mut self.background, crate::i18n::t("Тримати «Теку» у фоні: значок біля годинника, закриття вікна лише ховає її"))
@@ -541,25 +713,30 @@ impl eframe::App for Setup {
                     ui.checkbox(&mut self.autostart, crate::i18n::t("Запускати разом з Windows (згорнутою у фон)"));
                     ui.checkbox(&mut self.gdi_output, crate::i18n::t("Вікно мерехтить чи блимає? Увімкнути сумісний вивід вікна")).on_hover_text(crate::i18n::t("Обходить налаштування драйвера відеокарти, через які вікно може мерехтіти (G-SYNC, примусова вертикальна синхронізація).\nПотім це можна змінити: «Налаштування → Інтерфейс → Анімації й розташування»."));
                     ui.checkbox(&mut self.update_check, crate::i18n::t("Перевіряти нові версії на GitHub під час запуску"));
+                    *ui.spacing_mut() = was;
+                    ui.add_space(4.0);
                     ui.add(egui::Label::new(RichText::new(crate::i18n::t("Приватність: «Тека» не збирає й не надсилає даних про вас чи ваші файли. Без вашої дії вона звертається лише до GitHub — по опис нової версії (цей пункт; потім — «Налаштування → Запуск і навігація → Додому, запуск, вкладки»). Сервери й хмарні сховища — лише ті, що ви підключаєте самі.")).small().color(dim)).wrap());
                     if let Some(e) = &self.error {
                         ui.add_space(4.0);
                         ui.add(egui::Label::new(RichText::new(e).color(pl.error)).wrap());
                     }
-                    ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                        ui.horizontal(|ui| {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button(crate::i18n::t("Скасувати")).clicked() {
-                                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                                }
-                                let label = if self.old.is_some() { crate::i18n::t("Оновити") } else { crate::i18n::t("Встановити") };
-                                let b = crate::app::main_button(label);
-                                if ui.add(b).clicked() {
-                                    self.install();
-                                }
-                            });
-                        });
+                    ui.add_space(12.0);
+                    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(crate::i18n::t("Скасувати")).clicked() {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        let label = if self.old.is_some() { crate::i18n::t("Оновити") } else { crate::i18n::t("Встановити") };
+                        if ui.add(crate::app::main_button(label)).clicked() {
+                            self.install();
+                        }
                     });
+                    // as high as its contents: the texts take another number of lines in every language, and the buttons lay
+                    // over them
+                    let high = (ui.min_rect().height() + 2.0 * MARGIN).ceil();
+                    if (high - self.high).abs() > 1.0 {
+                        self.high = high;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(600.0, high)));
+                    }
                 }
                 Page::Done(exe) => {
                     let exe = exe.clone();
@@ -667,7 +844,9 @@ pub fn run_uninstall(silent: bool) -> i32 {
         }
         return 1;
     };
-    if !silent && ask(Ask::YesNo, title, crate::i18n::t("Видалити «Теку» з цього комп'ютера?")) != 1 {
+    let all = is_for_all();
+    let question = if all { crate::i18n::t("Видалити «Теку» для всіх користувачів цього комп'ютера?\nНалаштування інших користувачів лишаться.") } else { crate::i18n::t("Видалити «Теку» з цього комп'ютера?") };
+    if !silent && ask(Ask::YesNo, title, question) != 1 {
         return 1;
     }
     let data = crate::config::data_dir_for(&dir);
@@ -681,7 +860,19 @@ pub fn run_uninstall(silent: bool) -> i32 {
     }
     // the permission first: refused at the end, it left the program without its entry in “Installed apps”. The files go
     // when this process has ended
-    if !remove_files_later(&dir) {
+    if all {
+        // asked before the files are gone: whether autostart is this copy's is seen by its name
+        let auto = crate::background::autostart_enabled();
+        let me = dir.join(EXE);
+        let done = if crate::system::is_admin() { remove_all() } else { crate::system::run_elevated(&me.to_string_lossy(), &format!("--remove-all{}", boxed())).map_or(1, |c| c as i32) };
+        if done != 0 {
+            return 1;
+        }
+        crate::system::send_to_running("--quit");
+        if auto {
+            let _ = crate::background::set_autostart(false);
+        }
+    } else if !remove_files_later(&dir) {
         return 1;
     }
     // a running Teka (in the background too) holds its exe — ask it to quit
@@ -690,17 +881,8 @@ pub fn run_uninstall(silent: bool) -> i32 {
     if crate::background::autostart_enabled() {
         let _ = crate::background::set_autostart(false);
     }
-    // remove the Explorer replacement only if it leads to this copy (not to a portable Teka elsewhere)
-    let ours = std::env::current_exe().ok().zip(reg_get(r"Software\Classes\Directory\shell\teka\command", None)).is_some_and(|(e, c)| c.to_lowercase().contains(&e.to_string_lossy().to_lowercase()));
-    if crate::system::archives_registered_here() {
-        let _ = crate::system::register_archives(false);
-    }
-    if ours && crate::system::explorer_replaced() {
-        let _ = crate::system::set_explorer_replacement(false);
-    }
-    if ours && crate::system::win_e_replaced() {
-        let _ = crate::system::set_win_e(false);
-    }
+    // only what leads to this copy (not to a portable Teka elsewhere)
+    crate::system::clear_traces();
     unregister(uninstall_key());
     if !keep {
         remove_data(&data, &dir);
@@ -760,6 +942,13 @@ mod tests {
         remove_data(&prog, &prog);
         assert!(!prog.join("teka.json").exists() && prog.join("чуже.txt").exists());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn version_of_a_file() {
+        let v = crate::win::file_version(Path::new(r"C:\Windows\System32\notepad.exe")).unwrap();
+        assert!(v.split('.').count() == 3, "{v}");
+        assert_eq!(crate::win::file_version(Path::new(r"C:\Windows\win.ini")), None);
     }
 
     #[test]

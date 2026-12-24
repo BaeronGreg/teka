@@ -37,6 +37,7 @@ pub const COMMANDS: &[(&str, crate::i18n::TextKey, &str)] = &[
     ("search", k!("Панель пошуку"), "Ctrl+F"),
     ("sync", k!("Синхронізація тек"), "Ctrl+Shift+S"),
     ("dupes", k!("Пошук дублікатів"), "Ctrl+Shift+D"),
+    ("erase", k!("Стерти без відновлення"), ""),
     ("jobs", k!("Журнал операцій (нижня панель)"), "Ctrl+Shift+J"),
     ("settings", k!("Налаштування"), "Ctrl+Comma"),
     ("terminal", k!("Термінал тут"), ""),

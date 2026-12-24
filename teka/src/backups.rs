@@ -108,6 +108,28 @@ pub fn merge(cur: &Value, from: &Value, groups: &[&str]) -> Value {
     Value::Object(out)
 }
 
+/// The present settings as the text of an automatic or quick backup: with the password kept on this PC, if there is one.
+pub fn whole() -> Result<String, String> {
+    let path = crate::config::path();
+    let text = std::fs::read_to_string(&path).map_err(|e| crate::tr!("Не вдалося прочитати «{}»: {}", path.display(), crate::model::io_err(&e)))?;
+    let Some(pass) = crate::seal::kept()? else { return Ok(text) };
+    let v: Value = serde_json::from_str(&text).map_err(|e| crate::tr!("Файл налаштувань пошкоджено: {e}", crate::model::any_err(&e)))?;
+    crate::seal::lock(&v, &serde_json::json!({ "groups": all_keys(), "note": "", "version": env!("CARGO_PKG_VERSION") }), &pass)
+}
+
+/// Whether the backup holds just the present settings, and is locked as new ones would be.
+pub fn same_as_now(file: &Path) -> bool {
+    let (Ok(old), Ok(now)) = (std::fs::read_to_string(file), std::fs::read_to_string(crate::config::path())) else { return false };
+    match crate::seal::kept() {
+        Ok(None) => old == now,
+        Ok(Some(p)) => {
+            let Ok(old) = serde_json::from_str::<Value>(&old) else { return false };
+            crate::seal::unlock(&old, &p).is_ok_and(|o| serde_json::from_str::<Value>(&now).is_ok_and(|n| n == o))
+        }
+        Err(_) => false,
+    }
+}
+
 /// Which groups a backup has.
 pub fn groups_in(v: &Value) -> Vec<&'static str> {
     match v.get(META).and_then(|m| m.get("groups")).and_then(|g| g.as_array()) {
@@ -124,11 +146,19 @@ pub struct Info {
     pub auto: bool,
     pub note: String,
     pub groups: Vec<&'static str>,
+    /// A password is needed.
+    pub locked: bool,
 }
 
-fn read_json(p: &Path) -> Result<Value, String> {
+/// The settings in a file; `pass` — for a backup with a password.
+fn read_json(p: &Path, pass: Option<&str>) -> Result<Value, String> {
     let text = std::fs::read_to_string(p).map_err(|e| crate::tr!("Не вдалося прочитати «{}»: {}", p.display(), crate::model::io_err(&e)))?;
-    let v: Value = serde_json::from_str(&text).map_err(|e| crate::tr!("Це не файл налаштувань: {e}", e))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| crate::tr!("Це не файл налаштувань: {e}", crate::model::any_err(&e)))?;
+    let v = match (crate::seal::head(&v), pass) {
+        (None, _) => v,
+        (Some(_), Some(p)) => crate::seal::unlock(&v, p)?,
+        (Some(h), None) => return Ok(serde_json::json!({ META: h, "locked": true })),
+    };
     let ours = v.get(META).is_some_and(|m| m.is_object()) || (v.get("tabs").is_some_and(|t| t.is_array()) && v.get("nav").is_some_and(|t| t.is_object()));
     if !ours {
         return Err(crate::i18n::t("Це не файл налаштувань «Теки»").into());
@@ -138,13 +168,14 @@ fn read_json(p: &Path) -> Result<Value, String> {
 
 /// Information about one backup file (`None` — not Teka's settings).
 pub fn info(p: &Path) -> Option<Info> {
-    let j = read_json(p).ok()?;
+    let j = read_json(p, None).ok()?;
     let name = p.file_stem()?.to_string_lossy().into_owned();
     Some(Info {
         time: p.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH),
         auto: name.starts_with(crate::settings::AUTO_PREFIX),
         note: j.get(META).and_then(|m| m.get("note")).and_then(|n| n.as_str()).unwrap_or("").to_string(),
         groups: groups_in(&j),
+        locked: j.get("locked").is_some(),
         name,
         path: p.to_path_buf(),
     })
@@ -162,6 +193,49 @@ pub fn list(dir: &Path) -> Vec<Info> {
         .collect();
     v.sort_by(|a, b| b.time.cmp(&a.time));
     v
+}
+
+/// Backups in the folder that anybody can read: with a password set, they give away what the new ones hide.
+pub fn open_ones(dir: &Path) -> Vec<PathBuf> {
+    list(dir).into_iter().filter(|i| !i.locked).map(|i| i.path).collect()
+}
+
+/// Give a password to a backup without one. The new file is written and read back before the old one goes; its bytes are
+/// overwritten, or they could be brought back.
+pub fn lock_file(file: &Path, pass: &str) -> Result<(), String> {
+    use std::io::Write;
+    let io = |e: std::io::Error| crate::model::io_err(&e);
+    let v = read_json(file, None)?;
+    if v.get("locked").is_some() {
+        return Ok(());
+    }
+    let note = v.get(META).and_then(|m| m.get("note")).and_then(|n| n.as_str()).unwrap_or("");
+    let version = v.get(META).and_then(|m| m.get("version")).cloned().unwrap_or(Value::Null);
+    let text = crate::seal::lock(&v, &serde_json::json!({ "groups": groups_in(&v), "note": note, "version": version }), pass)?;
+    let time = file.metadata().and_then(|m| m.modified()).ok();
+    let new = file.with_extension("json.new");
+    std::fs::write(&new, &text).map_err(io)?;
+    if read_json(&new, Some(pass)).ok().as_ref() != Some(&v) {
+        let _ = std::fs::remove_file(&new);
+        return Err(crate::i18n::t("Не вдалося перевірити зашифровану копію — стару лишено як є.").into());
+    }
+    let mut f = std::fs::OpenOptions::new().write(true).open(file).map_err(io)?;
+    let mut left = f.metadata().map_err(io)?.len();
+    while left > 0 {
+        let b = crate::seal::random::<4096>().unwrap_or([0; 4096]);
+        let n = left.min(4096) as usize;
+        f.write_all(&b[..n]).map_err(io)?;
+        left -= n as u64;
+    }
+    f.sync_all().map_err(io)?;
+    drop(f);
+    // the same name, now taken by the new file
+    std::fs::rename(&new, file).map_err(io)?;
+    if let (Some(t), Ok(f)) = (time, std::fs::OpenOptions::new().write(true).open(file)) {
+        // the list and the age of automatic backups go by this time
+        let _ = f.set_modified(t);
+    }
+    Ok(())
 }
 
 /// Default name of a backup: “teka-YYYY-MM-DD_hh-mm”.
@@ -187,29 +261,37 @@ pub fn target(dir: &Path, name: &str) -> PathBuf {
 
 fn current() -> Result<Value, String> {
     let text = std::fs::read_to_string(crate::config::path()).map_err(|e| crate::tr!("Не вдалося прочитати «{}»: {}", "teka.json", crate::model::io_err(&e)))?;
-    serde_json::from_str(&text).map_err(|e| crate::tr!("Файл налаштувань пошкоджено: {e}", e))
+    serde_json::from_str(&text).map_err(|e| crate::tr!("Файл налаштувань пошкоджено: {e}", crate::model::any_err(&e)))
 }
 
-/// Write a backup of the current settings (only the selected groups) into the folder `dir`.
-pub fn save(dir: &Path, name: &str, groups: &[&str], note: &str) -> Result<PathBuf, String> {
+/// Write a backup of the current settings (only the selected groups) into the folder `dir`; with `pass` it is encrypted.
+pub fn save(dir: &Path, name: &str, groups: &[&str], note: &str, pass: Option<&str>) -> Result<PathBuf, String> {
     if groups.is_empty() {
         return Err(crate::i18n::t("Не вибрано, що зберігати").into());
     }
     std::fs::create_dir_all(dir).map_err(|e| crate::tr!("Не вдалося створити теку копій: {}", crate::model::io_err(&e)))?;
     let mut v = extract(&current()?, groups);
     let meta = serde_json::json!({ "groups": groups, "note": note.trim(), "version": env!("CARGO_PKG_VERSION") });
-    v.as_object_mut().unwrap().insert(META.into(), meta);
+    v.as_object_mut().unwrap().insert(META.into(), meta.clone());
     let to = target(dir, name);
-    let text = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
+    let text = match pass {
+        Some(p) => crate::seal::lock(&v, &meta, p)?,
+        None => serde_json::to_string_pretty(&v).map_err(|e| crate::model::any_err(&e))?,
+    };
     std::fs::write(&to, text).map_err(|e| crate::tr!("Не вдалося зберегти копію: {}", crate::model::io_err(&e)))?;
     Ok(to)
 }
 
 /// Check and write new settings (the current ones are saved as a backup before that).
 fn write_config(v: Value) -> Result<(), String> {
-    serde_json::from_value::<crate::config::Config>(v.clone()).map_err(|e| crate::tr!("Файл налаштувань пошкоджено: {e}", e))?;
-    let _ = crate::settings::export_backup();
-    let text = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
+    serde_json::from_value::<crate::config::Config>(v.clone()).map_err(|e| crate::tr!("Файл налаштувань пошкоджено: {e}", crate::model::any_err(&e)))?;
+    // without the password no copy of the present settings can be made: said, not passed over
+    if let Err(e) = crate::settings::export_backup() {
+        if crate::seal::is_on() {
+            return Err(e);
+        }
+    }
+    let text = serde_json::to_string_pretty(&v).map_err(|e| crate::model::any_err(&e))?;
     std::fs::write(crate::config::path(), text).map_err(|e| crate::tr!("Не вдалося записати teka.json: {}", crate::model::io_err(&e)))
 }
 
@@ -228,8 +310,8 @@ pub fn restored(cur: &Value, backup: &Value, groups: &[&str], replace_all: bool)
 }
 
 /// Restore from a backup (then the program restarts).
-pub fn restore(file: &Path, groups: &[&str], replace_all: bool) -> Result<(), String> {
-    let b = read_json(file)?;
+pub fn restore(file: &Path, groups: &[&str], replace_all: bool, pass: &str) -> Result<(), String> {
+    let b = read_json(file, Some(pass))?;
     if !replace_all && groups.is_empty() {
         return Err(crate::i18n::t("Не вибрано, що відновлювати").into());
     }
@@ -263,7 +345,7 @@ pub fn portable_size() -> u64 {
 pub fn make_portable(dest: &Path, groups: &[&str]) -> Result<PathBuf, String> {
     let dir = dest.join("Teka");
     std::fs::create_dir_all(&dir).map_err(|e| crate::tr!("Не вдалося створити теку: {}", crate::model::io_err(&e)))?;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map_err(|e| crate::model::any_err(&e))?;
     let to = dir.join("Teka.exe");
     std::fs::copy(&exe, &to).map_err(|e| crate::tr!("Не вдалося скопіювати програму: {}", crate::model::io_err(&e)))?;
     let cfg = dir.join("teka.json");
@@ -286,7 +368,7 @@ pub fn make_portable(dest: &Path, groups: &[&str]) -> Result<PathBuf, String> {
                 }
             }
         }
-        let text = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
+        let text = serde_json::to_string_pretty(&v).map_err(|e| crate::model::any_err(&e))?;
         std::fs::write(&cfg, text).map_err(|e| crate::tr!("Не вдалося записати teka.json: {}", crate::model::io_err(&e)))?;
     }
     // the user's translations go along
@@ -418,6 +500,26 @@ mod tests {
         assert_eq!(l.len(), 1);
         assert_eq!(l[0].note, "до змін");
         assert_eq!(l[0].groups, vec!["tabs"]);
+        // a backup with a password is seen in the list with its groups, but not opened without it
+        let v = json!({"tabs": [[], []], "nav": {}, "backup": {"groups": ["tabs"]}});
+        std::fs::write(dir.join("z.json"), crate::seal::lock(&v, &json!({"groups": ["tabs"], "note": "з паролем"}), "abc").unwrap()).unwrap();
+        let l = list(&dir);
+        let z = l.iter().find(|i| i.name == "z").unwrap();
+        assert!(z.locked && z.note == "з паролем" && z.groups == vec!["tabs"]);
+        assert!(l.iter().any(|i| i.name == "y" && !i.locked));
+        assert_eq!(read_json(&dir.join("z.json"), Some("abc")).unwrap(), v);
+        assert!(read_json(&dir.join("z.json"), Some("abd")).is_err());
+        // an open one gets the password: the same contents, groups, description and time
+        let y = dir.join("y.json");
+        let (was, time) = (read_json(&y, None).unwrap(), y.metadata().unwrap().modified().unwrap());
+        assert_eq!(open_ones(&dir), vec![y.clone()]);
+        lock_file(&y, "abc").unwrap();
+        assert!(open_ones(&dir).is_empty() && !std::fs::read_to_string(&y).unwrap().contains("\"tabs\": [["));
+        assert_eq!((read_json(&y, Some("abc")).unwrap(), y.metadata().unwrap().modified().unwrap()), (was, time));
+        assert_eq!(info(&y).unwrap().note, "до змін");
+        // once more: nothing happens, also with another password
+        lock_file(&y, "other").unwrap();
+        assert!(read_json(&y, Some("abc")).is_ok() && !dir.join("y.json.new").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

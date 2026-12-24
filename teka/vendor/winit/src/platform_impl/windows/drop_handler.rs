@@ -27,6 +27,8 @@ pub struct FileDropHandlerData {
     window: HWND,
     send_event: Box<dyn Fn(Event<()>)>,
     cursor_effect: u32,
+    /// Teka patch: the files of the drag are not on disk (`VIRTUAL_DROP`).
+    is_virtual: bool,
     hovered_is_valid: bool, /* If the currently hovered item is not valid there must not be any
                              * `HoveredFileCancelled` emitted */
 }
@@ -44,6 +46,7 @@ impl FileDropHandler {
             window,
             send_event,
             cursor_effect: DROPEFFECT_NONE,
+            is_virtual: false,
             hovered_is_valid: false,
         });
         FileDropHandler { data: Box::into_raw(data) }
@@ -95,6 +98,20 @@ impl FileDropHandler {
             })
         };
         drop_handler.hovered_is_valid = hdrop.is_some();
+        drop_handler.is_virtual = false;
+        if hdrop.is_none() && unsafe { *pdwEffect } & DROPEFFECT_COPY != 0 {
+            if let Some(hook) = crate::platform::windows::VIRTUAL_DROP.get() {
+                let paths = (hook.enter)(pDataObj.cast());
+                drop_handler.is_virtual = !paths.is_empty();
+                drop_handler.hovered_is_valid = drop_handler.is_virtual;
+                for path in paths {
+                    drop_handler.send_event(Event::WindowEvent {
+                        window_id: RootWindowId(WindowId(drop_handler.window)),
+                        event: HoveredFile(path),
+                    });
+                }
+            }
+        }
         drop_handler.cursor_effect =
             if drop_handler.hovered_is_valid { DROPEFFECT_COPY } else { DROPEFFECT_NONE };
         unsafe {
@@ -136,10 +153,23 @@ impl FileDropHandler {
         pDataObj: *const IDataObject,
         _grfKeyState: u32,
         _pt: *const POINTL,
-        _pdwEffect: *mut u32,
+        pdwEffect: *mut u32,
     ) -> HRESULT {
         use crate::event::WindowEvent::DroppedFile;
         let drop_handler = unsafe { Self::from_interface(this) };
+        if std::mem::take(&mut drop_handler.is_virtual) {
+            // a copy, never a move: a mail program would delete the letter
+            unsafe { *pdwEffect = DROPEFFECT_COPY };
+            if let Some(hook) = crate::platform::windows::VIRTUAL_DROP.get() {
+                for path in (hook.take)(pDataObj.cast()) {
+                    drop_handler.send_event(Event::WindowEvent {
+                        window_id: RootWindowId(WindowId(drop_handler.window)),
+                        event: DroppedFile(path),
+                    });
+                }
+            }
+            return S_OK;
+        }
         let hdrop = unsafe {
             Self::iterate_filenames(pDataObj, |filename| {
                 drop_handler.send_event(Event::WindowEvent {
