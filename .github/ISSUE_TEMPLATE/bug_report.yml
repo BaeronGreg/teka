@@ -1,56 +1,39 @@
-name: Bug report
-description: Something does not work as it should
+name: Something does not work
+description: Report a problem. Two short answers are enough.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for the report. English and Ukrainian are both fine.
-        For a security problem, please use the private form described in SECURITY.md instead.
+        Thank you! Write in English or Ukrainian. / Дякуємо! Можна писати українською.
+        **Quickest way:** in Teka, press *Help → Report a problem*, and the technical part is filled in for you.
   - type: textarea
     id: what
     attributes:
-      label: What happened
-      description: What you saw and what you expected instead. Screenshots help; please hide personal file names.
-    validations:
-      required: true
-  - type: textarea
-    id: steps
-    attributes:
-      label: Steps to reproduce
-      placeholder: |
-        1. Open …
-        2. Click …
-        3. …
+      label: What went wrong?
+      description: What did you do, what happened, and what should have happened? You can paste a screenshot with Ctrl+V (hide personal file names).
+      placeholder: "I right-clicked a folder and chose “Rename”. Nothing happened. I expected to type a new name."
     validations:
       required: true
   - type: input
-    id: version
+    id: system
     attributes:
-      label: Teka version
-      placeholder: "0.55"
-    validations:
-      required: true
-  - type: input
-    id: windows
-    attributes:
-      label: Windows version
-      description: Press Win+R and run winver.
-      placeholder: "Windows 11 24H2"
+      label: Your Teka and Windows
+      description: The version of Teka is in Help → About.
+      placeholder: "Teka 0.55, Windows 11"
     validations:
       required: true
   - type: dropdown
-    id: install
+    id: often
     attributes:
-      label: How Teka is installed
+      label: How often does it happen?
       options:
-        - Installer (TekaSetup.exe)
-        - Portable (Teka.exe)
-        - Built from source
-        - Other
+        - Every time
+        - Sometimes
+        - It happened once
   - type: textarea
     id: log
     attributes:
-      label: Crash log
-      description: If Teka crashed or froze, paste the last part of teka-crash.log. It is next to Teka.exe, or in %APPDATA%\Teka if Teka is in Program Files. Check it for personal paths first.
+      label: Crash report
+      description: Only if Teka closed by itself or froze. In Teka, open Help → Crash log and press “Report on GitHub”, and it appears here.
       render: text

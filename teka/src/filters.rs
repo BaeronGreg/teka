@@ -91,41 +91,41 @@ pub struct Filter {
 }
 
 /// Fields for the menu (without Windows properties).
-const FIELDS: [(Field, &str); 11] = [
-    (Field::Name, "Назва"),
-    (Field::Ext, "Розширення"),
-    (Field::Path, "Шлях"),
-    (Field::Content, "Текст у файлі"),
-    (Field::Size, "Розмір"),
-    (Field::Modified, "Змінено"),
-    (Field::Created, "Створено"),
-    (Field::Attr, "Атрибути"),
-    (Field::Kind, "Тип (файл/тека)"),
-    (Field::Label, "Мітка"),
-    (Field::Status, "Значок стану"),
+const FIELDS: [(Field, crate::i18n::TextKey); 11] = [
+    (Field::Name, k!("Назва")),
+    (Field::Ext, k!("Розширення")),
+    (Field::Path, k!("Шлях")),
+    (Field::Content, k!("Текст у файлі")),
+    (Field::Size, k!("Розмір")),
+    (Field::Modified, k!("Змінено")),
+    (Field::Created, k!("Створено")),
+    (Field::Attr, k!("Атрибути")),
+    (Field::Kind, k!("Тип (файл/тека)")),
+    (Field::Label, k!("Мітка")),
+    (Field::Status, k!("Значок стану")),
 ];
 
-const ATTRS: [(u32, &str); 6] = [(0x2, "Прихований"), (0x1, "Лише читання"), (0x4, "Системний"), (0x20, "Архівний"), (0x800, "Стиснений"), (0x4000, "Зашифрований")];
+const ATTRS: [(u32, crate::i18n::TextKey); 6] = [(0x2, k!("Прихований")), (0x1, k!("Лише читання")), (0x4, k!("Системний")), (0x20, k!("Архівний")), (0x800, k!("Стиснений")), (0x4000, k!("Зашифрований"))];
 
 fn field_name(f: Field) -> String {
     match f {
         Field::Prop(i) => crate::columns::prop_title(i as usize).to_string(),
-        f => FIELDS.iter().find(|x| x.0 == f).map_or(String::new(), |x| crate::i18n::t(x.1).to_string()),
+        f => FIELDS.iter().find(|x| x.0 == f).map_or(String::new(), |x| x.1.t().to_string()),
     }
 }
 
 /// Operators allowed for a field.
-fn ops_for(f: Field) -> &'static [(Op, &'static str)] {
+fn ops_for(f: Field) -> &'static [(Op, crate::i18n::TextKey)] {
     match f {
-        Field::Name | Field::Ext | Field::Path => &[(Op::Match, "відповідає"), (Op::NotMatch, "не відповідає"), (Op::Equals, "дорівнює"), (Op::Regex, "рег. вираз")],
-        Field::Content => &[(Op::Match, "містить"), (Op::NotMatch, "не містить"), (Op::Regex, "рег. вираз")],
-        Field::Size => &[(Op::Gt, "більше за"), (Op::Lt, "менше за"), (Op::Between, "між"), (Op::Equals, "дорівнює")],
-        Field::Modified | Field::Created => &[(Op::NewerDays, "за останні (днів)"), (Op::OlderDays, "давніше ніж (днів)"), (Op::After, "після"), (Op::Before, "до"), (Op::Between, "між")],
-        Field::Attr => &[(Op::Has, "має"), (Op::HasNot, "не має")],
-        Field::Kind => &[(Op::IsFile, "файл"), (Op::IsDir, "тека")],
-        Field::Label => &[(Op::LabelIs, "є мітка"), (Op::AnyLabel, "будь-яка мітка"), (Op::NoLabel, "без мітки")],
-        Field::Status => &[(Op::LabelIs, "є значок"), (Op::AnyLabel, "будь-який значок"), (Op::NoLabel, "без значка")],
-        Field::Prop(_) => &[(Op::Match, "відповідає"), (Op::NotMatch, "не відповідає"), (Op::Gt, "більше за"), (Op::Lt, "менше за"), (Op::Regex, "рег. вираз")],
+        Field::Name | Field::Ext | Field::Path => const { &[(Op::Match, k!("відповідає")), (Op::NotMatch, k!("не відповідає")), (Op::Equals, k!("дорівнює")), (Op::Regex, k!("рег. вираз"))] },
+        Field::Content => const { &[(Op::Match, k!("містить")), (Op::NotMatch, k!("не містить")), (Op::Regex, k!("рег. вираз"))] },
+        Field::Size => const { &[(Op::Gt, k!("більше за")), (Op::Lt, k!("менше за")), (Op::Between, k!("між")), (Op::Equals, k!("дорівнює"))] },
+        Field::Modified | Field::Created => const { &[(Op::NewerDays, k!("за останні (днів)")), (Op::OlderDays, k!("давніше ніж (днів)")), (Op::After, k!("після")), (Op::Before, k!("до")), (Op::Between, k!("між"))] },
+        Field::Attr => const { &[(Op::Has, k!("має")), (Op::HasNot, k!("не має"))] },
+        Field::Kind => const { &[(Op::IsFile, k!("файл")), (Op::IsDir, k!("тека"))] },
+        Field::Label => const { &[(Op::LabelIs, k!("є мітка")), (Op::AnyLabel, k!("будь-яка мітка")), (Op::NoLabel, k!("без мітки"))] },
+        Field::Status => const { &[(Op::LabelIs, k!("є значок")), (Op::AnyLabel, k!("будь-який значок")), (Op::NoLabel, k!("без значка"))] },
+        Field::Prop(_) => const { &[(Op::Match, k!("відповідає")), (Op::NotMatch, k!("не відповідає")), (Op::Gt, k!("більше за")), (Op::Lt, k!("менше за")), (Op::Regex, k!("рег. вираз"))] },
     }
 }
 
@@ -247,13 +247,13 @@ fn compile_cond(c: &Cond) -> Result<Test, String> {
         Op::After => Test::Time(Some(date(&c.a, false)?), None),
         Op::Before => Test::Time(None, Some(date(&c.a, true)?)),
         Op::Has | Op::HasNot => {
-            let mask = ATTRS.iter().find(|x| x.1 == c.a).map(|x| x.0).ok_or_else(|| crate::tr!("{fname}: виберіть атрибут", fname))?;
+            let mask = ATTRS.iter().find(|x| x.1.id() == c.a).map(|x| x.0).ok_or_else(|| crate::tr!("{fname}: виберіть атрибут", fname))?;
             Test::Attr { mask, has: c.op == Op::Has }
         }
         Op::IsFile => Test::Kind(false),
         Op::IsDir => Test::Kind(true),
         Op::LabelIs if c.field == Field::Status => {
-            let i = crate::tools::STATUSES.iter().position(|x| x.1 == c.a).ok_or_else(|| crate::tr!("{fname}: виберіть значок", fname))?;
+            let i = crate::tools::STATUSES.iter().position(|x| x.1.id() == c.a).ok_or_else(|| crate::tr!("{fname}: виберіть значок", fname))?;
             Test::Status(Some(i as u8 + 1), true)
         }
         Op::AnyLabel if c.field == Field::Status => Test::Status(None, true),
@@ -287,11 +287,11 @@ impl Node {
     pub fn describe(&self) -> String {
         match self {
             Node::Cond(c) => {
-                let op = ops_for(c.field).iter().find(|o| o.0 == c.op).map_or("", |o| crate::i18n::t(o.1));
+                let op = ops_for(c.field).iter().find(|o| o.0 == c.op).map_or("", |o| o.1.t());
                 let v = match c.field {
                     _ if c.op == Op::Between => format!("{}…{}", c.a, c.b),
                     // chosen from a list: kept as the Ukrainian name, shown translated
-                    Field::Attr | Field::Label | Field::Status => crate::i18n::t(&c.a).to_string(),
+                    Field::Attr | Field::Label | Field::Status => crate::i18n::saved(&c.a).to_string(),
                     _ => c.a.clone(),
                 };
                 format!("{} {op} {v}", field_name(c.field)).trim().to_string()
@@ -472,7 +472,7 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
         // field
         egui::ComboBox::from_id_salt("field").width(120.0).selected_text(field_name(c.field)).show_ui(ui, |ui| {
             for (f, n) in FIELDS {
-                if ui.selectable_label(c.field == f, crate::i18n::t(n)).clicked() && c.field != f {
+                if ui.selectable_label(c.field == f, n.t()).clicked() && c.field != f {
                     c.field = f;
                     c.op = ops_for(f)[0].0;
                     c.a.clear();
@@ -483,7 +483,7 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
             ui.separator();
             ui.menu_button(crate::i18n::t("Властивість Windows ▸"), |ui| {
                 for (ci, cat) in crate::columns::CATS.iter().enumerate().skip(5).filter(|(ci, _)| *ci != crate::columns::CAT_CUSTOM) {
-                    ui.menu_button(crate::i18n::t(cat), |ui| {
+                    ui.menu_button(cat.t(), |ui| {
                         for (i, _) in crate::columns::PROPS.iter().enumerate().filter(|(_, p)| p.2 as usize == ci) {
                             if ui.button(crate::columns::prop_title(i)).clicked() {
                                 c.field = Field::Prop(i as u16);
@@ -511,10 +511,10 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
         if !ops.iter().any(|o| o.0 == c.op) {
             c.op = ops[0].0;
         }
-        let cur = ops.iter().find(|o| o.0 == c.op).map_or("", |o| crate::i18n::t(o.1));
+        let cur = ops.iter().find(|o| o.0 == c.op).map_or("", |o| o.1.t());
         egui::ComboBox::from_id_salt("op").width(130.0).selected_text(cur).show_ui(ui, |ui| {
             for (o, n) in ops {
-                *changed |= ui.selectable_value(&mut c.op, *o, crate::i18n::t(n)).changed();
+                *changed |= ui.selectable_value(&mut c.op, *o, n.t()).changed();
             }
         });
         // value
@@ -525,34 +525,34 @@ fn cond_ui(ui: &mut Ui, c: &mut Cond, changed: &mut bool) -> bool {
         match c.op {
             Op::IsFile | Op::IsDir | Op::AnyLabel | Op::NoLabel => {}
             Op::Has | Op::HasNot => {
-                egui::ComboBox::from_id_salt("attr").selected_text(if c.a.is_empty() { crate::i18n::t("виберіть…") } else { crate::i18n::t(c.a.as_str()) }).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("attr").selected_text(if c.a.is_empty() { crate::i18n::t("виберіть…") } else { crate::i18n::saved(c.a.as_str()) }).show_ui(ui, |ui| {
                     for (_, n) in ATTRS {
-                        if ui.selectable_label(c.a == n, crate::i18n::t(n)).clicked() {
-                            c.a = n.to_string();
+                        if ui.selectable_label(c.a == n.id(), n.t()).clicked() {
+                            c.a = n.id().to_string();
                             *changed = true;
                         }
                     }
                 });
             }
             Op::LabelIs if c.field == Field::Status => {
-                egui::ComboBox::from_id_salt("status").selected_text(if c.a.is_empty() { crate::i18n::t("виберіть…") } else { crate::i18n::t(c.a.as_str()) }).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("status").selected_text(if c.a.is_empty() { crate::i18n::t("виберіть…") } else { crate::i18n::saved(c.a.as_str()) }).show_ui(ui, |ui| {
                     for (i, (g, n)) in crate::tools::STATUSES.into_iter().enumerate() {
-                        let on = c.a == n;
+                        let on = c.a == n.id();
                         let b = match crate::menuicons::icon(ui.ctx(), g, crate::tools::STATUS_TONES[i]) {
-                            Some(t) => egui::Button::image_and_text(egui::Image::new(egui::load::SizedTexture::new(t, egui::vec2(14.0, 14.0))), crate::i18n::t(n)),
-                            None => egui::Button::new(crate::i18n::t(n)),
+                            Some(t) => egui::Button::image_and_text(egui::Image::new(egui::load::SizedTexture::new(t, egui::vec2(14.0, 14.0))), n.t()),
+                            None => egui::Button::new(n.t()),
                         };
                         if ui.add(b.selected(on).frame_when_inactive(on)).clicked() {
-                            c.a = n.to_string();
+                            c.a = n.id().to_string();
                             *changed = true;
                         }
                     }
                 });
             }
             Op::LabelIs => {
-                egui::ComboBox::from_id_salt("label").selected_text(if c.a.is_empty() { crate::i18n::t("виберіть…") } else { crate::i18n::t(c.a.as_str()) }).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("label").selected_text(if c.a.is_empty() { crate::i18n::t("виберіть…") } else { crate::i18n::saved(c.a.as_str()) }).show_ui(ui, |ui| {
                     for (n, col) in crate::tools::labels() {
-                        if ui.selectable_label(c.a == n, RichText::new(format!("● {}", crate::i18n::t(n))).color(col)).clicked() {
+                        if ui.selectable_label(c.a == n, RichText::new(format!("● {}", crate::i18n::saved(n))).color(crate::theme::readable(col))).clicked() {
                             c.a = n.to_string();
                             *changed = true;
                         }
@@ -645,11 +645,11 @@ impl FilterWin {
                         });
                         ui.horizontal(|ui| {
                             ui.label(crate::i18n::t("Мітити файли, що підходять:"));
-                            let cur = if f.label == 0 { crate::i18n::t("ні").to_string() } else { crate::i18n::t(crate::tools::label_name(f.label)).to_string() };
+                            let cur = if f.label == 0 { crate::i18n::t("ні").to_string() } else { crate::i18n::saved(crate::tools::label_name(f.label)).to_string() };
                             egui::ComboBox::from_id_salt("flabel").selected_text(cur).show_ui(ui, |ui| {
                                 ui.selectable_value(&mut f.label, 0, crate::i18n::t("ні"));
                                 for (k, (n, c)) in crate::tools::labels().iter().enumerate() {
-                                    ui.selectable_value(&mut f.label, k as u8 + 1, RichText::new(format!("● {}", crate::i18n::t(n))).color(*c));
+                                    ui.selectable_value(&mut f.label, k as u8 + 1, RichText::new(format!("● {}", crate::i18n::saved(n))).color(crate::theme::readable(*c)));
                                 }
                             });
                         })

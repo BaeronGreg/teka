@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 
+#[macro_use]
+mod i18n;
 mod app;
 mod backdrop;
 #[cfg(debug_assertions)]
@@ -35,7 +37,6 @@ mod cloud;
 mod icons;
 mod imaging;
 mod imgview;
-mod i18n;
 mod install;
 mod jobs;
 mod keys;

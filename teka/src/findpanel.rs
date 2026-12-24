@@ -23,13 +23,13 @@ pub enum Output {
     Collection,
 }
 
-const OUTPUTS: [(Output, &str); 4] =
-    [(Output::Source, "Активна панель"), (Output::Dest, "Інша панель"), (Output::NewTab, "Нова вкладка"), (Output::Collection, "Колекція")];
-const KINDS: [&str; 3] = ["Файли й теки", "Лише файли", "Лише теки"];
-const DATE_MODES: [&str; 6] = ["Ігнорувати", "Новіші за", "Старіші за", "Між", "Рівно", "За останні (днів)"];
-const TIME_MODES: [&str; 4] = ["Ігнорувати", "Після", "До", "Між"];
-const SIZE_MODES: [&str; 5] = ["Ігнорувати", "Більше за", "Менше за", "Між", "Рівно"];
-const UNITS: [(&str, u64); 4] = [("Б", 1), ("КБ", 1 << 10), ("МБ", 1 << 20), ("ГБ", 1 << 30)];
+const OUTPUTS: [(Output, crate::i18n::TextKey); 4] =
+    [(Output::Source, k!("Активна панель")), (Output::Dest, k!("Інша панель")), (Output::NewTab, k!("Нова вкладка")), (Output::Collection, k!("Колекція"))];
+const KINDS: [crate::i18n::TextKey; 3] = [k!("Файли й теки"), k!("Лише файли"), k!("Лише теки")];
+const DATE_MODES: [crate::i18n::TextKey; 6] = [k!("Ігнорувати"), k!("Новіші за"), k!("Старіші за"), k!("Між"), k!("Рівно"), k!("За останні (днів)")];
+const TIME_MODES: [crate::i18n::TextKey; 4] = [k!("Ігнорувати"), k!("Після"), k!("До"), k!("Між")];
+const SIZE_MODES: [crate::i18n::TextKey; 5] = [k!("Ігнорувати"), k!("Більше за"), k!("Менше за"), k!("Між"), k!("Рівно")];
+const UNITS: [(crate::i18n::TextKey, u64); 4] = [(k!("Б"), 1), (k!("КБ"), 1 << 10), (k!("МБ"), 1 << 20), (k!("ГБ"), 1 << 30)];
 
 /// Conditions and parameters of a search (saved; without the temporary view state).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -361,7 +361,7 @@ impl FindPanel {
         ui.horizontal(|ui| {
             for (i, t) in cx.tabs.iter().enumerate() {
                 let on = self.tab as usize == i;
-                if crate::menuicons::gtab(ui, t, on, |s| RichText::new(s).strong()).clicked() && !on {
+                if crate::menuicons::gtab(ui, crate::menuicons::raw(t.clone()), on, |s| RichText::new(s).strong()).clicked() && !on {
                     self.tab = i as u8;
                     self.focus = i == 0;
                     self.collapsed = false;
@@ -369,10 +369,10 @@ impl FindPanel {
             }
             if self.tab != 0 {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if crate::menuicons::gbtn(ui, "✕").on_hover_text(crate::i18n::t("Закрити нижню панель")).clicked() {
+                    if crate::menuicons::gbtn(ui, k!("✕")).on_hover_text(crate::i18n::t("Закрити нижню панель")).clicked() {
                         out = Some(FindOut::Close);
                     }
-                    let (ic, tip) = if self.collapsed { ("⌃", crate::i18n::t("Розгорнути панель")) } else { ("⌄", crate::i18n::t("Згорнути до рядка заголовка")) };
+                    let (ic, tip) = if self.collapsed { (k!("⌃"), crate::i18n::t("Розгорнути панель")) } else { (k!("⌄"), crate::i18n::t("Згорнути до рядка заголовка")) };
                     if crate::menuicons::gbtn(ui, ic).on_hover_text(tip).clicked() {
                         self.collapsed = !self.collapsed;
                         out = Some(FindOut::Save);
@@ -396,7 +396,7 @@ impl FindPanel {
                             }
                             ui.close();
                         }
-                        if ui.add(crate::menuicons::gbutton(ui, "🗑").small()).on_hover_text(crate::i18n::t("Видалити пресет")).clicked() {
+                        if ui.add(crate::menuicons::gbutton(ui, k!("🗑")).small()).on_hover_text(crate::i18n::t("Видалити пресет")).clicked() {
                             del = Some(i);
                         }
                     });
@@ -428,16 +428,16 @@ impl FindPanel {
                 self.err = None;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::menuicons::gbtn(ui, "✕").on_hover_text(crate::i18n::t("Закрити панель пошуку (Ctrl+F)")).clicked() {
+                if crate::menuicons::gbtn(ui, k!("✕")).on_hover_text(crate::i18n::t("Закрити панель пошуку (Ctrl+F)")).clicked() {
                     out = Some(FindOut::Close);
                 }
-                let (ic, tip) = if self.collapsed { ("⌃", crate::i18n::t("Розгорнути панель пошуку")) } else { ("⌄", crate::i18n::t("Згорнути до рядка заголовка")) };
+                let (ic, tip) = if self.collapsed { (k!("⌃"), crate::i18n::t("Розгорнути панель пошуку")) } else { (k!("⌄"), crate::i18n::t("Згорнути до рядка заголовка")) };
                 if crate::menuicons::gbtn(ui, ic).on_hover_text(tip).clicked() {
                     self.collapsed = !self.collapsed;
                     out = Some(FindOut::Save);
                 }
                 if let Some((running, text)) = &cx.status {
-                    if *running && crate::menuicons::gbtn(ui, crate::i18n::t("⏹ Зупинити")).clicked() {
+                    if *running && crate::menuicons::gbtn(ui, k!("⏹ Зупинити")).clicked() {
                         out = Some(FindOut::Stop);
                     }
                     if *running {
@@ -656,7 +656,7 @@ impl FindPanel {
                         ui.label(crate::i18n::t("і"));
                         field(ui, &mut s.size_b, 70.0, "", enter, tf);
                     }
-                    let names: Vec<&str> = UNITS.iter().map(|u| u.0).collect();
+                    let names: Vec<crate::i18n::TextKey> = UNITS.iter().map(|u| u.0).collect();
                     combo(ui, "find-unit", &mut s.unit, &names, 50.0);
                 }
             });
@@ -669,7 +669,7 @@ impl FindPanel {
         let s = &mut self.st;
         ui.horizontal(|ui| {
             ui.label(crate::i18n::t("Шукати в:"));
-            let link = crate::menuicons::gtab(ui, "🔗", s.linked, |t| RichText::new(t)).on_hover_text(crate::i18n::t("Прив'язати до активної панелі: тека пошуку змінюється разом із нею"));
+            let link = crate::menuicons::gtab(ui, k!("🔗"), s.linked, |t| RichText::new(t)).on_hover_text(crate::i18n::t("Прив'язати до активної панелі: тека пошуку змінюється разом із нею"));
             if link.clicked() {
                 s.linked = !s.linked;
                 if s.linked {
@@ -770,9 +770,9 @@ impl FindPanel {
         }
         ui.horizontal(|ui| {
             ui.label(crate::i18n::t("Показати результати в:"));
-            egui::ComboBox::from_id_salt("find-out").selected_text(OUTPUTS.iter().find(|o| o.0 == s.output).map(|o| crate::i18n::t(o.1)).unwrap_or("")).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("find-out").selected_text(OUTPUTS.iter().find(|o| o.0 == s.output).map(|o| o.1.t()).unwrap_or("")).show_ui(ui, |ui| {
                 for (o, n) in OUTPUTS {
-                    ui.selectable_value(&mut s.output, o, crate::i18n::t(n));
+                    ui.selectable_value(&mut s.output, o, n.t());
                 }
             });
             if s.output == Output::Collection {
@@ -784,11 +784,11 @@ impl FindPanel {
     }
 }
 
-fn combo(ui: &mut Ui, id: &str, v: &mut u8, names: &[&str], w: f32) {
+fn combo(ui: &mut Ui, id: &str, v: &mut u8, names: &[crate::i18n::TextKey], w: f32) {
     let i = (*v as usize).min(names.len() - 1);
-    egui::ComboBox::from_id_salt(id).width(w).selected_text(crate::i18n::t(names[i])).show_ui(ui, |ui| {
+    egui::ComboBox::from_id_salt(id).width(w).selected_text(names[i].t()).show_ui(ui, |ui| {
         for (k, n) in names.iter().enumerate() {
-            ui.selectable_value(v, k as u8, crate::i18n::t(n));
+            ui.selectable_value(v, k as u8, n.t());
         }
     });
 }

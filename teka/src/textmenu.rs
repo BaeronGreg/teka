@@ -245,14 +245,14 @@ pub fn frame(ctx: &Context) {
                     egui::Frame::menu(ui.style()).show(ui, |ui| {
                         ui.spacing_mut().button_padding = egui::vec2(8.0, 3.0);
                         for (label, how) in [
-                            ("ВСІ ВЕЛИКІ", Case::Upper),
-                            ("усі малі", Case::Lower),
-                            ("Перше слово з великої", Case::FirstWord),
-                            ("Кожне Слово З Великої", Case::AllWords),
-                            ("Розширення великими", Case::ExtUpper),
-                            ("розширення малими", Case::ExtLower),
+                            (k!("ВСІ ВЕЛИКІ"), Case::Upper),
+                            (k!("усі малі"), Case::Lower),
+                            (k!("Перше слово з великої"), Case::FirstWord),
+                            (k!("Кожне Слово З Великої"), Case::AllWords),
+                            (k!("Розширення великими"), Case::ExtUpper),
+                            (k!("розширення малими"), Case::ExtLower),
                         ] {
-                            if item(ui, t(label), "", true).clicked() {
+                            if item(ui, label.t(), "", true).clicked() {
                                 case = Some(how);
                                 close = true;
                             }

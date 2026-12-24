@@ -176,7 +176,7 @@ fn picture(b: &[u8], max: u32) -> Option<ColorImage> {
 }
 
 fn words() -> view::Words {
-    let t = |s: &str| crate::i18n::t(s).to_string();
+    let t = |s: &str| crate::i18n::saved(s).to_string();
     view::Words {
         notes: t("Виноски"),
         picture: t("Зображення"),

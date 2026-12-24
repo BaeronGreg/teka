@@ -16,26 +16,24 @@ pub fn icon(ui: &mut Ui, id: Option<TextureId>) {
     }
 }
 
-pub fn nav_btn(ui: &mut Ui, s: &str, tip: &str, enabled: bool) -> bool {
+pub fn nav_btn(ui: &mut Ui, s: &'static str, tip: &str, enabled: bool) -> bool {
     // an 18 px icon in a button of the full height of the path bar — in the middle, not at the top
     let (g, _) = crate::menuicons::split(s);
     let b = match g.and_then(|n| crate::menuicons::icon(ui.ctx(), n, crate::menuicons::Tone::Text)) {
         Some(t) => Button::image(egui::Image::new(egui::load::SizedTexture::new(t, vec2(18.0, 18.0)))),
-        None => crate::menuicons::gbutton(ui, s),
+        None => crate::menuicons::gbutton(ui, raw(s)),
     };
     ui.add_enabled(enabled, b.frame(false).min_size(vec2(28.0, 26.0))).on_hover_text(tip).clicked()
 }
 
-pub fn mi(ui: &mut Ui, acts: &mut Vec<Action>, label: &str, shortcut: &str, a: Action) {
+pub fn mi(ui: &mut Ui, acts: &mut Vec<Action>, label: impl Into<crate::menuicons::Caption>, shortcut: &str, a: Action) {
     if crate::menuicons::item(ui, true, None, label, shortcut).clicked() {
         acts.push(a);
         ui.close();
     }
 }
 
-pub fn check(on: bool, s: &str) -> String {
-    format!("{} {s}", if on { "☑" } else { "☐" })
-}
+pub use crate::menuicons::{check, raw, Caption};
 
 /// The program and its arguments for a console in a folder. The folder is named in the arguments: Windows starts programs
 /// with administrator rights in System32 whatever folder they are given. `cd` refuses “\\server\share”, `pushd` takes it
@@ -199,20 +197,20 @@ pub fn select_all(ui: &Ui, r: &egui::Response, text: &str) {
 }
 
 /// Fixed keys (the rest are in keys::COMMANDS and can be reassigned in the settings).
-pub(super) const HOTKEYS: &[(&str, &str)] = &[
-    ("Enter", "Відкрити"),
-    ("Tab", "Перейти в іншу панель"),
-    ("Ctrl+Tab", "Наступна вкладка"),
-    ("Ctrl+C / Ctrl+X / Ctrl+V", "Копіювати / вирізати / вставити (сумісно з Провідником)"),
-    ("Ctrl+коліщатко", "Розмір мініатюр"),
-    ("Del / Shift+Del", "У кошик / назавжди"),
-    ("Правий клік / Shift+F10", "Контекстне меню: пункти Windows і програм (7-Zip, «Надіслати»…) + пункти «Теки»"),
-    ("Shift+правий клік", "Те саме з розширеними пунктами Windows"),
-    ("Ctrl+Alt+E", "Показати «Теку» з будь-якої програми (якщо увімкнено в налаштуваннях)"),
-    ("→ / ←", "Розгорнути / згорнути теку прямо в списку"),
-    ("Esc", "Зняти виділення / очистити фільтр"),
-    ("Літери", "Швидкий перехід за назвою"),
-    ("Перетягування", "Копіювати в іншу панель або теку (Shift — перемістити)"),
+pub(super) const HOTKEYS: &[(TextKey, TextKey)] = &[
+    (k!("Enter"), k!("Відкрити")),
+    (k!("Tab"), k!("Перейти в іншу панель")),
+    (k!("Ctrl+Tab"), k!("Наступна вкладка")),
+    (k!("Ctrl+C / Ctrl+X / Ctrl+V"), k!("Копіювати / вирізати / вставити (сумісно з Провідником)")),
+    (k!("Ctrl+коліщатко"), k!("Розмір мініатюр")),
+    (k!("Del / Shift+Del"), k!("У кошик / назавжди")),
+    (k!("Правий клік / Shift+F10"), k!("Контекстне меню: пункти Windows і програм (7-Zip, «Надіслати»…) + пункти «Теки»")),
+    (k!("Shift+правий клік"), k!("Те саме з розширеними пунктами Windows")),
+    (k!("Ctrl+Alt+E"), k!("Показати «Теку» з будь-якої програми (якщо увімкнено в налаштуваннях)")),
+    (k!("→ / ←"), k!("Розгорнути / згорнути теку прямо в списку")),
+    (k!("Esc"), k!("Зняти виділення / очистити фільтр")),
+    (k!("Літери"), k!("Швидкий перехід за назвою")),
+    (k!("Перетягування"), k!("Копіювати в іншу панель або теку (Shift — перемістити)")),
 ];
 
 /// Set a file as the wallpaper (a photo from an archive is first put into a temporary folder).
@@ -345,7 +343,7 @@ pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool>
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("fmt-group").selected_text(f.group.title()).width(180.0).show_ui(ui, |ui| {
                 for (g, n) in GroupKey::ALL {
-                    ui.selectable_value(&mut f.group, g, crate::i18n::t(n));
+                    ui.selectable_value(&mut f.group, g, n.t());
                 }
                 ui.separator();
                 for k in crate::columns::all_keys() {
@@ -353,9 +351,9 @@ pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool>
                 }
             });
             if f.group != GroupKey::None {
-                egui::ComboBox::from_id_salt("fmt-gord").selected_text(crate::i18n::t(GroupKey::ORDERS[(f.group_order as usize).min(2)])).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("fmt-gord").selected_text(GroupKey::ORDERS[(f.group_order as usize).min(2)].t()).show_ui(ui, |ui| {
                     for (i, n) in GroupKey::ORDERS.iter().enumerate() {
-                        ui.selectable_value(&mut f.group_order, i as u8, crate::i18n::t(n));
+                        ui.selectable_value(&mut f.group_order, i as u8, n.t());
                     }
                 });
             }
@@ -408,7 +406,7 @@ pub(super) fn format_ui(ui: &mut egui::Ui, f: &mut FolderFormat) -> Option<bool>
         ui.separator();
         ui.menu_button(crate::i18n::t("+ Додати стовпець ▾"), |ui| {
             for (ci, cat) in crate::columns::CATS.iter().enumerate() {
-                ui.menu_button(crate::i18n::t(cat), |ui| {
+                ui.menu_button(cat.t(), |ui| {
                     for k in crate::columns::cat_keys(ci) {
                         if ui.add_enabled(!f.cols.contains(&k), egui::Button::new(k.title())).clicked() {
                             f.cols.push(k);
@@ -471,7 +469,7 @@ mod shortcut_tests {
     fn shortcuts_are_translated() {
         let en = crate::i18n::built_in("en").replace("\r\n", "\n");
         let names = crate::keys::COMMANDS.iter().map(|c| c.1).chain(super::HOTKEYS.iter().flat_map(|h| [h.0, h.1]));
-        for n in names.filter(|n| n.chars().any(|c| ('\u{400}'..='\u{4FF}').contains(&c))) {
+        for n in names.map(|n| n.id()).filter(|n| n.chars().any(|c| ('\u{400}'..='\u{4FF}').contains(&c))) {
             assert!(en.contains(&format!("uk: {n}\n")), "no translation: {n}");
         }
     }

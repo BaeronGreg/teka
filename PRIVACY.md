@@ -13,6 +13,7 @@ This program will not transfer any information to other networked systems unless
 - **Cloud storage you connect yourself** — Google Drive, OneDrive, Dropbox: sign-in goes through the provider's own page (OAuth); Teka talks only to that provider's API, with the client ID you entered in the settings. The access key is kept only in memory; the refresh key is stored on your computer encrypted with Windows (DPAPI) in `teka-cloud.dat`. The privacy policy of that provider applies.
 - **Network folders and drives** — computers in *Network*, `\\server\folder` addresses and network drives are opened by Windows itself. Signing in goes through the Windows window; Teka never sees the password.
 - **Windows features** that Teka uses (thumbnails, preview handlers, the Windows context menu, shell extensions of other programs) run inside Teka and follow the policies of their own authors.
+- **“Report a problem” and “Report on GitHub”** (only when you press them) open a form on GitHub in your browser. Its address contains the version of Teka and how it is installed (also whether it runs as administrator), the version of Windows and the language of Teka; from the crash log also the entry you chose. You see all of it in the form; it becomes a public issue only when you press “Create”.
 
 If the program Everything is running, Teka asks it for file names on this computer; nothing goes over the network (can be turned off in *Settings → Startup and navigation → File index for search*).
 
@@ -33,6 +34,7 @@ Questions: [GitHub issues](https://github.com/BaeronGreg/teka/issues).
 - **Хмарні сховища, які ви підключаєте самі** — Google Drive, OneDrive, Dropbox: вхід — на сторінці самого сервісу (OAuth), обмін — лише з цим сервісом. Ключ доступу — лише в пам'яті, ключ оновлення — на вашому комп'ютері, зашифрований Windows (DPAPI), у `teka-cloud.dat`.
 - **Мережеві теки й диски** — комп'ютери в «Мережі», адреси `\\сервер\тека` і мережеві диски відкриває сама Windows. Вхід — у вікні Windows, пароля «Тека» не бачить.
 - **Можливості Windows** (мініатюри, обробники перегляду, контекстне меню Windows, розширення інших програм) працюють усередині «Теки» за правилами своїх авторів.
+- **«Повідомити про проблему» і «Повідомити на GitHub»** (лише коли ви їх натиснете) відкривають форму на GitHub у браузері. В адресі — версія «Теки» й спосіб встановлення (також чи запущено її від імені адміністратора), версія Windows і мова «Теки»; з журналу збоїв — ще й вибраний запис. Усе це видно у формі; публічним повідомленням воно стане, лише коли ви натиснете «Create».
 
 Якщо запущено програму Everything, «Тека» питає в неї назви файлів у межах цього комп'ютера; у мережу нічого не йде (вимикається в «Налаштування → Запуск і навігація → Індекс файлів для пошуку»).
 

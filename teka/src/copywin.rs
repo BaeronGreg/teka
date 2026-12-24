@@ -135,10 +135,10 @@ impl CopyWin {
                     });
                 ui.add_space(8.0);
                 ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    if ui.add(crate::menuicons::gbutton(ui, "↺ Повторити пропущені").min_size(vec2(0.0, 28.0))).clicked() {
+                    if ui.add(crate::menuicons::gbutton(ui, k!("↺ Повторити пропущені")).min_size(vec2(0.0, 28.0))).clicked() {
                         retry = true;
                     }
-                    if ui.add(crate::menuicons::gbutton(ui, "📋 Копіювати список").min_size(vec2(0.0, 28.0))).clicked() {
+                    if ui.add(crate::menuicons::gbutton(ui, k!("📋 Копіювати список")).min_size(vec2(0.0, 28.0))).clicked() {
                         let t: Vec<String> = s.failed.iter().map(|(p, _, w)| format!("{}\t{}", p.display(), w)).chain(s.other.iter().cloned()).collect();
                         ui.ctx().copy_text(t.join("\n"));
                     }
@@ -435,18 +435,18 @@ impl CopyWin {
 
                 // ── buttons ──
                 ui.allocate_ui_with_layout(vec2(W, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let b = crate::menuicons::gbutton(ui, if paused { "▶ Продовжити" } else { "⏸ Пауза" });
+                    let b = crate::menuicons::gbutton(ui, if paused { k!("▶ Продовжити") } else { k!("⏸ Пауза") });
                     if ui.add(b.min_size(vec2(118.0, 26.0))).clicked() {
                         pr.paused.store(!paused, Relaxed);
                     }
                     let red = crate::menuicons::tone_color(crate::menuicons::Tone::Red);
-                    let b = crate::menuicons::gbutton_c(ui, "✕ Скасувати", Some(red));
+                    let b = crate::menuicons::gbutton_c(ui, k!("✕ Скасувати"), Some(red));
                     if ui.add(b.min_size(vec2(110.0, 26.0))).clicked() {
                         pr.cancel.store(true, Relaxed);
                         pr.answer(crate::copier::Answer::Cancel, false);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let b = crate::menuicons::gbutton(ui, "⏷ Сховати");
+                        let b = crate::menuicons::gbutton(ui, k!("⏷ Сховати"));
                         if ui.add(b.min_size(vec2(96.0, 26.0))).on_hover_text(crate::i18n::t("Хід лишиться на панелі інструментів; клік по ньому відкриє вікно")).clicked() {
                             hide = true;
                         }

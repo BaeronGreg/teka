@@ -54,7 +54,7 @@ impl Val {
             Val::Null => String::new(),
             Val::Num(n) => fmt_num(*n),
             Val::Str(s) => s.clone(),
-            Val::Bool(b) => crate::i18n::t(if *b { "так" } else { "ні" }).into(),
+            Val::Bool(b) => (if *b { k!("так") } else { k!("ні") }).t().into(),
             Val::Date(s) => crate::model::fmt_time(to_time(*s)),
         }
     }
@@ -466,9 +466,9 @@ fn var(v: Var, e: &Entry) -> Val {
         Var::Parent => s(&e.path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()),
         Var::Type => s(&e.type_name),
         Var::Label if e.label == 0 => s(""),
-        Var::Label => s(crate::i18n::t(crate::tools::label_name(e.label))),
+        Var::Label => s(crate::i18n::saved(crate::tools::label_name(e.label))),
         Var::Status if e.status == 0 => s(""),
-        Var::Status => s(crate::i18n::t(crate::tools::status_name(e.status))),
+        Var::Status => s(crate::i18n::saved(crate::tools::status_name(e.status))),
         Var::Attrs => s(&crate::model::attrs_str(e.attrs)),
         Var::Depth => Val::Num(e.depth as f64),
         Var::Now => from_time(Some(SystemTime::now())),
@@ -696,15 +696,15 @@ pub fn col_val(id: u16, e: &Entry) -> ColVal {
 }
 
 /// Ready examples for the settings page: (name, expression, right-aligned).
-pub const EXAMPLES: &[(&str, &str, bool)] = &[
-    ("Розмір, КБ", "округлити(розмір / 1024)", true),
-    ("Розмір, МБ", "округлити(розмір / 1048576, 1)", true),
-    ("Число з назви", "regex(назва, \"\\d+\")", false),
-    ("Рік зміни", "рік(змінено)", true),
-    ("Днів від зміни", "днів(змінено)", true),
-    ("Велике/мале", "якщо(розмір > 100 * 1048576, \"великий\", якщо(розмір > 1048576, \"середній\", \"малий\"))", false),
-    ("Розширення великими", "якщо(тека, \"тека\", великі(розширення))", false),
-    ("Довжина назви", "довжина(назва)", true),
+pub const EXAMPLES: &[(crate::i18n::TextKey, &str, bool)] = &[
+    (k!("Розмір, КБ"), "округлити(розмір / 1024)", true),
+    (k!("Розмір, МБ"), "округлити(розмір / 1048576, 1)", true),
+    (k!("Число з назви"), "regex(назва, \"\\d+\")", false),
+    (k!("Рік зміни"), "рік(змінено)", true),
+    (k!("Днів від зміни"), "днів(змінено)", true),
+    (k!("Велике/мале"), "якщо(розмір > 100 * 1048576, \"великий\", якщо(розмір > 1048576, \"середній\", \"малий\"))", false),
+    (k!("Розширення великими"), "якщо(тека, \"тека\", великі(розширення))", false),
+    (k!("Довжина назви"), "довжина(назва)", true),
 ];
 
 /// An example in the language of the interface: not in Ukrainian — with the English names, and the texts in quotes translated.
@@ -719,7 +719,7 @@ pub fn example(expr: &str) -> String {
             out.push('"');
         }
         if i % 2 == 1 {
-            out += crate::i18n::t(part);
+            out += crate::i18n::saved(part);
             continue;
         }
         let mut w = String::new();
@@ -743,9 +743,9 @@ pub fn sample(src: &str) -> Result<String, String> {
     let c = compile(src)?;
     let now = SystemTime::now();
     let e = Entry {
-        name: "Фото_2024_0042.jpg".into(),
+        name: crate::i18n::t("Фото_2024_0042.jpg").into(),
         skey: Vec::new(),
-        path: std::path::PathBuf::from(r"C:\Фото\Фото_2024_0042.jpg"),
+        path: std::path::PathBuf::from(crate::i18n::t(r"C:\Фото\Фото_2024_0042.jpg")),
         is_dir: false,
         size: 3 * 1024 * 1024 + 512 * 1024,
         modified: now.checked_sub(Duration::from_secs(3 * 86_400)),
@@ -756,7 +756,7 @@ pub fn sample(src: &str) -> Result<String, String> {
         status: 0,
         attrs: 0x20,
         ext: "jpg".into(),
-        type_name: "Файл JPG".into(),
+        type_name: crate::i18n::t("Файл JPG").into(),
         accessed: Some(now),
         extra: Vec::new(),
     };

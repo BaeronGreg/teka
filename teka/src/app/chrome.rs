@@ -38,37 +38,38 @@ fn over() -> bool {
 }
 
 /// Label of a button with a menu: without “▾” in the “»” menu (a submenu there has its own arrow).
-pub(super) fn lbl(text: &str) -> &str {
+pub(super) fn lbl(text: TextKey) -> String {
+    let text = text.t();
     if over() {
-        text.trim_end_matches('▾').trim_end()
+        text.trim_end_matches('▾').trim_end().to_string()
     } else {
-        text
+        text.to_string()
     }
 }
 
 /// A toolbar menu button for actions on the selection: without a selection it is dim and does not open. A toolbar
 /// menu button: no frame at rest (a frame only under the pointer and while the menu is open), but with the same
 /// padding as ordinary buttons. In the “»” menu — an ordinary submenu.
-pub(super) fn tmenu(ui: &mut Ui, ic: Image<'static>, text: &str, body: impl FnOnce(&mut Ui)) -> egui::Response {
-    let text = crate::i18n::t(text.trim_end_matches('▾').trim_end()).to_string() + if text.ends_with('▾') { " ▾" } else { "" };
-    let text = text.as_str();
+pub(super) fn tmenu(ui: &mut Ui, ic: Image<'static>, text: TextKey, body: impl FnOnce(&mut Ui)) -> egui::Response {
+    let text = lbl(text);
     if over() {
         return ui.menu_button((ic, text), body).response;
     }
     egui::containers::menu::MenuButton::from_button(Button::image_and_text(ic, text).frame_when_inactive(false)).ui(ui, body).0
 }
 
-pub(super) fn sel_menu(ui: &mut Ui, enabled: bool, ic: Image<'static>, text: &str, tip: &str, body: impl FnOnce(&mut Ui)) {
+pub(super) fn sel_menu(ui: &mut Ui, enabled: bool, ic: Image<'static>, text: TextKey, tip: TextKey, body: impl FnOnce(&mut Ui)) {
     ui.add_enabled_ui(enabled, |ui| {
-        let tip = crate::i18n::t(tip);
+        let tip = tip.t();
         tmenu(ui, ic, text, body).on_hover_text(tip).on_disabled_hover_text(format!("{tip}\n{}", crate::i18n::t("Спершу виберіть файл чи теку.")));
     });
 }
 
-pub(super) fn tbtn(ui: &mut Ui, ic: Option<TextureId>, text: &str, tip: &str, enabled: bool) -> egui::Response {
+pub(super) fn tbtn(ui: &mut Ui, ic: Option<TextureId>, text: impl Into<Caption>, tip: impl Into<Caption>, enabled: bool) -> egui::Response {
     // a label with an old symbol at the start (“⌨ Terminal”) — the icon from the menu set
-    let (g, text) = crate::menuicons::split(text);
-    let (text, tip) = (crate::i18n::t(text), crate::i18n::t(tip));
+    let (text, tip) = (text.into(), tip.into());
+    let g = crate::menuicons::split(text.t()).0;
+    let (text, tip) = (text.bare(), tip.t());
     let ic = ic.or_else(|| g.and_then(|n| crate::menuicons::icon(ui.ctx(), n, crate::menuicons::Tone::Text)));
     // on the toolbar — with the same padding as the buttons with a menu (“Copy ▾”): all buttons have one size; the
     // frame appears only under the pointer
@@ -100,12 +101,12 @@ pub(super) fn fit_count(widths: &[Option<f32>], avail: f32, more: f32) -> usize 
 }
 
 /// An icon toggle. A toggle in the menu bar: an icon from the menu set (`menuicons`), when on — with a frame.
-pub(super) fn toggle(ui: &mut Ui, on: bool, icon: &'static str, tip: &str) -> bool {
+pub(super) fn toggle(ui: &mut Ui, on: bool, icon: &'static str, tip: TextKey) -> bool {
     let b = match crate::menuicons::icon(ui.ctx(), icon, crate::menuicons::Tone::Text) {
         Some(t) => Button::image(Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0)))),
         None => Button::new("?"),
     };
-    ui.add(b.selected(on).frame(on).min_size(vec2(24.0, 20.0))).on_hover_text(crate::i18n::t(tip)).clicked()
+    ui.add(b.selected(on).frame(on).min_size(vec2(24.0, 20.0))).on_hover_text(tip.t()).clicked()
 }
 
 impl App {
@@ -180,71 +181,71 @@ impl App {
                     let draw = |ui: &mut Ui, a: &mut Vec<Action>, id: &str| {
                         match id {
                             "copy" => {
-                                sel_menu(ui, has_sel, timg(i_copy), lbl(crate::i18n::t("Копіювати ▾")), crate::i18n::t("Копіювати вибране в іншу панель або в буфер"), |ui| {
-                                    mi(ui, a, "Копіювати в іншу панель", "", Action::TransferToOther(false));
-                                    mi(ui, a, "Копіювати з фільтром…", "", Action::StartCopyFilter(false));
-                                    mi(ui, a, "Копіювати в буфер", "Ctrl+C", Action::ClipCopy(false));
-                                    mi(ui, a, "Копіювати шлях", "Ctrl+Shift+C", Action::CopyPath);
-                                    mi(ui, a, "Копіювати назви", "", Action::CopyNames);
+                                sel_menu(ui, has_sel, timg(i_copy), k!("Копіювати ▾"), k!("Копіювати вибране в іншу панель або в буфер"), |ui| {
+                                    mi(ui, a, k!("Копіювати в іншу панель"), "", Action::TransferToOther(false));
+                                    mi(ui, a, k!("Копіювати з фільтром…"), "", Action::StartCopyFilter(false));
+                                    mi(ui, a, k!("Копіювати в буфер"), "Ctrl+C", Action::ClipCopy(false));
+                                    mi(ui, a, k!("Копіювати шлях"), "Ctrl+Shift+C", Action::CopyPath);
+                                    mi(ui, a, k!("Копіювати назви"), "", Action::CopyNames);
                                 });
                             }
                             "move" => {
-                                sel_menu(ui, has_sel, timg(i_move), lbl(crate::i18n::t("Перемістити ▾")), crate::i18n::t("Перемістити вибране в іншу панель або вирізати в буфер"), |ui| {
-                                    mi(ui, a, "Перемістити в іншу панель", "", Action::TransferToOther(true));
-                                    mi(ui, a, "Перемістити з фільтром…", "", Action::StartCopyFilter(true));
-                                    mi(ui, a, "Вирізати в буфер", "Ctrl+X", Action::ClipCopy(true));
+                                sel_menu(ui, has_sel, timg(i_move), k!("Перемістити ▾"), k!("Перемістити вибране в іншу панель або вирізати в буфер"), |ui| {
+                                    mi(ui, a, k!("Перемістити в іншу панель"), "", Action::TransferToOther(true));
+                                    mi(ui, a, k!("Перемістити з фільтром…"), "", Action::StartCopyFilter(true));
+                                    mi(ui, a, k!("Вирізати в буфер"), "Ctrl+X", Action::ClipCopy(true));
                                 });
                             }
                             "rename" => {
-                                if tbtn(ui, i_ren, crate::i18n::t("Перейменувати"), crate::i18n::t("F2; кілька файлів — пакетно"), has_sel).clicked() {
+                                if tbtn(ui, i_ren, k!("Перейменувати"), k!("F2; кілька файлів — пакетно"), has_sel).clicked() {
                                     a.push(Action::StartRename);
                                 }
                             }
                             "newdir" => {
-                                if tbtn(ui, i_dir, crate::i18n::t("Нова тека"), crate::i18n::t("F7 — нова тека в поточній теці"), can_newdir).clicked() {
+                                if tbtn(ui, i_dir, k!("Нова тека"), k!("F7 — нова тека в поточній теці"), can_newdir).clicked() {
                                     a.push(Action::StartNewFolder);
                                 }
                             }
                             "delete" => {
-                                sel_menu(ui, has_sel, timg(i_del), lbl(crate::i18n::t("Видалити ▾")), crate::i18n::t("Видалити вибране: у Кошик (Del) або назавжди (Shift+Del)"), |ui| {
-                                    mi(ui, a, "У Кошик", "Del", Action::Delete(false));
-                                    mi(ui, a, "Назавжди", "Shift+Del", Action::Delete(true));
+                                sel_menu(ui, has_sel, timg(i_del), k!("Видалити ▾"), k!("Видалити вибране: у Кошик (Del) або назавжди (Shift+Del)"), |ui| {
+                                    mi(ui, a, k!("У Кошик"), "Del", Action::Delete(false));
+                                    mi(ui, a, k!("Назавжди"), "Shift+Del", Action::Delete(true));
                                 });
                             }
                             "admin" => {
-                                if tbtn(ui, i_adm, crate::i18n::t("Адмін"), crate::i18n::t("Перезапустити «Теку» від імені адміністратора"), !crate::system::is_admin()).clicked() {
+                                if tbtn(ui, i_adm, k!("Адмін"), k!("Перезапустити «Теку» від імені адміністратора"), !crate::system::is_admin()).clicked() {
                                     a.push(Action::RestartAdmin);
                                 }
                             }
                             "zip" => {
-                                sel_menu(ui, can_zip, timg(i_zip), lbl(crate::i18n::t("Архів ▾")), crate::i18n::t("Стиснути вибране або розпакувати вибраний архів"), |ui| {
-                                    mi(ui, a, "Стиснути вибране…", "", Action::StartZip);
-                                    mi(ui, a, "Розпакувати сюди", "", Action::ExtractAll(false));
-                                    mi(ui, a, "Розпакувати в іншу панель", "", Action::ExtractAll(true));
+                                sel_menu(ui, can_zip, timg(i_zip), k!("Архів ▾"), k!("Стиснути вибране або розпакувати вибраний архів"), |ui| {
+                                    mi(ui, a, k!("Стиснути вибране…"), "", Action::StartZip);
+                                    mi(ui, a, k!("Розпакувати сюди"), "", Action::ExtractAll(false));
+                                    mi(ui, a, k!("Розпакувати в іншу панель"), "", Action::ExtractAll(true));
                                 });
                             }
                             "props" => {
-                                if tbtn(ui, i_info, crate::i18n::t("Властивості"), crate::i18n::t("Властивості вибраного файлу, теки чи диска (Alt+Enter)"), can_props).clicked() {
+                                if tbtn(ui, i_info, k!("Властивості"), k!("Властивості вибраного файлу, теки чи диска (Alt+Enter)"), can_props).clicked() {
                                     a.push(Action::Properties);
                                 }
                             }
                             "slideshow" => {
-                                if tbtn(ui, i_img, crate::i18n::t("Слайд-шоу"), crate::i18n::t("Переглядач фото поточної теки або архіву"), can_slides).clicked() {
+                                if tbtn(ui, i_img, k!("Слайд-шоу"), k!("Переглядач фото поточної теки або архіву"), can_slides).clicked() {
                                     a.push(Action::Slideshow);
                                 }
                             }
                             "search" => {
-                                if tbtn(ui, i_find, crate::i18n::t("Пошук"), crate::i18n::t("Панель пошуку (Ctrl+F)"), true).clicked() {
+                                if tbtn(ui, i_find, k!("Пошук"), k!("Панель пошуку (Ctrl+F)"), true).clicked() {
                                     a.push(Action::OpenSearch);
                                 }
                             }
                             "ftp" => {
-                                if tbtn(ui, i_world, "FTP", crate::i18n::t("Підключитися до сервера: FTP, SFTP, WebDAV (Ctrl+Q)"), true).clicked() {
+                                if tbtn(ui, i_world, k!("FTP"), k!("Підключитися до сервера: FTP, SFTP, WebDAV (Ctrl+Q)"), true).clicked() {
                                     a.push(Action::FtpConnect);
                                 }
                             }
                             "terminal" => {
-                                if tbtn(ui, i_term, crate::i18n::t("Термінал"), crate::i18n::t("Windows Terminal у поточній теці"), true).clicked() {
+                                if tbtn(ui, i_term, k!("Термінал"), k!("Windows Terminal у поточній теці"), true).clicked() {
                                     a.push(Action::Terminal);
                                 }
                             }
@@ -252,7 +253,7 @@ impl App {
                                 let label = c.strip_prefix("c:").unwrap_or(c);
                                 if let Some((i, c)) = self.custom.iter().enumerate().find(|(_, x)| x.label == label) {
                                     let tip = if crate::script::is_script(&c.program) { crate::i18n::t("Сценарій «Теки»").to_string() } else { format!("{} {}", c.program, c.args) };
-                                    if tbtn(ui, i_run, &c.label, &tip, true).clicked() {
+                                    if tbtn(ui, i_run, raw(&c.label), raw(&tip), true).clicked() {
                                         a.push(Action::RunCustom(i));
                                     }
                                 }
@@ -285,18 +286,19 @@ impl App {
                     // on the right: help and the state of the jobs
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let x_right = ui.cursor().max.x;
-                        let hr = tmenu(ui, timg(i_help), crate::i18n::t("Довідка"), |ui| {
+                        let hr = tmenu(ui, timg(i_help), k!("Довідка"), |ui| {
                             let ic = crate::menuicons::icon(ui.ctx(), "book-open", crate::menuicons::Tone::Blue);
-                            if crate::menuicons::item(ui, true, ic, "Де що шукати (довідник)", "").clicked() {
+                            if crate::menuicons::item(ui, true, ic, k!("Де що шукати (довідник)"), "").clicked() {
                                 // the user guide is on GitHub: in Ukrainian or, for other languages, in English
                                 let file = if crate::i18n::is_uk() { "GUIDE.md" } else { "GUIDE.en.md" };
                                 crate::win::open_url(&format!("https://github.com/{}/blob/main/{file}", crate::update::REPO));
                                 ui.close();
                             }
-                            mi(ui, a, "Гарячі клавіші", "", Action::ShowDialog(Dialog::Hotkeys));
-                            mi(ui, a, "Перевірити оновлення", "", Action::CheckUpdate);
-                            mi(ui, a, "Журнал збоїв", "", Action::ShowCrashLog);
-                            mi(ui, a, "Про програму", "", Action::ShowDialog(Dialog::About));
+                            mi(ui, a, k!("Гарячі клавіші"), "", Action::ShowDialog(Dialog::Hotkeys));
+                            mi(ui, a, k!("Перевірити оновлення"), "", Action::CheckUpdate);
+                            mi(ui, a, k!("Журнал збоїв"), "", Action::ShowCrashLog);
+                            mi(ui, a, k!("Повідомити про проблему"), "", Action::ReportProblem);
+                            mi(ui, a, k!("Про програму"), "", Action::ShowDialog(Dialog::About));
                         });
                         let _ = hr;
                         help_now = x_right - ui.cursor().max.x;
@@ -355,16 +357,16 @@ impl App {
                                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
                             }
                             resp.context_menu(|ui| {
-                                if ui.add(crate::menuicons::gbutton(ui, "⛶ Відкрити вікно копіювання").frame(false)).clicked() {
+                                if ui.add(crate::menuicons::gbutton(ui, k!("⛶ Відкрити вікно копіювання")).frame(false)).clicked() {
                                     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("copywin-reopen"), true));
                                     ui.close();
                                 }
-                                if ui.add(crate::menuicons::gbutton(ui, if paused { "▶ Продовжити" } else { "⏸ Пауза" }).frame(false)).clicked() {
+                                if ui.add(crate::menuicons::gbutton(ui, if paused { k!("▶ Продовжити") } else { k!("⏸ Пауза") }).frame(false)).clicked() {
                                     pr.paused.store(!paused, Relaxed);
                                     ui.close();
                                 }
                                 let red = crate::menuicons::tone_color(crate::menuicons::Tone::Red);
-                                if ui.add(crate::menuicons::gbutton_c(ui, "✕ Скасувати", Some(red)).frame(false)).clicked() {
+                                if ui.add(crate::menuicons::gbutton_c(ui, k!("✕ Скасувати"), Some(red)).frame(false)).clicked() {
                                     pr.cancel.store(true, Relaxed);
                                     pr.answer(crate::copier::Answer::Cancel, false);
                                     ui.close();
@@ -454,34 +456,34 @@ impl App {
                     .horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            crate::menuicons::gmenu(ui, crate::i18n::t("📁 Швидкий доступ ▾"), |ui| {
+                            crate::menuicons::gmenu(ui, k!("📁 Швидкий доступ ▾"), |ui| {
                                 for ((n, k), ic) in known.iter().zip(known_ic.iter()) {
-                                    mii(ui, a, *ic, n, "", Action::Navigate(p, Loc::Dir(k.clone())));
+                                    mii(ui, a, *ic, crate::menuicons::raw(n), "", Action::Navigate(p, Loc::Dir(k.clone())));
                                 }
                                 ui.separator();
-                                mi(ui, a, "Цей ПК", "", Action::Navigate(p, Loc::ThisPc));
-                                mi(ui, a, "Кошик", "", Action::OpenRecycleBin);
+                                mi(ui, a, k!("Цей ПК"), "", Action::Navigate(p, Loc::ThisPc));
+                                mi(ui, a, k!("Кошик"), "", Action::OpenRecycleBin);
                             });
-                            crate::menuicons::gmenu(ui, &crate::tr!("{star} Інше обране ▾", star), |ui| {
+                            crate::menuicons::gmenu(ui, crate::menuicons::raw(crate::tr!("{star} Інше обране ▾", star)), |ui| {
                                 if let Some(d) = &cur_dir {
-                                    mi(ui, a, "★ Додати поточну теку", "", Action::AddFavorite(d.clone()));
+                                    mi(ui, a, k!("★ Додати поточну теку"), "", Action::AddFavorite(d.clone()));
                                     ui.separator();
                                 }
                                 for (f, ic) in favs.iter().zip(&fav_ic) {
-                                    mii(ui, a, *ic, &f.to_string_lossy(), "", Action::Navigate(p, Loc::Dir(f.clone())));
+                                    mii(ui, a, *ic, crate::menuicons::raw(f.to_string_lossy()), "", Action::Navigate(p, Loc::Dir(f.clone())));
                                 }
                                 if !freq.is_empty() {
                                     ui.separator();
                                     ui.label(RichText::new(crate::i18n::t("Часто відвідувані")).small().color(dim()));
                                     for (f, ic) in freq.iter().zip(&freq_ic) {
-                                        mii(ui, a, *ic, &f.to_string_lossy(), "", Action::Navigate(p, Loc::Dir(f.clone())));
+                                        mii(ui, a, *ic, crate::menuicons::raw(f.to_string_lossy()), "", Action::Navigate(p, Loc::Dir(f.clone())));
                                     }
                                 }
                                 if !favs.is_empty() {
                                     ui.separator();
-                                    crate::menuicons::submenu(ui, "Прибрати з обраного", |ui| {
+                                    crate::menuicons::submenu(ui, k!("Прибрати з обраного"), |ui| {
                                         for f in &favs {
-                                            mi(ui, a, &f.to_string_lossy(), "", Action::RemoveFavorite(f.clone()));
+                                            mi(ui, a, crate::menuicons::raw(f.to_string_lossy()), "", Action::RemoveFavorite(f.clone()));
                                         }
                                     });
                                 }
@@ -536,9 +538,9 @@ impl App {
                                     });
                                 }
                                 if shown < favs.len() {
-                                    crate::menuicons::gmenu(ui, "»", |ui| {
+                                    crate::menuicons::gmenu(ui, k!("»"), |ui| {
                                         for (f, ic) in favs.iter().zip(&fav_ic).skip(shown) {
-                                            mii(ui, a, *ic, &Loc::Dir(f.clone()).title(), "", Action::Navigate(p, Loc::Dir(f.clone())));
+                                            mii(ui, a, *ic, crate::menuicons::raw(Loc::Dir(f.clone()).title()), "", Action::Navigate(p, Loc::Dir(f.clone())));
                                         }
                                     })
                                     .response

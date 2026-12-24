@@ -292,21 +292,20 @@ unsafe fn insert(menu: *mut c_void, mut at: u32, items: Vec<MI>, acts: &mut Vec<
             MI::Item { text, key, action, checked, enabled } => {
                 let id = TEKA_ID as usize + acts.len();
                 acts.push(action);
-                let text = crate::i18n::t(&text).to_string();
-                let t = if key.is_empty() { text } else { format!("{text}\t{}", crate::i18n::t(&key)) };
+                let t = if key.is_empty() { text.t().to_string() } else { format!("{}\t{key}", text.t()) };
                 let f = if checked { MF_CHECKED } else { 0 } | if enabled { 0 } else { MF_GRAYED };
                 put(f, id, wide(&t).as_ptr());
             }
             MI::Color { text, action, rgb } => {
                 let id = TEKA_ID as usize + acts.len();
                 acts.push(action);
-                put(0, id, wide(crate::i18n::t(&text)).as_ptr());
+                put(0, id, wide(text.t()).as_ptr());
                 set_item_bitmap(menu, id as u32, dot_bitmap(rgb));
             }
             MI::Icon { text, action, icon, rgb } => {
                 let id = TEKA_ID as usize + acts.len();
                 acts.push(action);
-                put(0, id, wide(crate::i18n::t(&text)).as_ptr());
+                put(0, id, wide(text.t()).as_ptr());
                 set_item_bitmap(menu, id as u32, icon_bitmap(icon, rgb));
             }
             // a program from “Open with ▸”: the name is not translated, the icon is its own
@@ -321,7 +320,7 @@ unsafe fn insert(menu: *mut c_void, mut at: u32, items: Vec<MI>, acts: &mut Vec<
             MI::Sub(t, v) => {
                 let sub = CreatePopupMenu();
                 append(sub as _, v, acts);
-                put(MF_POPUP, sub as usize, wide(crate::i18n::t(&t)).as_ptr());
+                put(MF_POPUP, sub as usize, wide(t.t()).as_ptr());
             }
         }
     }

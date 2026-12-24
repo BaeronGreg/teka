@@ -97,7 +97,7 @@ pub fn connect(site: &Site) -> Result<Conn, String> {
     let pass = if site.user.is_empty() {
         None
     } else {
-        let Some(p) = password(site) else { return Err(NEED_PASSWORD.into()) };
+        let Some(p) = password(site) else { return Err(NEED_PASSWORD.t().into()) };
         Some(p)
     };
     unsafe {
@@ -158,7 +158,7 @@ impl Conn {
             HttpQueryInfoW(h.0, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &mut status as *mut u32 as *mut c_void, &mut len, std::ptr::null_mut());
             if status == 401 {
                 crate::ftp::forget_password(&self.site.base);
-                return Err(NEED_PASSWORD.into());
+                return Err(NEED_PASSWORD.t().into());
             }
             Ok(Resp { h, status })
         }
@@ -581,7 +581,7 @@ mod tests {
         // WinINet's repeat in 1251)
         if site.user.is_ascii() {
             crate::ftp::remember_password(&site.base, "wrong", false);
-            assert_eq!(list(&site, "/").err().as_deref(), Some(NEED_PASSWORD));
+            assert_eq!(list(&site, "/").err().as_deref(), Some(NEED_PASSWORD.t()));
         }
         std::fs::remove_dir_all(&base).unwrap();
     }

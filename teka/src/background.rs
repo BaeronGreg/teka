@@ -135,7 +135,7 @@ fn task_create(name: &str, exe: &std::path::Path) -> Result<(), String> {
     for u in task_xml(exe).encode_utf16() {
         bytes.extend_from_slice(&u.to_le_bytes());
     }
-    std::fs::write(&f, bytes).map_err(|e| e.to_string())?;
+    std::fs::write(&f, bytes).map_err(|e| crate::model::io_err(&e))?;
     let out = schtasks(&["/Create", "/TN", name, "/XML", &f.to_string_lossy(), "/F"]);
     let _ = std::fs::remove_file(&f);
     match out {

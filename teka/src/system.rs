@@ -638,6 +638,20 @@ fn reg_get_default(key: &str) -> Option<String> {
     reg_get(key, None)
 }
 
+/// “Windows 11 25H2 (build 26200)”. The registry of Windows 11 calls itself Windows 10: the number of the build tells.
+pub fn windows_version() -> String {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    let get = |name: &str| {
+        let mut buf = [0u16; 64];
+        let mut size = std::mem::size_of_val(&buf) as u32;
+        let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion").as_ptr(), wide(name).as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr() as _, &mut size) };
+        if r == 0 { String::from_utf16_lossy(&buf).split('\0').next().unwrap_or("").to_string() } else { String::new() }
+    };
+    let build = get("CurrentBuild");
+    let name = if build.parse::<u32>().is_ok_and(|b| b >= 22_000) { "Windows 11" } else { "Windows 10" };
+    format!("{name} {} (build {build})", get("DisplayVersion"))
+}
+
 pub(crate) fn reg_get(key: &str, name: Option<&str>) -> Option<String> {
     let key = &*sandbox(key);
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};

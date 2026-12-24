@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.55** (2026-12-23). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.55.1** (2026-12-24). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -43,6 +43,7 @@ The original plan is done; what has been done is in section 1 and in the History
 | Cloud: testing OneDrive and Dropbox with the real services | M | Only on a mock server so far: they need client IDs from the owner. Google Drive is checked, except exporting Google documents: that too was only tried on a mock server |
 | Cloud: Google shared drives, SharePoint | M | Optional |
 | README: animations of the properties and the context menu | M | Optional. They show programs installed on the PC, so record them only on a clean system with made-up files: no user names, real drives, folders, addresses or accounts; review every frame and strip the metadata |
+| Dragging pictures and attachments from browsers and mail | M | Such programs give a “virtual” file (`FileGroupDescriptorW`), not one on the disk; Teka takes only real files so far |
 
 Always: after every version update the documentation in both languages (Ukrainian is the primary one).
 
@@ -52,6 +53,7 @@ Limitation: of the cloud services, only Google Drive, OneDrive, Dropbox and Next
 
 ## History of completed plans
 - 0.54: room in the menu bar, drive buttons, documents checked against the program.
+- 0.55.1: the compiler itself checks that texts are translated; a test language.
 - 0.55: “?” marks, moving GIFs in Markdown, a viewer window that keeps its size, “More thumbnails”, the group “Advanced”.
 - 0.53: a menu of the right mouse button in the photo viewer; Explorer replacement for the commands `open` and `explore`.
 - 0.52: assistants may change files if the user allows it (`change.rs`, `app/asks.rs`); translations made by users (`langfiles.rs`); keys beside the synchronization window, image conversion, an MCP server in debug builds for testing.

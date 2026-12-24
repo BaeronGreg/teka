@@ -257,7 +257,7 @@ impl Viewer {
                     self.props = read_bg(&mut self.props_rx, e, crate::win::file_properties).map(|v| (e.path.clone(), e.modified, v));
                     if self.props.is_none() {
                         ui.add_space(4.0);
-                        ui.weak(crate::i18n::t(crate::pane::READING));
+                        ui.weak(crate::pane::READING.t());
                     }
                 }
                 // do not repeat what is already shown above and service “noise” (Windows writes the apostrophe as ’)
@@ -297,7 +297,7 @@ impl Viewer {
                 }
                 match self.cache.as_ref().map(|c| &c.2) {
                     None => {
-                        ui.weak(crate::i18n::t(crate::pane::READING));
+                        ui.weak(crate::pane::READING.t());
                     }
                     Some(Text::Shown(s, cut)) => {
                         ui.add(egui::Label::new(RichText::new(s.as_str()).monospace().size(12.5)).wrap());
@@ -339,7 +339,7 @@ impl Viewer {
                 let (_, orig, cur) = self.edit.as_mut().unwrap();
                 for (i, (name, _, _, kind)) in crate::win::META_FIELDS.iter().enumerate() {
                     ui.horizontal(|ui| {
-                        crate::app::label_in(ui, [72.0, 20.0], egui::Label::new(RichText::new(*name).color(crate::theme::pal().dim)));
+                        crate::app::label_in(ui, [72.0, 20.0], egui::Label::new(RichText::new(name.t()).color(crate::theme::pal().dim)));
                         if *kind == 2 {
                             let n: u32 = cur[i].parse().unwrap_or(0);
                             ui.spacing_mut().item_spacing.x = 0.0;

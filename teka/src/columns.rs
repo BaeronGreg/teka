@@ -11,19 +11,19 @@ use eframe::egui;
 use crate::model::{ColVal, SortKey};
 
 /// Categories of the “Columns” submenu.
-pub const CATS: [&str; 12] = [
-    "Назва й шлях",
-    "Дата й час",
-    "Розмір і кількість",
-    "Загальні",
-    "Контрольні суми",
-    "Документи",
-    "Відео",
-    "Музика",
-    "Розміри зображень",
-    "Метадані фото",
-    "Програми",
-    "Власні",
+pub const CATS: [crate::i18n::TextKey; 12] = [
+    k!("Назва й шлях"),
+    k!("Дата й час"),
+    k!("Розмір і кількість"),
+    k!("Загальні"),
+    k!("Контрольні суми"),
+    k!("Документи"),
+    k!("Відео"),
+    k!("Музика"),
+    k!("Розміри зображень"),
+    k!("Метадані фото"),
+    k!("Програми"),
+    k!("Власні"),
 ];
 
 /// Number of the “Custom” category (columns with expressions, `evalcol`).
@@ -31,48 +31,48 @@ pub const CAT_CUSTOM: usize = 11;
 
 /// A Windows property: (canonical name, label, category, width, right-aligned?). Only append to the list: the number
 /// is stored in `teka.json` (`SortKey::Prop`).
-pub const PROPS: &[(&str, &str, u8, f32, bool)] = &[
-    ("System.Comment", "Опис", 3, 180.0, false),
-    ("System.FileOwner", "Власник", 3, 140.0, false),
-    ("System.Rating", "Оцінка", 3, 80.0, false),
-    ("System.Keywords", "Теги", 3, 140.0, false),
-    ("System.Title", "Заголовок", 3, 160.0, false),
-    ("System.Author", "Автори", 5, 140.0, false),
-    ("System.Subject", "Тема", 5, 140.0, false),
-    ("System.Company", "Компанія", 5, 120.0, false),
-    ("System.Document.PageCount", "Сторінок", 5, 70.0, true),
-    ("System.Document.WordCount", "Слів", 5, 70.0, true),
-    ("System.Document.LastAuthor", "Останній автор", 5, 130.0, false),
-    ("System.Media.Duration", "Тривалість", 6, 80.0, true),
-    ("System.Video.FrameWidth", "Ширина кадру", 6, 90.0, true),
-    ("System.Video.FrameHeight", "Висота кадру", 6, 90.0, true),
-    ("System.Video.FrameRate", "Частота кадрів", 6, 100.0, true),
-    ("System.Video.EncodingBitrate", "Бітрейт відео", 6, 100.0, true),
-    ("System.Music.Artist", "Виконавець", 7, 150.0, false),
-    ("System.Music.AlbumTitle", "Альбом", 7, 150.0, false),
-    ("System.Music.Genre", "Жанр", 7, 100.0, false),
-    ("System.Music.TrackNumber", "№ доріжки", 7, 70.0, true),
-    ("System.Media.Year", "Рік", 7, 60.0, true),
-    ("System.Audio.EncodingBitrate", "Бітрейт", 7, 90.0, true),
-    ("System.Audio.SampleRate", "Частота дискретизації", 7, 120.0, true),
-    ("System.Audio.ChannelCount", "Канали", 7, 70.0, true),
-    ("System.Image.Dimensions", "Розміри", 8, 100.0, true),
-    ("System.Image.HorizontalSize", "Ширина", 8, 70.0, true),
-    ("System.Image.VerticalSize", "Висота", 8, 70.0, true),
-    ("System.Image.BitDepth", "Глибина кольору", 8, 100.0, true),
-    ("System.Image.HorizontalResolution", "Роздільність", 8, 90.0, true),
-    ("System.Photo.DateTaken", "Дата зйомки", 9, 120.0, false),
-    ("System.Photo.CameraManufacturer", "Виробник камери", 9, 120.0, false),
-    ("System.Photo.CameraModel", "Модель камери", 9, 130.0, false),
-    ("System.Photo.FNumber", "Діафрагма", 9, 80.0, true),
-    ("System.Photo.ExposureTime", "Витримка", 9, 80.0, true),
-    ("System.Photo.ISOSpeed", "ISO", 9, 60.0, true),
-    ("System.Photo.FocalLength", "Фокусна відстань", 9, 100.0, true),
-    ("System.FileVersion", "Версія файлу", 10, 110.0, false),
-    ("System.Software.ProductVersion", "Версія продукту", 10, 110.0, false),
-    ("System.FileDescription", "Опис файлу", 10, 180.0, false),
-    ("System.Software.ProductName", "Продукт", 10, 150.0, false),
-    ("System.Copyright", "Авторські права", 10, 160.0, false),
+pub const PROPS: &[(&str, crate::i18n::TextKey, u8, f32, bool)] = &[
+    ("System.Comment", k!("Опис"), 3, 180.0, false),
+    ("System.FileOwner", k!("Власник"), 3, 140.0, false),
+    ("System.Rating", k!("Оцінка"), 3, 80.0, false),
+    ("System.Keywords", k!("Теги"), 3, 140.0, false),
+    ("System.Title", k!("Заголовок"), 3, 160.0, false),
+    ("System.Author", k!("Автори"), 5, 140.0, false),
+    ("System.Subject", k!("Тема"), 5, 140.0, false),
+    ("System.Company", k!("Компанія"), 5, 120.0, false),
+    ("System.Document.PageCount", k!("Сторінок"), 5, 70.0, true),
+    ("System.Document.WordCount", k!("Слів"), 5, 70.0, true),
+    ("System.Document.LastAuthor", k!("Останній автор"), 5, 130.0, false),
+    ("System.Media.Duration", k!("Тривалість"), 6, 80.0, true),
+    ("System.Video.FrameWidth", k!("Ширина кадру"), 6, 90.0, true),
+    ("System.Video.FrameHeight", k!("Висота кадру"), 6, 90.0, true),
+    ("System.Video.FrameRate", k!("Частота кадрів"), 6, 100.0, true),
+    ("System.Video.EncodingBitrate", k!("Бітрейт відео"), 6, 100.0, true),
+    ("System.Music.Artist", k!("Виконавець"), 7, 150.0, false),
+    ("System.Music.AlbumTitle", k!("Альбом"), 7, 150.0, false),
+    ("System.Music.Genre", k!("Жанр"), 7, 100.0, false),
+    ("System.Music.TrackNumber", k!("№ доріжки"), 7, 70.0, true),
+    ("System.Media.Year", k!("Рік"), 7, 60.0, true),
+    ("System.Audio.EncodingBitrate", k!("Бітрейт"), 7, 90.0, true),
+    ("System.Audio.SampleRate", k!("Частота дискретизації"), 7, 120.0, true),
+    ("System.Audio.ChannelCount", k!("Канали"), 7, 70.0, true),
+    ("System.Image.Dimensions", k!("Розміри"), 8, 100.0, true),
+    ("System.Image.HorizontalSize", k!("Ширина"), 8, 70.0, true),
+    ("System.Image.VerticalSize", k!("Висота"), 8, 70.0, true),
+    ("System.Image.BitDepth", k!("Глибина кольору"), 8, 100.0, true),
+    ("System.Image.HorizontalResolution", k!("Роздільність"), 8, 90.0, true),
+    ("System.Photo.DateTaken", k!("Дата зйомки"), 9, 120.0, false),
+    ("System.Photo.CameraManufacturer", k!("Виробник камери"), 9, 120.0, false),
+    ("System.Photo.CameraModel", k!("Модель камери"), 9, 130.0, false),
+    ("System.Photo.FNumber", k!("Діафрагма"), 9, 80.0, true),
+    ("System.Photo.ExposureTime", k!("Витримка"), 9, 80.0, true),
+    ("System.Photo.ISOSpeed", k!("ISO"), 9, 60.0, true),
+    ("System.Photo.FocalLength", k!("Фокусна відстань"), 9, 100.0, true),
+    ("System.FileVersion", k!("Версія файлу"), 10, 110.0, false),
+    ("System.Software.ProductVersion", k!("Версія продукту"), 10, 110.0, false),
+    ("System.FileDescription", k!("Опис файлу"), 10, 180.0, false),
+    ("System.Software.ProductName", k!("Продукт"), 10, 150.0, false),
+    ("System.Copyright", k!("Авторські права"), 10, 160.0, false),
 ];
 
 /// Label of a property column: when Teka's language is the same as that of Windows — the name from Windows itself
@@ -95,7 +95,7 @@ pub fn prop_title(i: usize) -> &'static str {
             return n;
         }
     }
-    crate::i18n::t(p.1)
+    p.1.t()
 }
 
 pub const HASHES: [&str; 4] = ["CRC32", "MD5", "SHA-1", "SHA-256"];

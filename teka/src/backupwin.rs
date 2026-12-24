@@ -46,11 +46,11 @@ pub struct BackupWin {
     pub msg: Option<(String, bool)>,
 }
 
-const PAGES: [(&str, &str, Tone); 4] = [
-    ("save", "Зберегти", Tone::Blue),
-    ("history", "Відновити", Tone::Green),
-    ("hard-drive", "На флешку", Tone::Yellow),
-    ("rotate-ccw", "Скинути", Tone::Red),
+const PAGES: [(&str, crate::i18n::TextKey, Tone); 4] = [
+    ("save", k!("Зберегти"), Tone::Blue),
+    ("history", k!("Відновити"), Tone::Green),
+    ("hard-drive", k!("На флешку"), Tone::Yellow),
+    ("rotate-ccw", k!("Скинути"), Tone::Red),
 ];
 
 fn dir_text(own: &str) -> String {
@@ -148,7 +148,7 @@ impl BackupWin {
                         for (i, (icon, label, tone)) in PAGES.iter().enumerate() {
                             let (r, resp) = ui.allocate_exact_size(vec2(132.0, 66.0), Sense::click());
                             let on = self.page == i as u8;
-                            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, t(label)));
+                            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label.t()));
                             if on {
                                 ui.painter().rect_filled(r, 6, pl.accent.gamma_multiply(0.35));
                                 ui.painter().rect_stroke(r, 6, egui::Stroke::new(1.0, pl.accent), egui::StrokeKind::Inside);
@@ -159,7 +159,7 @@ impl BackupWin {
                                 let ir = egui::Rect::from_center_size(r.center_top() + vec2(0.0, 22.0), vec2(26.0, 26.0));
                                 ui.painter().image(tex, ir, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
                             }
-                            ui.painter().text(r.center_bottom() - vec2(0.0, 13.0), Align2::CENTER_CENTER, t(label), FontId::proportional(13.5), if on { pl.text } else { pl.dim });
+                            ui.painter().text(r.center_bottom() - vec2(0.0, 13.0), Align2::CENTER_CENTER, label.t(), FontId::proportional(13.5), if on { pl.text } else { pl.dim });
                             if resp.clicked() && !on {
                                 self.page = i as u8;
                                 self.confirm = false;
@@ -201,8 +201,8 @@ impl BackupWin {
         out
     }
 
-    fn heading(ui: &mut egui::Ui, s: &str) {
-        ui.label(RichText::new(t(s)).strong().size(15.0).color(crate::theme::pal().accent));
+    fn heading(ui: &mut egui::Ui, s: crate::i18n::TextKey) {
+        ui.label(RichText::new(s.t()).strong().size(15.0).color(crate::theme::pal().accent));
     }
 
     /// The backup folder field with “Browse…” and “Open”; a change gives `SetDir`.
@@ -242,7 +242,7 @@ impl BackupWin {
         for (g, on) in GROUPS.iter().zip(v.iter_mut()) {
             let ok = avail.is_none_or(|a| a.contains(&g.key));
             let mut val = *on && ok;
-            ui.add_enabled(ok, egui::Checkbox::new(&mut val, t(g.name)));
+            ui.add_enabled(ok, egui::Checkbox::new(&mut val, g.name.t()));
             if ok {
                 *on = val;
             }
@@ -250,17 +250,17 @@ impl BackupWin {
         *ui.spacing_mut() = was;
     }
 
-    fn bottom_button(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
+    fn bottom_button(ui: &mut egui::Ui, label: crate::i18n::TextKey, enabled: bool) -> bool {
         let mut clicked = false;
         ui.add_space(8.0);
         ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            clicked = ui.add_enabled(enabled, crate::app::main_button(t(label)).min_size(vec2(110.0, 28.0))).clicked();
+            clicked = ui.add_enabled(enabled, crate::app::main_button(label.t()).min_size(vec2(110.0, 28.0))).clicked();
         });
         clicked
     }
 
     fn save_page(&mut self, ui: &mut egui::Ui, out: &mut Option<BackupOut>, tf: &mut bool) {
-        Self::heading(ui, "Куди зберегти");
+        Self::heading(ui, k!("Куди зберегти"));
         ui.label(t("Назва копії:"));
         let r = ui.add(TextEdit::singleline(&mut self.name).desired_width(f32::INFINITY));
         if r.has_focus() {
@@ -268,23 +268,23 @@ impl BackupWin {
         }
         self.dir_row(ui, out, tf);
         ui.add_space(4.0);
-        Self::heading(ui, "Що зберегти");
+        Self::heading(ui, k!("Що зберегти"));
         Self::groups(ui, &mut self.save_g, None);
         ui.add_space(4.0);
-        Self::heading(ui, "Опис");
+        Self::heading(ui, k!("Опис"));
         let r = ui.add(TextEdit::multiline(&mut self.note).hint_text(t("необов'язково — напр. «перед зміною панелей»")).desired_rows(3).desired_width(f32::INFINITY));
         if r.has_focus() {
             *tf = true;
         }
         let groups = Self::chosen(&self.save_g);
-        if Self::bottom_button(ui, "Зберегти", !groups.is_empty()) {
+        if Self::bottom_button(ui, k!("Зберегти"), !groups.is_empty()) {
             *out = Some(BackupOut::Save { name: self.name.clone(), note: self.note.clone(), groups });
         }
     }
 
     fn restore_page(&mut self, ui: &mut egui::Ui, out: &mut Option<BackupOut>, tf: &mut bool) {
         let pl = crate::theme::pal();
-        Self::heading(ui, "Звідки відновити");
+        Self::heading(ui, k!("Звідки відновити"));
         self.dir_row(ui, out, tf);
         // the list of backups: name (description), date
         let w = ui.available_width();
@@ -341,29 +341,29 @@ impl BackupWin {
                 self.refresh();
             }
         });
-        Self::heading(ui, "Що відновити");
+        Self::heading(ui, k!("Що відновити"));
         let avail = self.sel.and_then(|i| self.list.get(i)).map(|b| b.groups.clone());
         ui.add_enabled_ui(!self.replace, |ui| Self::groups(ui, &mut self.rest_g, avail.as_deref()));
         ui.checkbox(&mut self.replace, t("Замінити налаштування повністю (чого немає в копії — стане типовим)"));
         let groups: Vec<&'static str> = Self::chosen(&self.rest_g).into_iter().filter(|k| avail.as_ref().is_some_and(|a| a.contains(k))).collect();
         let ready = self.sel.is_some() && (self.replace || !groups.is_empty());
         if self.confirm {
-            self.confirm_row(ui, "Налаштування з копії застосуються одразу; поточні перед цим збережуться копією.", "Так, відновити", |s| {
+            self.confirm_row(ui, k!("Налаштування з копії застосуються одразу; поточні перед цим збережуться копією."), k!("Так, відновити"), |s| {
                 s.sel.and_then(|i| s.list.get(i)).map(|b| BackupOut::Restore { path: b.path.clone(), groups: groups.clone(), replace: s.replace })
             }, out);
-        } else if Self::bottom_button(ui, "Відновити…", ready) {
+        } else if Self::bottom_button(ui, k!("Відновити…"), ready) {
             self.confirm = true;
         }
     }
 
-    fn confirm_row(&mut self, ui: &mut egui::Ui, text: &str, yes: &str, act: impl FnOnce(&Self) -> Option<BackupOut>, out: &mut Option<BackupOut>) {
+    fn confirm_row(&mut self, ui: &mut egui::Ui, text: crate::i18n::TextKey, yes: crate::i18n::TextKey, act: impl FnOnce(&Self) -> Option<BackupOut>, out: &mut Option<BackupOut>) {
         ui.add_space(8.0);
-        ui.label(RichText::new(t(text)).color(crate::theme::pal().error));
+        ui.label(RichText::new(text.t()).color(crate::theme::pal().error));
         ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button(t("Ні")).clicked() {
                 self.confirm = false;
             }
-            let b = egui::Button::new(RichText::new(t(yes)).color(egui::Color32::WHITE).strong()).fill(crate::theme::pal().error);
+            let b = egui::Button::new(RichText::new(yes.t()).color(egui::Color32::WHITE).strong()).fill(crate::theme::pal().error);
             if ui.add(b).clicked() {
                 *out = act(self);
                 self.confirm = false;
@@ -373,7 +373,7 @@ impl BackupWin {
 
     fn usb_page(&mut self, ui: &mut egui::Ui, out: &mut Option<BackupOut>) {
         let pl = crate::theme::pal();
-        Self::heading(ui, "Куди записати");
+        Self::heading(ui, k!("Куди записати"));
         let w = ui.available_width();
         egui::Frame::new().fill(pl.list_bg).stroke(egui::Stroke::new(1.0, pl.line)).corner_radius(4).inner_margin(4).show(ui, |ui| {
             ui.set_width(w - 8.0);
@@ -409,7 +409,7 @@ impl BackupWin {
             }
         });
         ui.add_space(4.0);
-        Self::heading(ui, "Що взяти з собою");
+        Self::heading(ui, k!("Що взяти з собою"));
         Self::groups(ui, &mut self.usb_g, None);
         ui.label(RichText::new(t("Без позначок — чиста «Тека» з типовими налаштуваннями. Автозапуск, фоновий режим і заміна Провідника стосуються цього ПК і не переносяться.")).small().color(pl.dim));
         ui.add_space(4.0);
@@ -444,7 +444,7 @@ impl BackupWin {
                 }
                 None => {}
             }
-            if Self::bottom_button(ui, "Записати", self.target.is_some()) {
+            if Self::bottom_button(ui, k!("Записати"), self.target.is_some()) {
                 if let Some(tg) = self.target.clone() {
                     *out = Some(BackupOut::Portable(tg, Self::chosen(&self.usb_g)));
                 }
@@ -454,18 +454,18 @@ impl BackupWin {
 
     fn reset_page(&mut self, ui: &mut egui::Ui, out: &mut Option<BackupOut>) {
         let pl = crate::theme::pal();
-        Self::heading(ui, "Скинути налаштування");
+        Self::heading(ui, k!("Скинути налаштування"));
         ui.label(t("Усі налаштування, крім позначених нижче, стануть типовими."));
         ui.label(RichText::new(t("Поточні налаштування перед цим збережуться копією — скидання можна скасувати в розділі «Відновити».")).color(pl.dim));
         ui.add_space(4.0);
-        Self::heading(ui, "Лишити як є");
+        Self::heading(ui, k!("Лишити як є"));
         Self::groups(ui, &mut self.keep_g, None);
         ui.label(RichText::new(t("Окрему сторінку налаштувань можна скинути кнопкою «↺ Типові для сторінки» у вікні «Налаштування».")).small().color(pl.dim));
         let keep = Self::chosen(&self.keep_g);
         if self.confirm {
-            let text = if keep.is_empty() { "Скинути все до заводських?" } else { "Скинути решту налаштувань до заводських?" };
-            self.confirm_row(ui, text, "Так, скинути", |_| Some(BackupOut::Reset(keep.clone())), out);
-        } else if Self::bottom_button(ui, "Скинути…", true) {
+            let text = if keep.is_empty() { k!("Скинути все до заводських?") } else { k!("Скинути решту налаштувань до заводських?") };
+            self.confirm_row(ui, text, k!("Так, скинути"), |_| Some(BackupOut::Reset(keep.clone())), out);
+        } else if Self::bottom_button(ui, k!("Скинути…"), true) {
             self.confirm = true;
         }
     }

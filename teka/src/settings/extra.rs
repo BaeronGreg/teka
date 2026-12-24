@@ -14,17 +14,17 @@ impl SettingsWin {
                 note(ui, crate::i18n::t("Підказка: {name} {ext} {size} {modified} {created} {type} {dir} {path} — додається до звичайної підказки при наведенні."));
                 ui.add_space(4.0);
                 let mut picks = look::Picks::load(ui, "file-types", n.file_types.len());
-                let names = look::names_width(ui, &["Назва:", "Розширення:", "Програма:", "Аргументи:", "Підказка:"]);
+                let names = look::names_width(ui, &[k!("Назва:"), k!("Розширення:"), k!("Програма:"), k!("Аргументи:"), k!("Підказка:")]);
                 picks.all_line(ui);
                 for (i, t) in n.file_types.iter_mut().enumerate() {
                     look::card(ui, &mut picks, i, |ui| {
-                        look::field(ui, names, "Назва:", |ui, w| {
+                        look::field(ui, names, k!("Назва:"), |ui, w| {
                             ui.add_sized([w, 28.0], TextEdit::singleline(&mut t.name).hint_text(crate::i18n::t("Фото RAW")));
                         });
-                        look::field(ui, names, "Розширення:", |ui, w| {
+                        look::field(ui, names, k!("Розширення:"), |ui, w| {
                             ui.add_sized([w, 28.0], TextEdit::singleline(&mut t.exts).hint_text("cr2; nef; arw"));
                         });
-                        look::field(ui, names, "Програма:", |ui, w| {
+                        look::field(ui, names, k!("Програма:"), |ui, w| {
                             let ok = t.program.trim().is_empty() || {
                                 let p = crate::win::expand_env(t.program.trim());
                                 std::path::Path::new(&p).is_file() || !p.contains('\\')
@@ -34,10 +34,10 @@ impl SettingsWin {
                                 r.on_hover_text(crate::i18n::t("Такого файлу немає"));
                             }
                         });
-                        look::field(ui, names, "Аргументи:", |ui, w| {
+                        look::field(ui, names, k!("Аргументи:"), |ui, w| {
                             ui.add_sized([w, 28.0], TextEdit::singleline(&mut t.args).hint_text("{path}"));
                         });
-                        look::field(ui, names, "Підказка:", |ui, w| {
+                        look::field(ui, names, k!("Підказка:"), |ui, w| {
                             ui.add(TextEdit::multiline(&mut t.tip).desired_rows(2).desired_width(w).hint_text(crate::i18n::t("Розмір: {size}\nТека: {dir}")));
                         });
                     });
@@ -102,7 +102,7 @@ impl SettingsWin {
                 note(ui, crate::i18n::t("Зніміть позначку, щоб сховати пункт. Щоб змінити порядок, перетягніть пункт за значок ліворуч або клацніть його й натискайте «Вище» чи «Нижче» під списком (діє в межах групи між роздільниками). Деякі пункти з'являються лише для певного виділення (тека, архів, фото). Компактне чи повне меню — «Список файлів → Відображення»."));
                 ui.add_space(4.0);
                 for (kind, title) in crate::ctxmenu::KINDS {
-                    egui::CollapsingHeader::new(crate::i18n::t(title)).id_salt(("ctxmenu", *kind)).default_open(*kind == "sel").show(ui, |ui| {
+                    egui::CollapsingHeader::new(title.t()).id_salt(("ctxmenu", *kind)).default_open(*kind == "sel").show(ui, |ui| {
                         let ctx_customs: Vec<String> = self.s.custom.iter().filter(|c| c.in_ctx).map(|c| c.label.clone()).collect();
                         let cat = crate::ctxmenu::catalog(kind, &ctx_customs);
                         let saved = n.ctx_order.get(*kind);
@@ -136,7 +136,7 @@ impl SettingsWin {
                                     }
                                 }
                                 ui.spacing_mut().item_spacing.x = 0.0;
-                                reorder::row(ui, PREFS, kind, l, shown_text(crate::i18n::t(l), on), true);
+                                reorder::row(ui, PREFS, kind, l, shown_text(crate::i18n::saved(l), on), true);
                             });
                             reorder::target(ui, PREFS, kind, i, row.response.rect.y_range());
                         }
@@ -152,7 +152,7 @@ impl SettingsWin {
                     });
                 }
                 ui.add_space(4.0);
-                if crate::menuicons::gbtn(ui, crate::i18n::t("↺ Показати всі пункти в типовому порядку")).clicked() {
+                if crate::menuicons::gbtn(ui, k!("↺ Показати всі пункти в типовому порядку")).clicked() {
                     n.ctx_hidden.clear();
                     n.ctx_order.clear();
                 }
@@ -171,7 +171,7 @@ impl SettingsWin {
                     let file = own.or_else(|| found.as_ref().and_then(|f| f[i].clone()));
                     let mut on = file.is_some() && at.is_some_and(|k| n.ext_decoders[k].on);
                     ui.add_space(6.0);
-                    let r = ui.add_enabled_ui(file.is_some(), |ui| check(ui, &mut on, crate::i18n::t(p.name)).on_hover_text(p.exts)).inner;
+                    let r = ui.add_enabled_ui(file.is_some(), |ui| check(ui, &mut on, p.name.t()).on_hover_text(p.exts)).inner;
                     if let (true, Some(f)) = (r.changed(), &file) {
                         n.ext_decoders.retain(|d| d.id != p.id);
                         n.ext_decoders.push(crate::decoders::ExtDecoder { on, ..p.rule(f) });
@@ -205,21 +205,21 @@ impl SettingsWin {
                     note(ui, crate::i18n::t("Підходить будь-яка програма, що вміє зробити з файлу PNG. У «Аргументах» {in} — файл, {out} — PNG, який має з'явитися, {size} — потрібний розмір. Програма запускається без вікна, найдовше 30 с."));
                         let own: Vec<usize> = (0..n.ext_decoders.len()).filter(|i| n.ext_decoders[*i].id.is_empty()).collect();
                     let mut picks = look::Picks::load(ui, "own-decoders", own.len());
-                    let names = look::names_width(ui, &["Розширення:", "Програма:", "Аргументи:"]);
+                    let names = look::names_width(ui, &[k!("Розширення:"), k!("Програма:"), k!("Аргументи:")]);
                     picks.all_line(ui);
                     for (k, i) in own.iter().enumerate() {
                         let d = &mut n.ext_decoders[*i];
                         look::card(ui, &mut picks, k, |ui| {
-                            look::field(ui, names, "Розширення:", |ui, w| {
+                            look::field(ui, names, k!("Розширення:"), |ui, w| {
                                 ui.add_sized([w, 28.0], TextEdit::singleline(&mut d.exts).hint_text("heic, mp4"));
                             });
-                            look::field(ui, names, "Програма:", |ui, w| {
+                            look::field(ui, names, k!("Програма:"), |ui, w| {
                                 look::path_field(ui, &mut d.program, w, "magick", false);
                             });
-                            look::field(ui, names, "Аргументи:", |ui, w| {
+                            look::field(ui, names, k!("Аргументи:"), |ui, w| {
                                 ui.add_sized([w, 28.0], TextEdit::singleline(&mut d.args).hint_text("\"{in}\" \"{out}\""));
                             });
-                            look::field(ui, names, "", |ui, _| {
+                            look::field(ui, names, k!(""), |ui, _| {
                                 check(ui, &mut d.on, crate::i18n::t("Увімкнено"));
                             });
                         });
@@ -234,26 +234,26 @@ impl SettingsWin {
                 note(ui, crate::i18n::t("Свої панелі з команд «Теки» й власних кнопок: зверху, знизу, ліворуч, плаваючі або окремим меню в рядку меню. Показати чи сховати — «Панелі ▾ → Власні панелі»."));
                 ui.add_space(4.0);
                 let mut picks = look::Picks::load(ui, "user-bars", n.user_bars.len());
-                let names = look::names_width(ui, &["Назва:", "Місце:", "Кнопки:"]);
+                let names = look::names_width(ui, &[k!("Назва:"), k!("Місце:"), k!("Кнопки:")]);
                 picks.all_line(ui);
                 for (bi, b) in n.user_bars.iter_mut().enumerate() {
                     look::card(ui, &mut picks, bi, |ui| {
-                        look::field(ui, names, "Назва:", |ui, w| {
+                        look::field(ui, names, k!("Назва:"), |ui, w| {
                             ui.add_sized([w, 28.0], TextEdit::singleline(&mut b.name));
                         });
-                        look::field(ui, names, "Місце:", |ui, _| {
+                        look::field(ui, names, k!("Місце:"), |ui, _| {
                             egui::ComboBox::from_id_salt(("ubar-place", bi))
                                 .width(200.0)
-                                .selected_text(crate::i18n::t(crate::userbars::PLACES[(b.place as usize).min(4)]))
+                                .selected_text(crate::userbars::PLACES[(b.place as usize).min(4)].t())
                                 .show_ui(ui, |ui| {
                                     for (k, p) in crate::userbars::PLACES.iter().enumerate() {
-                                        ui.selectable_value(&mut b.place, k as u8, crate::i18n::t(p));
+                                        ui.selectable_value(&mut b.place, k as u8, p.t());
                                     }
                                 });
                             check(ui, &mut b.visible, crate::i18n::t("Показувати"));
                         });
                         let bar = format!("bar{bi}");
-                        look::field(ui, names, "Кнопки:", |ui, w| {
+                        look::field(ui, names, k!("Кнопки:"), |ui, w| {
                             // the toolbar as it will be
                             let pl = crate::theme::pal();
                             egui::Frame::new().fill(pl.toolbar).stroke(egui::Stroke::new(1.0_f32, pl.line)).corner_radius(6.0).inner_margin(egui::Margin::symmetric(4, 2)).show(ui, |ui| {
@@ -275,7 +275,7 @@ impl SettingsWin {
                             reorder::shift(&mut b.items, (i, j));
                             reorder::select(ui.ctx(), PREFS, &bar, &j.to_string());
                         }
-                        look::field(ui, names, "", |ui, _| {
+                        look::field(ui, names, k!(""), |ui, _| {
                             ui.menu_button(crate::i18n::t("+ Додати ▾"), |ui| {
                                 ui.menu_button(crate::i18n::t("Команда"), |ui| {
                                     egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
@@ -301,11 +301,11 @@ impl SettingsWin {
                                         }
                                     }
                                     for t in tops {
-                                        ui.menu_button(crate::i18n::t(t), |ui| {
+                                        ui.menu_button(crate::i18n::saved(t), |ui| {
                                             egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                                                 let mut seen = std::collections::HashSet::new();
                                                 for (_, k) in cat.iter().filter(|(x, _)| x == t) {
-                                                    if seen.insert(k) && ui.button(crate::i18n::t(k)).clicked() {
+                                                    if seen.insert(k) && ui.button(crate::i18n::saved(k)).clicked() {
                                                         b.items.push(format!("m:{k}"));
                                                         ui.close();
                                                     }
@@ -334,7 +334,7 @@ impl SettingsWin {
                             let now = reorder::picked(ui.ctx(), PREFS, &bar).and_then(|k| k.parse::<usize>().ok()).filter(|k| *k < b.items.len());
                             if let Some(k) = now {
                                 reorder::buttons(ui, PREFS, &bar, true);
-                                if crate::menuicons::gbtn(ui, "🗑 Прибрати").clicked() {
+                                if crate::menuicons::gbtn(ui, k!("🗑 Прибрати")).clicked() {
                                     b.items.remove(k);
                                     reorder::select(ui.ctx(), PREFS, "", "");
                                 }
@@ -347,7 +347,7 @@ impl SettingsWin {
                 let new = picks.buttons_and(ui, crate::i18n::t("+ Нова панель"), |i| drop(bars.remove(i)), |ui| {
                     ui.menu_button(crate::i18n::t("Готові набори ▾"), |ui| {
                         for b in crate::userbars::presets() {
-                            let t = format!("{}  ({})", b.name, crate::i18n::t(crate::userbars::PLACES[b.place as usize]));
+                            let t = format!("{}  ({})", b.name, crate::userbars::PLACES[b.place as usize].t());
                             if ui.button(t).clicked() {
                                 ready = Some(b);
                                 ui.close();
@@ -365,24 +365,24 @@ impl SettingsWin {
                 note(ui, crate::i18n::t("Стовпці, значення яких обчислює вираз. Після «Застосувати» вони з'являються в меню заголовка: «Стовпці ▸ Власні»; за ними можна сортувати й групувати."));
                 ui.add_space(4.0);
                 let mut picks = look::Picks::load(ui, "custom-cols", n.custom_cols.len());
-                let names = look::names_width(ui, &["Назва:", "Вираз:"]);
+                let names = look::names_width(ui, &[k!("Назва:"), k!("Вираз:")]);
                 picks.all_line(ui);
                 for (i, c) in n.custom_cols.iter_mut().enumerate() {
                     look::card(ui, &mut picks, i, |ui| {
-                        look::field(ui, names, "Назва:", |ui, w| {
+                        look::field(ui, names, k!("Назва:"), |ui, w| {
                             ui.add_sized([w, 28.0], TextEdit::singleline(&mut c.name).hint_text(crate::i18n::t("Розмір, КБ")));
                         });
-                        look::field(ui, names, "Вираз:", |ui, w| {
+                        look::field(ui, names, k!("Вираз:"), |ui, w| {
                             ui.add_sized([w, 28.0], TextEdit::singleline(&mut c.expr).font(egui::TextStyle::Monospace).align(egui::Align2::LEFT_CENTER).hint_text(crate::i18n::t("округлити(розмір / 1024)")));
                         });
-                        look::field(ui, names, "", |ui, _| {
+                        look::field(ui, names, k!(""), |ui, _| {
                             let (text, color) = match crate::evalcol::sample(&c.expr) {
                                 Ok(v) => (crate::tr!("Приклад («Фото_2024_0042.jpg», 3,5 МБ): {v}", v), crate::theme::pal().dim),
                                 Err(e) => (format!("⚠ {e}"), crate::theme::pal().error),
                             };
                             ui.label(RichText::new(text).size(12.5).color(color));
                         });
-                        look::field(ui, names, "", |ui, _| {
+                        look::field(ui, names, k!(""), |ui, _| {
                             check(ui, &mut c.right, crate::i18n::t("Праворуч (числа)"));
                         });
                     });
@@ -393,7 +393,7 @@ impl SettingsWin {
                 let new = picks.buttons_and(ui, crate::i18n::t("+ Додати стовпець"), |i| drop(cols.remove(i)), |ui| {
                     ui.menu_button(crate::i18n::t("Приклади ▾"), |ui| {
                         for (name, expr, right) in crate::evalcol::EXAMPLES {
-                            let (name, expr) = (crate::i18n::t(name), crate::evalcol::example(expr));
+                            let (name, expr) = (name.t(), crate::evalcol::example(expr));
                             if ui.button(format!("{name}:  {expr}")).clicked() {
                                 example = Some(crate::evalcol::CustomCol { id, name: name.to_string(), expr, right: *right });
                                 ui.close();
@@ -457,11 +457,11 @@ impl SettingsWin {
                 };
                 head(ui, crate::i18n::t("Програма Everything"));
                 check(ui, &mut n.use_everything, crate::i18n::t("Брати назви з індексу Everything, коли ця програма запущена"));
-                say(ui, crate::i18n::t(if crate::everything::running() {
-                    "Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама."
+                say(ui, (if crate::everything::running() {
+                    k!("Everything зараз запущено — швидкий пошук бере назви з його індексу. Решту умов «Тека» перевіряє сама.")
                 } else {
-                    "Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює."
-                }));
+                    k!("Everything зараз не запущено — пошук іде як звичайно. «Тека» нічого не запускає й не встановлює.")
+                }).t());
                 head(ui, crate::i18n::t("Власний індекс «Теки»"));
                 note(ui, crate::i18n::t("«Тека» один раз обходить вибрані диски, запам'ятовує назви всіх файлів і тек і далі шукає за назвою миттєво — без сторонніх програм. Вимкнено — пошук працює як раніше, обходом тек, і файл індексу не створюється."));
                 ui.add_space(4.0);

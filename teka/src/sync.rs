@@ -546,10 +546,10 @@ impl SyncWin {
             {
                 let mut recompare = false;
                 egui::Grid::new("sync-head").num_columns(3).spacing([12.0, 8.0]).show(ui, |ui| {
-                    for (side, dir) in [("Ліворуч:", &mut self.left), ("Праворуч:", &mut self.right)] {
-                        ui.label(crate::i18n::t(side));
+                    for (side, dir) in [(k!("Ліворуч:"), &mut self.left), (k!("Праворуч:"), &mut self.right)] {
+                        ui.label(side.t());
                         if ui.add_enabled(!busy, egui::Button::new(crate::i18n::t("Вибрати…"))).clicked() {
-                            if let Some(d) = crate::install::pick_folder_titled(dir, crate::i18n::t(side).trim_end_matches(':')) {
+                            if let Some(d) = crate::install::pick_folder_titled(dir, side.t().trim_end_matches(':')) {
                                 *dir = d;
                                 recompare = true;
                             }
@@ -560,7 +560,7 @@ impl SyncWin {
                     }
                 });
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(!busy, crate::menuicons::gbutton(ui, crate::i18n::t("⇄ Поміняти сторони"))).clicked() {
+                    if ui.add_enabled(!busy, crate::menuicons::gbutton(ui, k!("⇄ Поміняти сторони"))).clicked() {
                         std::mem::swap(&mut self.left, &mut self.right);
                         recompare = true;
                     }
@@ -572,13 +572,12 @@ impl SyncWin {
                         .on_hover_text(crate::i18n::t("Праворуч стане точною копією лівої: відмінне перезаписується, зайве — у Кошик"));
                     ui.radio_value(&mut self.mode, Mode::TwoWay, crate::i18n::t("В обидва боки"))
                         .on_hover_text(crate::i18n::t("Нові й новіші файли копіюються в обидва боки"));
-                    let t = crate::i18n::t;
                     let modes = [
-                        ("Оновити праворуч", "Скопіювати нові й новіші файли зліва направо"),
-                        ("Дзеркало праворуч", "Праворуч стане точною копією лівої: відмінне перезаписується, зайве — у Кошик"),
-                        ("В обидва боки", "Нові й новіші файли копіюються в обидва боки"),
+                        (k!("Оновити праворуч"), k!("Скопіювати нові й новіші файли зліва направо")),
+                        (k!("Дзеркало праворуч"), k!("Праворуч стане точною копією лівої: відмінне перезаписується, зайве — у Кошик")),
+                        (k!("В обидва боки"), k!("Нові й новіші файли копіюються в обидва боки")),
                     ];
-                    let all: Vec<String> = modes.iter().map(|(a, b)| format!("{}: {}", t(a), t(b))).collect();
+                    let all: Vec<String> = modes.iter().map(|(a, b)| format!("{}: {}", a.t(), b.t())).collect();
                     crate::app::help_mark(ui, &all.join("\n"));
                     if before != self.mode {
                         for it in &mut self.items {
@@ -605,7 +604,7 @@ impl SyncWin {
                     .response
                     .on_hover_text(crate::i18n::t("Порівнювати лише файли, що проходять збережений фільтр (Інструменти → Бібліотека фільтрів)"));
                     recompare |= before != self.filter;
-                    if ui.add_enabled(!busy, crate::menuicons::gbutton(ui, crate::i18n::t("🔍 Порівняти знову"))).clicked() {
+                    if ui.add_enabled(!busy, crate::menuicons::gbutton(ui, k!("🔍 Порівняти знову"))).clicked() {
                         recompare = true;
                     }
                 });
@@ -636,7 +635,7 @@ impl SyncWin {
                     ui.horizontal(|ui| {
                         ui.add(egui::Spinner::new());
                         ui.label(crate::tr!("Порівнюю… переглянуто {}", plural(j.dirs.load(Ordering::Relaxed) as usize, crate::i18n::t("теку"), crate::i18n::t("теки"), crate::i18n::t("тек"))));
-                        if crate::menuicons::gbtn(ui, crate::i18n::t("⏹ Зупинити")).clicked() {
+                        if crate::menuicons::gbtn(ui, k!("⏹ Зупинити")).clicked() {
                             j.cancel.store(true, Ordering::Relaxed);
                         }
                     });
@@ -676,7 +675,7 @@ impl SyncWin {
                         if ui.button(crate::i18n::t("Закрити")).clicked() {
                             *out = Some(SyncOut::Close);
                         }
-                        let (t, tip) = if self.docked { (crate::i18n::t("↗ Окремим вікном"), crate::i18n::t("Показати синхронізацію окремим вікном")) } else { (crate::i18n::t("⬇ У нижню панель"), crate::i18n::t("Показати синхронізацію вкладкою нижньої панелі поруч із пошуком і журналом")) };
+                        let (t, tip) = if self.docked { (k!("↗ Окремим вікном"), crate::i18n::t("Показати синхронізацію окремим вікном")) } else { (k!("⬇ У нижню панель"), crate::i18n::t("Показати синхронізацію вкладкою нижньої панелі поруч із пошуком і журналом")) };
                         if crate::menuicons::gbtn(ui, t).on_hover_text(tip).clicked() {
                             *out = Some(SyncOut::Dock(!self.docked));
                         }
@@ -789,11 +788,11 @@ impl SyncWin {
                     });
                     row.col(|ui| {
                         let (txt, c) = match it.action {
-                            SyncAction::Skip => (crate::i18n::t("пропустити"), crate::theme::pal().dim),
-                            SyncAction::ToRight => ("  ───▶  ", crate::menuicons::tone_color(crate::menuicons::Tone::Green)),
-                            SyncAction::ToLeft => ("  ◀───  ", crate::menuicons::tone_color(crate::menuicons::Tone::Green)),
-                            SyncAction::DeleteRight => (crate::i18n::t("🗑 праворуч"), crate::theme::pal().error),
-                            SyncAction::DeleteLeft => (crate::i18n::t("🗑 ліворуч"), crate::theme::pal().error),
+                            SyncAction::Skip => (k!("пропустити"), crate::theme::pal().dim),
+                            SyncAction::ToRight => (k!("  ───▶  "), crate::menuicons::tone_color(crate::menuicons::Tone::Green)),
+                            SyncAction::ToLeft => (k!("  ◀───  "), crate::menuicons::tone_color(crate::menuicons::Tone::Green)),
+                            SyncAction::DeleteRight => (k!("🗑 праворуч"), crate::theme::pal().error),
+                            SyncAction::DeleteLeft => (k!("🗑 ліворуч"), crate::theme::pal().error),
                         };
                         let r = ui.add(crate::menuicons::gbutton_c(ui, txt, Some(c)).min_size(egui::vec2(100.0, 18.0)));
                         if r.clicked() {

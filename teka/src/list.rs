@@ -131,7 +131,7 @@ fn row_view_index(rows: &[Row]) -> Vec<Option<usize>> {
 /// Scroll to the cursor when the list is there. While the folder is being read in the background the request waits:
 /// otherwise “Show in folder” from a browser selected the file in a big folder but did not scroll to it (0.46.2).
 fn scroll_target<T>(tab: &mut Tab, row: Option<T>) -> Option<T> {
-    let waiting = tab.error.as_deref().is_some_and(|e| e == crate::pane::READING || e == crate::ftp::LOADING) || !tab.loaded;
+    let waiting = tab.error.as_deref().is_some_and(|e| e == crate::pane::READING.t() || e == crate::ftp::LOADING.t()) || !tab.loaded;
     if row.is_some() || !waiting {
         tab.scroll_to_cursor = false;
     }
@@ -325,12 +325,13 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                 let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
                                 cb_rect = r.expand(2.0);
                                 let v = ui.visuals();
-                                let fill = if on { accent() } else { v.extreme_bg_color };
-                                ui.painter().rect(r.shrink(2.0), 3.0, fill, Stroke::new(1.0_f32, if on { accent() } else { dim() }), StrokeKind::Inside);
+                                let (on_fill, ink) = crate::theme::main_colors();
+                                let fill = if on { on_fill } else { v.extreme_bg_color };
+                                ui.painter().rect(r.shrink(2.0), 3.0, fill, Stroke::new(1.0_f32, if on { on_fill } else { dim() }), StrokeKind::Inside);
                                 if on {
                                     let c = r.center();
                                     let pts = vec![pos2(c.x - 4.0, c.y), pos2(c.x - 1.0, c.y + 3.0), pos2(c.x + 4.5, c.y - 3.5)];
-                                    ui.painter().add(egui::Shape::line(pts, Stroke::new(2.0_f32, crate::theme::on_accent())));
+                                    ui.painter().add(egui::Shape::line(pts, Stroke::new(2.0_f32, ink)));
                                 }
                             });
                         }
@@ -409,7 +410,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                             t = t.color(hidden());
                                         }
                                         // the label — as the colour of the name
-                                        if let Some(c) = crate::tools::label_color(e.label).filter(|_| cx.label_style != 1) {
+                                        if let Some(c) = crate::tools::label_color(e.label).filter(|_| cx.label_style != 1).map(crate::theme::readable) {
                                             t = t.color(c);
                                         }
                                         text_right = ui.add(Label::new(t).selectable(false).truncate()).rect.right();
@@ -636,9 +637,9 @@ pub(crate) fn header_cell(
 
 /// The menu of the column header: quick columns, “Columns ▸” by categories, sorting, grouping, format.
 pub fn header_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) {
-    ui.add_enabled(false, Button::new(crate::i18n::t("✓  Назва")));
+    crate::menuicons::item(ui, false, None, check(true, k!("Назва")), "");
     for k in [SortKey::Size, SortKey::Type, SortKey::Attrs, SortKey::Modified, SortKey::Created, SortKey::Prop(0)] {
-        mi(ui, a, &check(fmt.cols.contains(&k), k.title()), "", Action::ToggleCol(pi, k));
+        mi(ui, a, check(fmt.cols.contains(&k), crate::menuicons::raw(k.title())), "", Action::ToggleCol(pi, k));
     }
     ui.separator();
     columns_menus(ui, pi, fmt, a);
@@ -646,12 +647,12 @@ pub fn header_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Actio
 
 /// “Columns ▸”, “Sort by ▸”, “Group by ▸”, “Folder format…”.
 pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) {
-    crate::menuicons::submenu(ui, "Стовпці", |ui| {
+    crate::menuicons::submenu(ui, k!("Стовпці"), |ui| {
         for (ci, cat) in crate::columns::CATS.iter().enumerate() {
             if ci == 4 {
                 ui.separator();
             }
-            ui.menu_button(crate::i18n::t(cat), |ui| {
+            ui.menu_button(cat.t(), |ui| {
                 if ci == crate::columns::CAT_CUSTOM {
                     if crate::evalcol::ids().is_empty() {
                         ui.add_enabled(false, Button::new(crate::i18n::t("Ще немає власних стовпців")));
@@ -664,15 +665,15 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
                 }
                 for k in crate::columns::cat_keys(ci) {
                     if k == SortKey::Name {
-                        ui.add_enabled(false, Button::new(crate::i18n::t("✓  Назва")));
+                        crate::menuicons::item(ui, false, None, check(true, k!("Назва")), "");
                         continue;
                     }
-                    mi(ui, a, &check(fmt.cols.contains(&k), k.title()), "", Action::ToggleCol(pi, k));
+                    mi(ui, a, check(fmt.cols.contains(&k), crate::menuicons::raw(k.title())), "", Action::ToggleCol(pi, k));
                 }
             });
         }
     });
-    crate::menuicons::submenu(ui, "Сортувати за", |ui| {
+    crate::menuicons::submenu(ui, k!("Сортувати за"), |ui| {
         let mut keys = vec![SortKey::Name, SortKey::Size, SortKey::Modified, SortKey::Type];
         for k in fmt.cols.iter().chain(std::iter::once(&fmt.sort)) {
             if !keys.contains(k) {
@@ -680,33 +681,31 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
             }
         }
         for k in keys {
-            let t = if fmt.sort == k { format!("●  {}", k.title()) } else { format!("    {}", k.title()) };
-            if ui.button(t).clicked() {
+            if crate::menuicons::item(ui, true, None, check(fmt.sort == k, crate::menuicons::raw(k.title())), "").clicked() {
                 if fmt.sort != k {
                     a.push(Action::Sort(pi, k));
                 }
                 ui.close();
             }
         }
-        let t = if fmt.sort == SortKey::Manual { crate::i18n::t("●  Вручну (перетягуванням)") } else { crate::i18n::t("    Вручну (перетягуванням)") };
-        if ui.button(t).on_hover_text(crate::i18n::t("Порядок файлів задається перетягуванням у списку й запам'ятовується для теки")).clicked() {
+        let r = crate::menuicons::item(ui, true, None, check(fmt.sort == SortKey::Manual, k!("Вручну (перетягуванням)")), "");
+        if r.on_hover_text(crate::i18n::t("Порядок файлів задається перетягуванням у списку й запам'ятовується для теки")).clicked() {
             if fmt.sort != SortKey::Manual {
                 a.push(Action::Sort(pi, SortKey::Manual));
             }
             ui.close();
         }
         ui.separator();
-        mi(ui, a, &check(!fmt.asc, "Зворотний порядок"), "", Action::ReverseSort(pi));
+        mi(ui, a, check(!fmt.asc, k!("Зворотний порядок")), "", Action::ReverseSort(pi));
     });
-    crate::menuicons::submenu(ui, "Групувати за", |ui| {
-        let dot = |on: bool, n: &str| if on { format!("●  {n}") } else { format!("    {n}") };
-        if ui.button(dot(fmt.group == GroupKey::None, crate::i18n::t("Без групування"))).clicked() {
+    crate::menuicons::submenu(ui, k!("Групувати за"), |ui| {
+        if crate::menuicons::item(ui, true, None, check(fmt.group == GroupKey::None, k!("Без групування")), "").clicked() {
             a.push(Action::SetGroup(pi, GroupKey::None));
             ui.close();
         }
         ui.separator();
-        ui.menu_button(dot(fmt.group == GroupKey::Letter, crate::i18n::t("Назва")), |ui| {
-            if ui.button(dot(fmt.group == GroupKey::Letter, crate::i18n::t("Перша літера"))).clicked() {
+        crate::menuicons::submenu(ui, check(fmt.group == GroupKey::Letter, k!("Назва")), |ui| {
+            if crate::menuicons::item(ui, true, None, check(fmt.group == GroupKey::Letter, k!("Перша літера")), "").clicked() {
                 a.push(Action::SetGroup(pi, GroupKey::Letter));
                 ui.close();
             }
@@ -715,23 +714,23 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
             if matches!(g, GroupKey::None | GroupKey::Letter) {
                 continue;
             }
-            if ui.button(dot(fmt.group == g, crate::i18n::t(n))).clicked() {
+            if crate::menuicons::item(ui, true, None, check(fmt.group == g, n), "").clicked() {
                 a.push(Action::SetGroup(pi, g));
                 ui.close();
             }
         }
-        ui.menu_button(dot(matches!(fmt.group, GroupKey::Col(_)), crate::i18n::t("За стовпцем")), |ui| {
+        crate::menuicons::submenu(ui, check(matches!(fmt.group, GroupKey::Col(_)), k!("За стовпцем")), |ui| {
             for k in &fmt.cols {
-                if ui.button(dot(fmt.group == GroupKey::Col(*k), k.title())).clicked() {
+                if crate::menuicons::item(ui, true, None, check(fmt.group == GroupKey::Col(*k), crate::menuicons::raw(k.title())), "").clicked() {
                     a.push(Action::SetGroup(pi, GroupKey::Col(*k)));
                     ui.close();
                 }
             }
             ui.separator();
             for (ci, cat) in crate::columns::CATS.iter().enumerate() {
-                ui.menu_button(crate::i18n::t(cat), |ui| {
+                crate::menuicons::submenu(ui, *cat, |ui| {
                     for k in crate::columns::cat_keys(ci) {
-                        if ui.button(dot(fmt.group == GroupKey::Col(k), k.title())).clicked() {
+                        if crate::menuicons::item(ui, true, None, check(fmt.group == GroupKey::Col(k), crate::menuicons::raw(k.title())), "").clicked() {
                             a.push(Action::SetGroup(pi, GroupKey::Col(k)));
                             ui.close();
                         }
@@ -742,29 +741,29 @@ pub fn columns_menus(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Act
         ui.separator();
         let grouped = fmt.group != GroupKey::None;
         for (i, n) in GroupKey::ORDERS.iter().enumerate() {
-            if ui.add_enabled(grouped, Button::new(dot(fmt.group_order == i as u8, crate::i18n::t(n)))).clicked() {
+            if crate::menuicons::item(ui, grouped, None, check(fmt.group_order == i as u8, *n), "").clicked() {
                 a.push(Action::GroupOrder(pi, i as u8));
                 ui.close();
             }
         }
         ui.separator();
-        if ui.add_enabled(grouped, Button::new(crate::i18n::t("    Розгорнути всі групи"))).clicked() {
+        if crate::menuicons::item(ui, grouped, None, k!("Розгорнути всі групи"), "").clicked() {
             a.push(Action::AllGroups(pi, true));
             ui.close();
         }
-        if ui.add_enabled(grouped, Button::new(crate::i18n::t("    Згорнути всі групи"))).clicked() {
+        if crate::menuicons::item(ui, grouped, None, k!("Згорнути всі групи"), "").clicked() {
             a.push(Action::AllGroups(pi, false));
             ui.close();
         }
     });
     ui.separator();
-    mi(ui, a, "Формат теки…", "", Action::EditFormat(pi));
+    mi(ui, a, k!("Формат теки…"), "", Action::EditFormat(pi));
     // tie the sorting, columns and widths to this folder (0.46.7) — the list and changes: “Settings → Folder
     // formats”
     ui.separator();
-    mi(ui, a, "Зберегти формат для цієї теки", "", Action::FormatSave(pi, false));
-    mi(ui, a, "Зберегти формат для теки й підтек", "", Action::FormatSave(pi, true));
-    mi(ui, a, "Забути збережений формат", "", Action::FormatForget(pi));
+    mi(ui, a, k!("Зберегти формат для цієї теки"), "", Action::FormatSave(pi, false));
+    mi(ui, a, k!("Зберегти формат для теки й підтек"), "", Action::FormatSave(pi, true));
+    mi(ui, a, k!("Забути збережений формат"), "", Action::FormatForget(pi));
 }
 
 /// Text of a cell (as `cell` shows it) — for fitting the width.
@@ -833,9 +832,9 @@ fn cell_text(k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) -> St
         SortKey::Accessed => fmt_time(e.accessed),
         SortKey::Ext => e.ext.clone(),
         SortKey::Attrs => attrs_str(e.attrs),
-        SortKey::Label => crate::tools::label_color(e.label).map(|_| format!("● {}", crate::i18n::t(crate::tools::label_name(e.label)))).unwrap_or_default(),
+        SortKey::Label => crate::tools::label_color(e.label).map(|_| format!("● {}", crate::i18n::saved(crate::tools::label_name(e.label)))).unwrap_or_default(),
         // three spaces at the start — room for the icon (for the automatic column width)
-        SortKey::Status if e.status > 0 => format!("     {}", crate::i18n::t(crate::tools::status_name(e.status))),
+        SortKey::Status if e.status > 0 => format!("     {}", crate::i18n::saved(crate::tools::status_name(e.status))),
         SortKey::Status | SortKey::DriveFree | SortKey::DriveUsed | SortKey::FileSys => String::new(),
         SortKey::Location => {
             let parent = e.path.parent().unwrap_or(Path::new(""));
@@ -912,12 +911,12 @@ pub(crate) fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: O
                 if let Some(t) = crate::menuicons::icon(ui.ctx(), ic, tone) {
                     ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(14.0, 14.0))));
                 }
-                ui.add(Label::new(crate::i18n::t(crate::tools::status_name(e.status))).selectable(false).truncate());
+                ui.add(Label::new(crate::i18n::saved(crate::tools::status_name(e.status))).selectable(false).truncate());
             }
         }
         SortKey::Label => {
-            if let Some(c) = crate::tools::label_color(e.label) {
-                ui.add(Label::new(RichText::new(format!("● {}", crate::i18n::t(crate::tools::label_name(e.label)))).color(c)).selectable(false));
+            if let Some(c) = crate::tools::label_color(e.label).map(crate::theme::readable) {
+                ui.add(Label::new(RichText::new(format!("● {}", crate::i18n::saved(crate::tools::label_name(e.label)))).color(c)).selectable(false));
             }
         }
         SortKey::Location => {
@@ -935,18 +934,18 @@ pub(crate) fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: O
 
 /// The view menu: columns, grouping, sorting, mode. Used in the table header and in the “View” menu.
 pub fn view_menu(ui: &mut Ui, pi: usize, fmt: &FolderFormat, a: &mut Vec<Action>) {
-    mi(ui, a, &check(fmt.view == ViewMode::Details, "Деталі"), "Ctrl+1", Action::SetView(pi, ViewMode::Details));
-    mi(ui, a, &check(fmt.view == ViewMode::Thumbs, "Мініатюри"), "Ctrl+2", Action::SetView(pi, ViewMode::Thumbs));
-    mi(ui, a, &check(fmt.view == ViewMode::List, "Список"), "Ctrl+3", Action::SetView(pi, ViewMode::List));
-    mi(ui, a, &check(fmt.view == ViewMode::Tiles, "Плитки"), "Ctrl+4", Action::SetView(pi, ViewMode::Tiles));
-    mi(ui, a, &check(fmt.thumb_col, "Стовпець мініатюр"), "", Action::ToggleThumbCol(pi));
-    mi(ui, a, &check(fmt.big_icons, "Великі значки в «Деталях»"), "", Action::ToggleBigIcons(pi));
+    mi(ui, a, check(fmt.view == ViewMode::Details, k!("Деталі")), "Ctrl+1", Action::SetView(pi, ViewMode::Details));
+    mi(ui, a, check(fmt.view == ViewMode::Thumbs, k!("Мініатюри")), "Ctrl+2", Action::SetView(pi, ViewMode::Thumbs));
+    mi(ui, a, check(fmt.view == ViewMode::List, k!("Список")), "Ctrl+3", Action::SetView(pi, ViewMode::List));
+    mi(ui, a, check(fmt.view == ViewMode::Tiles, k!("Плитки")), "Ctrl+4", Action::SetView(pi, ViewMode::Tiles));
+    mi(ui, a, check(fmt.thumb_col, k!("Стовпець мініатюр")), "", Action::ToggleThumbCol(pi));
+    mi(ui, a, check(fmt.big_icons, k!("Великі значки в «Деталях»")), "", Action::ToggleBigIcons(pi));
     if (fmt.row_scale - 1.0).abs() > 0.01 {
-        mi(ui, a, &crate::tr!("Звичайний розмір тексту ({:.0}% → 100%)", fmt.row_scale * 100.0), "", Action::RowScale(pi, 1.0));
+        mi(ui, a, crate::menuicons::raw(crate::tr!("Звичайний розмір тексту ({:.0}% → 100%)", fmt.row_scale * 100.0)), "", Action::RowScale(pi, 1.0));
     }
-    crate::menuicons::submenu(ui, "Розмір мініатюр", |ui| {
-        for (s, n) in [(64.0, crate::i18n::t("Малі")), (96.0, crate::i18n::t("Середні")), (128.0, crate::i18n::t("Великі")), (192.0, crate::i18n::t("Дуже великі")), (256.0, crate::i18n::t("Величезні"))] {
-            mi(ui, a, &check(fmt.thumb == s, n), "", Action::ThumbSize(pi, s));
+    crate::menuicons::submenu(ui, k!("Розмір мініатюр"), |ui| {
+        for (s, n) in [(64.0, k!("Малі")), (96.0, k!("Середні")), (128.0, k!("Великі")), (192.0, k!("Дуже великі")), (256.0, k!("Величезні"))] {
+            mi(ui, a, check(fmt.thumb == s, n), "", Action::ThumbSize(pi, s));
         }
     });
     ui.separator();
@@ -1081,7 +1080,7 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                                     }
                                 }
                             }
-                            let color = match crate::tools::label_color(e.label).filter(|_| cx.label_style != 1) {
+                            let color = match crate::tools::label_color(e.label).filter(|_| cx.label_style != 1).map(crate::theme::readable) {
                                 Some(c) => c,
                                 None if e.hidden() => hidden(),
                                 None => ui.visuals().strong_text_color(),
@@ -1119,7 +1118,7 @@ fn thumbs_grid(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) 
                                 }
                             }
                         }
-                        let color = match crate::tools::label_color(e.label).filter(|_| cx.label_style != 1) {
+                        let color = match crate::tools::label_color(e.label).filter(|_| cx.label_style != 1).map(crate::theme::readable) {
                             Some(c) => c,
                             None if e.hidden() => hidden(),
                             None => ui.visuals().strong_text_color(),
@@ -1416,48 +1415,48 @@ pub fn click_select(tab: &mut Tab, vi: usize, m: Modifiers, secondary: bool) {
 
 /// The submenus “Label”, “Collection”, “Tools” for the selected files.
 pub fn file_tools_menu(ui: &mut Ui, a: &mut Vec<Action>, colls: &[String], in_coll: bool, e: Option<&Entry>) {
-    crate::menuicons::submenu(ui, "Мітка", |ui| {
+    crate::menuicons::submenu(ui, k!("Мітка"), |ui| {
         for (i, (n, c)) in crate::tools::labels().iter().enumerate() {
-            if ui.add(Button::new(RichText::new(format!("●  {}", crate::i18n::t(n))).color(*c))).clicked() {
+            if ui.add(Button::new(RichText::new(format!("●  {}", crate::i18n::saved(n))).color(crate::theme::readable(*c)))).clicked() {
                 a.push(Action::SetLabel(i as u8 + 1));
                 ui.close();
             }
         }
         ui.separator();
-        mi(ui, a, "Без мітки", "", Action::SetLabel(0));
+        mi(ui, a, k!("Без мітки"), "", Action::SetLabel(0));
     });
-    crate::menuicons::submenu(ui, "Значок стану", |ui| {
+    crate::menuicons::submenu(ui, k!("Значок стану"), |ui| {
         for (i, (g, n)) in crate::tools::STATUSES.iter().enumerate() {
             let tex = crate::menuicons::icon(ui.ctx(), g, crate::tools::STATUS_TONES[i]);
-            if crate::menuicons::item(ui, true, tex, n, "").clicked() {
+            if crate::menuicons::item(ui, true, tex, *n, "").clicked() {
                 a.push(Action::SetStatus(i as u8 + 1));
                 ui.close();
             }
         }
         ui.separator();
-        mi(ui, a, "Без значка", "", Action::SetStatus(0));
+        mi(ui, a, k!("Без значка"), "", Action::SetStatus(0));
     });
-    crate::menuicons::submenu(ui, "Колекція", |ui| {
+    crate::menuicons::submenu(ui, k!("Колекція"), |ui| {
         for n in colls {
-            mi(ui, a, &crate::tr!("📚 Додати до «{n}»", n), "", Action::AddToCollection(n.clone()));
+            mi(ui, a, crate::menuicons::raw(crate::tr!("📚 Додати до «{n}»", n)), "", Action::AddToCollection(n.clone()));
         }
-        mi(ui, a, "➕ Нова колекція з вибраних…", "", Action::NewCollection(true));
+        mi(ui, a, k!("➕ Нова колекція з вибраних…"), "", Action::NewCollection(true));
         if in_coll {
             ui.separator();
-            mi(ui, a, "Прибрати з колекції", "Del", Action::RemoveFromCollection);
+            mi(ui, a, k!("Прибрати з колекції"), "Del", Action::RemoveFromCollection);
         }
     });
-    crate::menuicons::submenu(ui, "Інструменти", |ui| {
-        mi(ui, a, "Атрибути й дати…", "", Action::OpenAttrs);
-        crate::menuicons::submenu(ui, "Створити посилання (в іншій панелі)", |ui| {
+    crate::menuicons::submenu(ui, k!("Інструменти"), |ui| {
+        mi(ui, a, k!("Атрибути й дати…"), "", Action::OpenAttrs);
+        crate::menuicons::submenu(ui, k!("Створити посилання (в іншій панелі)"), |ui| {
             for k in [crate::tools::LinkKind::Shortcut, crate::tools::LinkKind::Hard, crate::tools::LinkKind::Symbolic, crate::tools::LinkKind::Junction] {
-                mi(ui, a, k.title(), "", Action::MakeLink(k));
+                mi(ui, a, crate::menuicons::raw(k.title()), "", Action::MakeLink(k));
             }
         });
         if let Some(e) = e.filter(|e| !e.is_dir) {
-            mi(ui, a, "Розбити файл на частини…", "", Action::StartSplit);
+            mi(ui, a, k!("Розбити файл на частини…"), "", Action::StartSplit);
             if crate::tools::join_parts(&e.path).is_some() {
-                mi(ui, a, "Об'єднати частини", "", Action::JoinParts);
+                mi(ui, a, k!("Об'єднати частини"), "", Action::JoinParts);
             }
         }
     });

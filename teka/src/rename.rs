@@ -18,14 +18,14 @@ pub enum CaseMode {
     Sentence,
 }
 
-const CAPS: [(CaseMode, &str); 4] = [
-    (CaseMode::Upper, "ВСІ ВЕЛИКІ"),
-    (CaseMode::Lower, "усі малі"),
-    (CaseMode::Title, "Кожне Слово З Великої"),
-    (CaseMode::Sentence, "Як у реченні"),
+const CAPS: [(CaseMode, crate::i18n::TextKey); 4] = [
+    (CaseMode::Upper, k!("ВСІ ВЕЛИКІ")),
+    (CaseMode::Lower, k!("усі малі")),
+    (CaseMode::Title, k!("Кожне Слово З Великої")),
+    (CaseMode::Sentence, k!("Як у реченні")),
 ];
 
-const MODES: [&str; 3] = ["Шаблон з * і ?", "Знайти й замінити", "Регулярний вираз"];
+const MODES: [crate::i18n::TextKey; 3] = [k!("Шаблон з * і ?"), k!("Знайти й замінити"), k!("Регулярний вираз")];
 
 /// Renaming settings; a set is the same with a name. The last used ones are saved.
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
@@ -84,12 +84,12 @@ impl Default for Preset {
 fn builtins() -> Vec<Preset> {
     let d = Preset::default();
     vec![
-        Preset { name: "Кожне Слово З Великої".into(), cap_on: true, cap: 2, ..d.clone() },
-        Preset { name: "Безпечні для інтернету".into(), mode: 2, old: "[^A-Za-z0-9._-]+".into(), new: "_".into(), cap_on: true, cap: 1, always: true, ..d.clone() },
-        Preset { name: "Пронумерувати файли".into(), new: "*_[#]".into(), num_on: true, num_from: "001".into(), ..d.clone() },
-        Preset { name: "Дата й час на початку".into(), new: "[D]_[T]_*".into(), ..d.clone() },
-        Preset { name: "Підкреслення → пробіли".into(), mode: 1, old: "_".into(), new: " ".into(), ..d.clone() },
-        Preset { name: "Унікальні назви".into(), auto_number: true, ..d },
+        Preset { name: k!("Кожне Слово З Великої").id().into(), cap_on: true, cap: 2, ..d.clone() },
+        Preset { name: k!("Безпечні для інтернету").id().into(), mode: 2, old: "[^A-Za-z0-9._-]+".into(), new: "_".into(), cap_on: true, cap: 1, always: true, ..d.clone() },
+        Preset { name: k!("Пронумерувати файли").id().into(), new: "*_[#]".into(), num_on: true, num_from: "001".into(), ..d.clone() },
+        Preset { name: k!("Дата й час на початку").id().into(), new: "[D]_[T]_*".into(), ..d.clone() },
+        Preset { name: k!("Підкреслення → пробіли").id().into(), mode: 1, old: "_".into(), new: " ".into(), ..d.clone() },
+        Preset { name: k!("Унікальні назви").id().into(), auto_number: true, ..d },
     ]
 }
 
@@ -136,7 +136,7 @@ fn list_h(ui: &Ui) -> f32 {
     (ui.ctx().content_rect().height() - 700.0).clamp(90.0, 300.0)
 }
 
-const HELP: &str = "* і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки";
+const HELP: crate::i18n::TextKey = k!("* і ? — частини старої назви · [#] номер · [N] назва без розширення · [E] розширення · [D] дата зміни · [T] час · [P] назва теки");
 
 impl BatchRename {
     pub fn new(files: Vec<PathBuf>, last: Option<Preset>, presets: Vec<Preset>) -> Self {
@@ -413,7 +413,7 @@ impl BatchRename {
         ScrollArea::vertical().id_salt("rn-presets").max_height(list_h(ui) + 130.0).min_scrolled_height(list_h(ui) + 130.0).auto_shrink([false, false]).show(ui, |ui| {
             crate::app::close_lines(ui);
             for (own, pr) in all {
-                let shown = if own.is_some() { pr.name.clone() } else { t(&pr.name).to_string() };
+                let shown = if own.is_some() { pr.name.clone() } else { crate::i18n::saved(&pr.name).to_string() };
                 if !f.is_empty() && !shown.to_lowercase().contains(&f) {
                     continue;
                 }
@@ -451,9 +451,9 @@ impl BatchRename {
         egui::Grid::new("rn-main").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
             ui.label(t("Режим:"));
             ui.horizontal(|ui| {
-                egui::ComboBox::from_id_salt("rn-mode").width(220.0).selected_text(t(MODES[(p.mode as usize).min(2)])).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("rn-mode").width(220.0).selected_text(MODES[(p.mode as usize).min(2)].t()).show_ui(ui, |ui| {
                     for (i, m) in MODES.iter().enumerate() {
-                        ui.selectable_value(&mut p.mode, i as u8, t(m));
+                        ui.selectable_value(&mut p.mode, i as u8, m.t());
                     }
                 });
                 crate::app::help_mark(ui, t("Шаблон: * — будь-який текст, ? — один знак, напр. *.jpeg → *.jpg.\nЗнайти й замінити: міняє шматок назви, решта лишається.\nРегулярний вираз — для складних правил; \\1 — те, що знайдено в перших дужках."));
@@ -462,18 +462,18 @@ impl BatchRename {
                 }
             });
             ui.end_row();
-            ui.label(t(match p.mode {
-                0 => "Стара назва:",
-                1 => "Знайти:",
-                _ => "Вираз:",
-            }));
+            ui.label((match p.mode {
+                0 => k!("Стара назва:"),
+                1 => k!("Знайти:"),
+                _ => k!("Вираз:"),
+            }).t());
             ui.add(TextEdit::singleline(&mut p.old).desired_width(600.0).hint_text(match p.mode {
                 0 => "*",
                 1 => t("текст"),
                 _ => "(\\d+)",
             }));
             ui.end_row();
-            ui.label(t(if p.mode == 0 { "Нова назва:" } else { "Замінити на:" }));
+            ui.label((if p.mode == 0 { k!("Нова назва:") } else { k!("Замінити на:") }).t());
             let r = ui.add(TextEdit::singleline(&mut p.new).desired_width(600.0).hint_text(if p.mode == 2 { "\\1" } else { "" }));
             if std::mem::take(&mut self.focus) {
                 r.request_focus();
@@ -483,7 +483,7 @@ impl BatchRename {
             // in the width of the list below: in one line it was cut at the edge
             ui.vertical(|ui| {
                 ui.set_width(600.0);
-                ui.add(egui::Label::new(RichText::new(t(HELP)).small().color(pal.dim)).wrap());
+                ui.add(egui::Label::new(RichText::new(HELP.t()).small().color(pal.dim)).wrap());
             });
             ui.end_row();
             ui.label("");
@@ -497,9 +497,9 @@ impl BatchRename {
         egui::Grid::new("rn-actions").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
             ui.checkbox(&mut p.cap_on, t("Регістр:"));
             ui.add_enabled_ui(p.cap_on, |ui| {
-                egui::ComboBox::from_id_salt("rn-cap").width(220.0).selected_text(t(CAPS[(p.cap as usize).min(3)].1)).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("rn-cap").width(220.0).selected_text(CAPS[(p.cap as usize).min(3)].1.t()).show_ui(ui, |ui| {
                     for (i, c) in CAPS.iter().enumerate() {
-                        ui.selectable_value(&mut p.cap, i as u8, t(c.1));
+                        ui.selectable_value(&mut p.cap, i as u8, c.1.t());
                     }
                 });
             });

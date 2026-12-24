@@ -208,6 +208,7 @@ The full list with your changes: **Help → Keyboard shortcuts**.
 | What happened | What to do |
 |---|---|
 | A pane shows “Reading…” for a long time | The drive is spinning up or answers slowly. You can keep using Teka |
+| Something works wrongly | **Help → Report a problem**: a short form on GitHub, the versions are already filled in |
 | The window froze or the program closed | **Help → Crash log** shows what happened. The log is not sent anywhere |
 | The window flickers or blinks | Settings… → Interface → Animations and layout → “Compatible window output”, then restart Teka; also a checkbox in the installer |
 | The window closed but Teka is running | Background mode is on: the icon near the clock, right-click → “Exit Teka” |

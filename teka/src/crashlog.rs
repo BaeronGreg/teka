@@ -356,32 +356,40 @@ impl Card {
 /// The longest message text in an address: GitHub does not open a longer address (about 8 KB).
 const ISSUE_BODY_MAX: usize = 6000;
 
-/// The page of a new issue in Teka's repository with the newest entry of the report (0.46.4): the title and the text
-/// are already filled in. An entry that is too long is cut at the end (the stack), the whole report is copied
-/// separately.
-pub fn issue_url(report: &str) -> String {
-    let entry = report.split("=== ").find(|e| !e.trim().is_empty()).map(|e| format!("=== {e}")).unwrap_or_default();
-    let lines: Vec<&str> = entry.trim_end().lines().collect();
-    // the header “=== date · Тека 0.46.3 · x86_64 ===”, then — what happened
+/// The line about the system in the form of an issue. In English for all: it is read by those who mend.
+pub fn system_line() -> String {
+    let kind = if crate::install::is_installed() { "installed" } else { "portable" };
+    let admin = if crate::system::is_admin() { ", as administrator" } else { "" };
+    format!("Teka {} ({kind}{admin}), {}, language {}", crate::update::current(), crate::system::windows_version(), crate::i18n::code())
+}
+
+/// The form “Something does not work” in Teka's repository (`.github/ISSUE_TEMPLATE/bug_report.yml`), filled in as far as Teka can:
+/// the line about the system and, from the crash log, the entry of the crash. The names in the address are the `id`s of the fields
+/// of the form (test `form_has_our_fields`). An entry that is too long is cut at the end (the stack); it is copied whole separately.
+pub fn issue_url(report: Option<&str>) -> String {
+    let base = format!("https://github.com/{}/issues/new?template=bug_report.yml&system={}", crate::update::REPO, enc(&system_line()));
+    let Some(entry) = report.and_then(|r| entries(r).into_iter().next()) else { return base };
+    let lines: Vec<&str> = entry.lines().collect();
+    // the header “=== date · Teka 0.46.3 · x86_64 ===”, then — what happened
     let version = lines.first().and_then(|h| h.split(" · ").nth(1)).unwrap_or("");
     let what = lines.get(1).map(|l| l.trim()).unwrap_or("");
     let mut title: String = format!("{what} ({version})").chars().take(120).collect();
     if what.is_empty() {
-        title = crate::i18n::t("Звіт про збій").to_string();
+        title = "Crash report".to_string();
     }
-    let body = |n: usize| {
-        let mut b = format!("{}\n\n\n\n```\n{}\n```\n", crate::i18n::t("Що ви робили перед цим?"), lines[..n].join("\n"));
+    let log = |n: usize| {
+        let mut b = lines[..n].join("\n");
         if n < lines.len() {
-            b += crate::i18n::t("(звіт обрізано — повний скопійовано, вставте його сюди: Ctrl+V)");
             b += "\n";
+            b += crate::i18n::t("(звіт обрізано — повний скопійовано, вставте його сюди: Ctrl+V)");
         }
         b
     };
     let mut n = lines.len();
-    while n > 2 && enc(&body(n)).len() > ISSUE_BODY_MAX {
+    while n > 2 && enc(&log(n)).len() > ISSUE_BODY_MAX {
         n -= 1;
     }
-    format!("https://github.com/{}/issues/new?title={}&body={}", crate::update::REPO, enc(&title), enc(&body(n)))
+    format!("{base}&title={}&log={}", enc(&title), enc(&log(n)))
 }
 
 /// Percent encoding for an address: only Latin letters, digits and `-_.~` stay.
@@ -416,17 +424,30 @@ mod tests {
     fn issue_url_filled_and_short() {
         let stack: String = (0..400).map(|i| format!("  Teka.exe + 0x{i:X}\n")).collect();
         let report = format!("=== 12.12.2026 02:35 · Тека 0.46.3 · x86_64 ===\nВікно не відповідає понад 2 с\n{stack}\n=== 11.12.2026 · Тека 0.46.1 · x86_64 ===\nстаре\n");
-        let url = super::issue_url(&report);
-        assert!(url.starts_with(&format!("https://github.com/{}/issues/new?title=", crate::update::REPO)));
+        let url = super::issue_url(Some(&report));
+        assert!(url.starts_with(&format!("https://github.com/{}/issues/new?template=bug_report.yml&system=Teka%20", crate::update::REPO)), "{url}");
         assert!(url.len() < 8000, "{}", url.len());
-        let (title, body) = url.split_once("?title=").unwrap().1.split_once("&body=").unwrap();
-        assert_eq!(crate::ftp::pct_decode(title), "Вікно не відповідає понад 2 с (Тека 0.46.3)");
-        let body = crate::ftp::pct_decode(body);
-        assert!(body.contains("```\n=== 12.12.2026 02:35") && body.contains("Teka.exe + 0x0\n") && !body.contains("старе"));
-        assert!(body.contains("Ctrl+V"), "довгий звіт обрізано й про це сказано");
+        let field = |url: &str, id: &str| url.split('&').find_map(|p| p.strip_prefix(&format!("{id}="))).map(crate::ftp::pct_decode);
+        assert_eq!(field(&url, "title").unwrap(), "Вікно не відповідає понад 2 с (Тека 0.46.3)");
+        let log = field(&url, "log").unwrap();
+        assert!(log.starts_with("=== 12.12.2026 02:35") && log.contains("Teka.exe + 0x0\n") && !log.contains("старе"));
+        assert!(log.contains("Ctrl+V"), "довгий звіт обрізано й про це сказано");
         // a short report — in full, without a note
-        let short = crate::ftp::pct_decode(super::issue_url("=== d · Тека 1 · x ===\nпанік\n  a.dll + 0x1\n").split_once("&body=").unwrap().1);
-        assert!(short.contains("  a.dll + 0x1\n```") && !short.contains("Ctrl+V"));
+        let short = field(&super::issue_url(Some("=== d · Тека 1 · x ===\nпанік\n  a.dll + 0x1\n")), "log").unwrap();
+        assert!(short.ends_with("  a.dll + 0x1"), "{short}");
+        // without a crash — only the line about the system
+        let plain = super::issue_url(None);
+        assert!(field(&plain, "log").is_none() && field(&plain, "title").is_none());
+        assert!(field(&plain, "system").unwrap().contains(", Windows 1"), "{plain}");
+    }
+
+    /// GitHub leaves out silently what the form does not have.
+    #[test]
+    fn form_has_our_fields() {
+        let form = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/ISSUE_TEMPLATE/bug_report.yml")).unwrap();
+        for id in ["system", "log"] {
+            assert!(form.contains(&format!("    id: {id}")), "{id}");
+        }
     }
 
     #[test]

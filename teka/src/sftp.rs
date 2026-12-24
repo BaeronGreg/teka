@@ -80,7 +80,7 @@ fn fingerprint(sess: &Session) -> String {
 
 fn e(what: &str, err: ssh2::Error) -> String {
     if dead(&err) {
-        return format!("SFTP: {what}: {}", crate::i18n::t(NO_ANSWER));
+        return format!("SFTP: {what}: {}", NO_ANSWER.t());
     }
     format!("SFTP: {what}: {}", err.message())
 }
@@ -92,12 +92,12 @@ fn dead(err: &ssh2::Error) -> bool {
     matches!(err.code(), ssh2::ErrorCode::Session(-7 | -9 | -13 | -30 | -43))
 }
 
-const NO_ANSWER: &str = "сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)";
+const NO_ANSWER: crate::i18n::TextKey = k!("сервер не відповідає — з'єднання обірвалося (комп'ютер заснув чи зник з мережі?)");
 
 /// An error of reading/writing a file on the server.
 fn io_msg(x: &std::io::Error) -> String {
     if x.kind() == std::io::ErrorKind::TimedOut || x.to_string().contains("Timed out") || x.to_string().contains("socket") {
-        return crate::i18n::t(NO_ANSWER).to_string();
+        return NO_ANSWER.t().to_string();
     }
     x.to_string()
 }
@@ -188,7 +188,7 @@ fn connect(site: &Site) -> Result<(Session, Sftp, Cut), String> {
 fn login(sess: &Session, site: &Site) -> Result<Sftp, String> {
     check_host(sess, site)?;
     if sess.userauth_agent(&site.user).is_err() || !sess.authenticated() {
-        let Some(pass) = crate::ftp::password(site) else { return Err(crate::ftp::NEED_PASSWORD.into()) };
+        let Some(pass) = crate::ftp::password(site) else { return Err(crate::ftp::NEED_PASSWORD.t().into()) };
         // a break while signing in is not a “wrong password”: do not forget the password
         if let Err(x) = sess.userauth_password(&site.user, &pass) {
             if dead(&x) {
@@ -197,7 +197,7 @@ fn login(sess: &Session, site: &Site) -> Result<Sftp, String> {
         }
         if !sess.authenticated() {
             crate::ftp::forget_password(&site.base);
-            return Err(crate::ftp::NEED_PASSWORD.into());
+            return Err(crate::ftp::NEED_PASSWORD.t().into());
         }
     }
     sess.sftp().map_err(|x| e(crate::i18n::t("підсистема SFTP"), x))
@@ -395,7 +395,7 @@ mod tests {
         assert!(tmp.join("pub").is_dir());
         // wrong password
         crate::ftp::remember_password(&site.base, "wrong", false);
-        assert_eq!(list(&site, "/").err().as_deref(), Some(crate::ftp::NEED_PASSWORD));
+        assert_eq!(list(&site, "/").err().as_deref(), Some(crate::ftp::NEED_PASSWORD.t()));
         if let Ok(url) = std::env::var("TEKA_SFTP_LOCAL") {
             let (site, _, pw) = crate::ftp::parse(&url).unwrap();
             crate::ftp::remember_password(&site.base, &pw.unwrap(), false);
@@ -473,7 +473,7 @@ mod tests {
         let _ = std::fs::remove_file(&slow);
         let _ = std::fs::remove_dir_all(&tmp);
         assert!(r.is_err() && r2.is_err());
-        assert!(r.unwrap_err().contains(crate::i18n::t(NO_ANSWER)));
+        assert!(r.unwrap_err().contains(NO_ANSWER.t()));
         assert!(d1 < Duration::from_secs(30), "обрив розпізнано лише за {d1:?}");
     }
 }

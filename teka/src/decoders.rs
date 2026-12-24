@@ -421,7 +421,7 @@ pub fn ext_for(p: &Path) -> Option<ExtDecoder> {
 /// A ready set: one check box in the settings. The program is looked for by Teka.
 pub struct Preset {
     pub id: &'static str,
-    pub name: &'static str,
+    pub name: crate::i18n::TextKey,
     pub exts: &'static str,
     /// The name of the program and its file.
     pub tool: &'static str,
@@ -437,7 +437,7 @@ const VIDEO: &str = "mp4, m4v, mkv, avi, mov, webm, wmv, flv, mpg, mpeg, ts, m2t
 pub const PRESETS: [Preset; 3] = [
     Preset {
         id: "video",
-        name: "Відео: кадр на мініатюрі й у панелі перегляду",
+        name: k!("Відео: кадр на мініатюрі й у панелі перегляду"),
         exts: VIDEO,
         tool: "ffmpeg",
         exe: "ffmpeg.exe",
@@ -447,7 +447,7 @@ pub const PRESETS: [Preset; 3] = [
     },
     Preset {
         id: "images",
-        name: "Рідкісні зображення: GIMP (XCF), OpenEXR, JPEG 2000 та інші",
+        name: k!("Рідкісні зображення: GIMP (XCF), OpenEXR, JPEG 2000 та інші"),
         exts: "xcf, exr, jp2, j2k, jpf, dpx, sgi, fits",
         tool: "ImageMagick",
         exe: "magick.exe",
@@ -457,7 +457,7 @@ pub const PRESETS: [Preset; 3] = [
     },
     Preset {
         id: "vector",
-        name: "Векторні рисунки: Illustrator (AI), CorelDRAW (CDR)",
+        name: k!("Векторні рисунки: Illustrator (AI), CorelDRAW (CDR)"),
         exts: "ai, cdr",
         tool: "Inkscape",
         exe: "inkscape.exe",
@@ -573,7 +573,7 @@ pub fn run_ext(d: &ExtDecoder, path: &Path, max: Option<u32>) -> Result<Image, S
 pub fn run_ext_bytes(d: &ExtDecoder, path: &Path, data: &[u8], max: Option<u32>) -> Result<Image, String> {
     let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
     let inp = tmp_dir().join(format!("{}.{ext}", uniq()));
-    std::fs::write(&inp, data).map_err(|e| e.to_string())?;
+    std::fs::write(&inp, data).map_err(|e| crate::model::io_err(&e))?;
     let r = run_ext(d, &inp, max);
     let _ = std::fs::remove_file(&inp);
     r

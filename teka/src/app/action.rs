@@ -203,6 +203,8 @@ pub enum Action {
     CheckUpdate,
     /// “Help → Crash log”
     ShowCrashLog,
+    /// Open the form for a problem on GitHub with the line about the system filled in.
+    ReportProblem,
     // --- phase 3
     /// The combined context menu: Windows items + Teka's items.
     ContextMenu(usize, crate::ctxmenu::MenuTarget),

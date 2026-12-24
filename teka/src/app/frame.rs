@@ -356,7 +356,7 @@ impl App {
             .fixed_pos(pos2(r.left() + 12.0, r.bottom() - 74.0))
             .interactable(false)
             .show(ctx, |ui| {
-                Frame::popup(ui.style()).show(ui, |ui| crate::menuicons::glabel(ui, &format!("🔍 {s}"), None, |t| RichText::new(t).strong()));
+                Frame::popup(ui.style()).show(ui, |ui| crate::menuicons::glabel(ui, crate::menuicons::raw(format!("🔍 {s}")), None, |t| RichText::new(t).strong()));
             });
     }
 
@@ -385,7 +385,7 @@ impl App {
             Some(d) => {
                 // `external_hover` serves the main window only; in a second window there is no payload
                 let right = payload.map_or_else(|| dragged_in_right(egui::Pos2::ZERO), |p| p.right);
-                self.actions.extend(DragFiles { from: EXTERNAL, paths: files, right }.drop_into(&d, false));
+                self.actions.extend(DragFiles { from: EXTERNAL, paths: files, right }.drop_into(&d, win::key_now(0x10)));
             }
             None => self.status(crate::i18n::t("Перетягніть файли на панель із текою")),
         }
@@ -401,16 +401,24 @@ impl App {
         let hovered: Vec<PathBuf> = raw.hovered_files.iter().filter_map(|f| f.path.clone()).collect();
         let dropped: Vec<PathBuf> = raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect();
         if hovered.is_empty() && dropped.is_empty() {
+            // the keys of the drag must not stay pressed: their release went to the other program
+            if EXT_KEYS.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                raw.events.push(egui::Event::ModifiersChanged(keys_now()));
+            }
             return;
         }
         let Some(pos) = cursor_in_window(ctx) else { return };
+        // the keyboard belongs to the program the files come from: without this Shift (move) was not seen, and the files
+        // were always copied (until 0.55.1)
+        EXT_KEYS.store(true, std::sync::atomic::Ordering::Relaxed);
+        raw.events.push(egui::Event::ModifiersChanged(keys_now()));
         raw.events.push(egui::Event::PointerMoved(pos));
         let paths = if dropped.is_empty() { hovered } else { dropped.clone() };
         if !egui::DragAndDrop::has_payload_of_type::<DragFiles>(ctx) && !paths.is_empty() {
             egui::DragAndDrop::set_payload(ctx, DragFiles { from: EXTERNAL, paths, right: dragged_in_right(pos) });
         }
         if !dropped.is_empty() {
-            raw.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: ctx.input(|i| i.modifiers) });
+            raw.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: keys_now() });
             EXT_DROP.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         ctx.request_repaint();
@@ -421,6 +429,13 @@ impl App {
 /// `DragFiles::from` for files dragged from outside.
 pub(super) const EXTERNAL: usize = usize::MAX;
 static EXT_DROP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The state of Ctrl, Shift and Alt was given to egui during a drag from outside.
+static EXT_KEYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn keys_now() -> egui::Modifiers {
+    let (ctrl, shift, alt) = (win::key_now(0x11), win::key_now(0x10), win::key_now(0x12));
+    egui::Modifiers { alt, ctrl, shift, mac_cmd: false, command: ctrl }
+}
 
 /// `pos` when the files coming from outside are dragged with the right button.
 fn dragged_in_right(pos: egui::Pos2) -> Option<egui::Pos2> {
@@ -544,17 +559,18 @@ impl App {
             let rr = egui::Rect::from_center_size(r.center() + off, *sz * s);
             painter.image(*id, rr, crate::app::uv(), Color32::from_white_alpha(if i == 0 { 235 } else { 140 }));
         }
+        let (fill, ink) = crate::theme::main_colors();
         if n > 1 {
             let c = r.left_top() + vec2(2.0, 2.0);
             let t = if n > 99 { "99+".to_string() } else { n.to_string() };
             let w = (t.len() as f32 * 6.5 + 8.0).max(18.0);
-            painter.rect_filled(egui::Rect::from_center_size(c, vec2(w, 18.0)), 9.0, crate::app::accent());
-            painter.text(c, egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(11.5), crate::theme::on_accent());
+            painter.rect_filled(egui::Rect::from_center_size(c, vec2(w, 18.0)), 9.0, fill);
+            painter.text(c, egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(11.5), ink);
         }
         // the action — next to the pointer
         let c = r.right_bottom() - vec2(1.0, 1.0);
-        painter.circle(c, 8.0, pal.accent, egui::Stroke::new(1.5, pal.list_bg));
-        painter.text(c, egui::Align2::CENTER_CENTER, if shift { "→" } else { "+" }, egui::FontId::proportional(12.0), crate::theme::on_accent());
+        painter.circle(c, 8.0, fill, egui::Stroke::new(1.5, pal.list_bg));
+        painter.text(c, egui::Align2::CENTER_CENTER, if shift { "→" } else { "+" }, egui::FontId::proportional(12.0), ink);
     }
 
     /// Everything that belongs to one window: keys, menus, panes, dialogs, actions (0.28 — for the second window
@@ -575,7 +591,7 @@ impl App {
         self.menu_bar(root);
         self.actions.extend(menubar::take_menu_clicks());
         if let Some(k) = menubar::missed_item() {
-            self.status(crate::tr!("Пункту меню «{}» зараз немає", crate::i18n::t(&k)));
+            self.status(crate::tr!("Пункту меню «{}» зараз немає", crate::i18n::saved(&k)));
         }
         if let Some((g, order)) = menubar::take_menu_reorder() {
             self.nav.menu_order.insert(g, order);

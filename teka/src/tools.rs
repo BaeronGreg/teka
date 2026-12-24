@@ -16,20 +16,20 @@ use crate::win;
 
 /// Default colour labels (index + 1 is stored in the settings; 0 — no label). The current ones (with own names and
 /// colours) are `labels()`.
-pub const LABELS: [(&str, Color32); 7] = [
-    ("Червона", Color32::from_rgb(235, 80, 80)),
-    ("Помаранчева", Color32::from_rgb(245, 150, 60)),
-    ("Жовта", Color32::from_rgb(235, 205, 60)),
-    ("Зелена", Color32::from_rgb(90, 195, 100)),
-    ("Синя", Color32::from_rgb(70, 150, 240)),
-    ("Фіолетова", Color32::from_rgb(170, 110, 230)),
-    ("Сіра", Color32::from_rgb(150, 150, 150)),
+pub const LABELS: [(crate::i18n::TextKey, Color32); 7] = [
+    (k!("Червона"), Color32::from_rgb(235, 80, 80)),
+    (k!("Помаранчева"), Color32::from_rgb(245, 150, 60)),
+    (k!("Жовта"), Color32::from_rgb(235, 205, 60)),
+    (k!("Зелена"), Color32::from_rgb(90, 195, 100)),
+    (k!("Синя"), Color32::from_rgb(70, 150, 240)),
+    (k!("Фіолетова"), Color32::from_rgb(170, 110, 230)),
+    (k!("Сіра"), Color32::from_rgb(150, 150, 150)),
 ];
 
 /// Own names and colours of labels (“Settings → Label definitions”).
 /// Status icons (in addition to the colour labels): the icon and the name; the number in the database is index + 1.
 /// The first field is the name of an icon of the menu set (`menuicons`), the second one is the name of the status.
-pub const STATUSES: [(&str, &str); 6] = [("flag", "Прапорець"), ("star-filled", "Важливе"), ("check", "Готово"), ("circle-help", "Питання"), ("hourglass", "В роботі"), ("x", "Відхилено")];
+pub const STATUSES: [(&str, crate::i18n::TextKey); 6] = [("flag", k!("Прапорець")), ("star-filled", k!("Важливе")), ("check", k!("Готово")), ("circle-help", k!("Питання")), ("hourglass", k!("В роботі")), ("x", k!("Відхилено"))];
 /// Colours of the status icons (in the same order).
 pub const STATUS_TONES: [crate::menuicons::Tone; 6] = {
     use crate::menuicons::Tone::*;
@@ -44,10 +44,20 @@ pub fn status_icon(s: u8) -> Option<(&'static str, crate::menuicons::Tone)> {
 
 /// Name of a status (empty for 0).
 pub fn status_name(s: u8) -> &'static str {
-    STATUSES.get((s as usize).wrapping_sub(1)).map_or("", |x| x.1)
+    STATUSES.get((s as usize).wrapping_sub(1)).map_or("", |x| x.1.id())
 }
 
-static CUR_LABELS: std::sync::RwLock<[(&'static str, Color32); 7]> = std::sync::RwLock::new(LABELS);
+static CUR_LABELS: std::sync::RwLock<[(&'static str, Color32); 7]> = std::sync::RwLock::new(default_labels());
+
+const fn default_labels() -> [(&'static str, Color32); 7] {
+    let mut v = [("", Color32::BLACK); 7];
+    let mut i = 0;
+    while i < v.len() {
+        v[i] = (LABELS[i].0.id(), LABELS[i].1);
+        i += 1;
+    }
+    v
+}
 
 /// The current labels: name and colour (the defaults unless changed in the settings).
 pub fn labels() -> [(&'static str, Color32); 7] {
@@ -57,9 +67,9 @@ pub fn labels() -> [(&'static str, Color32); 7] {
 /// Apply own definitions (an empty name — the default). The strings are “leaked” on purpose: they change rarely, and
 /// `&'static str` lets all the places that show labels stay as they are.
 pub fn set_labels(defs: &[(String, [u8; 3])]) {
-    let mut v = LABELS;
+    let mut v = default_labels();
     for (i, (n, c)) in defs.iter().enumerate().take(v.len()) {
-        let name: &'static str = if n.trim().is_empty() { LABELS[i].0 } else { Box::leak(n.trim().to_string().into_boxed_str()) };
+        let name: &'static str = if n.trim().is_empty() { LABELS[i].0.id() } else { Box::leak(n.trim().to_string().into_boxed_str()) };
         v[i] = (name, Color32::from_rgb(c[0], c[1], c[2]));
     }
     *CUR_LABELS.write().unwrap() = v;
@@ -68,7 +78,7 @@ pub fn set_labels(defs: &[(String, [u8; 3])]) {
 /// Number of a label by its name (the current or the default one — so that old filters do not break after a
 /// renaming).
 pub fn label_by_name(n: &str) -> Option<usize> {
-    labels().iter().position(|x| x.0 == n).or_else(|| LABELS.iter().position(|x| x.0 == n))
+    labels().iter().position(|x| x.0 == n).or_else(|| LABELS.iter().position(|x| x.0.id() == n))
 }
 
 /// A label in an alternate NTFS stream (`file:teka.label`): it travels with the file when any program renames or
@@ -132,7 +142,7 @@ enum Tri {
     Off,
 }
 
-const ATTRS: [(u32, &str); 4] = [(0x1, "Лише для читання"), (0x2, "Прихований"), (0x4, "Системний"), (0x20, "Архівний")];
+const ATTRS: [(u32, crate::i18n::TextKey); 4] = [(0x1, k!("Лише для читання")), (0x2, k!("Прихований")), (0x4, k!("Системний")), (0x20, k!("Архівний"))];
 
 pub struct AttrDlg {
     pub files: Vec<PathBuf>,
@@ -212,13 +222,13 @@ impl AttrDlg {
     }
 
     pub fn ui(&mut self, ui: &mut Ui) -> Option<DlgOut<AttrPlan>> {
-        ui.label(crate::tr!("Обрано: {}", crate::model::plural(self.files.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))));
+        ui.label(crate::tr!("Вибрано: {}", crate::model::plural(self.files.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"))));
         ui.add_space(4.0);
         let was = ui.spacing().clone();
         crate::app::close_lines(ui);
         for (i, (_, name)) in ATTRS.iter().enumerate() {
             let mut on = self.flags[i] == Tri::On;
-            let b = egui::Checkbox::new(&mut on, crate::i18n::t(name)).indeterminate(self.flags[i] == Tri::Keep);
+            let b = egui::Checkbox::new(&mut on, name.t()).indeterminate(self.flags[i] == Tri::Keep);
             if ui.add(b).on_hover_text(crate::i18n::t("☑ встановити · ☐ зняти · ▬ не змінювати")).clicked() {
                 self.touched[i] = true;
                 self.flags[i] = match self.flags[i] {
@@ -379,7 +389,7 @@ pub fn make_links(kind: LinkKind, files: Vec<PathBuf>, dest: PathBuf) -> Result<
 
 // ---------------------------------------------------------------- splitting and joining
 
-const UNITS: [(&str, u64); 3] = [("КБ", 1 << 10), ("МБ", 1 << 20), ("ГБ", 1 << 30)];
+const UNITS: [(crate::i18n::TextKey, u64); 3] = [(k!("КБ"), 1 << 10), (k!("МБ"), 1 << 20), (k!("ГБ"), 1 << 30)];
 
 pub struct SplitDlg {
     pub file: PathBuf,
@@ -400,9 +410,9 @@ impl SplitDlg {
         ui.horizontal(|ui| {
             ui.label(crate::i18n::t("Розмір частини:"));
             ui.add(TextEdit::singleline(&mut self.size).desired_width(70.0));
-            egui::ComboBox::from_id_salt("split-unit").width(50.0).selected_text(crate::i18n::t(UNITS[self.unit].0)).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("split-unit").width(50.0).selected_text(UNITS[self.unit].0.t()).show_ui(ui, |ui| {
                 for (i, (n, _)) in UNITS.iter().enumerate() {
-                    ui.selectable_value(&mut self.unit, i, crate::i18n::t(n));
+                    ui.selectable_value(&mut self.unit, i, n.t());
                 }
             });
         });

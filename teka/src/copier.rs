@@ -554,8 +554,8 @@ fn resolve(run: &mut Run, src: &Path, dst: PathBuf) -> Option<PathBuf> {
             Some(if t.exists() { unique_name(&t) } else { t })
         }
         Answer::KeepNewer => {
-            let t = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-            (t(src) > t(&dst)).then_some(dst)
+            let when = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+            (when(src) > when(&dst)).then_some(dst)
         }
         Answer::Skip | Answer::Cancel => None,
     }

@@ -587,8 +587,6 @@ uk: теку
 de: Ordner
 uk:   ·  пошук завершено, переглянуто {}
 de:   ·  Suche beendet, {} geprüft
-uk: ✓  Назва
-de: ✓  Name
 uk: Типова ширина стовпців
 de: Standard-Spaltenbreiten
 uk: Заповнено {pct}%  ·  вільно {} з {}
@@ -603,10 +601,8 @@ uk: Ще немає власних стовпців
 de: Noch keine eigenen Spalten
 uk: Налаштувати власні стовпці…
 de: Eigene Spalten anpassen…
-uk: ●  Вручну (перетягуванням)
-de: ●  Manuell (Ziehen und Ablegen)
-uk:     Вручну (перетягуванням)
-de:     Manuell (Ziehen und Ablegen)
+uk: Вручну (перетягуванням)
+de: Manuell (Ziehen und Ablegen)
 uk: Порядок файлів задається перетягуванням у списку й запам'ятовується для теки
 de: Die Dateireihenfolge wird durch Ziehen in der Liste festgelegt und für den Ordner gespeichert
 uk: Без групування
@@ -615,10 +611,6 @@ uk: Назва
 de: Name
 uk: Перша літера
 de: Erster Buchstabe
-uk:     Розгорнути всі групи
-de:     Alle Gruppen aufklappen
-uk:     Згорнути всі групи
-de:     Alle Gruppen zuklappen
 uk: елементів: {n}
 de: Elemente: {n}
 uk: виділено: {n}
@@ -1083,7 +1075,7 @@ uk: лише читання
 de: schreibgeschützt
 uk: системні
 de: System
-uk: архівний
+uk: архівні
 de: Archiv
 uk: Зняти виділення з тих, що підходять
 de: Passende abwählen
@@ -1661,8 +1653,6 @@ uk: Системний
 de: System
 uk: Архівний
 de: Archiv
-uk: Обрано: {}
-de: Ausgewählt: {}
 uk: ☑ встановити · ☐ зняти · ▬ не змінювати
 de: ☑ setzen · ☐ entfernen · ▬ unverändert lassen
 uk: Формат: дд.мм.рррр гг:хх
@@ -2153,8 +2143,8 @@ uk: назвою
 de: Name
 uk: Точність: MD5 усього файлу або лише початку (швидше для великих відео й образів, але менш точно). Хеші запам'ятовуються — повторний пошук швидший.
 de: Genauigkeit: MD5 der ganzen Datei oder nur ihres Anfangs (schneller bei großen Videos und Bildern, aber ungenauer). Hashes werden gespeichert — eine erneute Suche ist schneller.
-uk: Не менше
-de: Mindestens
+uk: Не менше:
+de: Mindestens:
 uk: 🔍 Шукати
 de: 🔍 Suchen
 uk: Збираю файли… {}
@@ -3795,10 +3785,6 @@ uk: Звіт скопійовано
 de: Bericht kopiert
 uk: Повідомити на GitHub
 de: Auf GitHub melden
-uk: Звіт про збій
-de: Absturzbericht
-uk: Що ви робили перед цим?
-de: Was haben Sie davor gemacht?
 uk: (звіт обрізано — повний скопійовано, вставте його сюди: Ctrl+V)
 de: (Bericht gekürzt — der vollständige ist kopiert, hier einfügen: Ctrl+V)
 uk: Відкрити теку журналу
@@ -5117,3 +5103,114 @@ uk: Роздільник
 de: Trennlinie
 uk: Команда
 de: Befehl
+
+uk: ⏸ Пауза
+de: ⏸ Pause
+
+uk: ▶ Продовжити
+de: ▶ Fortsetzen
+
+uk: ⛶ Відкрити вікно копіювання
+de: ⛶ Kopierfenster öffnen
+
+uk: ✕ Скасувати
+de: ✕ Abbrechen
+
+uk: ⏶ Вище
+de: ⏶ Nach oben
+
+uk: ⏷ Нижче
+de: ⏷ Nach unten
+
+uk: ↺ Повторити пропущені
+de: ↺ Übersprungene wiederholen
+
+uk: ⏷ Сховати
+de: ⏷ Ausblenden
+
+uk: 📋 Копіювати список
+de: 📋 Liste kopieren
+
+uk: 🗑 Прибрати
+de: 🗑 Entfernen
+
+uk: 🗑 Прибрати вибрані
+de: 🗑 Auswahl entfernen
+
+uk: ↺ За замовчуванням
+de: ↺ Standard
+
+uk: ✏ Змінити
+de: ✏ Ändern
+
+uk: ✕ Без клавіші
+de: ✕ Keine Taste
+
+uk: ⏴ Лівіше
+de: ⏴ Links
+
+uk: ⏵ Правіше
+de: ⏵ Rechts
+
+uk: mcp api json командний рядок команди скрипт автоматизація помічник ші claude autohotkey керування ззовні
+de: mcp api json befehlszeile befehle skript automatisierung assistent ki claude autohotkey fernsteuerung
+
+uk: дерево розгортати шлях згортати цей пк значок клік гілка розділи порядок сховати бібліотеки
+de: baum ausklappen pfad einklappen dieser pc symbol klick zweig bereiche reihenfolge ausblenden bibliotheken
+
+uk: зовнішні декодери декодер плагін відео кадр gimp illustrator coreldraw формат мініатюри imagemagick ffmpeg inkscape heic відео
+de: externe decoder plugin video bild gimp illustrator coreldraw format miniaturansichten imagemagick ffmpeg inkscape heic
+
+uk: копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут швидкість потоки кеш вікно прогрес хід
+de: kopieren verschieben ersetzen konflikt vorhanden überspringen schreibgeschützt attribut geschwindigkeit threads cache fenster fortschritt
+
+uk: переглядач фото зображення документи pdf markdown office word excel формати розширення програма відкривати фон шахівка поверх накладка f10
+de: betrachter foto bild dokumente pdf markdown office word excel formate erweiterung programm öffnen hintergrund schachbrett im vordergrund overlay f10
+
+uk: скинути заводські типові резервна копія експорт імпорт відновити флешка портативна backup
+de: zurücksetzen werkseinstellungen standard sicherung backup export import wiederherstellen usb-stick portabel
+
+uk: формат сортування стовпці ширини закріпити зберегти теку тека запам'ятати вигляд
+de: format sortierung spalten breiten anheften speichern ordner merken ansicht
+
+uk: Фото_2024_0042.jpg
+de: Photo_2024_0042.jpg
+
+uk: C:\\Фото\\Фото_2024_0042.jpg
+de: C:\\Fotos\\Photo_2024_0042.jpg
+
+uk: Файл JPG
+de: JPG-Datei
+
+uk: Повідомити про проблему
+de: Problem melden
+
+uk: ⚑ Повідомити про проблему
+de: ⚑ Problem melden
+
+uk: Щось інше працює не так?
+de: Funktioniert etwas anderes nicht?
+
+uk: Відкриває коротку форму на GitHub. Версії «Теки» і Windows уже вписано, вам лишається розповісти, що сталося. Потрібен вхід у GitHub.
+de: Öffnet ein kurzes Formular auf GitHub. Die Versionen von Teka und Windows sind bereits eingetragen; Sie müssen nur beschreiben, was passiert ist. Eine Anmeldung bei GitHub ist nötig.
+
+uk: Диск захищено від запису
+de: Der Datenträger ist schreibgeschützt
+
+uk: На диску не вистачає місця
+de: Auf dem Datenträger ist nicht genug Speicherplatz
+
+uk: Диск не відповідає: помилка читання чи запису
+de: Der Datenträger reagiert nicht: Lese- oder Schreibfehler
+
+uk: Зв'язок із мережею обірвався
+de: Die Netzwerkverbindung wurde unterbrochen
+
+uk: Надто довгий шлях
+de: Der Pfad ist zu lang
+
+uk: Назва файлу:
+de: Dateiname:
+
+uk: У буфері обміну немає файлів
+de: In der Zwischenablage sind keine Dateien

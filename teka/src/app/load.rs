@@ -402,7 +402,7 @@ impl App {
         let tab = self.panes[p].tab_mut();
         if !tab.net_shown {
             tab.entries.clear();
-            tab.error = Some(crate::pane::loading(&d).into());
+            tab.error = Some(crate::pane::loading(&d).t().into());
             tab.resort();
         }
         self.net_lists.push((loc, false, rx));
@@ -499,7 +499,7 @@ impl App {
                     let loc = tab.loc.clone();
                     tab.entries.clear();
                     tab.resort();
-                    tab.error = Some(crate::ftp::LOADING.into());
+                    tab.error = Some(crate::ftp::LOADING.t().into());
                     let (tx, rx) = std::sync::mpsc::channel();
                     std::thread::spawn(move || {
                         let r = crate::ftp::parse(&url).ok_or_else(|| crate::i18n::t("Невірна адреса FTP").to_string()).and_then(|(site, dir, _)| crate::ftp::list(&site, &dir));
@@ -521,7 +521,7 @@ impl App {
                         tab.fmt_pending = false;
                     }
                     let loc = tab.loc.clone();
-                    tab.error = Some(crate::pane::READING.into());
+                    tab.error = Some(crate::pane::READING.t().into());
                     let (tx, rx) = std::sync::mpsc::channel();
                     let l2 = loc.clone();
                     std::thread::spawn(move || {
@@ -568,7 +568,7 @@ impl App {
                     self.ftp_lists.retain(|x| x.0 != p);
                     let res = res.unwrap_or_else(|_| {
                         self.ftp_lists.push((p, loc, rx, false));
-                        Err(crate::pane::READING.into())
+                        Err(crate::pane::READING.t().into())
                     });
                     let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
                     match res {
@@ -679,7 +679,7 @@ impl App {
     fn remote_ready(&mut self, loc: Loc, res: Result<Vec<crate::model::Entry>, String>) {
         // the tab with this folder — in any window; first the one still waiting (two panes can show one place, and
         // each reads it itself)
-        let waiting = |t: &Tab| matches!(t.error.as_deref(), Some(e) if e == crate::ftp::LOADING || e == crate::pane::READING);
+        let waiting = |t: &Tab| matches!(t.error.as_deref(), Some(e) if e == crate::ftp::LOADING.t() || e == crate::pane::READING.t());
         let has_waiting = all_panes!(self).map(|pn| pn.tab()).any(|t| t.loc == loc && waiting(t));
         let Some(tab) = all_panes!(self).map(|pn| pn.tab_mut()).find(|t| t.loc == loc && (!has_waiting || waiting(t))) else { return };
         match res {
@@ -697,7 +697,7 @@ impl App {
             Err(e) => {
                 tab.entries.clear();
                 tab.resort();
-                if e == crate::ftp::NEED_PASSWORD {
+                if e == crate::ftp::NEED_PASSWORD.t() {
                     if let Loc::Ftp(b, _) = &loc {
                         if let Some((site, _, _)) = crate::ftp::parse(b).filter(|x| x.0.cloud > 0) {
                             tab.error = Some(crate::tr!("Потрібен вхід у {} («{}»)", crate::ftp::kind_label(b), site.host));
@@ -706,7 +706,7 @@ impl App {
                             }
                             return;
                         }
-                        tab.error = Some(crate::tr!("{e} для {b}", crate::i18n::t(crate::ftp::NEED_PASSWORD), b));
+                        tab.error = Some(crate::tr!("{e} для {b}", crate::ftp::NEED_PASSWORD.t(), b));
                         if self.dialog.is_none() {
                             self.dialog = Some(Dialog::FtpPassword { base: b.clone(), text: String::new(), save: false, first: true });
                         }

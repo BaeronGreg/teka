@@ -607,7 +607,7 @@ pub fn group_of(e: &Entry, g: crate::format::GroupKey, today: Option<i64>) -> (u
         },
         G::Label => match e.label {
             0 => (99, crate::i18n::t("Без мітки").into()),
-            l => (l as u32, crate::i18n::t(crate::tools::label_name(l)).into()),
+            l => (l as u32, crate::i18n::saved(crate::tools::label_name(l)).into()),
         },
         G::Size => match e.size_val() {
             None => (0, crate::i18n::t("Теки").into()),
@@ -626,7 +626,7 @@ pub fn group_of(e: &Entry, g: crate::format::GroupKey, today: Option<i64>) -> (u
             SortKey::Label => group_of(e, G::Label, today),
             SortKey::Status => match e.status {
                 0 => (99, crate::i18n::t("Без значка").into()),
-                s => (s as u32, crate::i18n::t(crate::tools::status_name(s)).to_string()),
+                s => (s as u32, crate::i18n::saved(crate::tools::status_name(s)).to_string()),
             },
             SortKey::Modified | SortKey::Age => date_group(e.modified, today),
             SortKey::Created => date_group(e.created, today),
@@ -706,7 +706,7 @@ fn civil(z: i64) -> (i64, i64, i64) {
 // ---------------------------------------------------------------- formatting
 
 pub fn fmt_size(b: u64) -> String {
-    const U: [&str; 5] = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    const U: [crate::i18n::TextKey; 5] = [k!("Б"), k!("КБ"), k!("МБ"), k!("ГБ"), k!("ТБ")];
     if b < 1024 {
         return crate::tr!("{b} Б", b);
     }
@@ -724,7 +724,7 @@ pub fn fmt_size(b: u64) -> String {
         format!("{v:.2}")
     };
     let s = if crate::i18n::decimal_comma() { s.replace('.', ",") } else { s };
-    format!("{} {}", s, crate::i18n::t(U[i]))
+    format!("{} {}", s, U[i].t())
 }
 
 pub fn fmt_time(t: Option<SystemTime>) -> String {
@@ -744,14 +744,20 @@ pub fn plural(n: usize, one: &str, few: &str, many: &str) -> String {
     format!("{n} {}", crate::i18n::plural_word(n, one, few, many))
 }
 
-/// An I/O error message in Ukrainian for common Windows codes.
+/// An I/O error in the language of Teka for the common codes. The other texts come from Windows, whose own translation is not complete:
+/// a Ukrainian Windows says many of them in English.
 pub fn io_err(e: &std::io::Error) -> String {
     match e.raw_os_error() {
         Some(2) => crate::i18n::t("Файл не знайдено").into(),
         Some(3) => crate::i18n::t("Шлях не знайдено").into(),
         Some(5) => crate::i18n::t("Доступ заборонено").into(),
         Some(21) => crate::i18n::t("Пристрій не готовий").into(),
-        Some(32) => crate::i18n::t("Файл використовується іншою програмою").into(),
+        Some(32) | Some(33) => crate::i18n::t("Файл використовується іншою програмою").into(),
+        Some(19) => crate::i18n::t("Диск захищено від запису").into(),
+        Some(39) | Some(112) => crate::i18n::t("На диску не вистачає місця").into(),
+        Some(23) | Some(1117) => crate::i18n::t("Диск не відповідає: помилка читання чи запису").into(),
+        Some(59) | Some(64) | Some(121) => crate::i18n::t("Зв'язок із мережею обірвався").into(),
+        Some(206) => crate::i18n::t("Надто довгий шлях").into(),
         Some(86) | Some(1326) | Some(2202) => crate::i18n::t("Сервер не прийняв ім'я користувача або пароль").into(),
         Some(53) | Some(67) => crate::i18n::t("Мережевий шлях не знайдено").into(),
         Some(80) | Some(183) => crate::i18n::t("Об'єкт з такою назвою вже існує").into(),

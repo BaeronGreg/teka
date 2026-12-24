@@ -27,7 +27,7 @@ pub const BOTTOM: u8 = 1;
 pub const LEFT: u8 = 2;
 pub const FLOAT: u8 = 3;
 pub const MENU: u8 = 4;
-pub const PLACES: [&str; 5] = ["Зверху", "Знизу", "Ліворуч", "Плаваюча", "Меню в рядку меню"];
+pub const PLACES: [crate::i18n::TextKey; 5] = [k!("Зверху"), k!("Знизу"), k!("Ліворуч"), k!("Плаваюча"), k!("Меню в рядку меню")];
 
 /// Label of an item for the button and the editor.
 pub fn label(id: &str) -> String {
@@ -35,11 +35,11 @@ pub fn label(id: &str) -> String {
         return crate::i18n::t("Роздільник").into();
     }
     if let Some(c) = id.strip_prefix("cmd:") {
-        return crate::keys::COMMANDS.iter().find(|x| x.0 == c).map_or_else(|| format!("? {c}"), |x| crate::i18n::t(x.1).to_string());
+        return crate::keys::COMMANDS.iter().find(|x| x.0 == c).map_or_else(|| format!("? {c}"), |x| x.1.t().to_string());
     }
     // an item of a built-in menu (0.42): the key is the Ukrainian label of the item
     if let Some(k) = id.strip_prefix("m:") {
-        return crate::i18n::t(k).to_string();
+        return crate::i18n::saved(k).to_string();
     }
     if let Some(c) = id.strip_prefix("c:") {
         return c.to_string();
@@ -84,7 +84,7 @@ pub fn icon(id: &str) -> Option<(&'static str, crate::menuicons::Tone)> {
         "link_panes" => ("link", Blue),
         "drive_buttons" => ("hard-drive", Blue),
         "close_window" => ("x", Red),
-        _ => return crate::keys::COMMANDS.iter().find(|x| x.0 == c).and_then(|x| lookup(x.1)),
+        _ => return crate::keys::COMMANDS.iter().find(|x| x.0 == c).and_then(|x| lookup(x.1.id())),
     })
 }
 

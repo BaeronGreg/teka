@@ -62,13 +62,13 @@ pub fn file_properties(path: &Path) -> Vec<(String, String)> {
 
 /// Metadata fields that can be changed (like “Properties → Details” in Explorer). (name, format GUID, pid, type: 0 —
 /// a string, 1 — a list separated by “;”, 2 — a rating of 0–5 stars)
-pub const META_FIELDS: &[(&str, u128, u32, u8)] = &[
-    ("Назва", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 2, 0),
-    ("Тема", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 3, 0),
-    ("Автори", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 4, 1),
-    ("Теги", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 5, 1),
-    ("Коментар", 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 6, 0),
-    ("Оцінка", 0x64440492_4C8B_11D1_8B70_080036B11A03, 9, 2),
+pub const META_FIELDS: &[(crate::i18n::TextKey, u128, u32, u8)] = &[
+    (k!("Назва"), 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 2, 0),
+    (k!("Тема"), 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 3, 0),
+    (k!("Автори"), 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 4, 1),
+    (k!("Теги"), 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 5, 1),
+    (k!("Коментар"), 0xF29F85E0_4FF9_1068_AB91_08002B27B3D9, 6, 0),
+    (k!("Оцінка"), 0x64440492_4C8B_11D1_8B70_080036B11A03, 9, 2),
 ];
 
 pub(super) fn meta_key(g: u128, pid: u32) -> windows::Win32::Foundation::PROPERTYKEY {
@@ -152,7 +152,7 @@ pub fn write_meta(path: &Path, vals: &[(usize, String)]) -> Result<(), String> {
             let _ = ManuallyDrop::new(pv);
             drop(w);
             if let Err(e) = r {
-                return Err(crate::tr!("Поле «{name}» не можна змінити для цього файлу (0x{:08X})", name, format!("{:08X}", e.code().0 as u32)));
+                return Err(crate::tr!("Поле «{name}» не можна змінити для цього файлу (0x{:08X})", name.t(), format!("{:08X}", e.code().0 as u32)));
             }
         }
         ps.Commit()

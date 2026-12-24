@@ -96,6 +96,7 @@ impl App {
         let text = String::from("Sample");
         let dir = PathBuf::from(r"C:\Sample");
         self.dialog = Some(match name {
+            "new_file" => Dialog::NewFile { dir, text: "Sample.txt".into(), first },
             "password" => Dialog::FtpPassword { base: "sftp://demo@files.example.com".into(), text: String::new(), save: false, first },
             "hostkey" => Dialog::HostKey { base: "sftp://demo@files.example.com".into(), fp: "SHA256:uNiVztksCsDhcc0u9e8BrLJ5m2mFJbF1bFvDk3xT0aQ".into() },
             "cloud" => Dialog::CloudLogin { base: "gdrive://personal".into() },
@@ -125,7 +126,7 @@ impl App {
         let Some(c) = p.conflict.lock().unwrap().clone() else { return };
         use crate::copier::Answer;
         let mut pick: Option<(Answer, bool)> = None;
-        let t = |x: Option<std::time::SystemTime>| crate::model::fmt_time(x);
+        let when = |x: Option<std::time::SystemTime>| crate::model::fmt_time(x);
         // the own-name field is separate for every new conflict
         if self.replace_name.as_ref().is_none_or(|(d, _)| *d != c.dst) {
             let n = crate::copier::unique_name(&c.dst).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -189,12 +190,12 @@ impl App {
                                     ui.horizontal(|ui| {
                                         ui.label(RichText::new(text).size(14.0));
                                         if let Some(m) = mark {
-                                            ui.label(RichText::new(m).small().strong().color(crate::theme::on_accent()).background_color(pl.accent));
+                                            ui.label(RichText::new(m).small().strong().color(crate::theme::main_colors().1).background_color(crate::theme::main_colors().0));
                                         }
                                     });
                                 };
                                 tag(ui, crate::tr!("{} ({} Б)", crate::model::fmt_size(size), size), (size != other_size && bigger(size, other_size)).then(|| format!(" {} ", crate::i18n::t("більший"))));
-                                tag(ui, t(time), (time > other_time).then(|| format!(" {} ", crate::i18n::t("новіший"))));
+                                tag(ui, when(time), (time > other_time).then(|| format!(" {} ", crate::i18n::t("новіший"))));
                                 ui.add(egui::Label::new(RichText::new(path.parent().map(|d| d.display().to_string()).unwrap_or_default()).color(pl.dim)).wrap());
                                 });
                             });
@@ -281,14 +282,14 @@ impl App {
         let Some(Dialog::Confirm { title, text, danger, then }) = &self.dialog else { return };
         // the button says what will happen; it is read without the question
         let (yes, no) = match then {
-            ConfirmThen::Recycle(_) | ConfirmThen::ServerDelete(..) => ("Видалити", "Скасувати"),
-            ConfirmThen::RecyclePurge(_) => ("Видалити назавжди", "Скасувати"),
-            ConfirmThen::EmptyBin => ("Очистити Кошик", "Скасувати"),
-            ConfirmThen::Op(FileOp::Move, ..) => ("   Перемістити   ", "Скасувати"),
-            ConfirmThen::Op(..) => ("Копіювати", "Скасувати"),
-            ConfirmThen::Replace(..) | ConfirmThen::ReplaceAll(..) => ("Замінити", "Скасувати"),
+            ConfirmThen::Recycle(_) | ConfirmThen::ServerDelete(..) => (k!("Видалити"), k!("Скасувати")),
+            ConfirmThen::RecyclePurge(_) => (k!("Видалити назавжди"), k!("Скасувати")),
+            ConfirmThen::EmptyBin => (k!("Очистити Кошик"), k!("Скасувати")),
+            ConfirmThen::Op(FileOp::Move, ..) => (k!("   Перемістити   "), k!("Скасувати")),
+            ConfirmThen::Op(..) => (k!("Копіювати"), k!("Скасувати")),
+            ConfirmThen::Replace(..) | ConfirmThen::ReplaceAll(..) => (k!("Замінити"), k!("Скасувати")),
             // the question is the author's own
-            ConfirmThen::Script => ("Так", "Ні"),
+            ConfirmThen::Script => (k!("Так"), k!("Ні")),
         };
         let mut answer: Option<bool> = None;
         let mut open = true;
@@ -305,7 +306,7 @@ impl App {
                 ui.add(egui::Label::new(text.as_str()).wrap());
             });
             ui.add_space(8.0);
-            answer = dialog_row(ui, Some((crate::i18n::t(yes), true)), *danger, crate::i18n::t(no), |_| {});
+            answer = dialog_row(ui, Some((yes.t(), true)), *danger, no.t(), |_| {});
         });
         if !open {
             answer = Some(false);
@@ -405,7 +406,7 @@ impl App {
             Dialog::TabGroupName { .. } => crate::i18n::t("Зберегти групу вкладок"),
             Dialog::CollectionName { .. } => crate::i18n::t("Нова колекція"),
         };
-        let new_folder = matches!(d, Dialog::NewFolder { .. });
+        let (new_folder, new_file) = (matches!(d, Dialog::NewFolder { .. }), matches!(d, Dialog::NewFile { .. }));
         let mut attr_out = None;
         let mut split_out = None;
         let mut net_out = None;
@@ -424,7 +425,7 @@ impl App {
                 match d {
                 Dialog::Confirm { .. } => {}
                 Dialog::Rename { text, first, path } | Dialog::NewFolder { text, first, dir: path } | Dialog::NewFile { text, first, dir: path } => {
-                    ui.label(if new_folder { crate::i18n::t("Назва нової теки:") } else { crate::i18n::t("Нова назва:") });
+                    ui.label(if new_folder { crate::i18n::t("Назва нової теки:") } else if new_file { crate::i18n::t("Назва файлу:") } else { crate::i18n::t("Нова назва:") });
                     let out = TextEdit::singleline(text).desired_width(380.0).show(ui);
                     if *first {
                         out.response.request_focus();
@@ -634,7 +635,7 @@ impl App {
                             ui.checkbox(&mut c.hidden, crate::i18n::t("приховані"));
                             ui.checkbox(&mut c.readonly, crate::i18n::t("лише читання"));
                             ui.checkbox(&mut c.system, crate::i18n::t("системні"));
-                            ui.checkbox(&mut c.archive, crate::i18n::t("архівний"));
+                            ui.checkbox(&mut c.archive, crate::i18n::t("архівні"));
                         });
                         ui.end_row();
                     });
@@ -647,6 +648,8 @@ impl App {
                     }
                 }
                 Dialog::AddressBook => {
+                    // the title is longer than the empty book in some languages
+                    ui.set_min_width(420.0);
                     if self.ftp_sites.is_empty() {
                         ui.weak(crate::i18n::t("Адресна книга порожня. Підключіться через «Сервери → Підключитися…» з галочкою «Додати до адресної книги»."));
                     }
@@ -821,12 +824,12 @@ impl App {
                                     continue;
                                 }
                                 ui.label(RichText::new(crate::keys::display(b)).strong());
-                                ui.label(crate::i18n::t(label));
+                                ui.label(label.t());
                                 ui.end_row();
                             }
                             for (k, v) in HOTKEYS {
-                                ui.label(RichText::new(crate::i18n::t(k)).strong());
-                                ui.label(crate::i18n::t(v));
+                                ui.label(RichText::new(k.t()).strong());
+                                ui.label(v.t());
                                 ui.end_row();
                             }
                         });

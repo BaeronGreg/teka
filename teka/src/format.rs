@@ -25,18 +25,18 @@ impl GroupKey {
     pub fn title(self) -> String {
         match self {
             GroupKey::Col(k) => k.title().to_string(),
-            g => GroupKey::ALL.iter().find(|x| x.0 == g).map_or(String::new(), |x| crate::i18n::t(x.1).to_string()),
+            g => GroupKey::ALL.iter().find(|x| x.0 == g).map_or(String::new(), |x| x.1.t().to_string()),
         }
     }
-    pub const ORDERS: [&'static str; 3] = ["За зростанням", "За спаданням", "За кількістю елементів"];
-    pub const ALL: [(GroupKey, &'static str); 7] = [
-        (GroupKey::None, "Без групування"),
-        (GroupKey::Kind, "Теки / файли"),
-        (GroupKey::Type, "Тип"),
-        (GroupKey::Modified, "Дата зміни"),
-        (GroupKey::Size, "Розмір"),
-        (GroupKey::Letter, "Перша літера"),
-        (GroupKey::Label, "Мітка"),
+    pub const ORDERS: [crate::i18n::TextKey; 3] = [k!("За зростанням"), k!("За спаданням"), k!("За кількістю елементів")];
+    pub const ALL: [(GroupKey, crate::i18n::TextKey); 7] = [
+        (GroupKey::None, k!("Без групування")),
+        (GroupKey::Kind, k!("Теки / файли")),
+        (GroupKey::Type, k!("Тип")),
+        (GroupKey::Modified, k!("Дата зміни")),
+        (GroupKey::Size, k!("Розмір")),
+        (GroupKey::Letter, k!("Перша літера")),
+        (GroupKey::Label, k!("Мітка")),
     ];
 }
 

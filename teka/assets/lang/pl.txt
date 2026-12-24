@@ -587,8 +587,6 @@ uk: теку
 pl: folder
 uk:   ·  пошук завершено, переглянуто {}
 pl:   ·  wyszukiwanie zakończone, sprawdzono {}
-uk: ✓  Назва
-pl: ✓  Nazwa
 uk: Типова ширина стовпців
 pl: Domyślne szerokości kolumn
 uk: Заповнено {pct}%  ·  вільно {} з {}
@@ -603,10 +601,8 @@ uk: Ще немає власних стовпців
 pl: Nie ma jeszcze własnych kolumn
 uk: Налаштувати власні стовпці…
 pl: Dostosuj własne kolumny…
-uk: ●  Вручну (перетягуванням)
-pl: ●  Ręcznie (przeciągnij i upuść)
-uk:     Вручну (перетягуванням)
-pl:     Ręcznie (przeciągnij i upuść)
+uk: Вручну (перетягуванням)
+pl: Ręcznie (przeciągnij i upuść)
 uk: Порядок файлів задається перетягуванням у списку й запам'ятовується для теки
 pl: Kolejność plików ustala się przeciąganiem na liście i jest zapamiętywana dla folderu
 uk: Без групування
@@ -615,10 +611,6 @@ uk: Назва
 pl: Nazwa
 uk: Перша літера
 pl: Pierwsza litera
-uk:     Розгорнути всі групи
-pl:     Rozwiń wszystkie grupy
-uk:     Згорнути всі групи
-pl:     Zwiń wszystkie grupy
 uk: елементів: {n}
 pl: elementy: {n}
 uk: виділено: {n}
@@ -1083,7 +1075,7 @@ uk: лише читання
 pl: tylko do odczytu
 uk: системні
 pl: systemowy
-uk: архівний
+uk: архівні
 pl: archiwalny
 uk: Зняти виділення з тих, що підходять
 pl: Odznacz pasujące
@@ -1661,8 +1653,6 @@ uk: Системний
 pl: Systemowy
 uk: Архівний
 pl: Archiwalny
-uk: Обрано: {}
-pl: Zaznaczono: {}
 uk: ☑ встановити · ☐ зняти · ▬ не змінювати
 pl: ☑ ustaw · ☐ wyczyść · ▬ bez zmian
 uk: Формат: дд.мм.рррр гг:хх
@@ -2153,8 +2143,8 @@ uk: назвою
 pl: nazwy
 uk: Точність: MD5 усього файлу або лише початку (швидше для великих відео й образів, але менш точно). Хеші запам'ятовуються — повторний пошук швидший.
 pl: Dokładność: MD5 całego pliku lub tylko jego początku (szybciej dla dużych filmów i obrazów, ale mniej dokładnie). Skróty są zapamiętywane — powtórne wyszukiwanie jest szybsze.
-uk: Не менше
-pl: Co najmniej
+uk: Не менше:
+pl: Co najmniej:
 uk: 🔍 Шукати
 pl: 🔍 Szukaj
 uk: Збираю файли… {}
@@ -3795,10 +3785,6 @@ uk: Звіт скопійовано
 pl: Raport skopiowany
 uk: Повідомити на GitHub
 pl: Zgłoś na GitHubie
-uk: Звіт про збій
-pl: Raport o awarii
-uk: Що ви робили перед цим?
-pl: Co robiłeś przed tym?
 uk: (звіт обрізано — повний скопійовано, вставте його сюди: Ctrl+V)
 pl: (raport skrócony — pełny jest skopiowany, wklej go tutaj: Ctrl+V)
 uk: Відкрити теку журналу
@@ -5117,3 +5103,114 @@ uk: Роздільник
 pl: Separator
 uk: Команда
 pl: Polecenie
+
+uk: ⏸ Пауза
+pl: ⏸ Wstrzymaj
+
+uk: ▶ Продовжити
+pl: ▶ Wznów
+
+uk: ⛶ Відкрити вікно копіювання
+pl: ⛶ Otwórz okno kopiowania
+
+uk: ✕ Скасувати
+pl: ✕ Anuluj
+
+uk: ⏶ Вище
+pl: ⏶ W górę
+
+uk: ⏷ Нижче
+pl: ⏷ W dół
+
+uk: ↺ Повторити пропущені
+pl: ↺ Ponów pominięte
+
+uk: ⏷ Сховати
+pl: ⏷ Ukryj
+
+uk: 📋 Копіювати список
+pl: 📋 Kopiuj listę
+
+uk: 🗑 Прибрати
+pl: 🗑 Usuń
+
+uk: 🗑 Прибрати вибрані
+pl: 🗑 Usuń zaznaczone
+
+uk: ↺ За замовчуванням
+pl: ↺ Domyślny
+
+uk: ✏ Змінити
+pl: ✏ Zmień
+
+uk: ✕ Без клавіші
+pl: ✕ Brak klawisza
+
+uk: ⏴ Лівіше
+pl: ⏴ Lewy
+
+uk: ⏵ Правіше
+pl: ⏵ Prawy
+
+uk: mcp api json командний рядок команди скрипт автоматизація помічник ші claude autohotkey керування ззовні
+pl: mcp api json wiersz poleceń polecenia skrypt automatyzacja asystent ai claude autohotkey sterowanie zdalne
+
+uk: дерево розгортати шлях згортати цей пк значок клік гілка розділи порядок сховати бібліотеки
+pl: drzewo rozwijać ścieżka zwijać ten komputer ikona kliknięcie gałąź sekcje kolejność ukryć biblioteki
+
+uk: зовнішні декодери декодер плагін відео кадр gimp illustrator coreldraw формат мініатюри imagemagick ffmpeg inkscape heic відео
+pl: zewnętrzne dekodery dekoder wtyczka wideo klatka gimp illustrator coreldraw format miniatury imagemagick ffmpeg inkscape heic
+
+uk: копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут швидкість потоки кеш вікно прогрес хід
+pl: kopiowanie przenoszenie zamiana konflikt istnieje zastąpić pominąć tylko do odczytu atrybut szybkość wątki pamięć podręczna okno postęp
+
+uk: переглядач фото зображення документи pdf markdown office word excel формати розширення програма відкривати фон шахівка поверх накладка f10
+pl: przeglądarka zdjęcie obraz dokumenty pdf markdown office word excel formaty rozszerzenie program otwierać tło szachownica na wierzchu nakładka f10
+
+uk: скинути заводські типові резервна копія експорт імпорт відновити флешка портативна backup
+pl: przywróć fabryczne domyślne kopia zapasowa backup eksport import odtworzyć pendrive przenośna
+
+uk: формат сортування стовпці ширини закріпити зберегти теку тека запам'ятати вигляд
+pl: format sortowanie kolumny szerokości przypiąć zapisać folder zapamiętać widok
+
+uk: Фото_2024_0042.jpg
+pl: Photo_2024_0042.jpg
+
+uk: C:\\Фото\\Фото_2024_0042.jpg
+pl: C:\\Zdjęcia\\Photo_2024_0042.jpg
+
+uk: Файл JPG
+pl: Plik JPG
+
+uk: Повідомити про проблему
+pl: Zgłoś problem
+
+uk: ⚑ Повідомити про проблему
+pl: ⚑ Zgłoś problem
+
+uk: Щось інше працює не так?
+pl: Coś innego nie działa?
+
+uk: Відкриває коротку форму на GitHub. Версії «Теки» і Windows уже вписано, вам лишається розповісти, що сталося. Потрібен вхід у GitHub.
+pl: Otwiera krótki formularz na GitHubie. Wersje programu Teka i systemu Windows są już wpisane; wystarczy opisać, co się stało. Wymagane jest zalogowanie do GitHuba.
+
+uk: Диск захищено від запису
+pl: Dysk jest chroniony przed zapisem
+
+uk: На диску не вистачає місця
+pl: Na dysku brakuje miejsca
+
+uk: Диск не відповідає: помилка читання чи запису
+pl: Dysk nie odpowiada: błąd odczytu lub zapisu
+
+uk: Зв'язок із мережею обірвався
+pl: Połączenie sieciowe zostało przerwane
+
+uk: Надто довгий шлях
+pl: Ścieżka jest za długa
+
+uk: Назва файлу:
+pl: Nazwa pliku:
+
+uk: У буфері обміну немає файлів
+pl: W schowku nie ma plików

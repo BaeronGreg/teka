@@ -181,6 +181,10 @@ impl App {
                 ctx.copy_text(crate::tools::to_tsv(&rows));
                 self.status(crate::tr!("Скопійовано рядків: {} — можна вставити в Excel", rows.len() - 1));
             }
+            Action::ReportProblem => {
+                crate::win::open_url(&crate::crashlog::issue_url(None));
+                self.status(crate::i18n::t("Відкрито сторінку нового повідомлення на GitHub"));
+            }
             Action::ShowCrashLog => {
                 self.crash_report = Some((crate::crashlog::read_all(), false));
             }

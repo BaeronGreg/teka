@@ -133,7 +133,7 @@ pub fn csv_field(s: &str) -> String {
     }
 }
 
-pub const CSV_HEADER: &str = "Дата;Час;Тривалість, с;Операція;Подробиці;Результат";
+pub const CSV_HEADER: crate::i18n::TextKey = k!("Дата;Час;Тривалість, с;Операція;Подробиці;Результат");
 
 /// File of the permanent log (`teka-journal.csv` next to the exe); None — do not write (tests).
 static LOG: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -153,7 +153,7 @@ pub fn append_csv(path: &std::path::Path, lines: &[String]) -> std::io::Result<(
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
     if new {
         f.write_all("\u{feff}".as_bytes())?;
-        writeln!(f, "{}", crate::i18n::t(CSV_HEADER))?;
+        writeln!(f, "{}", CSV_HEADER.t())?;
     }
     for l in lines {
         writeln!(f, "{l}")?;
@@ -331,7 +331,7 @@ impl Jobs {
             *text_focus |= r.has_focus();
             ui.checkbox(&mut self.errors_only, crate::i18n::t("Лише помилки"));
             ui.separator();
-            if crate::menuicons::gbtn(ui, crate::i18n::t("💾 Експорт у CSV…")).on_hover_text(crate::i18n::t("Зберегти записи цього сеансу (з урахуванням фільтра)")).clicked() {
+            if crate::menuicons::gbtn(ui, k!("💾 Експорт у CSV…")).on_hover_text(crate::i18n::t("Зберегти записи цього сеансу (з урахуванням фільтра)")).clicked() {
                 let name = crate::tr!("Журнал Теки {}.csv", now().0);
                 if let Some(p) = win::save_file_dialog(crate::i18n::t("Експорт журналу"), &name, None, &[("CSV (*.csv)", "*.csv")], "csv") {
                     let lines: Vec<String> = self.visible().map(|(_, e)| e.csv()).collect();
@@ -343,7 +343,7 @@ impl Jobs {
                 }
             }
             if let Some(p) = log_path().filter(|p| p.exists()) {
-                if crate::menuicons::gbtn(ui, crate::i18n::t("📄 Повний журнал")).on_hover_text(crate::tr!("Усі операції за весь час: {}", p.display())).clicked() {
+                if crate::menuicons::gbtn(ui, k!("📄 Повний журнал")).on_hover_text(crate::tr!("Усі операції за весь час: {}", p.display())).clicked() {
                     if let Err(e) = win::open(&p) {
                         out = Some(JobsOut::Status(e));
                     }
@@ -383,7 +383,7 @@ impl Jobs {
                     ui.label(RichText::new(&e.time).color(pal.dim).monospace());
                     let dur = if e.secs >= 0.05 { crate::tr!("{:.1} с", e.secs) } else { String::new() };
                     crate::app::label_in(ui, [56.0, 18.0], egui::Label::new(RichText::new(dur).color(pal.dim).monospace()));
-                    if e.undo.is_some() && !e.undone && ui.add(crate::menuicons::gbutton(ui, crate::i18n::t("↶ Скасувати")).small()).clicked() {
+                    if e.undo.is_some() && !e.undone && ui.add(crate::menuicons::gbutton(ui, k!("↶ Скасувати")).small()).clicked() {
                         out = Some(JobsOut::Undo(i));
                     }
                     let red = crate::theme::pal().error;

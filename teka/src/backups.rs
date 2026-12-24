@@ -13,7 +13,7 @@ use std::time::SystemTime;
 /// A group of settings: top-level keys of teka.json and keys inside `nav`.
 pub struct Group {
     pub key: &'static str,
-    pub name: &'static str,
+    pub name: crate::i18n::TextKey,
     top: &'static [&'static str],
     nav: &'static [&'static str],
 }
@@ -24,23 +24,23 @@ pub const REST: &str = "rest";
 pub const GROUPS: &[Group] = &[
     Group {
         key: "tabs",
-        name: "Вкладки, вікна й розкладки",
+        name: k!("Вкладки, вікна й розкладки"),
         top: &[
             "tabs", "tab_fmts", "tab_meta", "active_tab", "active", "dual", "tree", "hidden", "window", "window_rect", "viewer_monitor", "find_open", "find_height", "find_collapsed", "split_h", "split_v",
             "extra_windows", "tab_groups", "layouts", "viewer", "fav_bar",
         ],
         nav: &[],
     },
-    Group { key: "labels", name: "Мітки, значки стану й колекції", top: &["labels", "status_marks", "collections", "manual_orders"], nav: &["label_defs"] },
-    Group { key: "filters", name: "Фільтри, пошук і завдання синхронізації", top: &["filters", "find", "find_presets", "sync_tasks"], nav: &[] },
+    Group { key: "labels", name: k!("Мітки, значки стану й колекції"), top: &["labels", "status_marks", "collections", "manual_orders"], nav: &["label_defs"] },
+    Group { key: "filters", name: k!("Фільтри, пошук і завдання синхронізації"), top: &["filters", "find", "find_presets", "sync_tasks"], nav: &[] },
     Group {
         key: "buttons",
-        name: "Кнопки, панелі, меню й клавіші",
+        name: k!("Кнопки, панелі, меню й клавіші"),
         top: &["custom", "toolbar_hidden", "toolbar_order", "keys", "toolbar_size"],
         nav: &["user_bars", "menu_hidden", "menu_order", "menu_place", "ctx_hidden", "ctx_order"],
     },
-    Group { key: "servers", name: "Сервери й хмарні сховища", top: &["ftp_sites"], nav: &["cloud_gdrive", "cloud_gdrive_secret", "cloud_onedrive", "cloud_dropbox"] },
-    Group { key: REST, name: "Інші налаштування (тема, формати тек, поведінка)", top: &[], nav: &[] },
+    Group { key: "servers", name: k!("Сервери й хмарні сховища"), top: &["ftp_sites"], nav: &["cloud_gdrive", "cloud_gdrive_secret", "cloud_onedrive", "cloud_dropbox"] },
+    Group { key: REST, name: k!("Інші налаштування (тема, формати тек, поведінка)"), top: &[], nav: &[] },
 ];
 
 /// The service key of a backup.

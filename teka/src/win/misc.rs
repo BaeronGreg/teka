@@ -4,6 +4,11 @@
 use super::*;
 
 /// Whether a key is pressed now (the virtual code VK_*).
+/// The same at this very moment, also while another program has the keyboard (`key_down` knows only what came to our window).
+pub fn key_now(vk: i32) -> bool {
+    unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk) as u16 & 0x8000 != 0 }
+}
+
 pub fn key_down(vk: i32) -> bool {
     unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(vk) as u16 & 0x8000 != 0 }
 }

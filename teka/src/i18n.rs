@@ -78,6 +78,12 @@ pub fn unescape(s: &str) -> String {
         match it.next() {
             Some('n') => out.push('\n'),
             Some('t') => out.push('\t'),
+            // a long text of the code goes on in the next line
+            Some('\n') => {
+                while it.clone().next().is_some_and(char::is_whitespace) {
+                    it.next();
+                }
+            }
             Some(o) => out.push(o),
             None => out.push('\\'),
         }
@@ -128,6 +134,10 @@ fn forever(s: &str) -> &'static str {
 /// The language code from the settings: empty — by the Windows language.
 pub fn set(code: &str) {
     *WANT.lock().unwrap() = code.to_string();
+    #[cfg(debug_assertions)]
+    PSEUDO.store(code == "qps", Relaxed);
+    #[cfg(debug_assertions)]
+    let code = if code == "qps" { "en" } else { code };
     let code = if code.is_empty() { system_lang() } else { code };
     let own = crate::langfiles::load(code);
     // without a file of its own an unknown language is that of Windows; behind a file — English
@@ -220,12 +230,63 @@ pub fn t(s: &str) -> &str {
     if i == 0 {
         return s;
     }
+    #[cfg(debug_assertions)]
+    if PSEUDO.load(Relaxed) {
+        return table(i).get(s).map_or(s, |v| forever(&bracketed(v)));
+    }
     if HAS_OWN.load(Relaxed) && !fixed_by_test() {
-        if let Some(v) = OWN.read().unwrap().as_ref().and_then(|o| o.map.get(s).copied()) {
+        if let Some(v) = OWN.read().unwrap().as_ref().and_then(|o| o.map.get(s).or_else(|| o.map.get(crate::menuicons::split(s).1)).copied()) {
+            // a file made before 0.55.1 has some labels of buttons without the symbol
             return v;
         }
     }
     table(i).get(s).copied().unwrap_or(s)
+}
+
+/// A text that is written in one place and shown in another (tables, commands, labels of buttons and menus): the key of its
+/// translations. It is not a string on purpose: a widget does not take it, so it cannot get on the screen without `t()`,
+/// and nothing can be cut off or added before the translation. Made only by `k!("…")`; the test `keys_are_translated` asks
+/// for all languages. Texts passed on as plain strings stayed Ukrainian three times (issues 13, 15, 16).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub struct TextKey(&'static str);
+
+impl TextKey {
+    /// Only for `k!`.
+    #[doc(hidden)]
+    pub const fn new(s: &'static str) -> TextKey {
+        TextKey(s)
+    }
+
+    /// The text in the language in use.
+    pub fn t(self) -> &'static str {
+        t(self.0)
+    }
+
+    /// The key itself: to compare, to look up and to save in the settings. Never to show.
+    pub const fn id(self) -> &'static str {
+        self.0
+    }
+}
+
+/// A text kept in `teka.json` by its key (names of menu items, of labels, of ready sets), or a name given by the user, which is
+/// shown as it is. For everything that stands in the code — `k!`.
+pub fn saved(s: &str) -> &str {
+    t(s)
+}
+
+/// The test language (`"lang": "qps"`, only with debug assertions): the English texts in brackets. What has no brackets on the
+/// screen did not go through the translation, or came from Windows. Check: `pseudo.py` (teka-diag).
+#[cfg(debug_assertions)]
+static PSEUDO: AtomicBool = AtomicBool::new(false);
+
+/// The brackets stand after the symbol that becomes an icon.
+#[cfg(debug_assertions)]
+fn bracketed(v: &str) -> String {
+    let rest = crate::menuicons::split(v).1;
+    if rest.is_empty() {
+        return v.to_string();
+    }
+    format!("{}⟦{rest}⟧", &v[..v.len() - rest.len()])
 }
 
 /// Fill a template with placeholders (as in `format!`) after the translation. The arguments go in the order in which
@@ -345,6 +406,14 @@ macro_rules! tr {
     };
 }
 
+/// The key of a text that is shown somewhere else (`TextKey`).
+#[macro_export]
+macro_rules! k {
+    ($s:literal) => {
+        $crate::i18n::TextKey::new($s)
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -398,40 +467,47 @@ mod tests {
         for l in &LANGS[1..] {
             let m = parse(l.0, &unpack(l.2));
             for n in crate::tools::LABELS.iter().map(|x| x.0).chain(crate::tools::STATUSES.iter().map(|x| x.1)) {
-                assert!(m.contains_key(n), "{}: {n}", l.0);
+                assert!(m.contains_key(n.id()), "{}: {}", l.0, n.id());
             }
         }
     }
 
-    #[test]
-    fn english_is_complete() {
-        let en = parse("en", &unpack(LANGS[1].2));
-        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut missing = Vec::new();
-        let mut stack = vec![src];
+    /// The code of the program without its tests: (file, text). The tests of a file are at its end; `#[cfg(test)]` may also stand
+    /// before one function in the middle, and until 0.55.1 everything after it was not looked at.
+    fn sources() -> Vec<(String, String)> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let tests = regex::Regex::new(r"#\[cfg\(test\)\]\s*(pub )?mod ").unwrap();
+        let mut out = Vec::new();
+        let mut stack = vec![root.clone()];
         while let Some(d) = stack.pop() {
-            for e in std::fs::read_dir(&d).unwrap().flatten() {
-                let p = e.path();
+            for p in std::fs::read_dir(&d).unwrap().flatten().map(|e| e.path()) {
                 if p.is_dir() {
                     stack.push(p);
-                    continue;
-                }
-                if p.extension().is_none_or(|x| x != "rs") || p.file_name().is_some_and(|n| n == "i18n.rs") {
-                    continue;
-                }
-                let text = std::fs::read_to_string(&p).unwrap();
-                let text = text.split("#[cfg(test)]").next().unwrap_or("");
-                // raw strings too: two paths stayed Ukrainian in every language until 0.55
-                let raw = text.split("i18n::t(r\"").skip(1).filter_map(|s| s.split('"').next()).map(String::from);
-                for k in wrapped(text).into_iter().chain(raw) {
-                    if !en.contains_key(&k) {
-                        missing.push(format!("{}: {k}", p.file_name().unwrap().to_string_lossy()));
-                    }
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let text = std::fs::read_to_string(&p).unwrap().replace("\r\n", "\n");
+                    let end = tests.find(&text).map_or(text.len(), |m| m.start());
+                    out.push((p.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"), text[..end].to_string()));
                 }
             }
         }
-        missing.sort();
-        missing.dedup();
+        out.sort();
+        out
+    }
+
+    /// Every text of `t`, `tr!` and `k!` is in the English file; the others have the same keys (`languages_match_english`).
+    #[test]
+    fn english_is_complete() {
+        let en = parse("en", &unpack(LANGS[1].2));
+        let mut missing = std::collections::BTreeSet::new();
+        for (name, text) in sources() {
+            for k in wrapped(&text) {
+                // a sign or a name (“🗑”, “FTP”) needs no translation
+                if !en.contains_key(&k) && k.chars().any(|c| ('\u{400}'..'\u{530}').contains(&c)) {
+                    missing.insert(format!("{name}: {k}"));
+                }
+            }
+        }
+        let missing: Vec<_> = missing.into_iter().collect();
         assert!(missing.is_empty(), "немає перекладу ({}):\n{}", missing.len(), missing.join("\n"));
     }
 
@@ -454,30 +530,31 @@ mod tests {
         assert!(missing.is_empty(), "{missing:#?}");
     }
 
-    /// Every text with Ukrainian letters in the code is either inside `t("…")` / `tr!("…")`, or listed in
-    /// `assets/lang/outside.txt` (keys and tables that are translated where they are shown, names that scripts accept, search
-    /// words). A new one outside fails here: wrap it, or — when the place that shows it translates it — add it to the list:
-    /// `TEKA_OUTSIDE=write cargo test outside_texts`, and read the difference. Until 0.51.1 such texts stayed Ukrainian in
-    /// all languages and nothing noticed it.
+    /// `t(…)` takes only a text that stands right there, or nothing would check it: a text from another place is a `TextKey`,
+    /// one from the settings goes through `saved`. A key is made only by `k!`.
+    #[test]
+    fn only_literals_are_translated() {
+        let var = regex::Regex::new(r#"(?:^|[^\w.!])(?:i18n::)?t\(\s*[^"r\s)]|TextKey(?:::new)?\("#).unwrap();
+        let mut bad = Vec::new();
+        for (name, text) in sources() {
+            if name != "i18n.rs" {
+                bad.extend(text.lines().filter(|l| !l.trim_start().starts_with("//") && !l.contains("fn t(") && var.is_match(l)).map(|l| format!("{name}: {}", l.trim())));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// Every text with Ukrainian letters in the code is either inside `t("…")` / `tr!("…")` (shown here), or
+    /// `k!("…")` (shown somewhere else), or listed in `assets/lang/outside.txt`: words that are never shown (names of functions
+    /// in formulas and scripts, units, tables of icons, months of Excel). A text that is shown must not go into the list
+    /// (`TEKA_OUTSIDE=write cargo test outside_texts` writes it: read the difference).
     #[test]
     fn outside_texts() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut found = std::collections::BTreeSet::new();
-        let mut stack = vec![root.join("src")];
-        while let Some(d) = stack.pop() {
-            for e in std::fs::read_dir(&d).unwrap().flatten() {
-                let p = e.path();
-                if p.is_dir() {
-                    stack.push(p);
-                } else if p.extension().is_some_and(|x| x == "rs") {
-                    let text = std::fs::read_to_string(&p).unwrap().replace("\r\n", "\n");
-                    // the tests of a file are at its end
-                    let end = regex::Regex::new(r"#\[cfg\(test\)\]\s*(pub )?mod ").unwrap().find(&text).map_or(text.len(), |m| m.start());
-                    let name = p.strip_prefix(root.join("src")).unwrap().to_string_lossy().replace('\\', "/");
-                    for s in outside(&text[..end]) {
-                        found.insert(format!("{name}: {}", s.replace('\n', "⏎")));
-                    }
-                }
+        for (name, text) in sources() {
+            for s in outside(&text) {
+                found.insert(format!("{name}: {}", s.replace('\n', "⏎")));
             }
         }
         let list = root.join("assets/lang/outside.txt");
@@ -489,19 +566,22 @@ mod tests {
         assert!(new.is_empty(), "поза перекладом ({}):\n{}", new.len(), new.join("\n"));
     }
 
-    /// String literals with Ukrainian letters that are not the first argument of `t` or `tr!`.
-    fn outside(text: &str) -> Vec<String> {
+    /// String literals of the code: (inside `t`, `tr!` or `k!`, a raw one, the text as it is written).
+    fn literals(text: &str) -> Vec<(bool, bool, &str)> {
         let lit = regex::Regex::new(r##"(?s)//[^\n]*|'(?:\\.[^']*|[^\\'])'|\br#"(.*?)"#|\br"([^"]*)"|"((?:[^"\\]|\\.)*)""##).unwrap();
         let mut out = Vec::new();
         for c in lit.captures_iter(text) {
             let Some(s) = c.get(1).or(c.get(2)).or(c.get(3)) else { continue };
             let before = text[..c.get(0).unwrap().start()].trim_end();
-            let call = before.ends_with("tr!(") || before.strip_suffix("t(").is_some_and(|b| !b.ends_with(|c: char| c.is_alphanumeric() || c == '_'));
-            if !call && s.as_str().chars().any(|c| ('\u{400}'..'\u{530}').contains(&c)) {
-                out.push(s.as_str().to_string());
-            }
+            let call = before.ends_with("tr!(") || before.ends_with("k!(") || before.strip_suffix("t(").is_some_and(|b| !b.ends_with(|c: char| c.is_alphanumeric() || c == '_'));
+            out.push((call, c.get(3).is_none(), s.as_str()));
         }
         out
+    }
+
+    /// Texts with Ukrainian letters that are not the first argument of `t`, `tr!` or `k!`.
+    fn outside(text: &str) -> Vec<String> {
+        literals(text).into_iter().filter(|l| !l.0 && l.2.chars().any(|c| ('\u{400}'..'\u{530}').contains(&c))).map(|l| l.2.to_string()).collect()
     }
 
     #[test]
@@ -510,42 +590,9 @@ mod tests {
         assert_eq!(outside(src), ["Привіт", "Файл {x}", "D:\\Робота"]);
     }
 
-    /// Strings in `t("…")` and `tr!("…"` (with `\n` expanded).
+    /// Texts in `t("…")`, `tr!("…"` and `k!("…")` (with `\n` expanded).
     fn wrapped(text: &str) -> Vec<String> {
-        let mut out = Vec::new();
-        for pat in ["t(\"", "tr!(\""] {
-            let mut rest = text;
-            while let Some(i) = rest.find(pat) {
-                // only a separate call: there must be no letter before `t(` (`format(`, `get(`…)
-                let before = rest[..i].chars().last();
-                rest = &rest[i + pat.len()..];
-                if pat == "t(\"" && before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
-                    continue;
-                }
-                let mut s = String::new();
-                let mut it = rest.char_indices();
-                let mut end = 0;
-                while let Some((j, c)) = it.next() {
-                    if c == '\\' {
-                        s.push(c);
-                        if let Some((_, n)) = it.next() {
-                            s.push(n);
-                        }
-                    } else if c == '"' {
-                        end = j;
-                        break;
-                    } else {
-                        s.push(c);
-                    }
-                }
-                rest = &rest[end..];
-                out.push(unescape(&s));
-            }
-        }
-        // menu helpers take the Ukrainian label as it is and translate it themselves
-        let re = regex::Regex::new(r#"\b(?:mi|mii|miie|msub|submenu|item)\(ui, [^"\n]*"((?:[^"\\]|\\.)*)""#).unwrap();
-        out.extend(re.captures_iter(text).map(|m| unescape(&m[1])).filter(|s| s.chars().any(|c| ('а'..='я').contains(&c))));
-        out
+        literals(text).into_iter().filter(|l| l.0).map(|(_, raw, s)| if raw { s.to_string() } else { unescape(s) }).collect()
     }
 
     /// Menu helpers look an icon up by the Ukrainian label: a label translated beforehand has no icon in any other

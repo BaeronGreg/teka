@@ -29,17 +29,17 @@ impl Default for TreeSection {
 }
 
 /// Sections in the default order: (id, name, expanded at start-up; `None` — does not expand).
-pub const SECTIONS: &[(&str, &str, Option<bool>)] = &[
-    ("home", "Головна", Some(false)),
-    ("fav", "Обране", Some(true)),
-    ("desktop", "Робочий стіл", Some(true)),
-    ("thispc", "Цей ПК", Some(true)),
-    ("network", "Мережа", None),
-    ("recycle", "Кошик", None),
-    ("clouds", "Хмарні сховища", Some(true)),
-    ("colls", "Колекції", Some(true)),
-    ("libs", "Бібліотеки", Some(true)),
-    ("servers", "Сервери", Some(true)),
+pub const SECTIONS: &[(&str, crate::i18n::TextKey, Option<bool>)] = &[
+    ("home", k!("Головна"), Some(false)),
+    ("fav", k!("Обране"), Some(true)),
+    ("desktop", k!("Робочий стіл"), Some(true)),
+    ("thispc", k!("Цей ПК"), Some(true)),
+    ("network", k!("Мережа"), None),
+    ("recycle", k!("Кошик"), None),
+    ("clouds", k!("Хмарні сховища"), Some(true)),
+    ("colls", k!("Колекції"), Some(true)),
+    ("libs", k!("Бібліотеки"), Some(true)),
+    ("servers", k!("Сервери"), Some(true)),
 ];
 
 /// The full list of sections: unknown and repeated ids are skipped, and missing ones (old settings) go after their
@@ -862,7 +862,7 @@ impl Tree {
             .body(|ui| {
                 let subs = self.subdirs(path, cx.hidden);
                 if subs.as_ref().is_none_or(|s| s.is_empty()) {
-                    ui.weak(crate::i18n::t(if subs.is_none() { crate::pane::loading(path) } else { "(порожньо)" }));
+                    ui.weak((if subs.is_none() { crate::pane::loading(path) } else { k!("(порожньо)") }).t());
                 }
                 let subs = subs.unwrap_or_default();
                 let mut extra = None;

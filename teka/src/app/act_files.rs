@@ -17,14 +17,16 @@ impl App {
             }
             Action::Paste => {
                 let Some(dir) = self.cur_dir(p) else { return None };
-                if let Some((files, cut)) = win::clipboard_get_files() {
-                    if !files.is_empty() {
+                match win::clipboard_get_files() {
+                    Some((files, cut)) if !files.is_empty() => {
                         self.run_op(if cut { FileOp::Move } else { FileOp::Copy }, files, Some(dir));
                         // a question is open: “No” must leave what was cut in the clipboard
                         if cut && !matches!(&self.dialog, Some(Dialog::Confirm { then: ConfirmThen::Op(..) | ConfirmThen::Replace(..), .. })) {
                             win::clipboard_clear();
                         }
                     }
+                    // a text or a picture: without a word it looked as if the key did not work
+                    _ => self.status(crate::i18n::t("У буфері обміну немає файлів")),
                 }
             }
             Action::Transfer { paths, dest, mv } => {
@@ -347,12 +349,12 @@ impl App {
                 // archive entries and server files do not exist on disk: they can only be copied
                 let real = paths.iter().all(|f| f.exists()) && dest.is_dir();
                 let same = paths.iter().all(|f| f.parent() == Some(dest.as_path()));
-                let mut items = vec![item("Копіювати сюди", "", Action::Transfer { paths: paths.clone(), dest: dest.clone(), mv: false })];
+                let mut items = vec![item(k!("Копіювати сюди"), "", Action::Transfer { paths: paths.clone(), dest: dest.clone(), mv: false })];
                 if real && !same {
-                    items.push(item("Перемістити сюди", "", Action::Transfer { paths: paths.clone(), dest: dest.clone(), mv: true }));
+                    items.push(item(k!("Перемістити сюди"), "", Action::Transfer { paths: paths.clone(), dest: dest.clone(), mv: true }));
                 }
                 if real {
-                    items.push(item("Створити ярлики тут", "", Action::ShortcutsIn { paths: paths.clone(), dest: dest.clone() }));
+                    items.push(item(k!("Створити ярлики тут"), "", Action::ShortcutsIn { paths: paths.clone(), dest: dest.clone() }));
                 }
                 match crate::shellmenu::drop_menu(&paths, real.then_some(dest.as_path()), items) {
                     Ok(crate::shellmenu::Picked::Teka(a)) => self.apply(a, ctx),

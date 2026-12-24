@@ -158,7 +158,7 @@ fn md5_cached(p: &Path, size: u64, limit: Option<u64>) -> Option<Vec<u8>> {
     Some(d)
 }
 
-pub const PRECISIONS: [(u32, &str); 4] = [(0, "увесь файл"), (100, "перші 100 МБ"), (10, "перші 10 МБ"), (1, "перші 1 МБ")];
+pub const PRECISIONS: [(u32, crate::i18n::TextKey); 4] = [(0, k!("увесь файл")), (100, k!("перші 100 МБ")), (10, k!("перші 10 МБ")), (1, k!("перші 1 МБ"))];
 
 #[derive(Clone, Debug)]
 pub struct DupFile {
@@ -471,10 +471,10 @@ impl DupWin {
                     ui.radio_value(&mut self.opts.method, Method::NameSize, crate::i18n::t("назвою й розміром"));
                     ui.radio_value(&mut self.opts.method, Method::Name, crate::i18n::t("назвою"));
                     if self.opts.method == Method::Content {
-                        let cur = PRECISIONS.iter().find(|p| p.0 == self.opts.precision_mb).map_or(crate::i18n::t("увесь файл"), |p| crate::i18n::t(p.1));
+                        let cur = PRECISIONS.iter().find(|p| p.0 == self.opts.precision_mb).map_or(crate::i18n::t("увесь файл"), |p| p.1.t());
                         egui::ComboBox::from_id_salt("dup-prec").selected_text(cur).show_ui(ui, |ui| {
                             for (v, n) in PRECISIONS {
-                                ui.selectable_value(&mut self.opts.precision_mb, v, crate::i18n::t(n));
+                                ui.selectable_value(&mut self.opts.precision_mb, v, n.t());
                             }
                         })
                         .response
@@ -482,13 +482,13 @@ impl DupWin {
                     }
                 });
                 ui.end_row();
-                ui.label(crate::i18n::t("Не менше"));
+                ui.label(crate::i18n::t("Не менше:"));
                 ui.horizontal(|ui| {
                     ui.add(TextEdit::singleline(&mut self.min_kb).desired_width(60.0));
                     ui.label(crate::i18n::t("КБ"));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let (fill, color) = crate::theme::main_colors();
-                        let b = crate::menuicons::gbutton_c(ui, crate::i18n::t("🔍 Шукати"), Some(color));
+                        let b = crate::menuicons::gbutton_c(ui, k!("🔍 Шукати"), Some(color));
                         let b = b.fill(fill).min_size(egui::vec2(120.0, 28.0));
                         find |= ui.add_enabled(!busy, b).clicked();
                     });
@@ -509,7 +509,7 @@ impl DupWin {
                     } else {
                         ui.label(crate::tr!("Порівнюю вміст… {} з {}", j.checked.load(Ordering::Relaxed), j.to_check.load(Ordering::Relaxed)));
                     }
-                    if crate::menuicons::gbtn(ui, crate::i18n::t("⏹ Зупинити")).clicked() {
+                    if crate::menuicons::gbtn(ui, k!("⏹ Зупинити")).clicked() {
                         j.cancel.store(true, Ordering::Relaxed);
                     }
                 });
@@ -546,7 +546,7 @@ impl DupWin {
             ui.separator();
             let (marked, msize, all_in_group) = self.marked();
             if all_in_group {
-                crate::menuicons::glabel(ui, crate::i18n::t("⚠ у якійсь групі позначено всі файли"), Some(crate::theme::pal().status), |t| RichText::new(t));
+                crate::menuicons::glabel(ui, k!("⚠ у якійсь групі позначено всі файли"), Some(crate::theme::pal().status), |t| RichText::new(t));
             }
             ui.horizontal(|ui| {
                 if self.scanned {
@@ -565,7 +565,7 @@ impl DupWin {
                         ui.add(egui::Spinner::new());
                     } else {
                         let txt = crate::tr!("🗑 Позначені в Кошик ({}, {})", marked.len(), fmt_size(msize));
-                        let r = ui.add_enabled(!marked.is_empty() && !all_in_group && !busy, crate::menuicons::gbutton(ui, &txt));
+                        let r = ui.add_enabled(!marked.is_empty() && !all_in_group && !busy, crate::menuicons::gbutton(ui, crate::menuicons::raw(txt.clone())));
                         if r.clicked() {
                             if self.confirm {
                                 self.ask = Some(marked);

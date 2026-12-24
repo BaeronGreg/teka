@@ -50,12 +50,27 @@ struct Item {
     rect: Rect,
 }
 
+/// A line of text or a small picture as it was painted, for a look at the layout (`drawn`).
+struct Drawn {
+    /// Empty — a picture.
+    text: String,
+    rect: Rect,
+    clip: Rect,
+    /// Shortened with “…”.
+    short: bool,
+    ink: egui::Color32,
+    /// The background under its middle.
+    paper: egui::Color32,
+}
+
 #[derive(Default)]
 struct Win {
     title: String,
     items: Vec<Item>,
     /// The element that has the keyboard.
     focus: Option<Item>,
+    /// What the last pass has painted and nothing covers (`drawn`).
+    drawn: Vec<Drawn>,
     /// Events for the next passes, a batch for each.
     events: VecDeque<Vec<Event>>,
     /// Passes drawn.
@@ -134,13 +149,65 @@ impl egui::Plugin for Hook {
         });
         with(|s| {
             out.shapes.iter().for_each(|c| painted(&c.shape, c.clip_rect, s));
+            let mut sheet = Sheet::default();
+            out.shapes.iter().for_each(|c| sheet.add(&c.shape, c.clip_rect));
             let w = s.wins.entry(id).or_default();
             w.passes += 1;
+            w.drawn = sheet.drawn;
             if let Some((i, f)) = items {
                 w.items = i;
                 w.focus = f;
             }
         });
+    }
+}
+
+/// The shapes of a pass in the order in which they are painted.
+#[derive(Default)]
+struct Sheet {
+    drawn: Vec<Drawn>,
+    /// Filled areas, for the background of a text.
+    areas: Vec<(Rect, egui::Color32)>,
+}
+
+impl Sheet {
+    fn add(&mut self, s: &egui::Shape, clip: Rect) {
+        match s {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| self.add(s, clip)),
+            egui::Shape::Rect(r) if r.brush.is_some() => self.picture(r.rect, clip),
+            egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => self.picture(m.calc_bounds(), clip),
+            egui::Shape::Rect(r) if r.fill.a() == 255 => {
+                let area = r.rect.intersect(clip);
+                // a window or a menu over what was painted before
+                if area.width() > 60.0 && area.height() > 34.0 {
+                    self.drawn.retain(|d| !area.contains(d.rect.center()) && area.intersect(d.rect).width() < 2.0 || !area.intersects(d.rect));
+                }
+                self.areas.push((area, r.fill));
+            }
+            egui::Shape::Text(t) if t.angle == 0.0 => {
+                let ink = t.override_text_color.or(t.galley.job.sections.first().map(|s| s.format.color)).filter(|c| *c != egui::Color32::PLACEHOLDER).unwrap_or(t.fallback_color);
+                let ink = if t.opacity_factor < 1.0 { ink.gamma_multiply(t.opacity_factor) } else { ink };
+                for row in &t.galley.rows {
+                    let rect = row.rect().translate(t.pos.to_vec2());
+                    let text = row.text();
+                    if !text.trim().is_empty() && rect.intersects(clip) {
+                        self.keep(Drawn { text, rect, clip, short: t.galley.elided, ink, paper: egui::Color32::TRANSPARENT });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn picture(&mut self, rect: Rect, clip: Rect) {
+        if rect.intersects(clip) && rect.width() < 40.0 {
+            self.keep(Drawn { text: String::new(), rect, clip, short: false, ink: egui::Color32::TRANSPARENT, paper: egui::Color32::TRANSPARENT });
+        }
+    }
+
+    fn keep(&mut self, mut d: Drawn) {
+        d.paper = self.areas.iter().rev().find(|a| a.0.contains(d.rect.center())).map_or(egui::Color32::TRANSPARENT, |a| a.1);
+        self.drawn.push(d);
     }
 }
 
@@ -505,6 +572,13 @@ impl Run<'_> {
             }
             // places — everything on the screen with its place: left, right, middle by height, name
             "places" => Ok(self.items().iter().map(|i| json!([i.rect.left(), i.rect.right(), i.rect.center().y, i.name]).to_string()).collect::<Vec<_>>().join("\n")),
+            // drawn — every line of text and small picture of the last pass that nothing covers: text ("" — a picture), place, the place it
+            // is cut by, whether it is shortened, colours of the ink and of the paper. The rules are in `layscan.py` (teka-diag).
+            "drawn" => {
+                let r = |r: Rect| [r.left(), r.top(), r.right(), r.bottom()].map(|v| (v * 10.0).round() / 10.0);
+                let win = self.win;
+                Ok(with(|s| s.wins.get(&win).map(|w| w.drawn.iter().map(|d| json!([d.text, r(d.rect), r(d.clip), d.short, d.ink.to_array(), d.paper.to_array()]).to_string()).collect::<Vec<_>>().join("\n"))).unwrap_or_default())
+            }
             // texts — everything painted since the last time, a JSON line for each
             "texts" => Ok(with(|s| std::mem::take(&mut s.texts)).into_iter().map(|t| json!(t).to_string()).collect::<Vec<_>>().join("\n")),
             "cut" => Ok(with(|s| std::mem::take(&mut s.cut)).into_iter().map(|t| json!(t).to_string()).collect::<Vec<_>>().join("\n")),

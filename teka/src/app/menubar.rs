@@ -17,7 +17,7 @@ pub(super) struct MenuItem {
     key: String,
     /// Key of the group where the item stands by default.
     home: String,
-    label: String,
+    label: Caption,
     ic: Option<TextureId>,
     shortcut: String,
     /// `None` — the action has already been taken (the item was pressed from a custom toolbar, `request_item`).
@@ -149,11 +149,7 @@ pub(super) fn take_menu_clicks() -> Vec<Action> {
 }
 
 /// The item that turns editing on/off cannot be hidden.
-pub(super) const MENU_EDIT_LABEL: &str = "Налаштувати пункти меню…";
-
-pub(super) fn menu_key(label: &str) -> String {
-    label.trim_start_matches(['☑', '☐']).trim_start().to_string()
-}
+pub(super) const MENU_EDIT_LABEL: TextKey = k!("Налаштувати пункти меню…");
 
 /// Order of a group's items by the saved list (new items — in the default order at the end).
 pub(crate) fn order_items<T>(items: Vec<T>, key: impl Fn(&T) -> &str, saved: Option<&Vec<String>>) -> Vec<T> {
@@ -205,10 +201,10 @@ pub(super) fn mflush(ui: &mut Ui) {
         (None, None)
     };
     for (i, m) in items.into_iter().enumerate() {
-        let hidden = m.label != MENU_EDIT_LABEL && MENU_HIDDEN.with_borrow(|h| h.contains(&m.key));
+        let hidden = m.key != MENU_EDIT_LABEL.id() && MENU_HIDDEN.with_borrow(|h| h.contains(&m.key));
         if edit {
             ui.horizontal(|ui| {
-                if m.label == MENU_EDIT_LABEL {
+                if m.key == MENU_EDIT_LABEL.id() {
                     ui.add_space(ui.spacing().interact_size.y + ui.spacing().item_spacing.x);
                 } else {
                     let mut on = !hidden;
@@ -248,7 +244,9 @@ pub(super) fn mflush(ui: &mut Ui) {
                     }
                 }
                 let bg = ui.painter().add(egui::Shape::Noop);
-                let r = crate::menuicons::item(ui, !hidden, m.ic, m.label.as_str(), m.shortcut.as_str());
+                // as wide as the menu: the keys stand in one column, and the whole row is highlighted
+                let room = vec2(ui.available_width(), ui.spacing().interact_size.y);
+                let r = ui.allocate_ui_with_layout(room, Layout::top_down_justified(Align::LEFT), |ui| crate::menuicons::item(ui, !hidden, m.ic, m.label.clone(), m.shortcut.as_str())).inner;
                 if sel {
                     ui.painter().set(bg, egui::Shape::rect_filled(r.rect, 4.0, crate::theme::pal().accent.gamma_multiply(0.45)));
                 }
@@ -265,7 +263,7 @@ pub(super) fn mflush(ui: &mut Ui) {
             continue;
         }
         MENU_DREW.set(true);
-        if crate::menuicons::item(ui, m.enabled, m.ic, m.label.as_str(), m.shortcut.as_str()).clicked() {
+        if crate::menuicons::item(ui, m.enabled, m.ic, m.label.clone(), m.shortcut.as_str()).clicked() {
             if let Some(a) = m.action {
                 MENU_CLICKS.with_borrow_mut(|c| c.push(a));
             }
@@ -283,8 +281,21 @@ pub(super) fn msep(ui: &mut Ui) {
     }
 }
 
+/// Submenus have no mark in editing mode: their icons stand under the icons of the items, not under the marks.
+fn indented<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if !(MENU_SCOPE.get() && MENU_EDIT.get()) {
+        return add(ui);
+    }
+    ui.horizontal(|ui| {
+        ui.add_space(ui.spacing().interact_size.y + ui.spacing().item_spacing.x);
+        let room = vec2(ui.available_width(), ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(room, Layout::top_down_justified(Align::LEFT), add).inner
+    })
+    .inner
+}
+
 /// A menu or submenu with its own level of groups.
-pub(super) fn msub(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) {
+pub(super) fn msub(ui: &mut Ui, title: TextKey, f: impl FnOnce(&mut Ui)) {
     mflush(ui);
     // a closed menu or submenu (File, Edit… and their submenus) is built “dry” (0.34 — menus, 0.35 — submenus)
     let scoped = MENU_SCOPE.get();
@@ -292,14 +303,18 @@ pub(super) fn msub(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) {
     // a submenu inside a menu has an icon in the icon column; the names in the menu bar have none
     let nested = egui::containers::menu::is_in_menu(ui);
     if scoped && !nested {
-        MENU_TOP.set(title.to_string());
+        MENU_TOP.set(title.id().to_string());
     }
     let mut body = |ui: &mut Ui| {
         if let Some(f) = f.take() {
             sub_body(ui, f);
         }
     };
-    let opened = if nested { crate::menuicons::submenu(ui, title, &mut body).inner.is_some() } else { bar_button(ui, crate::i18n::t(title), &mut body) };
+    let opened = if nested {
+        indented(ui, |ui| crate::menuicons::submenu(ui, title, &mut body).inner.is_some())
+    } else {
+        bar_button(ui, title.t(), &mut body)
+    };
     if scoped && !opened {
         if let Some(f) = f.take() {
             let mut dry = ui.new_child(egui::UiBuilder::new().invisible());
@@ -320,6 +335,16 @@ fn bar_button(ui: &mut Ui, title: &str, f: impl FnOnce(&mut Ui)) -> bool {
     open
 }
 
+/// A button of the editing mode with a visible edge: in menus and in the menu bar egui draws none, and it looked like a label.
+/// The menus give their buttons 2 points of room at the sides, too little for an edge.
+fn edge(ui: &mut Ui, enabled: bool, name: TextKey) -> egui::Response {
+    let was = std::mem::replace(&mut ui.spacing_mut().button_padding.x, 8.0);
+    let b = crate::menuicons::gbutton(ui, name).stroke(egui::Stroke::new(1.0_f32, crate::theme::pal().hidden));
+    let r = ui.add_enabled(enabled, b);
+    ui.spacing_mut().button_padding.x = was;
+    r
+}
+
 /// The bottom of a menu in editing mode: two buttons that move the selected item (0.46.35).
 fn move_buttons(ui: &mut Ui, depth: usize) {
     // the selected item is in this menu, not in the one it was opened from
@@ -332,11 +357,11 @@ fn move_buttons(ui: &mut Ui, depth: usize) {
     };
     ui.separator();
     ui.horizontal(|ui| {
-        for (name, can, cross, d) in [("⏶ Вище", up, "У попередню групу (підменю чи меню)", -1), ("⏷ Нижче", down, "У наступну групу (підменю чи меню)", 1)] {
-            let b = crate::menuicons::gbutton(ui, name);
-            let mut r = ui.add_enabled(can.is_some(), b).on_disabled_hover_text(crate::i18n::t("Клацніть пункт у списку, щоб пересунути його"));
+        ui.spacing_mut().item_spacing.x = 8.0;
+        for (name, can, cross, d) in [(k!("⏶ Вище"), up, k!("У попередню групу (підменю чи меню)"), -1), (k!("⏷ Нижче"), down, k!("У наступну групу (підменю чи меню)"), 1)] {
+            let mut r = edge(ui, can.is_some(), name).on_disabled_hover_text(crate::i18n::t("Клацніть пункт у списку, щоб пересунути його"));
             if can == Some(true) {
-                r = r.on_hover_text(crate::i18n::t(cross));
+                r = r.on_hover_text(cross.t());
             }
             if r.clicked() {
                 MENU_DO.set(d);
@@ -366,14 +391,15 @@ fn sub_body(ui: &mut Ui, f: impl FnOnce(&mut Ui)) {
 }
 
 /// A menu item with an icon (in the built-in menus it goes into a group, with regard to hidden items and the order).
-pub(super) fn mii(ui: &mut Ui, acts: &mut Vec<Action>, ic: Option<TextureId>, label: &str, shortcut: &str, a: Action) {
+pub(super) fn mii(ui: &mut Ui, acts: &mut Vec<Action>, ic: Option<TextureId>, label: impl Into<Caption>, shortcut: &str, a: Action) {
     miie(ui, acts, true, ic, label, shortcut, a)
 }
 
-pub(super) fn miie(ui: &mut Ui, acts: &mut Vec<Action>, enabled: bool, ic: Option<TextureId>, label: &str, shortcut: &str, a: Action) {
+pub(super) fn miie(ui: &mut Ui, acts: &mut Vec<Action>, enabled: bool, ic: Option<TextureId>, label: impl Into<Caption>, shortcut: &str, a: Action) {
+    let label = label.into();
     if MENU_SCOPE.get() && MENU_STACK.with_borrow(|s| !s.is_empty()) {
-        let key = menu_key(label);
-        if key != MENU_EDIT_LABEL {
+        let key = label.id().to_string();
+        if key != MENU_EDIT_LABEL.id() {
             MENU_CAT_CUR.with_borrow_mut(|c| c.push((MENU_TOP.with_borrow(|t| t.clone()), key.clone())));
         }
         // an item pressed from a custom toolbar: the action goes straight to the pressed ones
@@ -391,7 +417,7 @@ pub(super) fn miie(ui: &mut Ui, acts: &mut Vec<Action>, enabled: bool, ic: Optio
             let g = s.last_mut().unwrap();
             let home = g.key.get_or_insert_with(|| key.clone()).clone();
             let target = MENU_PLACE.with_borrow(|p| p.get(&key).filter(|t| **t != home).cloned());
-            let it = MenuItem { key, home, label: label.to_string(), ic, shortcut: shortcut.to_string(), action, enabled };
+            let it = MenuItem { key, home, label, ic, shortcut: shortcut.to_string(), action, enabled };
             match target {
                 Some(t) => MENU_POOL.with_borrow_mut(|p| p.push((t, it))),
                 None => g.items.push(it),
@@ -459,87 +485,87 @@ impl App {
                 MENU_SCOPE.set(true);
                 MENU_STACK.set(vec![Grp::default()]);
                 MENU_DREW.set(false);
-                msub(ui, "Файл", |ui| {
-                    mii(ui, a, None, "Нова вкладка", "Ctrl+T", Action::NewTab(p, loc.clone()));
-                    mii(ui, a, None, "Відновити закриту вкладку", "Ctrl+Shift+T", Action::RestoreTab);
-                    mii(ui, a, None, "Закрити вкладку", "Ctrl+W", Action::CloseTab(p, cur_tab));
+                msub(ui, k!("Файл"), |ui| {
+                    mii(ui, a, None, k!("Нова вкладка"), "Ctrl+T", Action::NewTab(p, loc.clone()));
+                    mii(ui, a, None, k!("Відновити закриту вкладку"), "Ctrl+Shift+T", Action::RestoreTab);
+                    mii(ui, a, None, k!("Закрити вкладку"), "Ctrl+W", Action::CloseTab(p, cur_tab));
                     msep(ui);
-                    mii(ui, a, None, "Нове вікно", "Ctrl+N", Action::NewWindow);
+                    mii(ui, a, None, k!("Нове вікно"), "Ctrl+N", Action::NewWindow);
                     if secondary {
-                        mii(ui, a, None, "Закрити це вікно", "", Action::CloseWindow);
+                        mii(ui, a, None, k!("Закрити це вікно"), "", Action::CloseWindow);
                     }
                     msep(ui);
-                    mii(ui, a, None, "Нова тека", "F7", Action::StartNewFolder);
-                    mii(ui, a, None, "Властивості", "Alt+Enter", Action::Properties);
+                    mii(ui, a, None, k!("Нова тека"), "F7", Action::StartNewFolder);
+                    mii(ui, a, None, k!("Властивості"), "Alt+Enter", Action::Properties);
                     msep(ui);
-                    mii(ui, a, None, "Друк списку файлів…", "Ctrl+P", Action::PrintList);
+                    mii(ui, a, None, k!("Друк списку файлів…"), "Ctrl+P", Action::PrintList);
                     msep(ui);
-                    mii(ui, a, None, "Вихід із «Теки»", "Alt+F4", Action::Exit);
+                    mii(ui, a, None, k!("Вихід із «Теки»"), "Alt+F4", Action::Exit);
                 });
-                msub(ui, "Правка", |ui| {
-                    mii(ui, a, None, "Скасувати дію", "Ctrl+Z", Action::UndoRename);
-                    mii(ui, a, None, "Журнал операцій…", "Ctrl+Shift+J", Action::ShowJobs);
+                msub(ui, k!("Правка"), |ui| {
+                    mii(ui, a, None, k!("Скасувати дію"), "Ctrl+Z", Action::UndoRename);
+                    mii(ui, a, None, k!("Журнал операцій…"), "Ctrl+Shift+J", Action::ShowJobs);
                     msep(ui);
-                    mii(ui, a, None, "Вирізати", "Ctrl+X", Action::ClipCopy(true));
-                    mii(ui, a, None, "Копіювати", "Ctrl+C", Action::ClipCopy(false));
-                    mii(ui, a, None, "Вставити", "Ctrl+V", Action::Paste);
+                    mii(ui, a, None, k!("Вирізати"), "Ctrl+X", Action::ClipCopy(true));
+                    mii(ui, a, None, k!("Копіювати"), "Ctrl+C", Action::ClipCopy(false));
+                    mii(ui, a, None, k!("Вставити"), "Ctrl+V", Action::Paste);
                     msep(ui);
-                    mii(ui, a, None, "Копіювати назви", "", Action::CopyNames);
-                    mii(ui, a, None, "Копіювати повні шляхи", "Ctrl+Shift+C", Action::CopyPath);
-                    msub(ui, "Копіювати інше", |ui| {
-                        mii(ui, a, None, "Список для Excel", "", Action::CopyList);
-                        mii(ui, a, None, "Експорт у CSV…", "", Action::ExportList);
+                    mii(ui, a, None, k!("Копіювати назви"), "", Action::CopyNames);
+                    mii(ui, a, None, k!("Копіювати повні шляхи"), "Ctrl+Shift+C", Action::CopyPath);
+                    msub(ui, k!("Копіювати інше"), |ui| {
+                        mii(ui, a, None, k!("Список для Excel"), "", Action::CopyList);
+                        mii(ui, a, None, k!("Експорт у CSV…"), "", Action::ExportList);
                     });
                     msep(ui);
-                    mii(ui, a, None, "Обчислити розміри тек", "", Action::ComputeSizes);
-                    mii(ui, a, None, &check(self.folder_sizes, "Розміри тек завжди"), "", Action::ToggleFolderSizes);
+                    mii(ui, a, None, k!("Обчислити розміри тек"), "", Action::ComputeSizes);
+                    mii(ui, a, None, check(self.folder_sizes, k!("Розміри тек завжди")), "", Action::ToggleFolderSizes);
                     msep(ui);
-                    mii(ui, a, None, "Виділити все", "Ctrl+A", Action::SelectAll);
-                    mii(ui, a, None, "Виділити за шаблоном…", "+", Action::StartSelectPattern(false));
-                    mii(ui, a, None, "Інвертувати виділення", "Ctrl+I", Action::InvertSelection);
-                    mii(ui, a, None, &check(self.nav.checkboxes, "Режим прапорців"), "", Action::ToggleCheckboxes);
-                    mii(ui, a, None, &check(self.nav.power_select, "Режим Power (виділення не скидається)"), "", Action::TogglePower);
-                    mii(ui, a, None, "Виділити за умовами… (розмір, дата, атрибути)", "Ctrl+Shift+A", Action::StartSelectAdvanced);
+                    mii(ui, a, None, k!("Виділити все"), "Ctrl+A", Action::SelectAll);
+                    mii(ui, a, None, k!("Виділити за шаблоном…"), "+", Action::StartSelectPattern(false));
+                    mii(ui, a, None, k!("Інвертувати виділення"), "Ctrl+I", Action::InvertSelection);
+                    mii(ui, a, None, check(self.nav.checkboxes, k!("Режим прапорців")), "", Action::ToggleCheckboxes);
+                    mii(ui, a, None, check(self.nav.power_select, k!("Режим Power (виділення не скидається)")), "", Action::TogglePower);
+                    mii(ui, a, None, k!("Виділити за умовами… (розмір, дата, атрибути)"), "Ctrl+Shift+A", Action::StartSelectAdvanced);
                     let names: Vec<String> = self.filters.iter().map(|f| f.name.clone()).collect();
-                    msub(ui, "Виділити за фільтром", |ui| {
+                    msub(ui, k!("Виділити за фільтром"), |ui| {
                         if names.is_empty() {
                             ui.label(RichText::new(crate::i18n::t("Бібліотека фільтрів порожня")).color(dim()));
                         }
                         for (i, n) in names.iter().enumerate() {
-                            mii(ui, a, None, n, "", Action::SelectFilter(i, true));
+                            mii(ui, a, None, crate::menuicons::raw(n), "", Action::SelectFilter(i, true));
                         }
                         msep(ui);
-                        mii(ui, a, None, "Бібліотека фільтрів…", "", Action::OpenFilters);
+                        mii(ui, a, None, k!("Бібліотека фільтрів…"), "", Action::OpenFilters);
                     });
-                    msub(ui, "Зняти виділення за фільтром", |ui| {
+                    msub(ui, k!("Зняти виділення за фільтром"), |ui| {
                         for (i, n) in names.iter().enumerate() {
-                            mii(ui, a, None, n, "", Action::SelectFilter(i, false));
+                            mii(ui, a, None, crate::menuicons::raw(n), "", Action::SelectFilter(i, false));
                         }
                     });
-                    msub(ui, "Порівняти з іншою панеллю", |ui| {
+                    msub(ui, k!("Порівняти з іншою панеллю"), |ui| {
                         use crate::pane::CmpSel;
-                        mii(ui, a, None, "Виділити відмінні (розмір чи дата)", "Ctrl+Alt+D", Action::CompareSelect(CmpSel::Different));
-                        mii(ui, a, None, "Виділити, яких немає в іншій панелі", "", Action::CompareSelect(CmpSel::Unique));
-                        mii(ui, a, None, "Виділити новіші", "", Action::CompareSelect(CmpSel::Newer));
-                        mii(ui, a, None, "Виділити однакові", "", Action::CompareSelect(CmpSel::Same));
+                        mii(ui, a, None, k!("Виділити відмінні (розмір чи дата)"), "Ctrl+Alt+D", Action::CompareSelect(CmpSel::Different));
+                        mii(ui, a, None, k!("Виділити, яких немає в іншій панелі"), "", Action::CompareSelect(CmpSel::Unique));
+                        mii(ui, a, None, k!("Виділити новіші"), "", Action::CompareSelect(CmpSel::Newer));
+                        mii(ui, a, None, k!("Виділити однакові"), "", Action::CompareSelect(CmpSel::Same));
                     });
-                    msub(ui, "Виділити інше", |ui| {
-                        mii(ui, a, None, "Файли того ж типу", "", Action::SelectSameType);
-                        mii(ui, a, None, "Порожні теки", "", Action::SelectEmptyDirs);
-                        mii(ui, a, None, "Зняти виділення за шаблоном…", "−", Action::StartSelectPattern(true));
-                        mii(ui, a, None, "Зняти виділення", "Esc", Action::ClearSelection);
+                    msub(ui, k!("Виділити інше"), |ui| {
+                        mii(ui, a, None, k!("Файли того ж типу"), "", Action::SelectSameType);
+                        mii(ui, a, None, k!("Порожні теки"), "", Action::SelectEmptyDirs);
+                        mii(ui, a, None, k!("Зняти виділення за шаблоном…"), "−", Action::StartSelectPattern(true));
+                        mii(ui, a, None, k!("Зняти виділення"), "Esc", Action::ClearSelection);
                     });
                     msep(ui);
-                    mii(ui, a, None, "Перейменувати", "F2", Action::StartRename);
-                    mii(ui, a, None, "Пакетне перейменування…", "Shift+F2", Action::StartBatchRename);
+                    mii(ui, a, None, k!("Перейменувати"), "F2", Action::StartRename);
+                    mii(ui, a, None, k!("Пакетне перейменування…"), "Shift+F2", Action::StartBatchRename);
                 });
-                msub(ui, "Сервери", |ui| {
-                    mii(ui, a, None, "Підключитися…", "Ctrl+Q", Action::FtpConnect);
-                    mii(ui, a, None, "Адресна книга…", "Ctrl+Shift+Q", Action::AddressBook);
-                    miie(ui, a, in_ftp, None, "Додати до адресної книги", "", Action::AddToAddressBook);
+                msub(ui, k!("Сервери"), |ui| {
+                    mii(ui, a, None, k!("Підключитися…"), "Ctrl+Q", Action::FtpConnect);
+                    mii(ui, a, None, k!("Адресна книга…"), "Ctrl+Shift+Q", Action::AddressBook);
+                    miie(ui, a, in_ftp, None, k!("Додати до адресної книги"), "", Action::AddToAddressBook);
                     msep(ui);
-                    mii(ui, a, None, "Підключити мережевий диск…", "", Action::NetMap(None));
-                    mii(ui, a, None, "Відключити мережевий диск…", "", Action::NetUnmap(None));
+                    mii(ui, a, None, k!("Підключити мережевий диск…"), "", Action::NetMap(None));
+                    mii(ui, a, None, k!("Відключити мережевий диск…"), "", Action::NetUnmap(None));
                     if !sites.is_empty() {
                         msep(ui);
                         // the width of the menu follows the items above (not the available space: right_to_left over
@@ -549,7 +575,7 @@ impl App {
                             // on the right, at the edge of the menu, a pencil: change the address, the user, the
                             // port (0.46.7)
                             ui.horizontal(|ui| {
-                                let r = crate::menuicons::item(ui, true, i_world, &s.name, "");
+                                let r = crate::menuicons::item(ui, true, i_world, crate::menuicons::raw(&s.name), "");
                                 if r.clicked() {
                                     a.push(Action::GoPath(p, s.url.clone()));
                                     ui.close();
@@ -558,7 +584,7 @@ impl App {
                                 let rest = (menu_w - ui.min_rect().width() - ui.spacing().item_spacing.x).max(20.0);
                                 let h = ui.spacing().interact_size.y;
                                 ui.allocate_ui_with_layout(egui::vec2(rest, h), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.add(crate::menuicons::gbutton(ui, "✏").small()).on_hover_text(crate::i18n::t("Змінити підключення")).clicked() {
+                                    if ui.add(crate::menuicons::gbutton(ui, k!("✏")).small()).on_hover_text(crate::i18n::t("Змінити підключення")).clicked() {
                                         a.push(Action::EditServer(i));
                                         ui.close();
                                     }
@@ -567,79 +593,79 @@ impl App {
                         }
                     }
                 });
-                msub(ui, "Інструменти", |ui| {
-                    mii(ui, a, None, &check(self.find_open, "Панель пошуку"), "Ctrl+F", Action::OpenSearch);
+                msub(ui, k!("Інструменти"), |ui| {
+                    mii(ui, a, None, check(self.find_open, k!("Панель пошуку")), "Ctrl+F", Action::OpenSearch);
                     let menu_custom: Vec<(usize, String, String)> = self.custom.iter().enumerate().filter(|(_, c)| c.in_menu).map(|(i, c)| (i, c.label.clone(), c.key.clone())).collect();
                     if !menu_custom.is_empty() {
                         msep(ui);
                         for (i, l, k) in menu_custom {
-                            mii(ui, a, None, &format!("▶ {l}"), &crate::keys::display(&k), Action::RunCustom(i));
+                            mii(ui, a, None, crate::menuicons::raw(format!("▶ {l}")), &crate::keys::display(&k), Action::RunCustom(i));
                         }
                         msep(ui);
                     }
-                    mii(ui, a, None, "Синхронізувати теки…", "Ctrl+Shift+S", Action::OpenSync);
-                    mii(ui, a, None, "Бібліотека фільтрів…", "", Action::OpenFilters);
+                    mii(ui, a, None, k!("Синхронізувати теки…"), "Ctrl+Shift+S", Action::OpenSync);
+                    mii(ui, a, None, k!("Бібліотека фільтрів…"), "", Action::OpenFilters);
                     let tasks: Vec<String> = self.sync_tasks.iter().map(|t| t.name.clone()).collect();
                     if !tasks.is_empty() {
-                        msub(ui, "Завдання синхронізації", |ui| {
+                        msub(ui, k!("Завдання синхронізації"), |ui| {
                             for (i, n) in tasks.iter().enumerate() {
                                 ui.horizontal(|ui| {
                                     if ui.button(n).clicked() {
                                         a.push(Action::OpenSyncTask(i));
                                         ui.close();
                                     }
-                                    if ui.add(crate::menuicons::gbutton(ui, "🗑").small()).on_hover_text(crate::i18n::t("Видалити завдання")).clicked() {
+                                    if ui.add(crate::menuicons::gbutton(ui, k!("🗑")).small()).on_hover_text(crate::i18n::t("Видалити завдання")).clicked() {
                                         a.push(Action::DeleteSyncTask(i));
                                     }
                                 });
                             }
                         });
                     }
-                    mii(ui, a, None, "Знайти дублікати…", "Ctrl+Shift+D", Action::OpenDupes);
-                    mii(ui, a, None, "Плоский вигляд (усі файли підтек)", "Ctrl+Shift+E", Action::ToggleFlat(p));
+                    mii(ui, a, None, k!("Знайти дублікати…"), "Ctrl+Shift+D", Action::OpenDupes);
+                    mii(ui, a, None, k!("Плоский вигляд (усі файли підтек)"), "Ctrl+Shift+E", Action::ToggleFlat(p));
                     msep(ui);
-                    mii(ui, a, None, "Журнал операцій", "Ctrl+Shift+J", Action::ShowJobs);
+                    mii(ui, a, None, k!("Журнал операцій"), "Ctrl+Shift+J", Action::ShowJobs);
                     msep(ui);
                     mflush(ui);
-                    crate::list::file_tools_menu(ui, a, &colls, in_coll, None);
-                    mii(ui, a, None, "Зведення типів файлів…", "", Action::TypeSummary);
+                    indented(ui, |ui| crate::list::file_tools_menu(ui, a, &colls, in_coll, None));
+                    mii(ui, a, None, k!("Зведення типів файлів…"), "", Action::TypeSummary);
                     msep(ui);
-                    mii(ui, a, None, "Слайд-шоу (переглядач фото)", "", Action::Slideshow);
-                    mii(ui, a, None, "Перетворити зображення…", "", Action::StartConvert);
+                    mii(ui, a, None, k!("Слайд-шоу (переглядач фото)"), "", Action::Slideshow);
+                    mii(ui, a, None, k!("Перетворити зображення…"), "", Action::StartConvert);
                     msep(ui);
-                    mii(ui, a, None, "Відкрити в Провіднику", "", Action::OpenInExplorer);
-                    mii(ui, a, None, "Панель керування", "", Action::ControlPanel);
+                    mii(ui, a, None, k!("Відкрити в Провіднику"), "", Action::OpenInExplorer);
+                    mii(ui, a, None, k!("Панель керування"), "", Action::ControlPanel);
                     msep(ui);
-                    mii(ui, a, None, "Термінал тут", "", Action::Terminal);
-                    mii(ui, a, None, "PowerShell тут", "", Action::ShellHere { ps: true, admin: false });
-                    mii(ui, a, None, "PowerShell тут (адміністратор)", "", Action::ShellHere { ps: true, admin: true });
-                    mii(ui, a, None, "Командний рядок тут", "", Action::ShellHere { ps: false, admin: false });
-                    mii(ui, a, None, "Командний рядок тут (адміністратор)", "", Action::ShellHere { ps: false, admin: true });
+                    mii(ui, a, None, k!("Термінал тут"), "", Action::Terminal);
+                    mii(ui, a, None, k!("PowerShell тут"), "", Action::ShellHere { ps: true, admin: false });
+                    mii(ui, a, None, k!("PowerShell тут (адміністратор)"), "", Action::ShellHere { ps: true, admin: true });
+                    mii(ui, a, None, k!("Командний рядок тут"), "", Action::ShellHere { ps: false, admin: false });
+                    mii(ui, a, None, k!("Командний рядок тут (адміністратор)"), "", Action::ShellHere { ps: false, admin: true });
                 });
-                msub(ui, "Налаштування", |ui| {
-                    mii(ui, a, None, "Налаштування…", "Ctrl+,", Action::OpenSettings);
-                    mii(ui, a, None, "Резервні копії налаштувань…", "", Action::OpenBackups);
-                    mii(ui, a, None, "Гарячі клавіші", "", Action::ShowDialog(Dialog::Hotkeys));
+                msub(ui, k!("Налаштування"), |ui| {
+                    mii(ui, a, None, k!("Налаштування…"), "Ctrl+,", Action::OpenSettings);
+                    mii(ui, a, None, k!("Резервні копії налаштувань…"), "", Action::OpenBackups);
+                    mii(ui, a, None, k!("Гарячі клавіші"), "", Action::ShowDialog(Dialog::Hotkeys));
                     mii(ui, a, None, MENU_EDIT_LABEL, "", Action::ToggleMenuEdit);
-                    msub(ui, "Розкладки", |ui| {
-                        mii(ui, a, None, "Зберегти поточну як…", "", Action::SaveLayout);
+                    msub(ui, k!("Розкладки"), |ui| {
+                        mii(ui, a, None, k!("Зберегти поточну як…"), "", Action::SaveLayout);
                         if !layouts.is_empty() {
                             msep(ui);
                             for n in &layouts {
-                                mii(ui, a, None, n, "", Action::ApplyLayout(n.clone()));
+                                mii(ui, a, None, crate::menuicons::raw(n), "", Action::ApplyLayout(n.clone()));
                             }
                             msep(ui);
-                            msub(ui, "Видалити", |ui| {
+                            msub(ui, k!("Видалити"), |ui| {
                                 for n in &layouts {
-                                    mii(ui, a, None, n, "", Action::DeleteLayout(n.clone()));
+                                    mii(ui, a, None, crate::menuicons::raw(n), "", Action::DeleteLayout(n.clone()));
                                 }
                             });
                         }
                     });
                     msep(ui);
-                    mii(ui, a, None, "Перезапустити від імені адміністратора", "", Action::RestartAdmin);
+                    mii(ui, a, None, k!("Перезапустити від імені адміністратора"), "", Action::RestartAdmin);
                     msep(ui);
-                    mii(ui, a, None, "Про програму", "", Action::ShowDialog(Dialog::About));
+                    mii(ui, a, None, k!("Про програму"), "", Action::ShowDialog(Dialog::About));
                 });
                 mflush(ui);
                 MENU_STACK.set(Vec::new());
@@ -651,12 +677,15 @@ impl App {
                 // items whose target group has already been drawn in this frame go to the next frame
                 MENU_FRAMES.with_borrow_mut(|f| f.insert(win, (MENU_POOL.take(), MENU_SEQ.take())));
                 if menu_edit {
-                    crate::menuicons::glabel(ui, "✎ Редагування меню", Some(crate::theme::pal().accent), |t| RichText::new(t))
+                    ui.add_space(8.0);
+                    crate::menuicons::glabel(ui, k!("✎ Редагування меню"), Some(crate::theme::pal().accent), |t| RichText::new(t))
                         .on_hover_text(crate::i18n::t("Відкрийте меню: позначка — показувати пункт; щоб пересунути пункт, клацніть його й натискайте «Вище» чи «Нижче» внизу меню (крайній переходить у сусідню групу, підменю чи меню)"));
-                    if crate::menuicons::gbtn(ui, "✔ Готово").clicked() {
+                    ui.add_space(8.0);
+                    if edge(ui, true, k!("✔ Готово")).clicked() {
                         a.push(Action::ToggleMenuEdit);
                     }
-                    if crate::menuicons::gbtn(ui, "↺ Типові").on_hover_text(crate::i18n::t("Показати всі пункти й повернути типовий порядок")).clicked() {
+                    ui.add_space(8.0);
+                    if edge(ui, true, k!("↺ Типові")).on_hover_text(crate::i18n::t("Показати всі пункти й повернути типовий порядок")).clicked() {
                         a.push(Action::ResetMenus);
                     }
                 }
@@ -723,67 +752,67 @@ impl App {
                     }
                     let (dual, linked, vertical, show_hidden, folder_sizes, show_tree, show_viewer, fav_bar) = (self.dual, self.linked, self.nav.vertical, self.show_hidden, self.folder_sizes, self.show_tree, self.show_viewer, self.fav_bar);
                     let m_panes = |ui: &mut Ui, a: &mut Vec<Action>| {
-                        mi(ui, a, &check(dual, "Дві панелі"), "F6", Action::ToggleDual);
-                        mi(ui, a, "Поміняти панелі місцями", "", Action::SwapPanes);
-                        mi(ui, a, &check(linked && dual, "Пов'язати панелі"), "Ctrl+Alt+L", Action::ToggleLink);
-                        mi(ui, a, &check(vertical, "Одна над одною"), "Ctrl+F6", Action::ToggleVertical);
-                        mi(ui, a, "Перейти в іншу панель", "Tab", Action::Activate(1 - p));
+                        mi(ui, a, check(dual, k!("Дві панелі")), "F6", Action::ToggleDual);
+                        mi(ui, a, k!("Поміняти панелі місцями"), "", Action::SwapPanes);
+                        mi(ui, a, check(linked && dual, k!("Пов'язати панелі")), "Ctrl+Alt+L", Action::ToggleLink);
+                        mi(ui, a, check(vertical, k!("Одна над одною")), "Ctrl+F6", Action::ToggleVertical);
+                        mi(ui, a, k!("Перейти в іншу панель"), "Tab", Action::Activate(1 - p));
                         ui.separator();
-                        mi(ui, a, "Зберегти розкладку…", "", Action::SaveLayout);
+                        mi(ui, a, k!("Зберегти розкладку…"), "", Action::SaveLayout);
                         for n in &layouts {
-                            mi(ui, a, n, "", Action::ApplyLayout(n.clone()));
+                            mi(ui, a, crate::menuicons::raw(n), "", Action::ApplyLayout(n.clone()));
                         }
                         ui.separator();
-                        crate::menuicons::submenu(ui, "Власні панелі", |ui| {
+                        crate::menuicons::submenu(ui, k!("Власні панелі"), |ui| {
                             for (i, (n, vis, place)) in bar_names.iter().enumerate() {
-                                let t = format!("{}  ({})", n, crate::i18n::t(crate::userbars::PLACES.get(*place as usize).copied().unwrap_or("")));
-                                mi(ui, a, &check(*vis, &t), "", Action::ToggleUserBar(i));
+                                let t = format!("{}  ({})", n, crate::userbars::PLACES.get(*place as usize).map_or("", |p| p.t()));
+                                mi(ui, a, check(*vis, raw(t)), "", Action::ToggleUserBar(i));
                             }
                             if !bar_names.is_empty() {
                                 ui.separator();
                             }
-                            mi(ui, a, "Налаштувати панелі й меню…", "", Action::SettingsPage(21));
+                            mi(ui, a, k!("Налаштувати панелі й меню…"), "", Action::SettingsPage(21));
                         });
                     };
                     let m_folder = |ui: &mut Ui, a: &mut Vec<Action>| {
-                        mi(ui, a, "Нова тека", "F7", Action::StartNewFolder);
-                        mi(ui, a, "Оновити", "F5", Action::Refresh(p));
-                        mi(ui, a, "Редагувати шлях", "Ctrl+L", Action::EditPath(p));
-                        mi(ui, a, "Фільтр і пошук у теці", "Ctrl+Shift+L", Action::FocusFilter);
-                        mi(ui, a, &check(show_hidden, "Приховані файли"), "Ctrl+H", Action::ToggleHidden);
-                        mi(ui, a, &check(folder_sizes, "Розміри тек"), "", Action::ToggleFolderSizes);
+                        mi(ui, a, k!("Нова тека"), "F7", Action::StartNewFolder);
+                        mi(ui, a, k!("Оновити"), "F5", Action::Refresh(p));
+                        mi(ui, a, k!("Редагувати шлях"), "Ctrl+L", Action::EditPath(p));
+                        mi(ui, a, k!("Фільтр і пошук у теці"), "Ctrl+Shift+L", Action::FocusFilter);
+                        mi(ui, a, check(show_hidden, k!("Приховані файли")), "Ctrl+H", Action::ToggleHidden);
+                        mi(ui, a, check(folder_sizes, k!("Розміри тек")), "", Action::ToggleFolderSizes);
                         ui.separator();
                         ui.label(RichText::new(fmt_src.describe()).small().color(dim()));
                         if cur_dir.is_some() {
-                            mi(ui, a, "Запам'ятати формат для цієї теки", "", Action::FormatSave(p, false));
-                            mi(ui, a, "Запам'ятати для теки й підтек", "", Action::FormatSave(p, true));
+                            mi(ui, a, k!("Запам'ятати формат для цієї теки"), "", Action::FormatSave(p, false));
+                            mi(ui, a, k!("Запам'ятати для теки й підтек"), "", Action::FormatSave(p, true));
                         }
                         if fmt_src.key().is_some() {
-                            mi(ui, a, "Забути збережений формат", "", Action::FormatForget(p));
+                            mi(ui, a, k!("Забути збережений формат"), "", Action::FormatForget(p));
                         }
-                        mi(ui, a, "Зробити типовим для всіх тек", "", Action::FormatMakeDefault);
-                        mi(ui, a, "Скинути до типового", "", Action::FormatReset);
+                        mi(ui, a, k!("Зробити типовим для всіх тек"), "", Action::FormatMakeDefault);
+                        mi(ui, a, k!("Скинути до типового"), "", Action::FormatReset);
                         if let Some(d) = &cur_dir {
                             ui.separator();
-                            mi(ui, a, "★ Додати в обране", "", Action::AddFavorite(d.clone()));
+                            mi(ui, a, k!("★ Додати в обране"), "", Action::AddFavorite(d.clone()));
                         }
                     };
                     let m_view = |ui: &mut Ui, a: &mut Vec<Action>| {
                         crate::list::view_menu(ui, p, &fmt, a);
                         ui.separator();
-                        mi(ui, a, &check(show_tree, "Дерево тек"), "", Action::ToggleTree);
-                        mi(ui, a, &check(show_viewer, "Панель перегляду"), "F3", Action::ToggleViewer);
-                        mi(ui, a, &check(fav_bar, "Панель обраного"), "", Action::ToggleFavBar);
-                        mi(ui, a, "Плоский вигляд", "Ctrl+Shift+E", Action::ToggleFlat(p));
+                        mi(ui, a, check(show_tree, k!("Дерево тек")), "", Action::ToggleTree);
+                        mi(ui, a, check(show_viewer, k!("Панель перегляду")), "F3", Action::ToggleViewer);
+                        mi(ui, a, check(fav_bar, k!("Панель обраного")), "", Action::ToggleFavBar);
+                        mi(ui, a, k!("Плоский вигляд"), "Ctrl+Shift+E", Action::ToggleFlat(p));
                     };
-                    let link_tip = if self.linked { "Панелі пов'язані: перехід у підтеку чи вгору повторюється в іншій панелі. Клік — розв'язати (Ctrl+Alt+L)" } else { "Пов'язати панелі: гортати обидві разом (Ctrl+Alt+L)" };
+                    let link_tip = if self.linked { k!("Панелі пов'язані: перехід у підтеку чи вгору повторюється в іншій панелі. Клік — розв'язати (Ctrl+Alt+L)") } else { k!("Пов'язати панелі: гортати обидві разом (Ctrl+Alt+L)") };
                     if tg && toggle(ui, self.linked && self.dual, "link", link_tip) {
                         a.push(Action::ToggleLink);
                     }
-                    if tg && toggle(ui, self.dual, "columns-2", "Дві панелі") && !self.dual {
+                    if tg && toggle(ui, self.dual, "columns-2", k!("Дві панелі")) && !self.dual {
                         a.push(Action::ToggleDual);
                     }
-                    if tg && toggle(ui, !self.dual, "square", "Одна панель") && self.dual {
+                    if tg && toggle(ui, !self.dual, "square", k!("Одна панель")) && self.dual {
                         a.push(Action::ToggleDual);
                     }
                     if !fit.collapsed {
@@ -792,10 +821,10 @@ impl App {
                     if tg {
                         ui.add_space(6.0);
                     }
-                    if tg && toggle(ui, self.folder_sizes, "ruler", "Розміри тек") {
+                    if tg && toggle(ui, self.folder_sizes, "ruler", k!("Розміри тек")) {
                         a.push(Action::ToggleFolderSizes);
                     }
-                    if tg && toggle(ui, self.show_hidden, "eye", "Приховані файли (Ctrl+H)") {
+                    if tg && toggle(ui, self.show_hidden, "eye", k!("Приховані файли (Ctrl+H)")) {
                         a.push(Action::ToggleHidden);
                     }
                     if !fit.collapsed {
@@ -804,13 +833,13 @@ impl App {
                     if tg {
                         ui.add_space(6.0);
                     }
-                    if tg && toggle(ui, self.show_viewer, "panel-right", "Панель перегляду (F3)") {
+                    if tg && toggle(ui, self.show_viewer, "panel-right", k!("Панель перегляду (F3)")) {
                         a.push(Action::ToggleViewer);
                     }
-                    if tg && toggle(ui, thumbs, "layout-grid", "Мініатюри (Ctrl+2) / таблиця (Ctrl+1)") {
+                    if tg && toggle(ui, thumbs, "layout-grid", k!("Мініатюри (Ctrl+2) / таблиця (Ctrl+1)")) {
                         a.push(Action::SetView(p, if thumbs { ViewMode::Details } else { ViewMode::Thumbs }));
                     }
-                    if tg && toggle(ui, self.show_tree, "folder-tree", "Дерево тек") {
+                    if tg && toggle(ui, self.show_tree, "folder-tree", k!("Дерево тек")) {
                         a.push(Action::ToggleTree);
                     }
                     if fit.collapsed {
@@ -821,9 +850,9 @@ impl App {
                         let r = ui.add(b.frame(false)).on_hover_text(crate::i18n::t("Вигляд, Тека, Панелі"));
                         egui::Popup::menu(&r).show(|ui| {
                             ui.set_min_width(150.0);
-                            crate::menuicons::submenu(ui, "Вигляд", |ui| m_view(ui, a));
-                            crate::menuicons::submenu(ui, "Тека", |ui| m_folder(ui, a));
-                            crate::menuicons::submenu(ui, "Панелі", |ui| m_panes(ui, a));
+                            crate::menuicons::submenu(ui, k!("Вигляд"), |ui| m_view(ui, a));
+                            crate::menuicons::submenu(ui, k!("Тека"), |ui| m_folder(ui, a));
+                            crate::menuicons::submenu(ui, k!("Панелі"), |ui| m_panes(ui, a));
                         });
                     } else {
                         bar_button(ui, crate::i18n::t("Вигляд ▾"), |ui| m_view(ui, a));
@@ -905,6 +934,5 @@ mod tests {
         // a saved order; “Г”, a new item, is not in the list — at the end
         let saved = vec!["В".to_string(), "А".to_string(), "Б".to_string()];
         assert_eq!(super::order_items(items, |s| s, Some(&saved)), vec!["В", "А", "Б", "Г"]);
-        assert_eq!(super::menu_key("☑ Режим прапорців"), "Режим прапорців");
     }
 }

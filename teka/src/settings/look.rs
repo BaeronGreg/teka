@@ -317,9 +317,10 @@ fn marked(ui: &mut Ui, on: bool, text: &str, add: impl FnOnce(&mut Ui, RichText)
     let w = &mut ui.visuals_mut().widgets;
     for v in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.noninteractive] {
         if on {
-            v.bg_fill = pl.accent;
-            v.bg_stroke = Stroke::new(1.0_f32, pl.accent);
-            v.fg_stroke = Stroke::new(2.0_f32, crate::theme::on_accent());
+            let (fill, ink) = crate::theme::main_colors();
+            v.bg_fill = fill;
+            v.bg_stroke = Stroke::new(1.0_f32, fill);
+            v.fg_stroke = Stroke::new(2.0_f32, ink);
         } else {
             // in the black theme the background of lists is black, and an empty circle would merge with the window
             v.bg_fill = if crate::theme::is_own() { pl.control } else { pl.list_bg };
@@ -338,7 +339,14 @@ fn marked(ui: &mut Ui, on: bool, text: &str, add: impl FnOnce(&mut Ui, RichText)
             ui.add_space(CHOICE - BETWEEN);
         }
     }
-    let r = add(ui, RichText::new(text).color(if hit { pl.accent } else { pl.text }));
+    let words = RichText::new(text).color(if hit { pl.accent } else { pl.text });
+    let r = if ui.layout().is_horizontal() || ST.with_borrow(|s| s.grid) {
+        add(ui, words)
+    } else {
+        // room for the “?” of an explanation that may follow (`note`): a line over the whole width had it on its last letters
+        let room = egui::vec2(ui.available_width() - 22.0, 0.0);
+        ui.allocate_ui_with_layout(room, egui::Layout::top_down(egui::Align::LEFT), |ui| add(ui, words)).inner
+    };
     ui.spacing_mut().interact_size.y = high;
     ST.with_borrow_mut(|s| s.choice = r.rect.bottom());
     ui.visuals_mut().widgets = old;
@@ -459,16 +467,16 @@ pub fn card(ui: &mut Ui, picks: &mut Picks, i: usize, add: impl FnOnce(&mut Ui))
 }
 
 /// How wide the column of these names is in the language in use.
-pub fn names_width(ui: &Ui, names: &[&str]) -> f32 {
+pub fn names_width(ui: &Ui, names: &[crate::i18n::TextKey]) -> f32 {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    names.iter().map(|n| ui.painter().layout_no_wrap(crate::i18n::t(n).to_owned(), font.clone(), Color32::WHITE).size().x.ceil()).fold(0.0, f32::max) + GAP
+    names.iter().map(|n| ui.painter().layout_no_wrap(n.t().to_owned(), font.clone(), Color32::WHITE).size().x.ceil()).fold(0.0, f32::max) + GAP
 }
 
 /// A line of a card: the name (a key of the translation) and what `add` puts beside it, in the width that is left.
-pub fn field(ui: &mut Ui, names: f32, name: &str, add: impl FnOnce(&mut Ui, f32)) {
+pub fn field(ui: &mut Ui, names: f32, name: crate::i18n::TextKey, add: impl FnOnce(&mut Ui, f32)) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        crate::app::label_in(ui, [names, 28.0], egui::Label::new(crate::i18n::t(name)));
+        crate::app::label_in(ui, [names, 28.0], egui::Label::new(name.t()));
         ui.spacing_mut().item_spacing.x = 8.0;
         let w = ui.available_width();
         add(ui, w);
@@ -542,7 +550,7 @@ impl Picks {
                 let new = ui.button(add).clicked();
                 more(ui);
                 if self.n > 0 {
-                    let b = crate::menuicons::gbutton(ui, "🗑 Прибрати вибрані");
+                    let b = crate::menuicons::gbutton(ui, k!("🗑 Прибрати вибрані"));
                     if ui.add_enabled(!self.set.is_empty(), b).on_disabled_hover_text(crate::i18n::t("Позначте рядки у списку")).clicked() {
                         self.set.iter().rev().for_each(|i| remove(*i));
                         self.set.clear();
@@ -618,8 +626,8 @@ pub fn path_field(ui: &mut Ui, path: &mut String, width: f32, hint: &str, folder
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let r = ui.add_sized([width - 42.0, 28.0], egui::TextEdit::singleline(path).hint_text(hint));
-        let tip = crate::i18n::t(if folder { "Вибрати теку" } else { "Вибрати програму" });
-        let b = crate::menuicons::gbutton(ui, "📁").min_size(egui::vec2(36.0, 28.0));
+        let tip = (if folder { k!("Вибрати теку") } else { k!("Вибрати програму") }).t();
+        let b = crate::menuicons::gbutton(ui, k!("📁")).min_size(egui::vec2(36.0, 28.0));
         if ui.add(b).on_hover_text(tip).clicked() {
             let now = std::path::PathBuf::from(crate::win::expand_env(path.trim()));
             let picked = if folder {

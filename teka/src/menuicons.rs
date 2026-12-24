@@ -7,6 +7,8 @@ use std::collections::HashMap;
 
 use eframe::egui::{self, vec2, Button, Color32, Context, Image, InnerResponse, Response, RichText, TextureHandle, TextureId, Ui};
 
+use crate::i18n::TextKey;
+
 include!("menuicons_data.rs");
 
 /// Colour of an icon (by the meaning of the action).
@@ -27,6 +29,7 @@ use Tone::*;
 /// Label of an item (without “…”, keys and service symbols at the start) → icon and colour.
 const MAP: &[(&str, &str, Tone)] = &[
     ("Перевірити оновлення", "arrow-down-to-line", Blue),
+    ("Повідомити про проблему", "flag", Yellow),
     // File
     ("Нова вкладка", "square-plus", Green),
     ("Відновити закриту вкладку", "history", Blue),
@@ -220,22 +223,65 @@ pub fn tone_color(t: Tone) -> Color32 {
     }
 }
 
+/// What stands on a button or a menu item: a key, translated when it is drawn, or a ready text (`raw`: names of files, of
+/// programs, results of `tr!`). There is no `From<&str>` on purpose: a text of Teka's own has to be a key.
+#[derive(Clone, Debug)]
+pub struct Caption {
+    /// A toggle: on or off (`check`).
+    pub on: Option<bool>,
+    text: Words,
+}
+
+#[derive(Clone, Debug)]
+enum Words {
+    Key(TextKey),
+    Raw(String),
+}
+
+impl From<TextKey> for Caption {
+    fn from(k: TextKey) -> Caption {
+        Caption { on: None, text: Words::Key(k) }
+    }
+}
+
+/// A ready text: a name, a number, a text that has already been translated.
+pub fn raw(s: impl Into<String>) -> Caption {
+    Caption { on: None, text: Words::Raw(s.into()) }
+}
+
+/// The label of a toggle.
+pub fn check(on: bool, s: impl Into<Caption>) -> Caption {
+    Caption { on: Some(on), ..s.into() }
+}
+
+impl Caption {
+    /// The key or the ready text: to compare, to save, to look the icon up. Never to show.
+    pub fn id(&self) -> &str {
+        match &self.text {
+            Words::Key(k) => k.id(),
+            Words::Raw(s) => s,
+        }
+    }
+
+    /// What is shown.
+    pub fn t(&self) -> &str {
+        match &self.text {
+            Words::Key(k) => k.t(),
+            Words::Raw(s) => s,
+        }
+    }
+
+    /// The same without the symbol at the start, which is drawn as an icon.
+    pub fn bare(&self) -> &str {
+        split(self.t()).1
+    }
+}
+
 /// The label without the checkbox, the key after the tab character, “…” and service symbols at the start.
 fn clean(label: &str) -> &str {
     let s = label.split('\t').next().unwrap_or(label);
     let s = s.trim_start_matches(['☑', '☐', '▶', '★', '➕', '📚', '🗂', ' ']);
     s.trim_end().trim_end_matches('…').trim_end()
-}
-
-/// State of a toggle from its label (`check(on, …)` gives “☑ …” / “☐ …”) and the label without the checkbox.
-pub fn split_check(label: &str) -> (Option<bool>, &str) {
-    if let Some(r) = label.strip_prefix('☑') {
-        (Some(true), r.trim_start())
-    } else if let Some(r) = label.strip_prefix('☐') {
-        (Some(false), r.trim_start())
-    } else {
-        (None, label)
-    }
 }
 
 /// Icon and colour for the label of a menu item.
@@ -319,6 +365,7 @@ const GLYPHS: &[(&str, &str)] = &[
     ("↺", "rotate-ccw"),
     ("↶", "undo-2"),
     ("⚠", "triangle-alert"),
+    ("⚑", "flag"),
     ("⌨", "square-terminal"),
     ("★", "star"),
     ("⬅", "arrow-left"),
@@ -371,74 +418,66 @@ pub fn gimage(ctx: &Context, s: &str, c: Color32, size: f32) -> Option<Image<'st
 }
 
 /// A button from a label with a symbol at the start: an icon of the set + the rest of the text (or only the icon).
-pub fn gbutton<'a>(ui: &Ui, s: &'a str) -> Button<'a> {
+pub fn gbutton(ui: &Ui, s: impl Into<Caption>) -> Button<'static> {
     gbutton_c(ui, s, None)
 }
 
 /// The same with an own colour of the icon and text.
-pub fn gbutton_c<'a>(ui: &Ui, s: &'a str, color: Option<Color32>) -> Button<'a> {
-    let c = color.unwrap_or_else(|| tone_color(Tone::Text));
-    let (name, rest) = split(s);
-    let rest = crate::i18n::t(rest);
-    let s = crate::i18n::t(s);
-    let text = |t: &'a str| match color {
+pub fn gbutton_c(ui: &Ui, s: impl Into<Caption>, color: Option<Color32>) -> Button<'static> {
+    let s = s.into();
+    let text = |t: &str| match color {
         Some(c) => RichText::new(t).color(c),
         None => RichText::new(t),
     };
-    match name.and_then(|n| icon_color(ui.ctx(), n, c)) {
-        Some(t) => {
-            let im = Image::new(egui::load::SizedTexture::new(t, vec2(SIZE - 2.0, SIZE - 2.0)));
-            if rest.is_empty() {
-                Button::image(im)
-            } else {
-                Button::image_and_text(im, text(rest))
-            }
-        }
-        None => Button::new(text(s)),
+    match gimage(ui.ctx(), s.id(), color.unwrap_or_else(|| tone_color(Tone::Text)), SIZE - 2.0) {
+        Some(im) if s.bare().is_empty() => Button::image(im),
+        Some(im) => Button::image_and_text(im, text(s.bare())),
+        None => Button::new(text(s.t())),
     }
 }
 
 /// `ui.button("🔍 Шукати")` with an icon of the set.
-pub fn gbtn(ui: &mut Ui, s: &str) -> Response {
+pub fn gbtn(ui: &mut Ui, s: impl Into<Caption>) -> Response {
     let b = gbutton(ui, s);
     ui.add(b)
 }
 
 /// A toggle tab (like `selectable_label`) with an icon of the set instead of the symbol at the start.
-pub fn gtab(ui: &mut Ui, s: &str, on: bool, text: impl FnOnce(&str) -> RichText) -> Response {
+pub fn gtab(ui: &mut Ui, s: impl Into<Caption>, on: bool, text: impl FnOnce(&str) -> RichText) -> Response {
+    let s = s.into();
     let c = if on { ui.visuals().selection.stroke.color } else { ui.visuals().text_color() };
-    let rest = crate::i18n::t(split(s).1);
-    let b = match gimage(ui.ctx(), s, c, SIZE - 2.0) {
-        Some(im) if rest.is_empty() => Button::image(im),
-        Some(im) => Button::image_and_text(im, text(rest)),
-        None => Button::new(text(crate::i18n::t(s))),
+    let b = match gimage(ui.ctx(), s.id(), c, SIZE - 2.0) {
+        Some(im) if s.bare().is_empty() => Button::image(im),
+        Some(im) => Button::image_and_text(im, text(s.bare())),
+        None => Button::new(text(s.t())),
     };
     ui.add(b.selected(on).frame_when_inactive(on))
 }
 
 /// A menu button with an icon of the set instead of the symbol at the start of the label.
-pub fn gmenu<R>(ui: &mut Ui, s: &str, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
+pub fn gmenu<R>(ui: &mut Ui, s: impl Into<Caption>, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
+    let s = s.into();
     let c = ui.visuals().text_color();
-    match gimage(ui.ctx(), s, c, SIZE - 2.0) {
-        Some(im) => ui.menu_image_text_button(im, crate::i18n::t(split(s).1), add),
-        None => ui.menu_button(crate::i18n::t(s), add),
+    match gimage(ui.ctx(), s.id(), c, SIZE - 2.0) {
+        Some(im) => ui.menu_image_text_button(im, s.bare(), add),
+        None => ui.menu_button(s.t(), add),
     }
 }
 
 /// A label with a symbol at the start: an icon of the set in the text colour + the rest of the text.
-pub fn glabel(ui: &mut Ui, s: &str, color: Option<Color32>, text: impl FnOnce(&str) -> RichText) -> Response {
-    let (name, rest) = split(s);
-    let mut rt = text(crate::i18n::t(rest));
+pub fn glabel(ui: &mut Ui, s: impl Into<Caption>, color: Option<Color32>, text: impl FnOnce(&str) -> RichText) -> Response {
+    let s = s.into();
+    let mut rt = text(s.bare());
     if let Some(c) = color {
         rt = rt.color(c);
     }
-    if name.is_none() {
+    if split(s.id()).0.is_none() {
         return ui.label(rt);
     }
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let c = color.unwrap_or_else(|| ui.visuals().text_color());
-        if let Some(im) = gimage(ui.ctx(), s, c, SIZE - 2.0) {
+        if let Some(im) = gimage(ui.ctx(), s.id(), c, SIZE - 2.0) {
             ui.add(im);
         }
         ui.label(rt)
@@ -466,14 +505,14 @@ fn pick(ctx: &Context, text: &str, fallback: Option<TextureId>, on: bool) -> Opt
 }
 
 /// A menu item: icon, label without the checkbox, the key on the right.
-pub fn item(ui: &mut Ui, enabled: bool, ic: Option<TextureId>, label: &str, shortcut: &str) -> Response {
-    let (state, text) = split_check(label);
-    let on = state == Some(true);
-    let tex = pick(ui.ctx(), text, ic, on);
+pub fn item(ui: &mut Ui, enabled: bool, ic: Option<TextureId>, label: impl Into<Caption>, shortcut: &str) -> Response {
+    let label = label.into();
+    let on = label.on == Some(true);
+    let tex = pick(ui.ctx(), label.id(), ic, on);
     let under = ui.painter().add(egui::Shape::Noop);
     // the tile of a tick reaches 3 beyond its icon: with the usual 4 it touched the text
     let gap = std::mem::replace(&mut ui.spacing_mut().icon_spacing, 8.0);
-    let r = ui.add_enabled(enabled, Button::image_and_text(slot(tex), shown(tex, crate::i18n::t(text))).shortcut_text(crate::i18n::t(shortcut)));
+    let r = ui.add_enabled(enabled, Button::image_and_text(slot(tex), shown(tex, label.t())).shortcut_text(shortcut));
     ui.spacing_mut().icon_spacing = gap;
     if on {
         // What is on: a tile with room around the icon, as the pressed buttons of the menu bar have it. A background of the
@@ -497,10 +536,11 @@ fn shown(tex: Option<TextureId>, s: &str) -> &str {
 }
 
 /// A submenu with an icon in the same column as the items.
-pub fn submenu<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
-    let tex = pick(ui.ctx(), title, None, false);
+pub fn submenu<R>(ui: &mut Ui, title: impl Into<Caption>, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<Option<R>> {
+    let title = title.into();
+    let tex = pick(ui.ctx(), title.id(), None, title.on == Some(true));
     let gap = std::mem::replace(&mut ui.spacing_mut().icon_spacing, 8.0);
-    let r = ui.menu_image_text_button(slot(tex), shown(tex, crate::i18n::t(title)), |ui| {
+    let r = ui.menu_image_text_button(slot(tex), shown(tex, title.t()), |ui| {
         ui.spacing_mut().icon_spacing = gap;
         add(ui)
     });
@@ -534,13 +574,16 @@ mod tests {
             assert_eq!(clean(label), *label, "підпис «{label}» має бути вже очищений");
         }
         assert!(ICONS.iter().any(|i| i.0 == "check"));
+        // an item that was renamed in the code silently loses its icon
+        let texts: std::collections::HashSet<String> = crate::i18n::built_in("en").lines().filter_map(|l| l.strip_prefix("uk: ")).map(|k| clean(&k.replace("\\t", "\t")).to_string()).collect();
+        let gone: Vec<_> = MAP.iter().filter(|m| !texts.contains(m.0)).map(|m| m.0).collect();
+        assert!(gone.is_empty(), "no such text any more: {gone:?}");
     }
 
     #[test]
     fn labels() {
-        assert_eq!(split_check("☑ Режим прапорців"), (Some(true), "Режим прапорців"));
-        assert_eq!(split_check("☐ Дві панелі"), (Some(false), "Дві панелі"));
-        assert_eq!(split_check("Нова тека"), (None, "Нова тека"));
+        assert_eq!(check(true, k!("Режим прапорців")).on, Some(true));
+        assert_eq!((raw("★ Моє").bare(), raw("★ Моє").id()), ("Моє", "★ Моє"));
         assert_eq!(lookup("☑ Панель пошуку").map(|x| x.0), Some("search"));
         assert_eq!(lookup("Налаштування…").map(|x| x.0), Some("settings"));
         assert_eq!(lookup("Деталі\tCtrl+1").map(|x| x.0), Some("rows-2"));

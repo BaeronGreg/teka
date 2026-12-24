@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.55)
+## Features (version 0.55.1)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -111,6 +111,19 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.55.1
+- **Help → Report a problem.** Opens a short form on GitHub with the versions of Teka and Windows already filled in: you only say what happened. The same button is in the crash log, and “Report on GitHub” beside an entry adds that entry to the form. Nothing is sent until you press “Create”.
+- **The translation of Teka has been checked completely.** In other languages these stayed Ukrainian: “Editing menus” and “Defaults” while customizing menu items, the names of the fields in “Change properties” of the preview pane, the sample file beside the formula of a custom column. Now Teka cannot be built when one of its texts is shown without a translation.
+- **“Customize menu items” is tidier**: the keys stand in one column, the chosen item is highlighted across the row, “Up”, “Down”, “Done” and “Defaults” look like buttons, and submenus stand in line with the items.
+- In the menus “Columns”, “Sort by” and “Group by” the chosen item is marked as in the other menus; in the settings the “?” no longer covers the end of a long text.
+- **Shift while dragging from another program** (File Explorer, the desktop) now moves the files; Teka always copied them.
+- “Paste” says so when there are no files in the clipboard.
+- **Labels can be read in the light theme**: names of files with a yellow, orange or green label are darker on white.
+- **Errors of copying in your language**: the file is in use, the disk is write-protected or full, the network connection was lost, the path is too long. Windows gave some of them in English.
+- Check marks, the badges “larger” and “newer” and the number of dragged files are white on blue, like the main buttons.
+- **The search in the settings** finds seven more pages by words about them in other languages, such as “backup” or “overlay”.
+- **The shortcut of the program** in the Start menu and on the desktop, and the entry in the Windows list of programs, are named in the language of the program after an installation, also a silent one (winget).
 
 ### What's new in 0.55
 - **Explanations when you ask for them.** The grey paragraphs of the settings are behind a small “?” beside an option or a title: point at it to read, or click it to keep the explanation open while you type. Only warnings and states are always seen. The same marks are in the windows for connecting to a server, batch rename, synchronization and network drives.

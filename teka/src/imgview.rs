@@ -34,7 +34,7 @@ pub enum ViewOut {
 }
 
 /// Viewer background: 0 — dark, 1 — black, 2 — white, 3 — checkerboard.
-const BG_NAMES: [&str; 4] = ["темний", "чорний", "білий", "шахівка"];
+const BG_NAMES: [crate::i18n::TextKey; 4] = [k!("темний"), k!("чорний"), k!("білий"), k!("шахівка")];
 
 /// A decoded picture and the same pixels ready for the graphics card (converted in the background).
 #[derive(Clone)]
@@ -1102,7 +1102,7 @@ impl ImgView {
         let seen = self.error.is_none() && self.shown.is_some();
         let many = self.files.len() > 1;
         let mi = |ui: &mut egui::Ui, pick: &mut Option<Pick>, icon: &'static str, tone: Tone, label: &str, key: &str, enabled: bool, c: Cmd| {
-            if crate::menuicons::item(ui, enabled, crate::menuicons::icon(ui.ctx(), icon, tone), label, key).clicked() {
+            if crate::menuicons::item(ui, enabled, crate::menuicons::icon(ui.ctx(), icon, tone), crate::menuicons::raw(label), key).clicked() {
                 *pick = Some(Pick::Cmd(c));
                 ui.close();
             }
@@ -1124,7 +1124,7 @@ impl ImgView {
         ui.separator();
         // a picture inside an archive is not a file yet: nothing for other programs
         if !virt {
-            crate::menuicons::submenu(ui, "Відкрити за допомогою", |ui| {
+            crate::menuicons::submenu(ui, k!("Відкрити за допомогою"), |ui| {
                 let ctx = ui.ctx().clone();
                 let Some(a) = &mut self.apps else { return };
                 if a.shown.is_none() {
@@ -1146,7 +1146,7 @@ impl ImgView {
                     }
                     Some(v) => {
                         for (id, name, tex) in v {
-                            if crate::menuicons::item(ui, true, tex.as_ref().map(|x| x.id()), name, "").clicked() {
+                            if crate::menuicons::item(ui, true, tex.as_ref().map(|x| x.id()), crate::menuicons::raw(name), "").clicked() {
                                 *pick = Some(Pick::App(id.clone()));
                                 ui.close();
                             }
@@ -1156,7 +1156,7 @@ impl ImgView {
                         }
                     }
                 }
-                if crate::menuicons::item(ui, true, None, "Вибрати іншу програму", "").clicked() {
+                if crate::menuicons::item(ui, true, None, k!("Вибрати іншу програму"), "").clicked() {
                     *pick = Some(Pick::OtherApp);
                     ui.close();
                 }
@@ -1183,7 +1183,7 @@ impl ImgView {
         // a menu item: icon, label, key
         let mi = |ui: &mut egui::Ui, cmd: &mut Option<Cmd>, icon: &'static str, tone: Tone, label: &str, key: &str, enabled: bool, c: Cmd| {
             let ic = if icon.is_empty() { None } else { crate::menuicons::icon(ui.ctx(), icon, tone) };
-            if crate::menuicons::item(ui, enabled, ic, label, key).clicked() {
+            if crate::menuicons::item(ui, enabled, ic, crate::menuicons::raw(label), key).clicked() {
                 *cmd = Some(c);
                 ui.close();
             }
@@ -1229,9 +1229,9 @@ impl ImgView {
                     mi(ui, &mut cmd, if self.flip_h { "check" } else { "flip-horizontal" }, Tone::Green, crate::i18n::t("Віддзеркалити по горизонталі"), "H", true, Cmd::FlipH);
                     mi(ui, &mut cmd, if self.flip_v { "check" } else { "flip-vertical" }, Tone::Green, crate::i18n::t("Віддзеркалити по вертикалі"), "V", true, Cmd::FlipV);
                     ui.separator();
-                    crate::menuicons::submenu(ui, "Колір фону", |ui| {
+                    crate::menuicons::submenu(ui, k!("Колір фону"), |ui| {
                         for (i, n) in BG_NAMES.iter().enumerate() {
-                            mi(ui, &mut cmd, on(self.bg as usize == i), Tone::Text, crate::i18n::t(n), if i == 0 { crate::i18n::t("B — наступний") } else { "" }, true, Cmd::Bg(i as u8));
+                            mi(ui, &mut cmd, on(self.bg as usize == i), Tone::Text, n.t(), if i == 0 { crate::i18n::t("B — наступний") } else { "" }, true, Cmd::Bg(i as u8));
                         }
                     });
                     mi(ui, &mut cmd, if self.info { "check" } else { "info" }, Tone::Blue, crate::i18n::t("Дані файла поверх фото"), "F10", true, Cmd::Info);

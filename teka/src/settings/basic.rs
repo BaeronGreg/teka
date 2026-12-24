@@ -14,7 +14,7 @@ impl SettingsWin {
         ui.add_space(4.0);
         let used = table(&self.s.keys);
         let f = self.key_filter.to_lowercase();
-        let rows: Vec<_> = COMMANDS.iter().filter(|c| f.is_empty() || t(c.1).to_lowercase().contains(&f)).collect();
+        let rows: Vec<_> = COMMANDS.iter().filter(|c| f.is_empty() || c.1.t().to_lowercase().contains(&f)).collect();
         // what is left of the page above the row of buttons
         let h = (ui.clip_rect().bottom() - ui.cursor().top() - 84.0).max(180.0);
         egui::ScrollArea::vertical().id_salt("keys-list").max_height(h).auto_shrink([false, true]).show(ui, |ui| {
@@ -22,13 +22,13 @@ impl SettingsWin {
             for (n, (id, label, _)) in rows.iter().enumerate() {
                 let sel = self.key_sel.as_deref() == Some(*id);
                 let (r, row) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), egui::Sense::click());
-                row.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, sel, t(label)));
+                row.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, sel, label.t()));
                 let bg = if sel { Some(pl.accent.gamma_multiply(0.45)) } else if row.hovered() { Some(pl.hover) } else { (n % 2 == 1).then(|| ui.visuals().faint_bg_color) };
                 if let Some(bg) = bg {
                     ui.painter().rect_filled(r, 4.0, bg);
                 }
                 let key = egui::Rect::from_min_max(egui::pos2(r.right() - 190.0, r.top() + 3.0), egui::pos2(r.right() - 8.0, r.bottom() - 3.0));
-                let name = egui::WidgetText::from(t(label)).into_galley(ui, Some(egui::TextWrapMode::Truncate), key.left() - r.left() - 16.0, egui::TextStyle::Body);
+                let name = egui::WidgetText::from(label.t()).into_galley(ui, Some(egui::TextWrapMode::Truncate), key.left() - r.left() - 16.0, egui::TextStyle::Body);
                 ui.painter().galley(egui::pos2(r.left() + 8.0, r.center().y - name.size().y / 2.0), name, pl.text);
                 let cur = binding(&self.s.keys, id);
                 // a conflict: another command has the same combination
@@ -60,18 +60,18 @@ impl SettingsWin {
         let sel = rows.iter().find(|c| self.key_sel.as_deref() == Some(c.0)).copied();
         let own = sel.is_some_and(|c| self.s.keys.contains_key(c.0));
         ui.horizontal(|ui| {
-            let button = |ui: &mut egui::Ui, on: bool, text: &str| {
+            let button = |ui: &mut egui::Ui, on: bool, text: crate::i18n::TextKey| {
                 let b = crate::menuicons::gbutton(ui, text);
                 ui.add_enabled(on, b).on_disabled_hover_text(if sel.is_none() { t("Клацніть команду у списку") } else { t("Так уже є") })
             };
-            if button(ui, sel.is_some(), "✏ Змінити").clicked() {
+            if button(ui, sel.is_some(), k!("✏ Змінити")).clicked() {
                 self.capture = sel.map(|c| c.0.to_string());
             }
-            if button(ui, sel.is_some_and(|c| !binding(&self.s.keys, c.0).is_empty()), "✕ Без клавіші").clicked() {
+            if button(ui, sel.is_some_and(|c| !binding(&self.s.keys, c.0).is_empty()), k!("✕ Без клавіші")).clicked() {
                 self.s.keys.insert(sel.unwrap().0.to_string(), String::new());
                 self.capture = None;
             }
-            let r = button(ui, own, "↺ За замовчуванням");
+            let r = button(ui, own, k!("↺ За замовчуванням"));
             let r = match sel {
                 Some(c) => r.on_hover_text(crate::tr!("Типово: {}", if c.2.is_empty() { "—".into() } else { display(c.2) })),
                 None => r,
@@ -127,7 +127,7 @@ impl SettingsWin {
         head(ui, crate::i18n::t("Резервна копія"));
         note(ui, crate::i18n::t("Копія містить усі налаштування, вкладки, формати тек, мітки, колекції, фільтри й завдання."));
         ui.horizontal(|ui| {
-            if crate::menuicons::gbtn(ui, crate::i18n::t("💾 Зберегти резервну копію")).clicked() {
+            if crate::menuicons::gbtn(ui, k!("💾 Зберегти резервну копію")).clicked() {
                 out = Some(SettingsOut::Export);
             }
             if ui.button(crate::i18n::t("Резервні копії налаштувань…")).on_hover_text(crate::i18n::t("Зберегти частину налаштувань, відновити з копії, портативна «Тека» на флешку, скидання")).clicked() {
@@ -139,9 +139,9 @@ impl SettingsWin {
             let n = &mut self.s.nav;
             check(ui, &mut n.backup_auto, crate::i18n::t("Автоматична копія"));
             note(ui, crate::i18n::t("Автоматичні копії — файли «teka-auto-…»; робляться й перед оновленням, але лише коли налаштування змінилися. Старіші за вказану кількість ідуть у Кошик. Ручні копії не видаляються."));
-            const DAYS: [(u32, &str); 6] =
-                [(1, "щодня"), (3, "раз на 3 дні"), (7, "щотижня"), (14, "раз на 2 тижні"), (30, "щомісяця"), (0, "лише перед оновленням")];
-            let cur = DAYS.iter().find(|d| d.0 == n.backup_days).map_or_else(|| crate::tr!("раз на {} дн.", n.backup_days), |d| crate::i18n::t(d.1).to_string());
+            const DAYS: [(u32, crate::i18n::TextKey); 6] =
+                [(1, k!("щодня")), (3, k!("раз на 3 дні")), (7, k!("щотижня")), (14, k!("раз на 2 тижні")), (30, k!("щомісяця")), (0, k!("лише перед оновленням"))];
+            let cur = DAYS.iter().find(|d| d.0 == n.backup_days).map_or_else(|| crate::tr!("раз на {} дн.", n.backup_days), |d| d.1.t().to_string());
             // what belongs to the check box stands under its text
             let left = (ui.spacing().icon_width + ui.spacing().icon_spacing) as i8;
             egui::Frame::NONE.inner_margin(egui::Margin { left, ..Default::default() }).show(ui, |ui| {
@@ -151,7 +151,7 @@ impl SettingsWin {
                 look::row(ui, crate::i18n::t("Як часто"), |ui| {
                     egui::ComboBox::from_id_salt("backup_days").width(190.0).selected_text(cur).show_ui(ui, |ui| {
                         for (d, s) in DAYS {
-                            ui.selectable_value(&mut n.backup_days, d, crate::i18n::t(s));
+                            ui.selectable_value(&mut n.backup_days, d, s.t());
                         }
                     });
                 });

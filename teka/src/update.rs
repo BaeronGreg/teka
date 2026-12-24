@@ -226,11 +226,11 @@ fn free_old_path(exe: &Path) -> PathBuf {
 
 fn sha256_file(p: &Path) -> Result<String, String> {
     use std::io::Read;
-    let mut f = std::fs::File::open(p).map_err(|e| e.to_string())?;
+    let mut f = std::fs::File::open(p).map_err(|e| crate::model::io_err(&e))?;
     let mut h = crate::win::Hasher::new(3).ok_or(crate::i18n::t("SHA-256 недоступний"))?;
     let mut buf = vec![0u8; 1 << 16];
     loop {
-        let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+        let n = f.read(&mut buf).map_err(|e| crate::model::io_err(&e))?;
         if n == 0 {
             break;
         }
@@ -241,7 +241,7 @@ fn sha256_file(p: &Path) -> Result<String, String> {
 
 /// Whether the downloaded file is the one from the release: the size, SHA-256 (if known), the exe header.
 pub fn verify(p: &Path, r: &Release) -> Result<(), String> {
-    let len = std::fs::metadata(p).map_err(|e| e.to_string())?.len();
+    let len = std::fs::metadata(p).map_err(|e| crate::model::io_err(&e))?.len();
     if r.size > 0 && len != r.size {
         return Err(crate::tr!("завантажено {len} байтів замість {}", len, r.size));
     }

@@ -203,15 +203,15 @@ const PAGE_W: f32 = 880.0;
 
 /// Groups of documents for the choice “in Teka or with the Windows program” (0.44.8): (key, name, extensions).
 /// Extensions of `TEXT_EXT` that are not here are “Text and code”; everything else the viewer can do is “Other”.
-pub const DOC_GROUPS: &[(&str, &str, &[&str])] = &[
-    ("md", "Markdown", &["md", "markdown"]),
-    ("text", "Текст і код", &[]),
-    ("html", "Веб-сторінки", &["html", "htm", "mht", "mhtml"]),
-    ("pdf", "PDF", &["pdf"]),
-    ("word", "Документи Word", &["doc", "docx", "docm", "dot", "dotx", "rtf", "odt"]),
-    ("excel", "Таблиці Excel", &["xls", "xlsx", "xlsm", "xlsb", "csv", "ods"]),
-    ("ppt", "Презентації PowerPoint", &["ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "potx", "odp"]),
-    ("other", "Інші", &[]),
+pub const DOC_GROUPS: &[(&str, crate::i18n::TextKey, &[&str])] = &[
+    ("md", k!("Markdown"), &["md", "markdown"]),
+    ("text", k!("Текст і код"), &[]),
+    ("html", k!("Веб-сторінки"), &["html", "htm", "mht", "mhtml"]),
+    ("pdf", k!("PDF"), &["pdf"]),
+    ("word", k!("Документи Word"), &["doc", "docx", "docm", "dot", "dotx", "rtf", "odt"]),
+    ("excel", k!("Таблиці Excel"), &["xls", "xlsx", "xlsm", "xlsb", "csv", "ods"]),
+    ("ppt", k!("Презентації PowerPoint"), &["ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "potx", "odp"]),
+    ("other", k!("Інші"), &[]),
 ];
 
 /// Key of the document group by the extension.
@@ -404,7 +404,7 @@ impl DocView {
                 Ok(r) => r,
                 Err(TryRecvError::Empty) => {
                     ui.put(egui::Rect::from_center_size(rect.center() - egui::vec2(0.0, 26.0), egui::Vec2::splat(28.0)), egui::Spinner::new());
-                    ui.painter().text(rect.center() + egui::vec2(0.0, 8.0), egui::Align2::CENTER_CENTER, crate::i18n::t(crate::pane::READING), FontId::proportional(15.0), Color32::GRAY);
+                    ui.painter().text(rect.center() + egui::vec2(0.0, 8.0), egui::Align2::CENTER_CENTER, crate::pane::READING.t(), FontId::proportional(15.0), Color32::GRAY);
                     return;
                 }
                 Err(TryRecvError::Disconnected) => Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into()),

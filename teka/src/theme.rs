@@ -86,43 +86,43 @@ impl Default for Theme {
 }
 
 /// Ready accent colours.
-pub const ACCENTS: [(&str, [u8; 3]); 7] = [
-    ("Синій", [58, 150, 221]),
-    ("Бірюзовий", [32, 178, 170]),
-    ("Зелений", [76, 175, 80]),
-    ("Помаранчевий", [240, 140, 40]),
-    ("Червоний", [220, 70, 70]),
-    ("Фіолетовий", [150, 100, 220]),
-    ("Рожевий", [225, 90, 160]),
+pub const ACCENTS: [(crate::i18n::TextKey, [u8; 3]); 7] = [
+    (k!("Синій"), [58, 150, 221]),
+    (k!("Бірюзовий"), [32, 178, 170]),
+    (k!("Зелений"), [76, 175, 80]),
+    (k!("Помаранчевий"), [240, 140, 40]),
+    (k!("Червоний"), [220, 70, 70]),
+    (k!("Фіолетовий"), [150, 100, 220]),
+    (k!("Рожевий"), [225, 90, 160]),
 ];
 
 /// Colours that can be changed in a custom theme: (key in the theme file, name in the settings). The keys are the
 /// names in theme files: only append, do not rename.
-pub const KEYS: [(&str, &str); 24] = [
-    ("list_bg", "Тло списку файлів"),
-    ("faint", "Смуги рядків і групи"),
-    ("side", "Тло дерева тек"),
-    ("panel", "Тло вікна"),
-    ("toolbar", "Панель інструментів"),
-    ("tabs", "Смуга вкладок"),
-    ("head", "Рядок шляху"),
-    ("head_active", "Рядок шляху активної панелі"),
-    ("window", "Тло діалогів і меню"),
-    ("field", "Тло полів введення"),
-    ("button", "Кнопки"),
-    ("control", "Прапорці, перемикачі, повзунки"),
-    ("selection", "Виділення"),
-    ("hover", "Підсвітка під курсором"),
-    ("line", "Лінії й межі"),
-    ("text", "Текст"),
-    ("dim", "Другорядний текст"),
-    ("hidden", "Приховані файли"),
-    ("bar_bg", "Смуга заповнення диска"),
-    ("error", "Помилки"),
-    ("status", "Попередження"),
-    ("title", "Заголовок вікна"),
-    ("path_active", "Поле шляху активної панелі"),
-    ("bar_fill", "Заповнення диска"),
+pub const KEYS: [(&str, crate::i18n::TextKey); 24] = [
+    ("list_bg", k!("Тло списку файлів")),
+    ("faint", k!("Смуги рядків і групи")),
+    ("side", k!("Тло дерева тек")),
+    ("panel", k!("Тло вікна")),
+    ("toolbar", k!("Панель інструментів")),
+    ("tabs", k!("Смуга вкладок")),
+    ("head", k!("Рядок шляху")),
+    ("head_active", k!("Рядок шляху активної панелі")),
+    ("window", k!("Тло діалогів і меню")),
+    ("field", k!("Тло полів введення")),
+    ("button", k!("Кнопки")),
+    ("control", k!("Прапорці, перемикачі, повзунки")),
+    ("selection", k!("Виділення")),
+    ("hover", k!("Підсвітка під курсором")),
+    ("line", k!("Лінії й межі")),
+    ("text", k!("Текст")),
+    ("dim", k!("Другорядний текст")),
+    ("hidden", k!("Приховані файли")),
+    ("bar_bg", k!("Смуга заповнення диска")),
+    ("error", k!("Помилки")),
+    ("status", k!("Попередження")),
+    ("title", k!("Заголовок вікна")),
+    ("path_active", k!("Поле шляху активної панелі")),
+    ("bar_fill", k!("Заповнення диска")),
 ];
 
 #[derive(Clone, Copy)]
@@ -311,13 +311,7 @@ fn base(kind: ThemeKind, a: [u8; 3]) -> Pal {
     }
 }
 
-/// Colour of text and marks on the accent background: white, and on a light accent (yellow, light green in a custom
-/// theme) — black, so that the text stays readable.
-pub fn on_accent() -> Color32 {
-    on_color(pal().accent)
-}
-
-/// Fill and text of a main button. Black on a middle blue passes the contrast rule but looks like a negative, so the
+/// Fill and text of a main button and of every mark on the accent (check marks, badges, the number of files that are dragged). Black on a middle blue passes the contrast rule but looks like a negative, so the
 /// accent is darkened until white is readable on it (4.5); only a really light accent (orange, yellow) keeps black.
 pub fn main_colors() -> (Color32, Color32) {
     main_of(pal().accent)
@@ -526,6 +520,16 @@ fn luma(c: Color32) -> f32 {
 fn contrast(a: Color32, b: Color32) -> f32 {
     let (x, y) = (luma(a), luma(b));
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// A colour chosen for a label, as the colour of a text: moved towards the colour of the text until it can be read on the
+/// list (contrast 3). Yellow names of files could hardly be seen in the light theme (1.4) until 0.55.1.
+pub fn readable(c: Color32) -> Color32 {
+    readable_on(c, pal().list_bg, pal().text)
+}
+
+fn readable_on(c: Color32, paper: Color32, ink: Color32) -> Color32 {
+    (0..=20).map(|k| lerp(c, ink, k as f32 / 20.0)).find(|x| contrast(*x, paper) >= 3.0).unwrap_or(ink)
 }
 
 fn lerp(a: Color32, b: Color32, k: f32) -> Color32 {
@@ -828,10 +832,23 @@ mod tests {
     }
 
     #[test]
+    fn labels_are_readable() {
+        for kind in [ThemeKind::Dark, ThemeKind::Light, ThemeKind::Oled] {
+            let p = base(kind, [58, 150, 221]);
+            for (name, c) in crate::tools::LABELS {
+                assert!(contrast(readable_on(c, p.list_bg, p.text), p.list_bg) >= 3.0, "{}", name.id());
+            }
+        }
+        // a colour that can be read stays as it is
+        let red = Color32::from_rgb(200, 40, 40);
+        assert_eq!(readable_on(red, Color32::WHITE, Color32::BLACK), red);
+    }
+
+    #[test]
     fn main_buttons_are_readable() {
         for (name, [r, g, b]) in ACCENTS {
             let (fill, text) = main_of(Color32::from_rgb(r, g, b));
-            assert!(contrast(fill, text) >= 4.5, "{name}: {}", contrast(fill, text));
+            assert!(contrast(fill, text) >= 4.5, "{}: {}", name.id(), contrast(fill, text));
         }
         assert_eq!(main_of(Color32::from_rgb(58, 150, 221)).1, Color32::WHITE);
         assert_eq!(main_of(Color32::from_rgb(250, 220, 60)).1, Color32::BLACK);

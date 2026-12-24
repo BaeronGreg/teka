@@ -614,10 +614,10 @@ fn wildcard_contains(name: &str, pat: &str) -> bool {
 
 /// Format of a tab with search results: with the “Folder” column. The text in the pane while the Recycle Bin or
 /// Network is being read.
-pub const READING: &str = "Читання…";
+pub const READING: crate::i18n::TextKey = k!("Читання…");
 
 /// The text while a folder is being read in the background.
-pub fn loading(dir: &Path) -> &'static str {
+pub fn loading(dir: &Path) -> crate::i18n::TextKey {
     if crate::win::is_net_path(dir) { crate::ftp::LOADING } else { READING }
 }
 

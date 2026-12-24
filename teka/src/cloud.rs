@@ -413,7 +413,7 @@ pub fn http_download(url: &str, headers: &str, to: &Path, cancel: &std::sync::at
         total += n as u64;
         progress(total);
     }
-    f.flush().map_err(|e| e.to_string())?;
+    f.flush().map_err(|e| crate::model::io_err(&e))?;
     Ok(r.status)
 }
 
@@ -559,7 +559,7 @@ fn token_request(k: Kind, base: &str, body: &str, old_refresh: Option<&str>) -> 
         if old_refresh.is_some() && matches!(r.status, 400 | 401) {
             // the refresh token was revoked or has expired — a new sign-in is needed
             logout(base);
-            return Err(NEED_PASSWORD.into());
+            return Err(NEED_PASSWORD.t().into());
         }
         return Err(fail(k, crate::i18n::t("вхід"), &r));
     }
@@ -583,7 +583,7 @@ fn access(site: &Site) -> Result<String, String> {
             return Ok(t.access.clone());
         }
     }
-    let refresh = cur.map(|t| t.refresh).filter(|r| !r.is_empty()).or_else(|| store_read().remove(&site.base)).ok_or_else(|| NEED_PASSWORD.to_string())?;
+    let refresh = cur.map(|t| t.refresh).filter(|r| !r.is_empty()).or_else(|| store_read().remove(&site.base)).ok_or_else(|| NEED_PASSWORD.t().to_string())?;
     let (id, secret) = client(k)?;
     let mut pairs = vec![("grant_type", "refresh_token"), ("refresh_token", refresh.as_str()), ("client_id", id.as_str())];
     if !secret.is_empty() {
@@ -608,7 +608,7 @@ fn api(site: &Site, method: &str, url: &str, headers: &str, body: Body) -> Resul
                 if let Some(m) = TOKENS.lock().unwrap().as_mut() {
                     m.remove(&site.base);
                 }
-                return Err(NEED_PASSWORD.into());
+                return Err(NEED_PASSWORD.t().into());
             }
             429 | 500 | 502 | 503 | 504 if attempt < 4 => {
                 let wait = r.header("Retry-After").and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(1 << attempt).min(20);
@@ -1521,7 +1521,7 @@ mod tests {
         for scheme in ["onedrive", "dropbox", "gdrive"] {
             let base = format!("{scheme}://тест");
             let (site, _, _) = crate::ftp::parse(&base).unwrap();
-            assert_eq!(list(&site, "/").err().as_deref(), Some(NEED_PASSWORD), "{scheme}");
+            assert_eq!(list(&site, "/").err().as_deref(), Some(NEED_PASSWORD.t()), "{scheme}");
             // the “browser” is a WinINet request that follows the redirect to the receiver
             login_with(&base, |u| {
                 let _ = send("GET", &u, "", Body::None).map(|r| r.bytes());
@@ -1567,7 +1567,7 @@ mod tests {
             // signing out
             logout(&site.base);
             assert!(!logged_in(&site.base));
-            assert_eq!(list(&site, "/").err().as_deref(), Some(NEED_PASSWORD));
+            assert_eq!(list(&site, "/").err().as_deref(), Some(NEED_PASSWORD.t()));
         }
         set_store(None);
         std::fs::remove_dir_all(&tmp).unwrap();

@@ -14,19 +14,19 @@ pub mod reorder;
 use look::{check, head, note, radio, say, sub};
 
 /// Built-in toolbar buttons: (id, label).
-pub const TOOLBAR: &[(&str, &str)] = &[
-    ("copy", "Копіювати ▾"),
-    ("move", "Перемістити ▾"),
-    ("rename", "Перейменувати"),
-    ("newdir", "Нова тека"),
-    ("delete", "Видалити ▾"),
-    ("admin", "Адмін"),
-    ("zip", "Архів ▾"),
-    ("props", "Властивості"),
-    ("slideshow", "Слайд-шоу"),
-    ("search", "Пошук"),
-    ("ftp", "FTP"),
-    ("terminal", "Термінал"),
+pub const TOOLBAR: &[(&str, crate::i18n::TextKey)] = &[
+    ("copy", k!("Копіювати ▾")),
+    ("move", k!("Перемістити ▾")),
+    ("rename", k!("Перейменувати")),
+    ("newdir", k!("Нова тека")),
+    ("delete", k!("Видалити ▾")),
+    ("admin", k!("Адмін")),
+    ("zip", k!("Архів ▾")),
+    ("props", k!("Властивості")),
+    ("slideshow", k!("Слайд-шоу")),
+    ("search", k!("Пошук")),
+    ("ftp", k!("FTP")),
+    ("terminal", k!("Термінал")),
 ];
 
 /// Toolbar buttons in the given order: the saved order (only valid ids), then new built-in ones and custom buttons.
@@ -234,7 +234,7 @@ pub struct SettingsWin {
     index: Vec<(u8, Vec<String>)>,
     index_lang: &'static str,
     /// Groups expanded on the left — as many as wanted (the current one can be collapsed too).
-    open_groups: std::collections::BTreeSet<&'static str>,
+    open_groups: std::collections::BTreeSet<crate::i18n::TextKey>,
     last_page: u8,
     /// Installed archivers (name, program).
     archivers: Vec<(&'static str, std::path::PathBuf)>,
@@ -249,47 +249,47 @@ pub struct SettingsWin {
 }
 
 /// Settings pages grouped by topic: (group, name, search words, page number).
-const CATS: &[(&str, &str, &str, u8)] = &[
-    ("Інтерфейс", "Теми й акцент", "тема темна світла акцент колір кольори", 0),
-    ("Інтерфейс", "Мова й масштаб", "мова language масштаб розмір шрифт збільшити зменшити", 6),
-    ("Інтерфейс", "Шрифт списку", "шрифт розмір моноширинний список текст", 13),
-    ("Інтерфейс", "Анімації й розташування", "анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні закрити хрестик плюс нова мерехтіння миготіння gdi opengl nvidia g-sync вивід вікна", 12),
-    ("Список файлів", "Відображення", "power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути цей пк диски відсотки глобальні фільтри приховати контекстне меню правий клік", 7),
-    ("Список файлів", "Розміри тек", "розмір розміри тек обчислювати автоматично мережа флешка", 15),
-    ("Список файлів", "Формати тек", "формат сортування стовпці ширини закріпити зберегти теку тека запам'ятати вигляд", 27),
-    ("Список файлів", "Типи файлів", "типи файлів розширення програма відкривати подвійний клік підказка file types", 19),
-    ("Список файлів", "Контекстне меню", "контекстне меню правий клік пункти сховати порядок переставити", 24),
-    ("Список файлів", "Мітки", "мітка мітки колір назва назви кружечок фільтр свої власні визначення", 8),
-    ("Запуск і навігація", "Додому, запуск, вкладки", "додому домашня кнопка запуск старт нова вкладка", 4),
-    ("Запуск і навігація", "Дерево тек", "дерево розгортати шлях згортати цей пк значок клік гілка розділи порядок сховати бібліотеки", 9),
-    ("Запуск і навігація", "Індекс файлів для пошуку", "індекс індексація індексувати пошук миттєвий швидкий everything диски назви файлів", 26),
-    ("Операції з файлами", "Копіювання", "копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут швидкість потоки кеш вікно прогрес хід", 16),
-    ("Операції з файлами", "Видалення й архіви", "кошик видалення підтвердження архіви zip 7z копіювання переміщення питати", 10),
-    ("Переглядач", "Фото й документи", "переглядач фото зображення документи pdf markdown office word excel формати розширення програма відкривати фон шахівка поверх накладка f10", 11),
-    ("Переглядач", "Більше мініатюр", "зовнішні декодери декодер плагін відео кадр gimp illustrator coreldraw формат мініатюри imagemagick ffmpeg inkscape heic відео", 23),
-    ("Панелі інструментів", "Кнопки панелі", "кнопки панель інструментів порядок розмір", 1),
-    ("Панелі інструментів", "Власні панелі й меню", "панелі інструментів плаваюча ліворуч знизу меню команди кнопки власні", 21),
-    ("Панелі інструментів", "Клавіші", "гарячі клавіші поєднання перепризначити", 3),
-    ("Система", "Windows і фоновий режим", "ctrl+alt+e глобальна клавіша провідник заміна адміністратор фон трей автозапуск windows робочий стіл", 5),
-    ("Система", "Скидання й резервна копія", "скинути заводські типові резервна копія експорт імпорт відновити флешка портативна backup", 17),
-    ("Додатково", "Власні кнопки й сценарії", "власні кнопки програма аргументи сценарій скрипт меню", 2),
-    ("Додатково", "Події (сценарії Rhai)", "події сценарій rhai запуск вхід у теку автоматично виділення операція вкладка нові файли", 22),
-    ("Додатково", "Власні стовпці", "власні стовпці вираз формула evaluator regex обчислення стовпець", 20),
-    ("Додатково", "Псевдоніми тек", "псевдонім псевдоніми alias коротка назва тека шлях", 18),
-    ("Додатково", "Хмарні сховища", "хмара хмарні google drive onedrive dropbox oauth ідентифікатор клієнта вхід", 25),
-    ("Додатково", "Інші програми й помічники", "mcp api json командний рядок команди скрипт автоматизація помічник ші claude autohotkey керування ззовні", 28),
+const CATS: &[(crate::i18n::TextKey, crate::i18n::TextKey, crate::i18n::TextKey, u8)] = &[
+    (k!("Інтерфейс"), k!("Теми й акцент"), k!("тема темна світла акцент колір кольори"), 0),
+    (k!("Інтерфейс"), k!("Мова й масштаб"), k!("мова language масштаб розмір шрифт збільшити зменшити"), 6),
+    (k!("Інтерфейс"), k!("Шрифт списку"), k!("шрифт розмір моноширинний список текст"), 13),
+    (k!("Інтерфейс"), k!("Анімації й розташування"), k!("анімація тривалість одна над одною вертикально вкладки зверху знизу смуга стос стоси два рівні закрити хрестик плюс нова мерехтіння миготіння gdi opengl nvidia g-sync вивід вікна"), 12),
+    (k!("Список файлів"), k!("Відображення"), k!("power виділення кнопки дисків прапорці підказки повільний клік перейменування значок клік відкрити розгорнути цей пк диски відсотки глобальні фільтри приховати контекстне меню правий клік"), 7),
+    (k!("Список файлів"), k!("Розміри тек"), k!("розмір розміри тек обчислювати автоматично мережа флешка"), 15),
+    (k!("Список файлів"), k!("Формати тек"), k!("формат сортування стовпці ширини закріпити зберегти теку тека запам'ятати вигляд"), 27),
+    (k!("Список файлів"), k!("Типи файлів"), k!("типи файлів розширення програма відкривати подвійний клік підказка file types"), 19),
+    (k!("Список файлів"), k!("Контекстне меню"), k!("контекстне меню правий клік пункти сховати порядок переставити"), 24),
+    (k!("Список файлів"), k!("Мітки"), k!("мітка мітки колір назва назви кружечок фільтр свої власні визначення"), 8),
+    (k!("Запуск і навігація"), k!("Додому, запуск, вкладки"), k!("додому домашня кнопка запуск старт нова вкладка"), 4),
+    (k!("Запуск і навігація"), k!("Дерево тек"), k!("дерево розгортати шлях згортати цей пк значок клік гілка розділи порядок сховати бібліотеки"), 9),
+    (k!("Запуск і навігація"), k!("Індекс файлів для пошуку"), k!("індекс індексація індексувати пошук миттєвий швидкий everything диски назви файлів"), 26),
+    (k!("Операції з файлами"), k!("Копіювання"), k!("копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут швидкість потоки кеш вікно прогрес хід"), 16),
+    (k!("Операції з файлами"), k!("Видалення й архіви"), k!("кошик видалення підтвердження архіви zip 7z копіювання переміщення питати"), 10),
+    (k!("Переглядач"), k!("Фото й документи"), k!("переглядач фото зображення документи pdf markdown office word excel формати розширення програма відкривати фон шахівка поверх накладка f10"), 11),
+    (k!("Переглядач"), k!("Більше мініатюр"), k!("зовнішні декодери декодер плагін відео кадр gimp illustrator coreldraw формат мініатюри imagemagick ffmpeg inkscape heic відео"), 23),
+    (k!("Панелі інструментів"), k!("Кнопки панелі"), k!("кнопки панель інструментів порядок розмір"), 1),
+    (k!("Панелі інструментів"), k!("Власні панелі й меню"), k!("панелі інструментів плаваюча ліворуч знизу меню команди кнопки власні"), 21),
+    (k!("Панелі інструментів"), k!("Клавіші"), k!("гарячі клавіші поєднання перепризначити"), 3),
+    (k!("Система"), k!("Windows і фоновий режим"), k!("ctrl+alt+e глобальна клавіша провідник заміна адміністратор фон трей автозапуск windows робочий стіл"), 5),
+    (k!("Система"), k!("Скидання й резервна копія"), k!("скинути заводські типові резервна копія експорт імпорт відновити флешка портативна backup"), 17),
+    (k!("Додатково"), k!("Власні кнопки й сценарії"), k!("власні кнопки програма аргументи сценарій скрипт меню"), 2),
+    (k!("Додатково"), k!("Події (сценарії Rhai)"), k!("події сценарій rhai запуск вхід у теку автоматично виділення операція вкладка нові файли"), 22),
+    (k!("Додатково"), k!("Власні стовпці"), k!("власні стовпці вираз формула evaluator regex обчислення стовпець"), 20),
+    (k!("Додатково"), k!("Псевдоніми тек"), k!("псевдонім псевдоніми alias коротка назва тека шлях"), 18),
+    (k!("Додатково"), k!("Хмарні сховища"), k!("хмара хмарні google drive onedrive dropbox oauth ідентифікатор клієнта вхід"), 25),
+    (k!("Додатково"), k!("Інші програми й помічники"), k!("mcp api json командний рядок команди скрипт автоматизація помічник ші claude autohotkey керування ззовні"), 28),
 ];
 
 /// Page groups and their icons (the order is as in `CATS`).
-const GROUPS: &[(&str, &str)] = &[
-    ("Інтерфейс", "palette"),
-    ("Список файлів", "list"),
-    ("Запуск і навігація", "house"),
-    ("Операції з файлами", "copy"),
-    ("Переглядач", "image"),
-    ("Панелі інструментів", "panels-top-left"),
-    ("Система", "monitor"),
-    ("Додатково", "square-terminal"),
+const GROUPS: &[(crate::i18n::TextKey, &str)] = &[
+    (k!("Інтерфейс"), "palette"),
+    (k!("Список файлів"), "list"),
+    (k!("Запуск і навігація"), "house"),
+    (k!("Операції з файлами"), "copy"),
+    (k!("Переглядач"), "image"),
+    (k!("Панелі інструментів"), "panels-top-left"),
+    (k!("Система"), "monitor"),
+    (k!("Додатково"), "square-terminal"),
 ];
 
 impl SettingsWin {
@@ -504,7 +504,7 @@ impl SettingsWin {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     crate::app::dialog_style(ui);
-                    if ![2, 5, 17].contains(&self.page) && ui.add(crate::menuicons::gbutton(ui, crate::i18n::t("↺ Типові для сторінки")).min_size(egui::vec2(0.0, 28.0))).on_hover_text(crate::i18n::t("Повернути заводські значення лише цієї сторінки (діє після «Застосувати»)")).clicked() {
+                    if ![2, 5, 17].contains(&self.page) && ui.add(crate::menuicons::gbutton(ui, k!("↺ Типові для сторінки")).min_size(egui::vec2(0.0, 28.0))).on_hover_text(crate::i18n::t("Повернути заводські значення лише цієї сторінки (діє після «Застосувати»)")).clicked() {
                         self.reset_page();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -534,7 +534,7 @@ impl SettingsWin {
                     let clear = !self.search.is_empty();
                     let w = ui.available_width() - if clear { 34.0 } else { 8.0 };
                     ui.add(TextEdit::singleline(&mut self.search).hint_text(crate::i18n::t("Пошук у налаштуваннях")).desired_width(w));
-                    if clear && ui.add(crate::menuicons::gbutton(ui, "✕").small()).clicked() {
+                    if clear && ui.add(crate::menuicons::gbutton(ui, k!("✕")).small()).clicked() {
                         self.search.clear();
                     }
                 });
@@ -550,10 +550,10 @@ impl SettingsWin {
             });
             egui::CentralPanel::default().frame(egui::Frame::default().inner_margin(egui::Margin { left: 12, ..Default::default() })).show(ui, |ui| {
                 let cat = CATS.iter().find(|c| c.3 == self.page).unwrap_or(&CATS[0]);
-                ui.label(RichText::new(crate::i18n::t(cat.0)).size(12.5).color(pl.accent));
+                ui.label(RichText::new(cat.0.t()).size(12.5).color(pl.accent));
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(crate::i18n::t(cat.1)).size(21.0).color(pl.text));
-                    let about = look::about(crate::i18n::t(cat.1));
+                    ui.label(RichText::new(cat.1.t()).size(21.0).color(pl.text));
+                    let about = look::about(cat.1.t());
                     if !about.is_empty() {
                         crate::app::help_mark(ui, &about);
                     }
@@ -570,7 +570,7 @@ impl SettingsWin {
                     egui::Frame::default().inner_margin(egui::Margin { left: m, right: m + 10, top: 0, bottom: 0 }).show(ui, |ui| {
                         ui.set_max_width(ui.available_width().min(look::MAX_WIDTH));
                         ui.set_min_width(ui.available_width());
-                        look::begin(ui, crate::i18n::t(cat.1), &self.search.trim().to_lowercase());
+                        look::begin(ui, cat.1.t(), &self.search.trim().to_lowercase());
                         self.page_ui(ui, &mut out);
                         look::end(ui);
                     });
@@ -596,16 +596,16 @@ impl SettingsWin {
         for (group, icon) in GROUPS {
             let open = self.open_groups.contains(group);
             let here = !open && CATS.iter().any(|c| c.0 == *group && c.3 == self.page);
-            if look::nav_row(ui, Some(*icon), crate::i18n::t(group), here, true, 0.0, Some(open)).clicked() {
+            if look::nav_row(ui, Some(*icon), group.t(), here, true, 0.0, Some(open)).clicked() {
                 if open {
                     self.open_groups.remove(group);
                 } else {
-                    self.open_groups.insert(group);
+                    self.open_groups.insert(*group);
                 }
             }
             if open {
                 for c in CATS.iter().filter(|c| c.0 == *group) {
-                    if look::nav_row(ui, None, crate::i18n::t(c.1), self.page == c.3, false, 25.0, None).clicked() {
+                    if look::nav_row(ui, None, c.1.t(), self.page == c.3, false, 25.0, None).clicked() {
                         self.page = c.3;
                     }
                 }
@@ -620,9 +620,9 @@ impl SettingsWin {
         let q = self.search.trim().to_lowercase();
         let mut any = false;
         for c in CATS {
-            let name = crate::i18n::t(c.1);
+            let name = c.1.t();
             let opts: Vec<String> = self.index.iter().filter(|x| x.0 == c.3).flat_map(|x| &x.1).filter(|t| t.to_lowercase().contains(&q) && *t != name).take(4).cloned().collect();
-            if opts.is_empty() && ![name, crate::i18n::t(c.0), crate::i18n::t(c.2)].iter().any(|t| t.to_lowercase().contains(&q)) {
+            if opts.is_empty() && ![name, c.0.t(), c.2.t()].iter().any(|t| t.to_lowercase().contains(&q)) {
                 continue;
             }
             any = true;
@@ -690,7 +690,7 @@ impl SettingsWin {
                         now = Some(i);
                     }
                 }
-                let b = crate::menuicons::gbutton(ui, "🗑 Прибрати");
+                let b = crate::menuicons::gbutton(ui, k!("🗑 Прибрати"));
                 if ui.add_enabled(now.is_some(), b).on_hover_text(crate::i18n::t("Прибрати зі збережених")).on_disabled_hover_text(crate::i18n::t("Клацніть збережену тему")).clicked() {
                     del = now;
                 }
@@ -721,9 +721,9 @@ impl SettingsWin {
         });
         ui.horizontal(|ui| {
             ui.label(crate::i18n::t("Почати з теми:"));
-            for (k, n) in [(ThemeKind::Dark, "Темна"), (ThemeKind::Light, "Світла"), (ThemeKind::Oled, "Чорна (OLED)")] {
+            for (k, n) in [(ThemeKind::Dark, k!("Темна")), (ThemeKind::Light, k!("Світла")), (ThemeKind::Oled, k!("Чорна (OLED)"))] {
                 let on = custom_base(self.s.theme.custom.base) == k && self.s.theme.custom.colors.is_empty();
-                if ui.selectable_label(on, crate::i18n::t(n)).on_hover_text(crate::i18n::t("Скинути всі кольори до цієї теми")).clicked() {
+                if ui.selectable_label(on, n.t()).on_hover_text(crate::i18n::t("Скинути всі кольори до цієї теми")).clicked() {
                     self.s.theme.custom.base = k;
                     self.s.theme.custom.colors.clear();
                 }
@@ -737,8 +737,8 @@ impl SettingsWin {
             if ui.color_edit_button_srgb(&mut c).changed() {
                 ui.data_mut(|d| d.insert_temp(id, c));
             }
-            for (light, n) in [(false, "Темна"), (true, "Світла")] {
-                if ui.button(crate::i18n::t(n)).on_hover_text(crate::i18n::t("Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.")).clicked() {
+            for (light, n) in [(false, k!("Темна")), (true, k!("Світла"))] {
+                if ui.button(n.t()).on_hover_text(crate::i18n::t("Колір стане акцентом, а тло, панелі й текст — відтінками того ж тону. Решту кольорів можна змінити потім.")).clicked() {
                     let (base, acc, colors) = crate::theme::from_one_color(c, light);
                     self.s.theme.custom.base = base;
                     self.s.theme.accent = acc;
@@ -761,7 +761,7 @@ impl SettingsWin {
                     if r.secondary_clicked() {
                         self.s.theme.custom.colors.remove(*k);
                     }
-                    let t = if changed { format!("● {}", crate::i18n::t(n)) } else { crate::i18n::t(n).to_string() };
+                    let t = if changed { format!("● {}", n.t()) } else { n.t().to_string() };
                     ui.label(t);
                 });
                 if i % 2 == 1 {
@@ -778,10 +778,10 @@ impl SettingsWin {
             radio(ui, &mut b.mode, 2, crate::i18n::t("Різні для лівої й правої"));
         });
         if b.mode > 0 {
-            let rows: &[(&str, bool)] = if b.mode == 1 { &[("Фото:", false)] } else { &[("Ліва панель:", false), ("Права панель:", true)] };
+            let rows: &[(crate::i18n::TextKey, bool)] = if b.mode == 1 { &[(k!("Фото:"), false)] } else { &[(k!("Ліва панель:"), false), (k!("Права панель:"), true)] };
             for (label, right) in rows {
                 ui.horizontal(|ui| {
-                    ui.label(crate::i18n::t(label));
+                    ui.label(label.t());
                     let v = if *right { &mut b.right } else { &mut b.left };
                     ui.add(egui::TextEdit::singleline(v).desired_width(340.0).hint_text(crate::i18n::t("шлях до фото")));
                     if ui.button(crate::i18n::t("Вибрати…")).clicked() {
@@ -846,9 +846,9 @@ impl SettingsWin {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 14.0;
                     let fill = |k: ThemeKind, t: &crate::theme::Theme| crate::theme::palette_of(&crate::theme::Theme { kind: k, ..t.clone() }).list_bg;
-                    for (k, n) in [(ThemeKind::Dark, "Темна"), (ThemeKind::Light, "Світла"), (ThemeKind::System, "Як у Windows"), (ThemeKind::Oled, "Чорна (OLED)"), (ThemeKind::Custom, "Власна")] {
+                    for (k, n) in [(ThemeKind::Dark, k!("Темна")), (ThemeKind::Light, k!("Світла")), (ThemeKind::System, k!("Як у Windows")), (ThemeKind::Oled, k!("Чорна (OLED)")), (ThemeKind::Custom, k!("Власна"))] {
                         let f = fill(k, &self.s.theme);
-                        look::theme_radio(ui, &mut self.s.theme.kind, k, crate::i18n::t(n), f);
+                        look::theme_radio(ui, &mut self.s.theme.kind, k, n.t(), f);
                     }
                 });
                 if self.s.theme.kind == ThemeKind::Custom {
@@ -858,7 +858,7 @@ impl SettingsWin {
                 ui.horizontal_wrapped(|ui| {
                     for (n, c) in ACCENTS {
                         let col = Color32::from_rgb(c[0], c[1], c[2]);
-                        if look::swatch(ui, col, crate::i18n::t(n), self.s.theme.accent == c).clicked() {
+                        if look::swatch(ui, col, n.t(), self.s.theme.accent == c).clicked() {
                             self.s.theme.accent = c;
                         }
                     }
@@ -884,7 +884,7 @@ impl SettingsWin {
                 for (i, id) in items.iter().enumerate() {
                     let label = match id.strip_prefix("c:") {
                         Some(l) => crate::tr!("{l}  (власна)", l),
-                        None => TOOLBAR.iter().find(|t| t.0 == id).map(|t| crate::i18n::t(t.1).to_string()).unwrap_or_default(),
+                        None => TOOLBAR.iter().find(|t| t.0 == id).map(|t| t.1.t().to_string()).unwrap_or_default(),
                     };
                     let row = ui.horizontal(|ui| {
                         reorder::grip(ui, "toolbar", i, id);
@@ -922,31 +922,31 @@ impl SettingsWin {
                 note(ui, crate::i18n::t("{path} — вибрані файли (у лапках) · {name} — назва першого · {dir} — поточна тека"));
                 note(ui, crate::i18n::t("Сценарій: «Програма» з «@» — команди по рядку: @go шлях · @newtab · @pane other · @select *.jpg · @copyto {other} · @moveto · @filter · @run програма · @status · @refresh та інші команди з «Клавіш»"));
                 egui::CollapsingHeader::new(RichText::new(crate::i18n::t("Сценарії Rhai (повноцінна мова) — довідка")).small()).id_salt("rhai-help").show(ui, |ui| {
-                    ui.label(RichText::new(crate::i18n::t(crate::rhaiscript::HELP)).small().color(crate::theme::pal().dim));
+                    ui.label(RichText::new(crate::rhaiscript::HELP.t()).small().color(crate::theme::pal().dim));
                 });
                 ui.add_space(4.0);
                 let mut picks = look::Picks::load(ui, "custom", self.s.custom.len());
-                let names = look::names_width(ui, &["Назва:", "Програма:", "Сценарій:", "Аргументи:", "Клавіша:", "Показувати:"]);
+                let names = look::names_width(ui, &[k!("Назва:"), k!("Програма:"), k!("Сценарій:"), k!("Аргументи:"), k!("Клавіша:"), k!("Показувати:")]);
                 picks.all_line(ui);
                 for (i, c) in self.s.custom.iter_mut().enumerate() {
                     look::card(ui, &mut picks, i, |ui| {
-                        look::field(ui, names, "Назва:", |ui, w| {
+                        look::field(ui, names, k!("Назва:"), |ui, w| {
                             ui.add_sized([w, 28.0], TextEdit::singleline(&mut c.label));
                         });
                         if crate::script::is_script(&c.program) || crate::rhaiscript::is_rhai(&c.program) {
-                            look::field(ui, names, "Сценарій:", |ui, w| {
+                            look::field(ui, names, k!("Сценарій:"), |ui, w| {
                                 let rows = c.program.lines().count().clamp(2, 10);
                                 ui.add(TextEdit::multiline(&mut c.program).desired_width(w).desired_rows(rows).code_editor());
                             });
                         } else {
-                            look::field(ui, names, "Програма:", |ui, w| {
+                            look::field(ui, names, k!("Програма:"), |ui, w| {
                                 look::path_field(ui, &mut c.program, w, "notepad.exe", false);
                             });
-                            look::field(ui, names, "Аргументи:", |ui, w| {
+                            look::field(ui, names, k!("Аргументи:"), |ui, w| {
                                 ui.add_sized([w, 28.0], TextEdit::singleline(&mut c.args).hint_text("{path}"));
                             });
                         }
-                        look::field(ui, names, "Клавіша:", |ui, _| {
+                        look::field(ui, names, k!("Клавіша:"), |ui, _| {
                             let id = format!("custom:{i}");
                             let txt = if self.capture.as_deref() == Some(id.as_str()) {
                                 crate::i18n::t("натисніть…").to_string()
@@ -962,7 +962,7 @@ impl SettingsWin {
                                 c.key.clear();
                             }
                         });
-                        look::field(ui, names, "Показувати:", |ui, _| {
+                        look::field(ui, names, k!("Показувати:"), |ui, _| {
                             let mut bar = !c.hide_bar;
                             if check(ui, &mut bar, crate::i18n::t("на панелі")).on_hover_text(crate::i18n::t("Показувати на панелі інструментів")).changed() {
                                 c.hide_bar = !bar;
@@ -1106,8 +1106,8 @@ impl SettingsWin {
             r.max.x -= bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin;
         }
         let (a, b, c) = columns(r);
-        for (x, name) in [(a, "Тека"), (b, "З підтеками"), (c, "Сортування")] {
-            let g = egui::WidgetText::from(RichText::new(t(name)).strong()).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
+        for (x, name) in [(a, k!("Тека")), (b, k!("З підтеками")), (c, k!("Сортування"))] {
+            let g = egui::WidgetText::from(RichText::new(name.t()).strong()).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
             ui.painter().galley(egui::pos2(x, r.center().y - g.size().y / 2.0), g, pal.text);
         }
         let all: Vec<String> = self.s.saved_formats.iter().map(|f| f.path.clone()).collect();
@@ -1189,7 +1189,7 @@ impl SettingsWin {
         };
         let mut del = del_key && !self.fmt_sel.is_empty();
         ui.horizontal(|ui| {
-            let b = crate::menuicons::gbutton(ui, "🗑 Прибрати вибрані");
+            let b = crate::menuicons::gbutton(ui, k!("🗑 Прибрати вибрані"));
             let r = ui.add_enabled(!self.fmt_sel.is_empty(), b).on_disabled_hover_text(t("Позначте теки у списку"));
             del |= r.on_hover_text(t("Забути формати вибраних тек (Delete). Самі теки й файли лишаються.")).clicked();
         });
@@ -1215,7 +1215,7 @@ impl SettingsWin {
                     if ui.add(egui::Slider::new(&mut pct, 70..=200).step_by(5.0).suffix(" %")).changed() {
                         n.ui_scale = pct as f32 / 100.0;
                     }
-                    let b = crate::menuicons::gbutton(ui, "↺");
+                    let b = crate::menuicons::gbutton(ui, k!("↺"));
                     if ui.add(b).on_hover_text(crate::i18n::t("Повернути 100 %")).clicked() {
                         n.ui_scale = 1.0;
                     }
@@ -1278,11 +1278,11 @@ impl SettingsWin {
                 let mut defs = if n.label_defs.len() == defaults.len() { n.label_defs.clone() } else { defaults.clone() };
                 look::grid(ui, egui::Grid::new("label-defs").num_columns(4).spacing([10.0, 6.0]), |ui| {
                     for (i, (name, rgb)) in defs.iter_mut().enumerate() {
-                        let shown = if name.trim().is_empty() { crate::i18n::t(crate::tools::LABELS[i].0).to_string() } else { name.clone() };
-                        ui.label(RichText::new(format!("●  {shown}")).color(Color32::from_rgb(rgb[0], rgb[1], rgb[2])));
-                        ui.add_sized([200.0, 28.0], TextEdit::singleline(name).hint_text(crate::i18n::t(crate::tools::LABELS[i].0)));
+                        let shown = if name.trim().is_empty() { crate::tools::LABELS[i].0.t().to_string() } else { name.clone() };
+                        ui.label(RichText::new(format!("●  {shown}")).color(crate::theme::readable(Color32::from_rgb(rgb[0], rgb[1], rgb[2]))));
+                        ui.add_sized([200.0, 28.0], TextEdit::singleline(name).hint_text(crate::tools::LABELS[i].0.t()));
                         ui.color_edit_button_srgb(rgb);
-                        if ui.add(crate::menuicons::gbutton(ui, "↺")).on_hover_text(crate::i18n::t("Типова назва й колір")).clicked() {
+                        if ui.add(crate::menuicons::gbutton(ui, k!("↺"))).on_hover_text(crate::i18n::t("Типова назва й колір")).clicked() {
                             *name = String::new();
                             *rgb = defaults[i].1;
                         }
@@ -1370,8 +1370,8 @@ impl SettingsWin {
                             let was = if has(&n.doc_windows) { 2 } else if !crate::docview::has_choice(key) && !matches!(*key, "text") || has(&n.doc_handler) { 1 } else { 0 };
                             let mut now = was;
                             let names = [crate::i18n::t("«Тека»"), crate::i18n::t("переглядач іншої програми"), crate::i18n::t("окрема програма Windows")];
-                            let r = look::row(ui, crate::i18n::t(name), |ui| {
-                                egui::ComboBox::from_id_salt(("doc-by", *key)).width(250.0).selected_text(names[was]).show_ui(ui, |ui| {
+                            let r = look::row(ui, name.t(), |ui| {
+                                egui::ComboBox::from_id_salt(("doc-by", *key)).width(280.0).selected_text(names[was]).show_ui(ui, |ui| {
                                     for (k, t) in names.iter().enumerate() {
                                         let can = match k {
                                             0 => crate::docview::has_choice(key) || *key == "text",
@@ -1423,11 +1423,11 @@ impl SettingsWin {
                 });
                 head(ui, crate::i18n::t("Вивід вікна"));
                 check(ui, &mut n.gdi_output, crate::i18n::t("Сумісний вивід вікна (якщо вікно мерехтить чи блимає)"));
-                say(ui, crate::i18n::t(if n.gdi_output == crate::present::enabled() {
-                    "Готовий кадр виводиться як у звичайних програмах Windows, в обхід налаштувань драйвера відеокарти (G-SYNC, вертикальна синхронізація, накладки). Діє після перезапуску «Теки»."
+                say(ui, (if n.gdi_output == crate::present::enabled() {
+                    k!("Готовий кадр виводиться як у звичайних програмах Windows, в обхід налаштувань драйвера відеокарти (G-SYNC, вертикальна синхронізація, накладки). Діє після перезапуску «Теки».")
                 } else {
-                    "Щоб зміна подіяла, натисніть «Застосувати» і перезапустіть «Теку»."
-                }));
+                    k!("Щоб зміна подіяла, натисніть «Застосувати» і перезапустіть «Теку».")
+                }).t());
                 head(ui, crate::i18n::t("Розташування панелей"));
                 check(ui, &mut n.vertical, crate::i18n::t("Дві панелі одна над одною (інакше — поруч; Ctrl+F6)"));
                 check(ui, &mut n.tabs_top, crate::i18n::t("Смуга вкладок над списком файлів (інакше — під ним)"));
@@ -1444,7 +1444,7 @@ impl SettingsWin {
                     if ui.add(egui::Slider::new(&mut pct, 70..=160).step_by(5.0).suffix(" %")).changed() {
                         n.list_font = pct as u32;
                     }
-                    let b = crate::menuicons::gbutton(ui, "↺");
+                    let b = crate::menuicons::gbutton(ui, k!("↺"));
                     if ui.add(b).on_hover_text(crate::i18n::t("Повернути 100 %")).clicked() {
                         n.list_font = 100;
                     }
@@ -1613,8 +1613,8 @@ mod tests {
         let en = std::fs::read_to_string(dir.join("GUIDE.en.md")).unwrap();
         let tr = include_str!("../assets/lang/en.txt").replace("\r\n", "\n");
         for k in CATS.iter().flat_map(|c| [c.0, c.1]) {
-            let e = tr.split(&format!("uk: {k}\nen: ")).nth(1).and_then(|s| s.lines().next()).unwrap();
-            assert!(uk.contains(k), "GUIDE.md: немає «{k}»");
+            let e = tr.split(&format!("uk: {}\nen: ", k.id())).nth(1).and_then(|s| s.lines().next()).unwrap();
+            assert!(uk.contains(k.id()), "GUIDE.md: немає «{}»", k.id());
             assert!(en.contains(e), "GUIDE.en.md: немає «{e}»");
         }
     }
@@ -1676,7 +1676,7 @@ fn tree_sections(ui: &mut egui::Ui, saved: &mut Vec<crate::tree::TreeSection>) {
         for (i, s) in l.iter_mut().enumerate() {
             let Some((_, name, open)) = SECTIONS.iter().find(|d| d.0 == s.id) else { continue };
             reorder::grip(ui, "tree", i, &s.id);
-            let r = reorder::row(ui, PREFS, "tree", &s.id, shown_text(crate::i18n::t(name), s.visible), false);
+            let r = reorder::row(ui, PREFS, "tree", &s.id, shown_text(name.t(), s.visible), false);
             reorder::target(ui, PREFS, "tree", i, r.rect.y_range());
             check(ui, &mut s.visible, "");
             if open.is_some() {

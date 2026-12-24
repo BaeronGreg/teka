@@ -36,7 +36,17 @@ fn uninstall_key() -> &'static str {
     }
 }
 const EXE: &str = "Teka.exe";
-const LNK: &str = "Тека.lnk";
+
+/// The name of a shortcut, in the language of the program (“Тека” in every language until 0.55.1).
+fn lnk() -> String {
+    format!("{}.lnk", crate::i18n::app_name())
+}
+
+/// Whether one of the recorded shortcuts (`Shortcuts` in the registry) was on the desktop, whatever its name.
+fn had_desktop() -> bool {
+    let Some(desk) = desktop_lnk().and_then(|l| Some(l.parent()?.to_string_lossy().to_lowercase())) else { return false };
+    reg_get(uninstall_key(), Some("Shortcuts")).unwrap_or_default().to_lowercase().split('|').any(|l| Path::new(l).parent().is_some_and(|p| p.to_string_lossy() == desk.as_str()))
+}
 
 /// Where to install: the program folder, the shortcuts, the registry key with the entry about the program.
 pub struct Target {
@@ -65,16 +75,16 @@ pub fn default_dir() -> Option<PathBuf> {
 
 fn start_menu_lnk() -> Option<PathBuf> {
     if let Some(s) = sandbox() {
-        return Some(s.join("Menu").join(LNK));
+        return Some(s.join("Menu").join(lnk()));
     }
-    Some(PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Start Menu\Programs").join(LNK))
+    Some(PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Start Menu\Programs").join(lnk()))
 }
 
 fn desktop_lnk() -> Option<PathBuf> {
     if let Some(s) = sandbox() {
-        return Some(s.join("Desktop").join(LNK));
+        return Some(s.join("Desktop").join(lnk()));
     }
-    crate::win::known_folder(&crate::win::folders::DESKTOP).map(|d| d.join(LNK))
+    crate::win::known_folder(&crate::win::folders::DESKTOP).map(|d| d.join(lnk()))
 }
 
 /// Folder of the installed Teka (from the entry about the program) if its exe is still in place.
@@ -346,9 +356,10 @@ pub fn run_silent(args: &[String]) -> i32 {
         return 1;
     }
     let Ok(src) = std::env::current_exe() else { return 1 };
-    let had = reg_get(uninstall_key(), Some("Shortcuts")).unwrap_or_default().to_lowercase();
-    let had_desktop = desktop_lnk().is_some_and(|d| had.contains(&d.to_string_lossy().to_lowercase()));
+    let had_desktop = had_desktop();
     let cfg: Option<crate::config::Config> = std::fs::read_to_string(crate::config::data_dir_for(&dir).join("teka.json")).ok().and_then(|s| serde_json::from_str(&s).ok());
+    // the names in the list of programs and of the shortcuts: until 0.55.1 a silent installation wrote them in Ukrainian for all
+    crate::i18n::set(cfg.as_ref().map_or("", |c| c.nav.lang.as_str()));
     unregister(uninstall_key());
     let mut lnks: Vec<PathBuf> = start_menu_lnk().into_iter().collect();
     if desktop_arg || had_desktop {
@@ -401,14 +412,14 @@ impl Setup {
         let dir = old_dir.clone().or_else(default_dir).unwrap_or_else(|| PathBuf::from(r"C:\Teka"));
         // on an update — show what is already turned on
         let cfg: Option<crate::config::Config> = old_dir.as_ref().and_then(|d| std::fs::read_to_string(crate::config::data_dir_for(d).join("teka.json")).ok()).and_then(|s| serde_json::from_str(&s).ok());
-        let had = reg_get(uninstall_key(), Some("Shortcuts")).unwrap_or_default().to_lowercase();
-        let desk = desktop_lnk().map(|l| l.to_string_lossy().to_lowercase());
         let lang = cfg.as_ref().map_or_else(test_lang, |c| c.nav.lang.clone());
         crate::i18n::set(&lang);
+        // the window was made before the settings were read: its title is in the language of Windows
+        cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Title(crate::i18n::t("Встановлення «Теки»").into()));
         Setup {
             lang,
             dir: dir.to_string_lossy().into_owned(),
-            desktop: old.is_some() && desk.is_some_and(|d| had.contains(&d)),
+            desktop: old.is_some() && had_desktop(),
             start_menu: true,
             background: cfg.as_ref().map_or(true, |c| c.nav.background),
             autostart: cfg.as_ref().is_some_and(|c| c.nav.autostart),
@@ -773,7 +784,7 @@ mod tests {
         let src = base.join("TekaSetup.exe");
         std::fs::write(&src, vec![0x4D, 0x5A, 1, 2, 3]).unwrap();
         let key = format!(r"Software\TekaTest\Uninstall-{}", std::process::id());
-        let t = Target { dir: base.join("Моя тека").join("Teka"), lnks: vec![base.join("Menu").join(LNK), base.join("Desktop").join(LNK)], key: key.clone() };
+        let t = Target { dir: base.join("Моя тека").join("Teka"), lnks: vec![base.join("Menu").join(lnk()), base.join("Desktop").join(lnk())], key: key.clone() };
         // the settings of the previous installation must survive a repeated one
         std::fs::create_dir_all(&t.dir).unwrap();
         std::fs::write(t.dir.join("teka.json"), r#"{"dual":false}"#).unwrap();

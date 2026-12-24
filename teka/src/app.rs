@@ -40,6 +40,7 @@ pub(crate) use menubar::menu_catalog;
 
 use crate::config::Config;
 use crate::format::{FmtSource, FolderFormat, Formats, GroupKey, ViewMode};
+use crate::i18n::TextKey;
 use crate::icons::Icons;
 use crate::model::{io_err, plural, SortKey, TypeNames};
 use crate::pane::{search_format, wild_match, InlineRename, Loc, Pane, SearchInfo, Tab};
@@ -269,9 +270,7 @@ pub struct App {
 
 impl App {
     fn status(&mut self, s: impl Into<String>) {
-        let s: String = s.into();
-        let s = crate::i18n::t(&s).to_string();
-        self.status = Some((s, Instant::now()));
+        self.status = Some((s.into(), Instant::now()));
     }
 
     fn visible_panes(&self) -> Vec<usize> {
@@ -464,7 +463,7 @@ impl eframe::App for App {
             self.drives = win::drives_known();
             // the computer is on the network again — open the folders that could not be read
             for t in crate::app::wins::all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
-                let dead = t.error.as_deref().is_some_and(|e| e != crate::ftp::LOADING);
+                let dead = t.error.as_deref().is_some_and(|e| e != crate::ftp::LOADING.t());
                 if dead && matches!(&t.loc, Loc::Dir(d) if win::is_net_path(d) && win::net_drive_state(d).is_none() && !win::net_login_needed(d)) {
                     t.loaded = false;
                 }

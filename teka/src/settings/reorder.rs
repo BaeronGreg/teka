@@ -190,7 +190,7 @@ pub fn picked(ctx: &egui::Context, scope: &'static str, list: &str) -> Option<St
 pub fn buttons(ui: &mut Ui, scope: &'static str, list: &str, side: bool) {
     let p = load(ui.ctx(), scope);
     let live = p.list == list && p.pass + 2 >= ui.ctx().cumulative_pass_nr();
-    let names = if side { ["⏴ Лівіше", "⏵ Правіше"] } else { ["⏶ Вище", "⏷ Нижче"] };
+    let names = if side { [k!("⏴ Лівіше"), k!("⏵ Правіше")] } else { [k!("⏶ Вище"), k!("⏷ Нижче")] };
     for (name, on, want) in [(names[0], p.can.0, -1), (names[1], p.can.1, 1)] {
         let b = crate::menuicons::gbutton(ui, name);
         let r = ui.add_enabled(live && on, b).on_disabled_hover_text(crate::i18n::t("Клацніть пункт у списку, щоб пересунути його"));

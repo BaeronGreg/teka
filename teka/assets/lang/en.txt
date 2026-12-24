@@ -587,8 +587,6 @@ uk: теку
 en: folder
 uk:   ·  пошук завершено, переглянуто {}
 en:   ·  search finished, {} checked
-uk: ✓  Назва
-en: ✓  Name
 uk: Типова ширина стовпців
 en: Default column widths
 uk: Заповнено {pct}%  ·  вільно {} з {}
@@ -603,10 +601,8 @@ uk: Ще немає власних стовпців
 en: No custom columns yet
 uk: Налаштувати власні стовпці…
 en: Customize custom columns…
-uk: ●  Вручну (перетягуванням)
-en: ●  Manual (drag and drop)
-uk:     Вручну (перетягуванням)
-en:     Manual (drag and drop)
+uk: Вручну (перетягуванням)
+en: Manual (drag and drop)
 uk: Порядок файлів задається перетягуванням у списку й запам'ятовується для теки
 en: The file order is set by dragging in the list and is remembered for the folder
 uk: Без групування
@@ -615,10 +611,6 @@ uk: Назва
 en: Name
 uk: Перша літера
 en: First letter
-uk:     Розгорнути всі групи
-en:     Expand all groups
-uk:     Згорнути всі групи
-en:     Collapse all groups
 uk: елементів: {n}
 en: items: {n}
 uk: виділено: {n}
@@ -1083,7 +1075,7 @@ uk: лише читання
 en: read-only
 uk: системні
 en: system
-uk: архівний
+uk: архівні
 en: archive
 uk: Зняти виділення з тих, що підходять
 en: Deselect the matching ones
@@ -1661,8 +1653,6 @@ uk: Системний
 en: System
 uk: Архівний
 en: Archive
-uk: Обрано: {}
-en: Selected: {}
 uk: ☑ встановити · ☐ зняти · ▬ не змінювати
 en: ☑ set · ☐ clear · ▬ leave unchanged
 uk: Формат: дд.мм.рррр гг:хх
@@ -2153,8 +2143,8 @@ uk: назвою
 en: name
 uk: Точність: MD5 усього файлу або лише початку (швидше для великих відео й образів, але менш точно). Хеші запам'ятовуються — повторний пошук швидший.
 en: Accuracy: MD5 of the whole file or only its beginning (faster for large videos and images, but less accurate). Hashes are remembered — a repeated search is faster.
-uk: Не менше
-en: At least
+uk: Не менше:
+en: At least:
 uk: 🔍 Шукати
 en: 🔍 Search
 uk: Збираю файли… {}
@@ -3795,10 +3785,6 @@ uk: Звіт скопійовано
 en: Report copied
 uk: Повідомити на GitHub
 en: Report on GitHub
-uk: Звіт про збій
-en: Crash report
-uk: Що ви робили перед цим?
-en: What were you doing before this?
 uk: (звіт обрізано — повний скопійовано, вставте його сюди: Ctrl+V)
 en: (report shortened — the full one is copied, paste it here: Ctrl+V)
 uk: Відкрити теку журналу
@@ -5117,3 +5103,114 @@ uk: Роздільник
 en: Separator
 uk: Команда
 en: Command
+
+uk: ⏸ Пауза
+en: ⏸ Pause
+
+uk: ▶ Продовжити
+en: ▶ Resume
+
+uk: ⛶ Відкрити вікно копіювання
+en: ⛶ Open the copy window
+
+uk: ✕ Скасувати
+en: ✕ Cancel
+
+uk: ⏶ Вище
+en: ⏶ Up
+
+uk: ⏷ Нижче
+en: ⏷ Down
+
+uk: ↺ Повторити пропущені
+en: ↺ Retry skipped
+
+uk: ⏷ Сховати
+en: ⏷ Hide
+
+uk: 📋 Копіювати список
+en: 📋 Copy the list
+
+uk: 🗑 Прибрати
+en: 🗑 Remove
+
+uk: 🗑 Прибрати вибрані
+en: 🗑 Remove selected
+
+uk: ↺ За замовчуванням
+en: ↺ Default
+
+uk: ✏ Змінити
+en: ✏ Change
+
+uk: ✕ Без клавіші
+en: ✕ No key
+
+uk: ⏴ Лівіше
+en: ⏴ Left
+
+uk: ⏵ Правіше
+en: ⏵ Right
+
+uk: mcp api json командний рядок команди скрипт автоматизація помічник ші claude autohotkey керування ззовні
+en: mcp api json command line commands script automation assistant ai claude autohotkey remote control
+
+uk: дерево розгортати шлях згортати цей пк значок клік гілка розділи порядок сховати бібліотеки
+en: tree expand path collapse this pc icon click branch sections order hide libraries
+
+uk: зовнішні декодери декодер плагін відео кадр gimp illustrator coreldraw формат мініатюри imagemagick ffmpeg inkscape heic відео
+en: external decoders decoder plugin video frame gimp illustrator coreldraw format thumbnails imagemagick ffmpeg inkscape heic
+
+uk: копіювання переміщення заміна конфлікт існує замінити пропустити лише читання атрибут швидкість потоки кеш вікно прогрес хід
+en: copying moving replacement conflict exists replace skip read-only attribute speed threads cache window progress
+
+uk: переглядач фото зображення документи pdf markdown office word excel формати розширення програма відкривати фон шахівка поверх накладка f10
+en: viewer photo picture image documents pdf markdown office word excel formats extension program open background checkerboard on top overlay f10
+
+uk: скинути заводські типові резервна копія експорт імпорт відновити флешка портативна backup
+en: reset factory defaults backup copy export import restore usb stick portable
+
+uk: формат сортування стовпці ширини закріпити зберегти теку тека запам'ятати вигляд
+en: format sorting columns widths pin save folder remember view
+
+uk: Фото_2024_0042.jpg
+en: Photo_2024_0042.jpg
+
+uk: C:\\Фото\\Фото_2024_0042.jpg
+en: C:\\Photos\\Photo_2024_0042.jpg
+
+uk: Файл JPG
+en: JPG File
+
+uk: Повідомити про проблему
+en: Report a problem
+
+uk: ⚑ Повідомити про проблему
+en: ⚑ Report a problem
+
+uk: Щось інше працює не так?
+en: Is something else wrong?
+
+uk: Відкриває коротку форму на GitHub. Версії «Теки» і Windows уже вписано, вам лишається розповісти, що сталося. Потрібен вхід у GitHub.
+en: Opens a short form on GitHub. The versions of Teka and Windows are already filled in; you only have to say what happened. You need to be signed in to GitHub.
+
+uk: Диск захищено від запису
+en: The disk is write-protected
+
+uk: На диску не вистачає місця
+en: There is not enough space on the disk
+
+uk: Диск не відповідає: помилка читання чи запису
+en: The disk does not respond: read or write error
+
+uk: Зв'язок із мережею обірвався
+en: The network connection was lost
+
+uk: Надто довгий шлях
+en: The path is too long
+
+uk: Назва файлу:
+en: File name:
+
+uk: У буфері обміну немає файлів
+en: There are no files in the clipboard
