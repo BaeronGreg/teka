@@ -1,6 +1,6 @@
 # Building, testing and publishing Teka.
 # - a push to main, a pull request or a manual run: tests + building Teka.exe (an artifact).
-#   Changes only in the documentation (*.md, docs/) do not start CI.
+#   Changes only in the documentation (*.md, docs/) or the site (site/, pages.yml) do not start CI.
 # - a push to main when the release of this version already exists: only tests (the exe is already in the release).
 # - a push to main when there is no release for the version in teka/Cargo.toml yet: the tag vX.Y.Z and the
 #   release are created with Teka.exe (portable) and TekaSetup.exe (the same file: under this name it installs
@@ -13,9 +13,9 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**', 'LICENSE', '.gitignore', '.gitattributes']
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE', '.gitignore', '.gitattributes', 'site/**', '.github/workflows/pages.yml']
   pull_request:
-    paths-ignore: ['**.md', 'docs/**', 'LICENSE', '.gitignore', '.gitattributes']
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE', '.gitignore', '.gitattributes', 'site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 concurrency:

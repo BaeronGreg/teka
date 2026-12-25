@@ -1,0 +1,33 @@
+# The site: built by site/build.py and published to GitHub Pages. Does not touch the program or its releases.
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'PRIVACY.md', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.out.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 site/build.py "$RUNNER_TEMP/site"
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+      - id: out
+        uses: actions/deploy-pages@v5

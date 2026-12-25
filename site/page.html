@@ -1,0 +1,55 @@
+<script src="{{root}}site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">{{skip}}</a>
+<svg width="0" height="0" class="defs" aria-hidden="true"><symbol id="folder" viewBox="0 0 22 18"><path d="M1 3a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v1H1z" fill="#c98f16"/><rect x="1" y="4.5" width="20" height="12.5" rx="2" fill="#f7c948"/></symbol></svg>
+<header class="hero">{{scene a}}{{orb}}
+<div class="c">
+<nav aria-label="{{navMain}}"><a class="brand" href="{{root}}{{home}}"><img src="{{root}}img/icon-64.png" width="28" height="28" alt="">{{name}}</a><a class="w" href="#more">{{navMore}}</a><a class="w" href="#themes">{{navThemes}}</a><a class="w" href="#qa">{{navQa}}</a><a href="{{repo}}">GitHub</a><a href="{{root}}{{there}}" hreflang="{{other}}" lang="{{other}}">{{otherName}}</a></nav>
+<h1>{{h1}}</h1>
+<p>{{sub}}</p>
+<div class="row"><a class="btn main" href="{{latest}}">{{get}}</a><a class="btn alt" href="{{exe}}">{{portable}}</a></div>
+{{hero}}
+</div>
+</header>
+<div class="sys"><ul class="c"><li>{{f1}}</li><li>{{f2}}</li><li>{{f3}}</li><li>{{f4}}</li></ul></div>
+<main id="main">
+<section class="c"><h2>{{raceH}}</h2><p class="lead">{{raceP}}</p>
+<dl class="race"><div class="t"><dt>{{raceA}}</dt><dd>{{raceAt}}</dd></div><div><dt>{{raceB}}</dt><dd>{{raceBt}}</dd></div></dl></section>
+
+<section class="tree"><div><h2>{{treeH}}</h2><p>{{treeP1}}</p><p>{{treeP2}}</p></div><div>{{pic tree 1080px treeAlt}}</div></section>
+
+<section class="c"><h2>{{arcH}}</h2>
+<ul class="paths">
+<li><span class="path"><svg aria-hidden="true"><use href="#folder"/></svg>W:<s>›</s>{{p1a}}<s>›</s><mark>{{p1b}}</mark><s>›</s>{{p1c}}</span><small>{{p1t}}</small></li>
+<li><span class="path"><svg aria-hidden="true"><use href="#folder"/></svg><mark>SFTP</mark><s>›</s>{{p2a}}<s>›</s>2026</span><small>{{p2t}}</small></li>
+<li><span class="path"><svg aria-hidden="true"><use href="#folder"/></svg><mark>Google Drive</mark><s>›</s>{{p3a}}</span><small>{{p3t}}</small></li>
+</ul></section>
+
+<section class="c drag"><h2>{{dragH}}</h2><p class="lead">{{dragP}}</p>
+<video id="film" class="win" width="1600" height="900" muted playsinline controls preload="none" poster="{{root}}img/{{lang}}/drag.webp" aria-label="{{dragAlt}}"><source src="{{root}}img/{{lang}}/drag.mp4" type="video/mp4">{{dragNo}}</video>
+<button type="button" id="play" hidden data-play="{{play}}" data-pause="{{pause}}" data-again="{{again}}">{{play}}</button></section>
+
+<section class="c find"><h2>{{findH}}</h2><p class="lead">{{findP}}</p>{{find}}</section>
+
+<section class="c view">{{pic photo 720px viewAlt}}<div><h2>{{viewH}}</h2><p>{{viewP1}}</p><p>{{viewP2}}</p></div></section>
+
+<section class="c docs"><h2>{{docH}}</h2><p class="lead">{{docP}}</p><div class="sheet">{{pic excel 1152px xlsAlt}}</div>
+<div class="old"><h3>{{oldH}}</h3><div><p>{{oldP1}}</p><p>{{oldP2}}</p></div></div>{{pic doc 1152px oldAlt}}</section>
+
+<div class="themes" id="themes"><div class="c"><h2>{{thH}}</h2><p class="lead">{{thP}}</p>
+<div class="pick" id="pick" role="group" aria-label="{{thPick}}">{{buttons}}</div>
+{{pic theme-sakura 1152px thAlt}}</div></div>
+
+<section class="c safe"><h2>{{safeH}}</h2><div><figure>{{pic erase 660px erAlt}}<figcaption>{{erP}}</figcaption></figure><figure>{{pic backup-dialog 450px bkAlt}}<figcaption>{{bkP}}</figcaption></figure></div></section>
+
+<section class="c more" id="more"><h2>{{moreH}}</h2><dl>{{moreList}}</dl></section>
+
+<section class="c qa" id="qa"><h2>{{qaH}}</h2>{{qaList}}</section>
+</main>
+<footer>{{scene b}}
+<div class="c"><h2>{{endH}}</h2><div class="row"><a class="btn main" href="{{setupExe}}">{{setup}}</a><a class="btn alt" href="{{exe}}">{{portable}}</a></div></div>
+<div class="c links"><a href="{{guide}}">{{lGuide}}</a><a href="{{news}}">{{lNew}}</a><a href="{{repo}}">{{lCode}}</a><a href="{{issue}}">{{lIssue}}</a><a href="{{privacy}}">{{lPriv}}</a></div>
+</footer>
+</body>
+</html>
