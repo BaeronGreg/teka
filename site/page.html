@@ -14,10 +14,10 @@
 </header>
 <div class="sys"><ul class="c"><li>{{f1}}</li><li>{{f2}}</li><li>{{f3}}</li><li>{{f4}}</li></ul></div>
 <main id="main">
-<section class="c"><h2>{{raceH}}</h2><p class="lead">{{raceP}}</p>
-<dl class="race"><div class="t"><dt>{{raceA}}</dt><dd>{{raceAt}}</dd></div><div><dt>{{raceB}}</dt><dd>{{raceBt}}</dd></div></dl></section>
+<section class="c drag"><h2>{{raceH}}</h2><p class="lead">{{raceP}}</p>
+{{film race 1760 1140 raceAlt}}</section>
 
-<section class="tree"><div><h2>{{treeH}}</h2><p>{{treeP1}}</p><p>{{treeP2}}</p></div><div>{{pic tree 1080px treeAlt}}</div></section>
+<section class="c tree"><div><h2>{{treeH}}</h2><p>{{treeP1}}</p><p>{{treeP2}}</p></div>{{pic tree 1000px treeAlt}}</section>
 
 <section class="c"><h2>{{arcH}}</h2>
 <ul class="paths">
@@ -27,8 +27,7 @@
 </ul></section>
 
 <section class="c drag"><h2>{{dragH}}</h2><p class="lead">{{dragP}}</p>
-<video id="film" class="win" width="1600" height="900" muted playsinline controls preload="none" poster="{{root}}img/{{lang}}/drag.webp" aria-label="{{dragAlt}}"><source src="{{root}}img/{{lang}}/drag.mp4" type="video/mp4">{{dragNo}}</video>
-<button type="button" id="play" hidden data-play="{{play}}" data-pause="{{pause}}" data-again="{{again}}">{{play}}</button></section>
+{{film drag 1600 900 dragAlt}}</section>
 
 <section class="c find"><h2>{{findH}}</h2><p class="lead">{{findP}}</p>{{find}}</section>
 

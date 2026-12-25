@@ -1,7 +1,8 @@
 """python site/build.py <folder> — makes the site of Teka: English in <folder>, Ukrainian in <folder>/uk. Nothing to install.
 
 page.html, privacy.html and head.html are the templates, en.json and uk.json the texts; the privacy page is made from
-PRIVACY.md, so it always says the same. A picture: {{pic <name> <width on the page> <key of its description>}}."""
+PRIVACY.md, so it always says the same. A picture: {{pic <name> <width on the page> <key of its description>}};
+a film: {{film <name> <width> <height> <key of its description>}}."""
 import glob, html, json, math, os, random, re, shutil, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -20,6 +21,7 @@ def read(name):
 def scene(p):
     """The mountains. `p` goes before the ids: the drawing stands on the page twice."""
     rnd, w, h = random.Random(7), 1600, 1000
+    a, z = -1200, 2800  # drawn far beyond the 1600 in the middle: on a wide screen the mountains go on instead of growing
 
     def ridge(base, amp, seed, sharp=0):
         r = random.Random(seed)
@@ -35,17 +37,17 @@ def scene(p):
 
     stop = lambda at, name: f'<stop offset="{at}" style="stop-color:var(--{name})"/>'
     grad = lambda i, stops: f'<linearGradient id="{p}{i}" x1="0" y1="0" x2="0" y2="1">{stops}</linearGradient>'
-    o = ['<svg class="scene" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>', grad('sky', stop(0, 's1') + stop(.38, 's2') + stop(.62, 's3'))]
+    o = ['<svg class="scene" viewBox="-1200 0 4000 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>', grad('sky', stop(0, 's1') + stop(.38, 's2') + stop(.62, 's3'))]
     o += [grad(f'h{i}', stop(0, f'h{i}') + stop(.7, f'm{i}')) for i in range(5)]
-    stars = [(rnd.randint(0, 1600), rnd.randint(0, 430)) for _ in range(200)]
-    o.append(f'</defs><rect width="1600" height="1000" fill="url(#{p}sky)"/><g class="stars">' + ''.join(f'<circle cx="{x}" cy="{y}" r="{rnd.choice([.8, 1, 1.4])}"/>' for x, y in stars if not 170 < x < 1430) + '</g>')
+    stars = [(rnd.randint(a, z), rnd.randint(0, 430)) for _ in range(480)]
+    o.append(f'</defs><rect x="{a}" width="{z - a}" height="{h}" fill="url(#{p}sky)"/><g class="stars">' + ''.join(f'<circle cx="{x}" cy="{y}" r="{rnd.choice([.8, 1, 1.4])}"/>' for x, y in stars if not 170 < x < 1430) + '</g>')
     ridges = [(ridge(560, 62, 3, .9), 8), (ridge(620, 55, 11, .5), 8), (ridge(690, 55, 5), 16), (ridge(770, 55, 21), 16), (ridge(860, 45, 8), 16)]
     for i, (f, step) in enumerate(ridges):
-        o.append(f'<path d="M0 {h}' + ''.join(f'L{x} {f(x):.1f}' for x in range(0, w + 1, step)) + f'L{w} {h}Z" fill="url(#{p}h{i})"/>')
+        o.append(f'<path d="M{a} {h}' + ''.join(f'L{x} {f(x):.1f}' for x in range(a, z + 1, step)) + f'L{z} {h}Z" fill="url(#{p}h{i})"/>')
         if i > 2:
             trees = ''
-            for _ in range(70 if i == 3 else 46):
-                x, t = rnd.randint(0, w), rnd.randint(16, 30) if i == 3 else rnd.randint(38, 74)
+            for _ in range(175 if i == 3 else 115):
+                x, t = rnd.randint(a, z), rnd.randint(16, 30) if i == 3 else rnd.randint(38, 74)
                 b = t * .36
                 trees += f'M{x} {f(x) + 4 - t:.0f}l{b * .6:.0f} {t * .42:.0f}h{-b * .25:.0f}l{b * .65:.0f} {t * .58:.0f}h{-b * 2:.0f}l{b * .65:.0f} {-t * .58:.0f}h{-b * .25:.0f}z'
             o.append(f'<path d="{trees}" style="fill:var(--h{i})"/>')
@@ -112,6 +114,10 @@ class Page:
             a = m[1].split()
             if a[0] == 'pic':
                 return self.pic(a[1], a[2], a[3])
+            if a[0] == 'film':
+                at = f'{self.root}img/{self.lang}/{a[1]}'
+                return (f'<video class="win" width="{a[2]}" height="{a[3]}" muted playsinline controls preload="none" poster="{at}.webp" aria-label="{html.escape(t[a[4]])}"><source src="{at}.mp4" type="video/mp4">{t["dragNo"]}</video>\n'
+                        f'<button type="button" class="play" hidden data-play="{t["play"]}" data-pause="{t["pause"]}" data-again="{t["again"]}">{t["play"]}</button>')
             if a[0] == 'scene':
                 return scene(a[1])
             return orb() if a[0] == 'orb' else t[a[0]]
