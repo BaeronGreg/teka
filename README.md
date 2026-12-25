@@ -19,7 +19,7 @@ A native app written in Rust. One file, free and open source, no account.
 
 <sub><b>The window flickers or blinks?</b> Turn on Settings → Interface → Animations and layout → Compatible window output and restart Teka.</sub>
 
-[Features](#features-at-a-glance) · [What's new](CHANGELOG.md) · [User guide](DOCS.en.md) · [Plans](ROADMAP.en.md) · [Contributing](CONTRIBUTING.md) · [Українська](README.uk.md)
+[Website](https://baerongreg.github.io/teka/) · [Features](#features-at-a-glance) · [What's new](CHANGELOG.md) · [User guide](DOCS.en.md) · [Plans](ROADMAP.en.md) · [Contributing](CONTRIBUTING.md) · [Українська](README.uk.md)
 
 [![Teka video tour](docs/teka-demo.webp)](docs/teka-demo.mp4)
 

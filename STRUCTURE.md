@@ -310,6 +310,7 @@ poll_ops (готові завдання черги → журнал, перез�
 - Підменю: `menubar::msub` будує «насухо» будь-яке закрите меню/підменю (`MENU_DRY.replace`), `neighbour` — наступна група в порядку меню на будь-якому рівні.
 - Латана копія winit 0.30.13 — `teka/vendor/winit` (`[patch.crates-io]` у `teka/Cargo.toml`, опис — `TEKA-PATCH.md`): обробник `TaskbarCreated` відпускає замок стану вікна до виклику ITaskbarList (зависання під час автозапуску, 0.46.29). Під час оновлення winit — перенести латку або прибрати, якщо виправлено.
 - CI: `.github/workflows/ci.yml` (windows-latest: `cargo test --release --locked`, `build.ps1`, артефакт; ubuntu: реліз `vX.Y.Z`, якщо його ще немає, опис — «### Нове в X.Y» з DOCS.md). `build.ps1` бере версію з `teka/Cargo.toml` і поважає заданий `CARGO_TARGET_DIR`.
+- Сайт (GitHub Pages): `site/` — шаблони `page.html`, `privacy.html`, `head.html`, тексти `uk.json` і `en.json` (міняти обидва), картинки `img/<мова>/`, збирання `python site/build.py <тека>`; сторінка приватності — з `PRIVACY.md`. Публікує `.github/workflows/pages.yml`; CI програми від цих файлів не запускається. Докладніше — `site/README.md`.
 
 ### Додано в 0.36
 - WebDAV: без `INTERNET_FLAG_NO_AUTH` — WinINet сам відповідає на 401 (Basic/Digest/NTLM/Negotiate) з даними з `InternetConnectW`; `Conn.utf8_auth` — випереджальний Basic у UTF-8, якщо ім'я чи пароль не ASCII; `send_file` — `Content-Length` заголовком (файли > 4 ГБ) і повтор тіла на `ERROR_INTERNET_FORCE_RETRY`; `upload` спершу робить `stat` теки (вхід — на легкому запиті).
