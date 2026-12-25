@@ -141,6 +141,10 @@ impl Icons {
             return self.stock_sized(ctx, 15, !large); // SIID_SERVER
         }
         if e.is_dir {
+            // a link has the arrow of Windows, or it cannot be told from the folder itself
+            if e.attrs & crate::model::ATTR_LINK != 0 {
+                return self.load(ctx, format!("<dir>{sfx}:link"), "folder", 0x10 | crate::model::ATTR_LINK, true, large);
+            }
             if special_dir(&e.path, e.attrs) {
                 let key = format!("@{}{sfx}", e.path.to_string_lossy());
                 if let Some(t) = self.from_file(ctx, key, &e.path, large) {
@@ -158,18 +162,19 @@ impl Icons {
         // the icon of a type — in the background: for a type tied to a program from the Microsoft Store Windows
         // reads its resources (mrmcorer), and right after the PC was turned on this took 2.3 s in the window thread
         // (0.46.19). While it is being read — the ordinary document icon.
+        let link = e.attrs & crate::model::ATTR_LINK;
         let q = if e.ext.is_empty() { "file".to_string() } else { format!("file.{}", e.ext) };
-        self.by_type(ctx, format!(".{}{sfx}", e.ext), q, large).or_else(|| self.stock_sized(ctx, 0, !large))
+        self.by_type(ctx, format!(".{}{sfx}{}", e.ext, if link != 0 { ":link" } else { "" }), q, large, 0x80 | link).or_else(|| self.stock_sized(ctx, 0, !large))
     }
 
     /// Icon of a file type (“file.ext”) from the background thread; `None` — still being read.
-    fn by_type(&mut self, ctx: &Context, key: String, query: String, large: bool) -> Option<TextureId> {
+    fn by_type(&mut self, ctx: &Context, key: String, query: String, large: bool, attrs: u32) -> Option<TextureId> {
         if let Some(v) = self.map.get(&key) {
             return *v;
         }
         let r = self.reader.get_or_insert_with(|| Reader::start(ctx.clone()));
         if !r.pending.contains(&key) {
-            let _ = r.tx.send((key.clone(), std::path::PathBuf::from(query), large, Some(0x80)));
+            let _ = r.tx.send((key.clone(), std::path::PathBuf::from(query), large, Some(attrs)));
             r.pending.insert(key);
         }
         None
@@ -179,7 +184,7 @@ impl Icons {
     /// them at once, without the ordinary document icon in their place.
     pub fn prewarm(&mut self, ctx: &Context) {
         for ext in ["txt", "pdf", "jpg", "png", "zip", "exe", "mp4", "mp3", "docx", "xlsx", "html", "json", "lnk", "ini", "log", "7z", "rar", "gif", "webp", "md"] {
-            self.by_type(ctx, format!(".{ext}"), format!("file.{ext}"), false);
+            self.by_type(ctx, format!(".{ext}"), format!("file.{ext}"), false, 0x80);
         }
     }
 

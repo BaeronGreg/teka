@@ -95,6 +95,10 @@ impl CopyWin {
     /// question “file already exists” waits for its first answer (nothing has been copied yet), and for an operation that
     /// is over in a moment: the window would only flash.
     pub fn place(&mut self, pr: &Arc<Progress>, window_mode: bool) -> Place {
+        // a deletion has no speed to show: only its questions
+        if pr.kind == crate::copier::Kind::Delete {
+            return Place::Nowhere;
+        }
         self.sync(pr);
         if !self.long {
             let dt = self.seen.replace(std::time::Instant::now()).map_or(0.0, |t| t.elapsed().as_secs_f64());

@@ -264,7 +264,7 @@ impl App {
             }
             Action::RenameTo(path, text) => {
                 // a name that cannot be taken goes back into the field, not away
-                if !self.rename_one(path.clone(), text.clone()) && self.props.is_none() {
+                if !self.rename_asked(path.clone(), text.clone()) && self.props.is_none() {
                     let t = self.tab_mut(p);
                     if t.fmt.view == ViewMode::Details && t.entries.iter().any(|e| e.path == path) {
                         t.rename = Some(InlineRename { path, text, first: true });

@@ -9,7 +9,7 @@ use std::time::{Instant, SystemTime};
 
 use eframe::egui::{self, RichText};
 
-use crate::win::{self, FileOp};
+use crate::win;
 
 /// How to undo a finished operation.
 #[derive(Clone, Debug)]
@@ -22,6 +22,8 @@ pub enum Undo {
     Steps(Vec<Undo>),
     /// Folders that a move has removed.
     Folders(Vec<PathBuf>),
+    /// Deleted for good: it only says so. Without it “Undo” went on to the action before.
+    Gone(Vec<PathBuf>),
     /// Replaced files whose old versions are nowhere: the last step, it only says so.
     Lost(Vec<PathBuf>),
     /// Bring back what was moved: (where it lies now, where it was taken from — a folder).
@@ -42,12 +44,13 @@ impl Undo {
                 if v.is_empty() {
                     Ok(())
                 } else {
-                    win::file_op(FileOp::Recycle, &v, None)
+                    crate::copier::delete(&v, false)
                 }
             }
             Undo::Restore(v, since) => crate::recycle::restore_deleted(&v, since),
             Undo::Steps(v) => v.into_iter().try_for_each(Undo::run),
             Undo::Folders(v) => v.iter().try_for_each(|d| std::fs::create_dir_all(d)).map_err(|e| crate::model::io_err(&e)),
+            Undo::Gone(v) => Err(crate::tr!("Видалено назавжди, повернути не можна: {}", crate::app::what_of(&v))),
             Undo::Lost(v) => {
                 let names: Vec<String> = v.iter().take(4).filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
                 let more = if v.len() > names.len() { format!(" … +{}", v.len() - names.len()) } else { String::new() };
@@ -335,6 +338,25 @@ impl Jobs {
     }
 
     /// Files that this undo would throw away although somebody has worked on them since.
+    /// The name of an entry, for the question before its undo.
+    pub fn title(&self, i: usize) -> String {
+        self.journal.get(i).map(|e| e.title.clone()).unwrap_or_default()
+    }
+
+    /// What the undo of this entry would delete for good: there is no bin for it.
+    pub fn away_by_undo(&self, i: usize) -> Vec<PathBuf> {
+        fn made(u: &Undo, out: &mut Vec<PathBuf>) {
+            match u {
+                Undo::Recycle(v) => out.extend(v.iter().filter(|p| win::no_way_back(p).is_some()).cloned()),
+                Undo::Steps(v) => v.iter().for_each(|u| made(u, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        self.journal.get(i).and_then(|e| e.undo.as_ref()).iter().for_each(|u| made(u, &mut out));
+        out
+    }
+
     pub fn changed_since(&self, i: usize) -> Vec<PathBuf> {
         fn walk(p: &std::path::Path, t: SystemTime, left: &mut usize, out: &mut Vec<PathBuf>) {
             let Ok(m) = std::fs::symlink_metadata(p) else { return };

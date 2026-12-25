@@ -299,7 +299,7 @@ impl App {
                 let md = std::fs::metadata(&p).ok()?;
                 let name = p.file_name()?.to_string_lossy().into_owned();
                 let mut e = crate::model::make_entry(p, name, &md);
-                e.type_name = self.types.get(&e.ext, e.is_dir);
+                e.type_name = self.types.of(&e);
                 Some(e)
             })
             .collect()
@@ -581,7 +581,7 @@ impl App {
                     match res {
                         Ok(mut v) => {
                             for e in &mut v {
-                                e.type_name = self.types.get(&e.ext, e.is_dir);
+                                e.type_name = self.types.of(e);
                             }
                             tab.entries = v;
                             tab.error = None;
@@ -694,7 +694,7 @@ impl App {
                 for e in &mut v {
                     // devices of “Network” come with their own type
                     if e.type_name.is_empty() {
-                        e.type_name = self.types.get(&e.ext, e.is_dir);
+                        e.type_name = self.types.of(e);
                     }
                 }
                 tab.entries = v;
@@ -752,7 +752,7 @@ impl App {
                 let new = job.take_found();
                 if !new.is_empty() {
                     for mut e in new {
-                        e.type_name = self.types.get(&e.ext, e.is_dir);
+                        e.type_name = self.types.of(&e);
                         let key = crate::tools::label_key(&e.path);
                         if let Some(l) = self.labels.get(&key) {
                             e.label = *l;

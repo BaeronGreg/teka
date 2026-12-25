@@ -13,9 +13,10 @@ impl App {
         let pl = crate::theme::pal();
         let mut pick: Option<OnError> = None;
         let fname = f.src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| f.src.display().to_string());
-        let title = if f.space { crate::i18n::t("Не вистачає місця") } else if p.mv { crate::i18n::t("Не вдалося перемістити") } else { crate::i18n::t("Не вдалося скопіювати") };
+        let title = if f.space { crate::i18n::t("Не вистачає місця") } else if p.kind == crate::copier::Kind::Delete { crate::i18n::t("Не вдалося видалити") } else if p.mv { crate::i18n::t("Не вдалося перемістити") } else { crate::i18n::t("Не вдалося скопіювати") };
         egui::Window::new(title)
             .id(egui::Id::unique("copy-error-dialog"))
+            .order(egui::Order::Foreground) // above the window of the progress, which covered its buttons
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
@@ -51,6 +52,8 @@ impl App {
                 ui.add_space(4.0);
                 let hint = if f.space {
                     crate::i18n::t("Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.")
+                } else if p.kind == crate::copier::Kind::Delete {
+                    crate::i18n::t("Закрийте програму, що тримає файл, і натисніть «Повторити».")
                 } else {
                     crate::i18n::t("Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».")
                 };
@@ -147,6 +150,7 @@ impl App {
         //   small buttons
         egui::Window::new(crate::i18n::t("Файл уже існує"))
             .id(egui::Id::unique("replace-dialog"))
+            .order(egui::Order::Foreground) // above the window of the progress, which covered its buttons
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
@@ -156,6 +160,10 @@ impl App {
                     dialog_modal(ui); // this question lies over the dialog
                 }
                 ui.set_width(620.0);
+                // a low window: the pictures give way first, then the content scrolls (“Cancel all” was beyond the edge)
+                let pic = (ui.ctx().content_rect().height() - 640.0).clamp(0.0, 84.0);
+                let pic = if pic < 24.0 { 0.0 } else { pic };
+                tall(ui, |ui| {
                 ui.horizontal(|ui| {
                     if let Some(t) = crate::menuicons::icon(ui.ctx(), "file-question", crate::menuicons::Tone::Yellow) {
                         ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(26.0, 26.0))));
@@ -186,9 +194,9 @@ impl App {
                                 // column
                                 ui.vertical(|ui| {
                                 ui.label(RichText::new(title).strong());
-                                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 84.0), Sense::hover());
+                                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), pic), Sense::hover());
                                 if let Some((id, size)) = thumbs[k] {
-                                    let s = (84.0 / size.x.max(1.0)).min(84.0 / size.y.max(1.0));
+                                    let s = (pic / size.x.max(1.0)).min(pic / size.y.max(1.0));
                                     ui.painter().image(id, Rect::from_center_size(r.center(), size * s), uv(), Color32::WHITE);
                                 }
                                 let tag = |ui: &mut Ui, text: String, mark: Option<String>| {
@@ -209,6 +217,18 @@ impl App {
                     }
                 });
                 ui.add_space(8.0);
+                if let Some(why) = c.lost {
+                    ui.horizontal(|ui| {
+                        if let Some(t) = crate::menuicons::icon(ui.ctx(), "triangle-alert", crate::menuicons::Tone::Red) {
+                            ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(20.0, 20.0))));
+                        }
+                        ui.add(egui::Label::new(RichText::new(match why {
+                            win::NoWayBack::NoBin => crate::i18n::t("Після заміни наявний файл не повернути: тут немає Кошика."),
+                            win::NoWayBack::TooBig => crate::i18n::t("Після заміни наявний файл не повернути: він не вміщається в Кошик."),
+                        }).strong()).wrap());
+                    });
+                    ui.add_space(8.0);
+                }
                 // big buttons: icon, name, explanation
                 let bw = (ui.available_width() - 8.0) / 2.0;
                 let big = |ui: &mut Ui, icon: &'static str, tone: crate::menuicons::Tone, title: &str, sub: String| -> bool {
@@ -279,6 +299,7 @@ impl App {
                         }
                     });
                 });
+                });
             });
         if let Some(n) = rename_to {
             p.answer_rename(n);
@@ -293,9 +314,13 @@ impl App {
         let Some(Dialog::Confirm { title, text, danger, then }) = &self.dialog else { return };
         // the button says what will happen; it is read without the question
         let (yes, no) = match then {
+            // no bin for them (`recycle_question`)
+            ConfirmThen::Recycle(_) if *danger => (k!("Видалити назавжди"), k!("Скасувати")),
             ConfirmThen::Recycle(_) | ConfirmThen::ServerDelete(..) => (k!("Видалити"), k!("Скасувати")),
             ConfirmThen::RecyclePurge(_) | ConfirmThen::ForGood(_) => (k!("Видалити назавжди"), k!("Скасувати")),
             ConfirmThen::Backups => (k!("Резервні копії…"), k!("Закрити")),
+            ConfirmThen::Rename(..) => (k!("Перейменувати"), k!("Скасувати")),
+            ConfirmThen::UndoForGood(_) => (k!("Видалити назавжди"), k!("Залишити")),
             ConfirmThen::Undo(_) => (k!("Прибрати в Кошик"), k!("Залишити")),
             ConfirmThen::Sync => (k!("Синхронізувати"), k!("Скасувати")),
             ConfirmThen::EmptyBin => (k!("Очистити Кошик"), k!("Скасувати")),
@@ -326,14 +351,17 @@ impl App {
             answer = Some(false);
         }
         if answer.is_none() {
-            answer = ctx.input(|i| if i.key_pressed(egui::Key::Enter) { Some(true) } else if i.key_pressed(egui::Key::Escape) { Some(false) } else { None });
+            // Del and Enter by habit, and there is no bin: a file must not vanish for good like that
+            let habit = matches!(then, ConfirmThen::UndoForGood(_)) || *danger && matches!(then, ConfirmThen::Recycle(_));
+            answer = ctx.input(|i| if !habit && i.key_pressed(egui::Key::Enter) { Some(true) } else if i.key_pressed(egui::Key::Escape) { Some(false) } else { None });
         }
         let Some(yes) = answer else { return };
         let Some(Dialog::Confirm { then, .. }) = self.dialog.take() else { return };
         match (then, yes) {
             (ConfirmThen::Recycle(paths), true) => self.run_op(FileOp::Recycle, paths, None),
             (ConfirmThen::Backups, true) => self.actions.push(Action::OpenBackups),
-            (ConfirmThen::Undo(i), true) => self.undo_entry(i, true),
+            (ConfirmThen::Rename(p, name), true) => drop(self.rename_one(p, name)),
+            (ConfirmThen::Undo(i) | ConfirmThen::UndoForGood(i), true) => self.undo_entry(i, true),
             (ConfirmThen::Sync, true) => self.sync_out(SyncOut::Run),
             (ConfirmThen::ForGood(paths), true) => self.submit_op(FileOp::Delete, paths, None),
             (ConfirmThen::RecyclePurge(paths), true) => {

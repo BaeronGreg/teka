@@ -64,6 +64,11 @@ pub struct Item {
 }
 
 impl Item {
+    /// A folder gives way to a file of the same name, or the other way round: the old one is deleted, not only written over.
+    fn swaps(&self) -> bool {
+        matches!(self.action, SyncAction::ToRight | SyncAction::ToLeft) && matches!((&self.left, &self.right), (Some(l), Some(r)) if l.is_dir != r.is_dir)
+    }
+
     fn valid_actions(&self) -> Vec<SyncAction> {
         let mut v = vec![SyncAction::Skip];
         if self.left.is_some() {
@@ -293,7 +298,13 @@ pub fn compare(left: &Path, right: &Path, o: Opts, mode: Mode, cancel: &AtomicBo
 }
 
 /// The plan: copying both ways and deleting.
+#[derive(Clone)]
 pub struct Plan {
+    /// What stood in the place of every target when the folders were compared, and when that was.
+    before: Vec<(PathBuf, Option<Meta>)>,
+    at: Option<SystemTime>,
+    pub left: PathBuf,
+    pub right: PathBuf,
     pub to_right: Vec<(PathBuf, PathBuf)>,
     pub to_left: Vec<(PathBuf, PathBuf)>,
     pub delete: Vec<PathBuf>,
@@ -302,9 +313,14 @@ pub struct Plan {
 }
 
 pub fn plan(left: &Path, right: &Path, items: &[Item]) -> Plan {
-    let mut p = Plan { to_right: Vec::new(), to_left: Vec::new(), delete: Vec::new(), delete_first: false };
+    let mut p = Plan { before: Vec::new(), at: None, left: left.to_path_buf(), right: right.to_path_buf(), to_right: Vec::new(), to_left: Vec::new(), delete: Vec::new(), delete_first: false };
     for it in items {
         let (l, r) = (left.join(&it.rel), right.join(&it.rel));
+        match it.action {
+            SyncAction::ToRight | SyncAction::DeleteRight => p.before.push((r.clone(), it.right.clone())),
+            SyncAction::ToLeft | SyncAction::DeleteLeft => p.before.push((l.clone(), it.left.clone())),
+            SyncAction::Skip => {}
+        }
         match it.action {
             SyncAction::ToRight => p.to_right.push((l, r)),
             SyncAction::ToLeft => p.to_left.push((r, l)),
@@ -316,12 +332,45 @@ pub fn plan(left: &Path, right: &Path, items: &[Item]) -> Plan {
     p
 }
 
+/// Whether something else stands there than when the folders were compared. A folder: anything in it made or changed since.
+fn changed(p: &Path, was: &Option<Meta>, at: Option<SystemTime>) -> bool {
+    fn fresh(d: &Path, at: SystemTime, left: &mut usize) -> bool {
+        std::fs::read_dir(d).into_iter().flatten().flatten().any(|e| {
+            *left = left.saturating_sub(1);
+            let Ok(m) = e.metadata() else { return false };
+            *left > 0 && (m.modified().is_ok_and(|t| t > at) || m.created().is_ok_and(|t| t > at) || m.is_dir() && fresh(&e.path(), at, left))
+        })
+    }
+    match (std::fs::metadata(p).ok(), was) {
+        (None, _) => false, // nothing to lose
+        (Some(_), None) => true,
+        (Some(m), Some(w)) if m.is_dir() || w.is_dir => m.is_dir() != w.is_dir || at.is_some_and(|at| fresh(p, at, &mut 50_000)),
+        (Some(m), Some(w)) => m.len() != w.size || m.modified().ok() != w.mtime,
+    }
+}
+
+/// `carry_out` without the targets that have changed since the comparison: they were replaced or deleted with the new contents
+/// (until 0.56.4). They are named, and compared anew afterwards.
+pub fn execute(p: &Plan) -> (Result<(), String>, Option<Undo>) {
+    let late: Vec<PathBuf> = p.before.iter().filter(|(d, was)| changed(d, was, p.at)).map(|b| b.0.clone()).collect();
+    if late.is_empty() {
+        return carry_out(p);
+    }
+    let mut q = p.clone();
+    q.to_right.retain(|(_, d)| !late.contains(d));
+    q.to_left.retain(|(_, d)| !late.contains(d));
+    q.delete.retain(|d| !late.contains(d));
+    let (r, undo) = carry_out(&q);
+    let note = crate::tr!("Пропущено, бо змінилося після порівняння: {}", crate::app::what_of(&late));
+    (Err(r.err().map_or(note.clone(), |e| format!("{note}; {e}"))), undo)
+}
+
 /// Carries the plan out; the answer is how to take it back: the new files to the Recycle Bin, the deleted and the replaced
 /// ones out of it. Until 0.56.2 a replaced file was gone without a trace, and Ctrl+Z took back whatever came before.
-pub fn execute(p: &Plan) -> (Result<(), String>, Option<Undo>) {
+fn carry_out(p: &Plan) -> (Result<(), String>, Option<Undo>) {
     // the time in the entries of the bin may be a little behind the clock
     let since = SystemTime::now() - Duration::from_secs(2);
-    let recycle = |v: &[PathBuf]| if v.is_empty() { Ok(()) } else { crate::win::file_op(crate::win::FileOp::Recycle, v, None) };
+    let recycle = |v: &[PathBuf]| if v.is_empty() { Ok(()) } else { crate::win::bin_or_away_quietly(v) };
     let pairs = || p.to_right.iter().chain(&p.to_left);
     // new here: these go away on “Undo”
     let fresh: Vec<PathBuf> = pairs().filter(|(_, d)| !d.exists()).map(|(_, d)| d.clone()).collect();
@@ -333,12 +382,16 @@ pub fn execute(p: &Plan) -> (Result<(), String>, Option<Undo>) {
     if !replaced.is_empty() {
         let _ = crate::win::recycle_only(&replaced);
     }
+    let had: Vec<PathBuf> = p.delete.iter().filter(|d| d.exists()).cloned().collect();
     let work = || {
         if p.delete_first {
             recycle(&p.delete)?;
         }
-        crate::win::copy_pairs(&p.to_right)?;
-        crate::win::copy_pairs(&p.to_left)?;
+        // by the engine of Teka: its questions about files in use, no half-written files, the old ones into the bin
+        // (until 0.56.4 by Windows, with a window of its own)
+        for (pairs, to) in [(&p.to_right, &p.right), (&p.to_left, &p.left)] {
+            crate::copier::run_pairs(pairs.clone(), to)?;
+        }
         if !p.delete_first {
             recycle(&p.delete)?;
         }
@@ -359,8 +412,15 @@ pub fn execute(p: &Plan) -> (Result<(), String>, Option<Undo>) {
     if !away.is_empty() {
         steps.push(Undo::Recycle(away));
     }
+    // where there is no bin the old ones are gone: said by “Undo”, which cannot bring them back
+    let time = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let over = pairs().filter(|(s, d)| replaced.contains(d) && !back.contains(d) && time(s).is_some() && time(s) == time(d)).map(|(_, d)| d.clone());
+    let gone: Vec<PathBuf> = had.iter().filter(|d| !back.contains(d) && !d.exists()).cloned().chain(over).collect();
     if !back.is_empty() {
         steps.push(Undo::Restore(back, since));
+    }
+    if !gone.is_empty() {
+        steps.push(Undo::Lost(gone));
     }
     (r, (!steps.is_empty()).then_some(Undo::Steps(steps)))
 }
@@ -372,7 +432,8 @@ pub enum SyncOut {
     /// Carry it out (`SyncWin::job`).
     Run,
     /// The same, but these files will be deleted: ask first.
-    Ask(Vec<PathBuf>),
+    /// (what is deleted, what of all that disappears cannot be brought back)
+    Ask(Vec<PathBuf>, Vec<PathBuf>),
     /// The synchronization is done: the text for the status bar.
     Done(Result<String, String>),
     /// Save the current options as a job.
@@ -382,6 +443,8 @@ pub enum SyncOut {
 }
 
 pub struct SyncWin {
+    /// When the comparison began.
+    compared_at: Option<SystemTime>,
     pub left: PathBuf,
     pub right: PathBuf,
     mode: Mode,
@@ -443,6 +506,7 @@ impl SyncWin {
             left,
             right,
             mode: Mode::Update,
+            compared_at: None,
             opts: Opts { recursive: true, content: false, hidden, ignore_dst: false, ignore_secs: false, delete_first: false },
             items: Vec::new(),
             same: 0,
@@ -467,6 +531,7 @@ impl SyncWin {
     }
 
     fn start_compare(&mut self, ctx: &egui::Context) {
+        self.compared_at = Some(SystemTime::now());
         if let Some(j) = &self.job {
             j.cancel.store(true, Ordering::Relaxed);
         }
@@ -517,6 +582,7 @@ impl SyncWin {
     fn summary(&self) -> (usize, u64, usize, u64, usize) {
         let (mut nr, mut sr, mut nl, mut sl, mut nd) = (0, 0, 0, 0, 0);
         for it in &self.items {
+            nd += it.swaps() as usize;
             match it.action {
                 SyncAction::ToRight => {
                     nr += 1;
@@ -705,7 +771,7 @@ impl SyncWin {
                     if nd > 0 {
                         parts.push(crate::tr!("у Кошик: {nd}", nd));
                     }
-                    let total = nr + nl + nd;
+                    let total = self.items.iter().filter(|i| i.action != SyncAction::Skip).count();
                     if self.compared {
                         ui.label(crate::tr!("Відмінностей: {} · однакових: {}{}", self.items.len(), self.same, if parts.is_empty() { String::new() } else { format!(" · {}", parts.join(" · ")) }));
                     }
@@ -724,8 +790,8 @@ impl SyncWin {
                             .add_enabled(total > 0 && !busy && self.ready(), crate::app::main_button(crate::tr!("▶ Синхронізувати ({total})", total).trim_start_matches('▶')))
                             .clicked()
                         {
-                            let gone = self.to_delete();
-                            *out = Some(if gone.is_empty() { SyncOut::Run } else { SyncOut::Ask(gone) });
+                            let (gone, lost) = (self.to_delete(), self.lost());
+                            *out = Some(if gone.is_empty() && lost.is_empty() { SyncOut::Run } else { SyncOut::Ask(gone, lost) });
                         }
                     });
                 });
@@ -739,12 +805,22 @@ impl SyncWin {
 
     /// What will go to the Recycle Bin.
     fn to_delete(&self) -> Vec<PathBuf> {
-        plan(&self.left, &self.right, &self.items).delete
+        let mut v = plan(&self.left, &self.right, &self.items).delete;
+        v.extend(self.items.iter().filter(|i| i.swaps()).map(|i| if i.action == SyncAction::ToRight { &self.right } else { &self.left }.join(&i.rel)));
+        v
+    }
+
+    /// What will be deleted or replaced and could not be brought back.
+    fn lost(&self) -> Vec<PathBuf> {
+        let p = plan(&self.left, &self.right, &self.items);
+        let replaced = p.to_right.iter().chain(&p.to_left).filter(|(_, d)| d.exists()).map(|(_, d)| d.clone());
+        p.delete.iter().cloned().chain(replaced).filter(|d| crate::win::no_way_back(d).is_some()).collect()
     }
 
     /// The synchronization as a job for the queue: its title, details, and the work.
     pub fn job(&mut self) -> (String, String, impl FnOnce() -> Result<Option<Undo>, String> + Send + 'static) {
         let mut p = plan(&self.left, &self.right, &self.items);
+        p.at = self.compared_at;
         p.delete_first = self.opts.delete_first;
         let slot: Arc<Mutex<Option<Result<(), String>>>> = Arc::default();
         let s2 = slot.clone();
@@ -783,13 +859,17 @@ impl SyncWin {
         let h = (ui.available_height() - if self.docked { 96.0 } else { 80.0 }).max(60.0);
         // all the width that is left goes to the names; resizable columns shrank to their contents instead
         const SIDE: f32 = 190.0;
-        const ACTION: f32 = 110.0;
+        // all the buttons are as wide as the widest one in the language in use: with a fixed width “🗑 праворуч” stuck out
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let words = [k!("пропустити"), k!("🗑 праворуч"), k!("🗑 ліворуч")].map(|t| ui.painter().layout_no_wrap(crate::menuicons::Caption::from(t).bare().to_string(), font.clone(), egui::Color32::WHITE).size().x);
+        let button = (words.into_iter().fold(0.0, f32::max) + 16.0 + ui.spacing().icon_spacing + 2.0 * ui.spacing().button_padding.x).ceil().max(100.0);
+        let action = button + 10.0;
         // rows of a list are lower than controls
         let was = ui.spacing().clone();
         ui.spacing_mut().interact_size.y = 18.0;
         ui.spacing_mut().item_spacing.y = 3.0;
         ui.spacing_mut().button_padding.y = 1.0;
-        let name = (ui.available_width() - 2.0 * SIDE - ACTION - 3.0 * ui.spacing().item_spacing.x - 14.0).max(200.0);
+        let name = (ui.available_width() - 2.0 * SIDE - action - 3.0 * ui.spacing().item_spacing.x - 14.0).max(200.0);
         TableBuilder::new(ui)
             .striped(true)
             .resizable(false)
@@ -799,7 +879,7 @@ impl SyncWin {
             .cell_layout(Layout::left_to_right(Align::Center))
             .column(Column::exact(name).clip(true))
             .column(Column::exact(SIDE).clip(true))
-            .column(Column::exact(ACTION))
+            .column(Column::exact(action))
             .column(Column::exact(SIDE).clip(true))
             .header(22.0, |mut h| {
                 for t in [crate::i18n::t("Шлях"), crate::i18n::t("Ліворуч"), crate::i18n::t("Дія"), crate::i18n::t("Праворуч")] {
@@ -852,7 +932,7 @@ impl SyncWin {
                             SyncAction::DeleteRight => (k!("🗑 праворуч"), crate::theme::pal().error),
                             SyncAction::DeleteLeft => (k!("🗑 ліворуч"), crate::theme::pal().error),
                         };
-                        let r = ui.add(crate::menuicons::gbutton_c(ui, txt, Some(c)).min_size(egui::vec2(100.0, 18.0)));
+                        let r = ui.add(crate::menuicons::gbutton_c(ui, txt, Some(c)).min_size(egui::vec2(button, 18.0)));
                         if r.clicked() {
                             let v = it.valid_actions();
                             let i = v.iter().position(|a| *a == it.action).unwrap_or(0);

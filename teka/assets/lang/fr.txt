@@ -5701,3 +5701,75 @@ fr: Déplacer les fichiers, vers un autre lecteur les copier ; Ctrl copie toujou
 
 uk: Старих версій замінених файлів немає: Кошик їх не прийняв ({})
 fr: Pas d’anciennes versions des fichiers remplacés : la Corbeille ne les a pas acceptés ({})
+
+uk: Після заміни наявний файл не повернути: тут немає Кошика.
+fr: Une fois remplacé, le fichier existant ne pourra pas être récupéré : il n’y a pas de Corbeille ici.
+
+uk: Після заміни наявний файл не повернути: він не вміщається в Кошик.
+fr: Une fois remplacé, le fichier existant ne pourra pas être récupéré : il ne tient pas dans la Corbeille.
+
+uk: На сервері Кошика немає: старі файли повернути не вийде.
+fr: Un serveur n’a pas de Corbeille : les anciens fichiers ne pourront pas être récupérés.
+
+uk: Повернути не вийде, бо Кошик їх не прийме: {}
+fr: Impossible à récupérer, la Corbeille ne les accepte pas : {}
+
+uk: Зникне назавжди, бо Кошик не прийме: {}
+fr: Disparaîtra définitivement, la Corbeille ne l’accepte pas : {}
+
+uk: У Кошик піде ще {}
+fr: Également à la Corbeille : {}
+
+uk: Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.
+fr: La Corbeille n’accepte pas {} : supprimer définitivement ?\nCette action est irréversible.
+
+uk: Відтоді змінено: {}
+fr: Modifiés depuis : {}
+
+uk: Посилання на теку
+fr: Lien vers un dossier
+
+uk: Посилання на файл
+fr: Lien vers un fichier
+
+uk: Посилання зникне, а те, на що воно вказує, лишиться.
+fr: Le lien disparaît, ce vers quoi il pointe reste.
+
+uk: Після зміни розширення файл може не відкриватися.\nПерейменувати «{}» на «{}»?
+fr: Avec une autre extension, le fichier risque de ne plus s’ouvrir.\nRenommer « {} » en « {} » ?
+
+uk: Відновити з Кошика
+fr: Restaurer depuis la Corbeille
+
+uk: «{}»: тут уже є тека з такою назвою
+fr: « {} » : il y a déjà ici un dossier de ce nom
+
+uk: «{}»: посилання на теку можна лише скопіювати на інший диск, не перемістити
+fr: « {} » : un lien vers un dossier peut seulement être copié vers un autre lecteur, pas déplacé
+
+uk: Видалено назавжди {}
+fr: Supprimé définitivement : {}
+
+uk: Не видалено, бо файл змінився, зайнятий або іншої копії вже немає: {}
+fr: Non supprimé : le fichier a changé, est utilisé ou l’autre copie n’existe plus : {}
+
+uk: Дублікати: {}
+fr: Doublons : {}
+
+uk: Пропущено, бо змінилося після порівняння: {}
+fr: Ignoré, modifié après la comparaison : {}
+
+uk: Не видалено: {}
+fr: Non supprimé : {}
+
+uk: Не вдалося видалити
+fr: Échec de la suppression
+
+uk: Закрийте програму, що тримає файл, і натисніть «Повторити».
+fr: Fermez le programme qui utilise le fichier, puis cliquez sur « Réessayer ».
+
+uk: Порівняно лише за назвою: вміст цих файлів може відрізнятися.
+fr: Comparés seulement par nom : le contenu de ces fichiers peut différer.
+
+uk: Видалено назавжди, повернути не можна: {}
+fr: Supprimé définitivement, récupération impossible : {}

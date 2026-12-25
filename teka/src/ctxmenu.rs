@@ -176,6 +176,9 @@ fn compact(full: Vec<MI>, top: Vec<MI>) -> Vec<MI> {
     v
 }
 
+/// Whether the window in use has two panes: there is no “other pane” otherwise.
+pub static DUAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 /// Items for the selected files and folders. `full` — the full menu (otherwise compact).
 pub fn selection_items(pi: usize, tab: &Tab, colls: &[String], full: bool) -> Vec<MI> {
     let all = selection_items_full(pi, tab, colls);
@@ -268,9 +271,11 @@ fn selection_items_full(pi: usize, tab: &Tab, colls: &[String]) -> Vec<MI> {
     if !v.is_empty() {
         v.push(MI::Sep);
     }
-    v.push(item(k!("Копіювати в іншу панель"), "", Action::TransferToOther(false)));
-    v.push(item(k!("Перемістити в іншу панель"), "", Action::TransferToOther(true)));
-    v.push(MI::Sep);
+    if DUAL.load(std::sync::atomic::Ordering::Relaxed) {
+        v.push(item(k!("Копіювати в іншу панель"), "", Action::TransferToOther(false)));
+        v.push(item(k!("Перемістити в іншу панель"), "", Action::TransferToOther(true)));
+        v.push(MI::Sep);
+    }
     v.push(item(k!("Пакетне перейменування…"), "Shift+F2", Action::StartBatchRename));
     if in_coll {
         v.push(item(k!("Прибрати з колекції"), "Del", Action::RemoveFromCollection));

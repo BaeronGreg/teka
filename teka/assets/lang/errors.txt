@@ -6,7 +6,7 @@ app/act_tools.rs: 1 × tr!("Не вдалося зберегти: {e}", e)
 app/act_tools.rs: 2 × tr!("«{}»: {}", c.label, e)
 app/act_tools.rs: 3 × status(e)
 app/dialogs.rs: 2 × status(e)
-app/frame.rs: 6 × status(e)
+app/frame.rs: 5 × status(e)
 app/init.rs: 2 × Err(e)
 app/init.rs: 4 × status(e)
 app/load.rs: 1 × {e}

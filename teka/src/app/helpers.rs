@@ -114,6 +114,20 @@ impl App {
         }
     }
 
+    /// `rename_one` for a name typed by hand: another extension is asked about first, the file may no longer open.
+    pub(super) fn rename_asked(&mut self, path: PathBuf, text: String) -> bool {
+        let ext = |n: &str| Path::new(n).extension().map(|e| e.to_string_lossy().to_lowercase());
+        let old = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let t = text.trim();
+        let bad = t.is_empty() || t.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']);
+        if bad || ext(&old).is_none() || ext(&old) == ext(t) || path.is_dir() {
+            return self.rename_one(path, text);
+        }
+        let text = crate::tr!("Після зміни розширення файл може не відкриватися.\nПерейменувати «{}» на «{}»?", old, t);
+        self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Перейменувати").into(), text, danger: false, then: ConfirmThen::Rename(path, t.to_string()) });
+        true
+    }
+
     pub(super) fn rename_one(&mut self, path: PathBuf, text: String) -> bool {
         let t = text.trim().to_string();
         if crate::ftp::is_ftp_path(&path) {

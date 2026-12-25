@@ -143,22 +143,56 @@ pub fn what_of(paths: &[PathBuf]) -> String {
     }
 }
 
+/// A link is among them: its target stays.
+pub fn link_note(paths: &[PathBuf]) -> String {
+    if paths.iter().take(1000).any(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())) {
+        format!("\n{}", crate::i18n::t("Посилання зникне, а те, на що воно вказує, лишиться."))
+    } else {
+        String::new()
+    }
+}
+
+/// The words of the question before the Recycle Bin, and whether something would be gone for good (no bin there, or it does not
+/// take the file).
+pub fn recycle_question(paths: &[PathBuf]) -> (String, bool) {
+    let (away, bin): (Vec<PathBuf>, Vec<PathBuf>) = paths.iter().cloned().partition(|p| crate::win::no_way_back(p).is_some());
+    if away.is_empty() {
+        return (crate::tr!("Перемістити в Кошик {what}?", what_of(paths)) + link_note(paths).as_str(), false);
+    }
+    let gone = crate::tr!("Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.", what_of(&away));
+    (if bin.is_empty() { gone } else { format!("{gone}\n{}", crate::tr!("У Кошик піде ще {}", what_of(&bin))) } + link_note(paths).as_str(), true)
+}
+
 /// The question before the Recycle Bin for windows that delete by themselves (the viewer, the duplicates); the rest —
 /// `App::delete_paths`. Some(true) — yes.
-pub fn ask_recycle(ctx: &egui::Context, id: &str, paths: &[PathBuf]) -> Option<bool> {
+pub fn ask_recycle(ctx: &egui::Context, id: &str, paths: &[PathBuf], note: &str) -> Option<bool> {
     let mut answer = None;
+    // kept while the window is open: it looks at the drive
+    let key = egui::Id::unique(id).with(paths.len()).with(paths.first());
+    let (question, danger): (String, bool) = ctx.data(|d| d.get_temp(key)).unwrap_or_else(|| {
+        let q = recycle_question(paths);
+        ctx.data_mut(|d| d.insert_temp(key, q.clone()));
+        q
+    });
     egui::Window::new(crate::i18n::t("Кошик")).id(egui::Id::unique(id)).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
         dialog_style(ui);
         dialog_modal(ui);
         ui.set_width(380.0);
-        ui.add(egui::Label::new(crate::tr!("Перемістити в Кошик {what}?", what_of(paths))).wrap());
-        answer = dialog_buttons(ui, Some((crate::i18n::t("Видалити"), true)), crate::i18n::t("Скасувати"), |_| {});
-        answer = dialog_enter(ui, answer);
+        ui.add(egui::Label::new(question.as_str()).wrap());
+        if !note.is_empty() {
+            ui.add(egui::Label::new(RichText::new(note).strong()).wrap());
+        }
+        answer = dialog_row(ui, Some((if danger { crate::i18n::t("Видалити назавжди") } else { crate::i18n::t("Видалити") }, true)), danger, crate::i18n::t("Скасувати"), |_| {});
+        // not for good by Enter, see `confirm_dialog`
+        if !danger {
+            answer = dialog_enter(ui, answer);
+        }
     });
     if answer.is_none() && esc_closes(ctx) {
         answer = Some(false);
     }
     if answer.is_some() {
+        ctx.data_mut(|d| d.remove::<(String, bool)>(key));
         ctx.request_repaint();
     }
     answer

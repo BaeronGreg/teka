@@ -95,6 +95,8 @@ pub struct App {
     receiving: Vec<(PathBuf, PathBuf)>,
     extract_wait: Option<(std::sync::mpsc::Receiver<Option<Vec<PathBuf>>>, PathBuf, PathBuf)>,
     status: Option<(String, Instant)>,
+    /// What scripts of events have said lately: (event, words, when).
+    said: Vec<(String, String, Instant)>,
     jobs: Jobs,
     labels: std::collections::HashMap<String, u8>,
     status_marks: std::collections::HashMap<String, u8>,

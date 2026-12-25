@@ -765,7 +765,8 @@ impl ImgView {
 
     /// To the Recycle Bin: at once, or after the question if the settings want it.
     fn delete(&mut self, p: PathBuf, out: &mut Vec<ViewOut>) {
-        if self.confirm {
+        // where there is no bin it is always asked: the file would be gone for good
+        if self.confirm || crate::win::no_way_back(&p).is_some() {
             self.ask = Some(p);
         } else {
             out.push(ViewOut::Delete(p));
@@ -780,7 +781,7 @@ impl ImgView {
             self.ask = None;
             return;
         }
-        if let Some(yes) = crate::app::ask_recycle(ctx, "viewer-recycle", std::slice::from_ref(&p)) {
+        if let Some(yes) = crate::app::ask_recycle(ctx, "viewer-recycle", std::slice::from_ref(&p), "") {
             self.ask = None;
             if yes {
                 out.push(ViewOut::Delete(p));

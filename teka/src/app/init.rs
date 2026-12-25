@@ -200,6 +200,7 @@ impl App {
             receiving: Vec::new(),
             // automatic backups stop when their password cannot be read: this must not go unnoticed
             status: crate::seal::kept().err().map(|e| (e, Instant::now())),
+            said: Vec::new(),
             jobs: Jobs::new(cc.egui_ctx.clone()),
             labels: cfg.labels.clone(),
             status_marks: cfg.status_marks.clone(),

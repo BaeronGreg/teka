@@ -77,6 +77,7 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Зняти виділення за шаблоном", "list-minus", Red),
     ("Зняти виділення", "list-x", Red),
     ("Перейменувати", "pencil", Blue),
+    ("Відновити з Кошика", "undo-2", Blue),
     ("Пакетне перейменування", "text-cursor-input", Blue),
     // Servers
     ("Підключитися", "plug", Green),

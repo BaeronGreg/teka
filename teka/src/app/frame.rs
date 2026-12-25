@@ -606,6 +606,7 @@ impl App {
     /// Everything that belongs to one window: keys, menus, panes, dialogs, actions (0.28 — for the second window
     /// too).
     pub(super) fn window_body(&mut self, root: &mut egui::Ui, ctx: &egui::Context, main: bool) {
+        crate::ctxmenu::DUAL.store(self.dual, std::sync::atomic::Ordering::Relaxed);
         self.sync_linked();
         self.ensure_loaded();
         // the window in use — dialogs go there (while a dialog is open, it does not “jump” over)
@@ -990,11 +991,10 @@ impl App {
                     self.dupes = None;
                     self.actions.push(Action::Reveal(self.active, p));
                 }
-                Some(DupOut::Deleted(r)) => {
-                    match r {
-                        Ok(s) => self.status(s),
-                        Err(e) => self.status(e),
-                    }
+                Some(DupOut::Deleted(text, undo)) => {
+                    // in the log too: Ctrl+Z used to take back the action before it
+                    self.jobs.record(crate::tr!("Дублікати: {}", text.lines().next().unwrap_or_default()), undo);
+                    self.status(text);
                     self.reload_all();
                 }
                 None => {}

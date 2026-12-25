@@ -68,7 +68,9 @@ pub fn type_name(ext: &str, is_dir: bool) -> String {
 
 /// A system icon as RGBA (width, height, pixels): small (16) or large (32).
 pub fn icon_rgba(query: &str, attrs: u32, use_attrs: bool, large: bool) -> Option<(usize, usize, Vec<u8>)> {
-    let fi = file_info(query, attrs, use_attrs, SHGFI_ICON | if large { 0 } else { SHGFI_SMALLICON })?;
+    // SHGFI_LINKOVERLAY
+    let arrow = if attrs & crate::model::ATTR_LINK != 0 { 0x8000 } else { 0 };
+    let fi = file_info(query, attrs & !crate::model::ATTR_LINK, use_attrs, SHGFI_ICON | arrow | if large { 0 } else { SHGFI_SMALLICON })?;
     if fi.hIcon.is_null() {
         return None;
     }

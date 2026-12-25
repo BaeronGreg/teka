@@ -73,6 +73,11 @@ mod only_recycle {
 
 /// How many bytes the Recycle Bin of this drive takes; None — there is none, it is turned off, or it cannot be told.
 fn bin_room(p: &Path) -> Option<u64> {
+    // checks: a bin of so many bytes, 0 — none
+    #[cfg(debug_assertions)]
+    if let Some(n) = std::env::var("TEKA_TEST_BIN").ok().filter(|_| crate::testapi::enabled()).and_then(|v| v.parse().ok()) {
+        return (n > 0).then_some(n);
+    }
     use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW};
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
     let mut root = [0u16; 300];
@@ -95,6 +100,74 @@ fn bin_room(p: &Path) -> Option<u64> {
     }
     // no record until the bin of the drive is first used; Windows then takes about 5 %
     Some(read("MaxCapacity").map_or(size / 25, |mb| (mb as u64) << 20))
+}
+
+/// Why a file could not be brought back once it has been replaced.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum NoWayBack {
+    /// A network folder, a memory stick, a bin that is turned off.
+    NoBin,
+    /// The bin does not take this one.
+    TooBig,
+}
+
+/// Whether an existing file would be gone for good after “Replace” (`None` — the bin takes it). A folder is not gone through:
+/// only whether there is a bin at all.
+pub fn no_way_back(p: &Path) -> Option<NoWayBack> {
+    if cfg!(test) {
+        return None; // the answers of tests must not depend on the PC
+    }
+    let m = std::fs::symlink_metadata(p).ok()?;
+    let Some(room) = p.parent().and_then(bin_room) else { return Some(NoWayBack::NoBin) };
+    (wide(p).len() > 240 || !m.is_dir() && m.len() >= room).then_some(NoWayBack::TooBig)
+}
+
+/// To the Recycle Bin; what it does not take is deleted for good. Only after a question that has said so
+/// (`app::recycle_question`): otherwise Windows opens a window of its own and waits.
+pub fn bin_or_away(v: &[PathBuf]) -> Result<(), String> {
+    let (away, bin): (Vec<PathBuf>, Vec<PathBuf>) = v.iter().cloned().partition(|p| no_way_back(p).is_some());
+    if !bin.is_empty() {
+        file_op(FileOp::Recycle, &bin, None)?;
+    }
+    if away.is_empty() { Ok(()) } else { file_op(FileOp::Delete, &away, None) }
+}
+
+/// Deletes for good, whatever it is; of a link only the link.
+pub fn remove(p: &Path) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(p) {
+        Ok(m) if m.is_dir() => std::fs::remove_dir_all(p),
+        // a link to a folder is a folder itself
+        Ok(m) if std::os::windows::fs::MetadataExt::file_attributes(&m) & 0x10 != 0 => std::fs::remove_dir(p),
+        Ok(_) => std::fs::remove_file(p),
+        Err(_) => Ok(()),
+    }
+}
+
+/// `bin_or_away` without any window of Windows: what is in use or protected is named in the error.
+pub fn bin_or_away_quietly(v: &[PathBuf]) -> Result<(), String> {
+    let (away, bin): (Vec<PathBuf>, Vec<PathBuf>) = v.iter().cloned().partition(|p| no_way_back(p).is_some());
+    let mut errs: Vec<String> = Vec::new();
+    let mut fail = |p: &Path, e: String| errs.push(crate::tr!("«{}»: {}", p.display(), e));
+    if !bin.is_empty() && recycle_only(&bin).is_err() {
+        // one that is in use stops them all: each by itself
+        for p in bin.iter().filter(|p| std::fs::symlink_metadata(p).is_ok()) {
+            if let Err(e) = recycle_only(std::slice::from_ref(p)) {
+                fail(p, e);
+            }
+        }
+    }
+    for p in &away {
+        if let Err(e) = remove(p) {
+            fail(p, crate::model::io_err(&e));
+        }
+    }
+    let n = errs.len();
+    errs.truncate(3);
+    match n {
+        0 => Ok(()),
+        1..=3 => Err(errs.join("; ")),
+        _ => Err(crate::tr!("{} … і ще {} помилок", errs.join("; "), n - 3)),
+    }
 }
 
 /// Whether everything fits into the bin at once. What does not, Windows deletes for good, without a word when questions are
@@ -182,36 +255,6 @@ pub fn file_op(op: FileOp, from: &[PathBuf], to: Option<&Path>) -> Result<(), St
             Ok(())
         } else {
             Err(crate::tr!("Операцію не виконано (код 0x{r:X})", format!("{:X}", r)))
-        }
-    }
-}
-
-/// Copy every source to its own destination path (FOF_MULTIDESTFILES), without questions about replacing (for
-/// synchronization — the user has already chosen the actions). Windows makes the intermediate folders itself.
-pub fn copy_pairs(pairs: &[(PathBuf, PathBuf)]) -> Result<(), String> {
-    if pairs.is_empty() {
-        return Ok(());
-    }
-    const FOF_MULTIDESTFILES: u16 = 0x0001;
-    const FOF_NOCONFIRMATION: u16 = 0x0010;
-    const FOF_NOCONFIRMMKDIR: u16 = 0x0200;
-    let from: Vec<PathBuf> = pairs.iter().map(|p| p.0.clone()).collect();
-    let to: Vec<PathBuf> = pairs.iter().map(|p| p.1.clone()).collect();
-    unsafe {
-        CoInitializeEx(null(), 2);
-        let f = multi(&from);
-        let t = multi(&to);
-        let mut s: SHFILEOPSTRUCTW = zeroed();
-        s.wFunc = FO_COPY;
-        s.pFrom = f.as_ptr();
-        s.pTo = t.as_ptr();
-        s.fFlags = (FOF_MULTIDESTFILES | FOF_NOCONFIRMATION | FOF_NOCONFIRMMKDIR | FOF_ALLOWUNDO) as _;
-        let r = SHFileOperationW(&mut s);
-        CoUninitialize();
-        if r == 0 || s.fAnyOperationsAborted != 0 {
-            Ok(())
-        } else {
-            Err(crate::tr!("Копіювання не виконано (код 0x{r:X})", format!("{:X}", r)))
         }
     }
 }

@@ -74,6 +74,8 @@ pub struct Conflict {
     pub dst_size: u64,
     pub src_time: Option<SystemTime>,
     pub dst_time: Option<SystemTime>,
+    /// The old file could not be brought back: it is said before the answer.
+    pub lost: Option<crate::win::NoWayBack>,
 }
 
 /// What the operation does.
@@ -83,6 +85,8 @@ pub enum Kind {
     Move,
     /// Files are written over and deleted (`erase`).
     Erase,
+    /// To the Recycle Bin or for good (`delete`).
+    Delete,
     /// The free space of a drive is written over.
     Wipe,
 }
@@ -233,6 +237,7 @@ impl Progress {
         match self.kind {
             Kind::Copy => crate::i18n::t("Копіювання"),
             Kind::Move => crate::i18n::t("Переміщення"),
+            Kind::Delete => crate::i18n::t("Видалення"),
             Kind::Erase => crate::i18n::t("Стирання"),
             Kind::Wipe => crate::i18n::t("Стирання вільного місця"),
         }
@@ -311,6 +316,8 @@ struct Run {
     p: Arc<Progress>,
     /// The “for all” decision.
     all: Option<Answer>,
+    /// That decision was made knowing that old files may be gone for good.
+    all_lost: bool,
     errors: Vec<String>,
     /// The copy threads (None — copy here, file by file).
     pool: Option<Pool>,
@@ -320,6 +327,8 @@ struct Run {
     rm_dirs: Vec<PathBuf>,
     /// What stands in the target now: the topmost new items and the replaced files (for the undo).
     items: Vec<Item>,
+    /// The real places of the folder being copied and of the links gone through (`enter`).
+    links: Vec<PathBuf>,
     /// Files to be put in place of existing ones: after all the others, when the old ones are in the Recycle Bin.
     replace: Vec<Task>,
 }
@@ -338,8 +347,8 @@ struct Task {
     src: PathBuf,
     dst: PathBuf,
     mv: bool,
-    /// It takes the place of an older file that goes into the Recycle Bin first.
-    keep: bool,
+    /// It takes the place of an older file. `Some(true)` — there is room for both: the old one goes into the Recycle Bin first.
+    old: Option<bool>,
     fail: Arc<AtomicBool>,
 }
 
@@ -368,7 +377,7 @@ impl Pool {
                             t.fail.store(true, Ordering::Relaxed);
                             continue;
                         }
-                        match copy_one(&p, &t.src, &t.dst, t.keep) {
+                        match copy_one(&p, &t.src, &t.dst, t.old) {
                             None => {
                                 if t.mv {
                                     let _ = std::fs::remove_file(&t.src);
@@ -396,6 +405,82 @@ impl Pool {
         }
         std::mem::take(&mut *self.errors.lock().unwrap())
     }
+}
+
+/// The file that keeps `p` from being deleted, and the code of the error: in a folder — the first one found. It is opened as
+/// for a deletion, nothing is changed.
+fn in_the_way(p: &Path, left: &mut usize) -> Option<(PathBuf, i32)> {
+    use std::os::windows::fs::OpenOptionsExt;
+    // DELETE; everything shared; a folder and a link by themselves (BACKUP_SEMANTICS | OPEN_REPARSE_POINT)
+    let e = std::fs::OpenOptions::new().access_mode(0x1_0000).share_mode(7).custom_flags(0x0220_0000).open(p).err();
+    if let Some(c) = e.and_then(|e| e.raw_os_error()) {
+        return Some((p.to_path_buf(), c));
+    }
+    if std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()) {
+        for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+            *left = left.saturating_sub(1);
+            if *left == 0 {
+                return None;
+            }
+            if let Some(x) = in_the_way(&e.path(), left) {
+                return Some(x);
+            }
+        }
+    }
+    None
+}
+
+/// Deletes: to the Recycle Bin, or for good (`for_good`, and what the bin does not take; that has been said before,
+/// `app::recycle_question`). A file in use is asked about in a window of Teka, as in copying; the one of Windows used to come
+/// up, in its own language, and Teka waited behind it (until 0.56.4). Windows is left with what needs its rights or its own
+/// question.
+pub fn delete(v: &[PathBuf], for_good: bool) -> Result<(), String> {
+    use crate::win::{bin_or_away, file_op, no_way_back, recycle_only, FileOp};
+    if cfg!(test) {
+        return if for_good { file_op(FileOp::Delete, v, None) } else { bin_or_away(v) };
+    }
+    let there = |p: &Path| std::fs::symlink_metadata(p).is_ok();
+    let bin: Vec<PathBuf> = if for_good { Vec::new() } else { v.iter().filter(|p| no_way_back(p).is_none()).cloned().collect() };
+    if !bin.is_empty() && recycle_only(&bin).is_ok() && bin.len() == v.len() {
+        return Ok(());
+    }
+    let from = v.first().and_then(|p| p.parent()).map(|d| d.display().to_string()).unwrap_or_default();
+    let p = Progress::begin(Kind::Delete, from, String::new());
+    let mut kept: Vec<PathBuf> = Vec::new();
+    let mut err = None;
+    for f in v {
+        let binned = bin.contains(f);
+        while there(f) && !p.cancel.load(Ordering::Relaxed) {
+            // looked at before: a folder deleted for good must not lose half of its files to one that is in use
+            let way = in_the_way(f, &mut 100_000);
+            if let Some((file, code @ (32 | 33))) = way {
+                let msg = crate::model::io_err(&std::io::Error::from_raw_os_error(code));
+                match ask_error(&p, Failure { src: file, dst: f.clone(), msg, code, space: false }) {
+                    OnError::Retry => continue,
+                    _ => break,
+                }
+            }
+            let r = if binned { recycle_only(std::slice::from_ref(f)) } else { crate::win::remove(f).map_err(|e| crate::model::io_err(&e)) };
+            if r.is_ok() || !there(f) {
+                break;
+            }
+            // administrator rights, a folder too big for the bin…: Windows has its questions for these
+            if let Err(e) = file_op(if binned { FileOp::Recycle } else { FileOp::Delete }, std::slice::from_ref(f), None) {
+                err.get_or_insert(e);
+            }
+            break;
+        }
+        if there(f) {
+            kept.push(f.clone());
+        }
+    }
+    *CURRENT.lock().unwrap() = None;
+    repaint();
+    if kept.is_empty() {
+        return Ok(());
+    }
+    let what = crate::tr!("Не видалено: {}", crate::app::what_of(&kept));
+    Err(err.map_or(what.clone(), |e| format!("{what}; {e}")))
 }
 
 /// Ask what to do about an error and wait for the answer (or a cancel).
@@ -428,11 +513,16 @@ fn ask_error(p: &Arc<Progress>, f: Failure) -> OnError {
 
 impl Run {
     fn ask(&mut self, src: &Path, dst: &Path) -> Answer {
-        if let Some(a) = self.all {
-            return a;
-        }
         let ms = |p: &Path| std::fs::metadata(p).ok();
         let (sm, dm) = (ms(src), ms(dst));
+        let newer = || sm.as_ref().and_then(|m| m.modified().ok()) > dm.as_ref().and_then(|m| m.modified().ok());
+        let lost = if self.all_lost { None } else { crate::win::no_way_back(dst) };
+        if let Some(a) = self.all {
+            // “for all” was said about files that can be brought back: one that cannot is a question of its own
+            if lost.is_none() || !(a == Answer::Replace || a == Answer::KeepNewer && newer()) {
+                return a;
+            }
+        }
         *self.p.conflict.lock().unwrap() = Some(Conflict {
             src: src.to_path_buf(),
             dst: dst.to_path_buf(),
@@ -440,6 +530,7 @@ impl Run {
             dst_size: dm.as_ref().map_or(0, |m| m.len()),
             src_time: sm.and_then(|m| m.modified().ok()),
             dst_time: dm.and_then(|m| m.modified().ok()),
+            lost,
         });
         repaint();
         let t = Instant::now();
@@ -451,6 +542,7 @@ impl Run {
         let (a, all) = g.take().unwrap_or((Answer::Cancel, false));
         if all && a != Answer::RenameTo {
             self.all = Some(a);
+            self.all_lost |= lost.is_some();
         }
         if a == Answer::Cancel {
             self.p.cancel.store(true, Ordering::Relaxed);
@@ -467,12 +559,42 @@ pub fn unique_name(p: &Path) -> PathBuf {
     (2..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|c| !c.exists()).unwrap()
 }
 
+/// A link to a folder (a junction, a symbolic link). It is copied as Windows does it: the contents, into an ordinary folder.
+fn dir_link(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) && p.is_dir()
+}
+
+/// Goes into a link: `None` — it leads to a folder we are in already, that would never end. `stack` — the real places of the
+/// folder being copied and of the links on the way.
+fn enter(stack: &[PathBuf], link: &Path) -> Option<PathBuf> {
+    let to = std::fs::canonicalize(link).ok()?;
+    (!stack.iter().any(|s| s.starts_with(&to))).then_some(to)
+}
+
+/// The beginning of such a stack.
+fn way(src: &Path) -> Vec<PathBuf> {
+    if dir_link(src) { Vec::new() } else { std::fs::canonicalize(src).into_iter().collect() }
+}
+
 fn scan(p: &Path, files: &mut u64, bytes: &mut u64) {
+    scan_in(p, files, bytes, &mut way(p));
+}
+
+fn scan_in(p: &Path, files: &mut u64, bytes: &mut u64, stack: &mut Vec<PathBuf>) {
+    if dir_link(p) {
+        let Some(to) = enter(stack, p) else { return };
+        stack.push(to);
+        for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+            scan_in(&e.path(), files, bytes, stack);
+        }
+        stack.pop();
+        return;
+    }
     match std::fs::symlink_metadata(p) {
         Ok(m) if m.is_dir() => {
             if let Ok(rd) = std::fs::read_dir(p) {
                 for e in rd.flatten() {
-                    scan(&e.path(), files, bytes);
+                    scan_in(&e.path(), files, bytes, stack);
                 }
             }
         }
@@ -517,15 +639,19 @@ unsafe extern "system" fn progress_cb(
 }
 
 /// Copy one file (in any thread). None — done; Some("") — cancelled; otherwise the error text.
-fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path, keep: bool) -> Option<String> {
+fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path, old: Option<bool>) -> Option<String> {
     use windows_sys::Win32::Storage::FileSystem::CopyFileExW;
+    // stopped while it waited: Windows would open the target, and the old file in it would be gone
+    if p.cancel.load(Ordering::Relaxed) {
+        return Some(String::new());
+    }
     let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     *p.current.lock().unwrap() = name.clone();
     p.active.lock().unwrap().push(name.clone());
     let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
-    let attempt = |flags: u32| -> (bool, std::io::Error, u64) {
+    let attempt = |to: &Path, flags: u32| -> (bool, std::io::Error, u64) {
         let cb = Cb { p: p.clone(), last: AtomicU64::new(0) };
-        let ok = unsafe { CopyFileExW(wide(src).as_ptr(), wide(dst).as_ptr(), Some(progress_cb), &cb as *const Cb as *const _, std::ptr::null_mut(), flags) } != 0;
+        let ok = unsafe { CopyFileExW(wide(src).as_ptr(), wide(to).as_ptr(), Some(progress_cb), &cb as *const Cb as *const _, std::ptr::null_mut(), flags) } != 0;
         (ok, std::io::Error::last_os_error(), cb.last.load(Ordering::Relaxed))
     };
     // big files — without the Windows cache (COPY_FILE_NO_BUFFERING): they do not push everything else out of memory
@@ -536,14 +662,29 @@ fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path, keep: bool) -> Option<Str
     };
     let (ok, err, counted) = loop {
         // before every attempt: a file that was in use may be free by now, and “Retry” wrote over it past the bin
-        if keep && dst.is_file() {
+        if old == Some(true) && dst.is_file() {
             let _ = to_bin(&[dst.to_path_buf()]);
         }
-        let (mut ok, mut err, mut counted) = attempt(if big { 0x1000 } else { 0 });
+        // the old file is still there (no room for both, no bin): never write over it. The new one is made beside it and takes
+        // its place only when it is whole; an error or a stop in the middle used to take the old one along (until 0.56.3)
+        let side = (old.is_some() && dst.is_file()).then(|| unique_name(&dst.with_file_name(format!("{}.teka-new", dst.file_name().unwrap_or_default().to_string_lossy()))));
+        let to = side.as_deref().unwrap_or(dst);
+        let (mut ok, mut err, mut counted) = attempt(to, if big { 0x1000 } else { 0 });
         if !ok && big && !p.cancel.load(Ordering::Relaxed) {
             // some file systems and network folders cannot do without the cache — once more in the ordinary way
             undo(counted);
-            (ok, err, counted) = attempt(0);
+            (ok, err, counted) = attempt(to, 0);
+        }
+        if let Some(s) = &side {
+            if ok {
+                // whole: into the bin with the old one (that takes no room on the drive), or away with it where there is no bin
+                if let Err(e) = to_bin(&[dst.to_path_buf()]).or_else(|_| std::fs::remove_file(dst)).and_then(|_| crate::win::rename_new(s, dst)) {
+                    (ok, err) = (false, e);
+                }
+            }
+            if !ok && dst.exists() {
+                let _ = std::fs::remove_file(s);
+            }
         }
         if ok || p.cancel.load(Ordering::Relaxed) {
             break (ok, err, counted);
@@ -557,7 +698,9 @@ fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path, keep: bool) -> Option<Str
             if p.err_gen.load(Ordering::Relaxed) != g0 && p.last_err.load(Ordering::Relaxed) == OnError::Retry as u8 {
                 OnError::Retry
             } else {
-                ask_error(p, Failure { src: src.to_path_buf(), dst: dst.to_path_buf(), msg: crate::model::io_err(&err), code, space: false })
+                // “in use”: name the file that is, not the one that is copied over it
+                let busy = if code == 32 && dst.exists() && std::fs::File::open(src).is_ok() { dst } else { src };
+                ask_error(p, Failure { src: busy.to_path_buf(), dst: dst.to_path_buf(), msg: crate::model::io_err(&err), code, space: false })
             }
         };
         if a == OnError::Retry {
@@ -602,7 +745,7 @@ fn send(run: &mut Run, task: Task) -> bool {
         let _ = tx.send(task);
         return true;
     }
-    match copy_one(&run.p, &task.src, &task.dst, task.keep) {
+    match copy_one(&run.p, &task.src, &task.dst, task.old) {
         None => {
             if task.mv {
                 let _ = std::fs::remove_file(&task.src);
@@ -626,9 +769,15 @@ fn note(run: &mut Run, src: &Path, dst: &Path, replaced: bool, fail: &Arc<Atomic
 
 /// A file in its place: a new one at once, one in place of another later (`replace_all`).
 fn copy_file(run: &mut Run, src: &Path, dst: &Path, mv: bool, inside: bool) -> bool {
+    // a folder stands there: nothing is written, and above all it is not ours. “Undo” took it away with all that was in it
+    // (0.56.2)
+    if dst.is_dir() {
+        run.errors.push(crate::tr!("«{}»: тут уже є тека з такою назвою", dst.display()));
+        return false;
+    }
     let old = std::fs::metadata(dst).is_ok_and(|m| m.is_file());
     let fail = if inside { run.top_fail.clone() } else { Arc::default() };
-    let task = Task { src: src.to_path_buf(), dst: dst.to_path_buf(), mv, keep: false, fail: fail.clone() };
+    let task = Task { src: src.to_path_buf(), dst: dst.to_path_buf(), mv, old: None, fail: fail.clone() };
     // two files of the same name in one copy: the first one is ours, there is nothing to keep
     let ours = run.items.iter().any(|i| i.dst == dst);
     if !inside && !ours {
@@ -673,9 +822,9 @@ fn replace_all(run: &mut Run, threads: usize) -> (Vec<PathBuf>, SystemTime) {
         run.pool = Some(Pool::new(&run.p, threads));
     }
     for mut t in tasks {
-        t.keep = room && run.items.iter().any(|i| i.replaced && i.dst == t.dst);
+        t.old = run.items.iter().any(|i| i.replaced && i.dst == t.dst).then_some(room);
         let near = t.mv && same_volume(&t.src, &t.dst);
-        if near && t.keep && t.dst.exists() {
+        if near && t.old.is_some() && t.dst.exists() {
             let _ = to_bin(std::slice::from_ref(&t.dst));
         }
         if near && !t.dst.exists() && crate::win::rename_new(&t.src, &t.dst).is_ok() {
@@ -739,8 +888,31 @@ fn copy_tree(run: &mut Run, src: &Path, dst: &Path, mv: bool, inside: bool) -> b
         }
         return true;
     }
-    let is_dir = std::fs::symlink_metadata(src).map(|m| m.is_dir()).unwrap_or(false);
-    if is_dir {
+    if dir_link(src) {
+        // moved to another drive, its contents would have to be deleted in the place it points to
+        if mv && same_volume(src, dst) {
+            run.errors.push(crate::tr!("«{}»: тут уже є тека з такою назвою", dst.display()));
+            return false;
+        }
+        if mv {
+            run.errors.push(crate::tr!("«{}»: посилання на теку можна лише скопіювати на інший диск, не перемістити", src.display()));
+            return false;
+        }
+        let into = dst.ancestors().find_map(|a| std::fs::canonicalize(a).ok());
+        let Some(to) = enter(&run.links, src).filter(|to| !into.is_some_and(|d| d.starts_with(to))) else {
+            run.errors.push(crate::tr!("Не можна скопіювати «{}» саму в себе", src.display()));
+            return false;
+        };
+        run.links.push(to);
+        let ok = copy_dir(run, src, dst, mv, inside);
+        run.links.pop();
+        return ok;
+    }
+    if std::fs::symlink_metadata(src).is_ok_and(|m| m.is_dir()) { copy_dir(run, src, dst, mv, inside) } else { copy_file(run, src, dst, mv, inside) }
+}
+
+fn copy_dir(run: &mut Run, src: &Path, dst: &Path, mv: bool, inside: bool) -> bool {
+    {
         let new = !dst.exists();
         if let Err(e) = std::fs::create_dir_all(dst) {
             run.errors.push(crate::tr!("«{}»: {}", dst.display(), crate::model::io_err(&e)));
@@ -756,7 +928,7 @@ fn copy_tree(run: &mut Run, src: &Path, dst: &Path, mv: bool, inside: bool) -> b
             for e in rd.flatten() {
                 let s = e.path();
                 let d = dst.join(e.file_name());
-                let sub_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
+                let sub_dir = e.file_type().is_ok_and(|t| t.is_dir()) || dir_link(&s);
                 let target = if sub_dir { Some(d) } else { resolve(run, &s, d) };
                 match target {
                     Some(t) => all_ok &= copy_tree(run, &s, &t, mv, inside || new),
@@ -781,8 +953,6 @@ fn copy_tree(run: &mut Run, src: &Path, dst: &Path, mv: bool, inside: bool) -> b
             run.rm_dirs.push(src.to_path_buf()); // after the content — the order is “nested ones first”
         }
         all_ok
-    } else {
-        copy_file(run, src, dst, mv, inside)
     }
 }
 
@@ -802,7 +972,9 @@ fn undo_of(items: &[Item], mv: bool, kept: Vec<PathBuf>, since: SystemTime, gone
     let mut steps = Vec::new();
     if mv {
         let from = |i: &Item| i.src.parent().unwrap_or(Path::new("")).to_path_buf();
-        let went = || items.iter().filter(|i| !i.fail.load(Ordering::Relaxed));
+        // a folder that went only in part (a file in use, a link) comes back too: it is merged with what has stayed. Without it
+        // “Undo” said “nothing” or took back an older action
+        let went = || items.iter().filter(|i| !i.fail.load(Ordering::Relaxed) || !i.replaced && i.dst.is_dir());
         let moved: Vec<_> = went().map(|i| (i.dst.clone(), from(i))).collect();
         // moved under another name (“keep both”): the old name too
         let names: Vec<_> = went().filter(|i| i.dst.file_name() != i.src.file_name()).filter_map(|i| Some((from(i).join(i.dst.file_name()?), i.src.clone()))).collect();
@@ -819,7 +991,7 @@ fn undo_of(items: &[Item], mv: bool, kept: Vec<PathBuf>, since: SystemTime, gone
         }
     } else {
         // a new file whose old version is lost stays: better this one than none
-        let made: Vec<_> = items.iter().filter(|i| !i.replaced || has_old(i)).map(|i| i.dst.clone()).collect();
+        let made: Vec<_> = items.iter().filter(|i| !i.replaced || has_old(i)).map(|i| i.dst.clone()).filter(|d| d.exists()).collect();
         if !made.is_empty() {
             steps.push(Undo::Recycle(made));
         }
@@ -836,14 +1008,24 @@ fn undo_of(items: &[Item], mv: bool, kept: Vec<PathBuf>, since: SystemTime, gone
 
 /// Copy or move `paths` to the folder `dest`. Returns the undo (for the log).
 pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>, String> {
-    go(paths, dest, mv, false)
+    go(into(paths, &dest), dest, mv, false)
+}
+
+/// Every one to its place in the folder.
+fn into(paths: Vec<PathBuf>, dest: &Path) -> Vec<(PathBuf, PathBuf)> {
+    paths.into_iter().filter_map(|p| p.file_name().map(|n| dest.join(n)).map(|d| (p, d))).collect()
+}
+
+/// Every file or folder to its own place, over what is there (synchronization: the actions have been chosen already).
+pub fn run_pairs(pairs: Vec<(PathBuf, PathBuf)>, to: &Path) -> Result<Option<Undo>, String> {
+    if pairs.is_empty() { Ok(None) } else { go(pairs, to.to_path_buf(), false, true) }
 }
 
 /// What stands ready in the folder `stage` (made by Teka in the same drive) goes to `dest` in place of what is there: the
 /// question has been asked already. The old files go into the Recycle Bin, the undo takes the new ones away.
 pub fn settle(stage: &Path, dest: &Path) -> Result<Option<Undo>, String> {
     let all: Vec<PathBuf> = std::fs::read_dir(stage).map_err(|e| crate::model::io_err(&e))?.flatten().map(|e| e.path()).collect();
-    go(all, dest.to_path_buf(), true, true)
+    go(into(all, dest), dest.to_path_buf(), true, true)
 }
 
 /// Old files that a download has put away: (into the bin, or nowhere). Downloads go one after another (`submit_net`).
@@ -902,17 +1084,18 @@ pub fn with_old_kept(work: impl FnOnce() -> Result<Vec<PathBuf>, String>) -> Res
     }
 }
 
-fn go(paths: Vec<PathBuf>, dest: PathBuf, mv: bool, staged: bool) -> Result<Option<Undo>, String> {
-    let from = match paths.first() {
+/// `dest` — the folder that is shown and whose drive is looked at.
+fn go(paths: Vec<(PathBuf, PathBuf)>, dest: PathBuf, mv: bool, staged: bool) -> Result<Option<Undo>, String> {
+    let from = match paths.first().map(|p| &p.0) {
         // the temporary folder would say nothing
         Some(p) if crate::virtdrop::is_ours(p) => crate::i18n::t("інша програма").into(),
         p => p.and_then(|s| s.parent()).map(|d| d.display().to_string()).unwrap_or_default(),
     };
     let p = Progress::begin(if mv { Kind::Move } else { Kind::Copy }, from, dest.display().to_string());
-    let mut run = Run { p: p.clone(), all: if staged { Some(Answer::Replace) } else { default_answer() }, errors: Vec::new(), pool: None, top_fail: Arc::default(), rm_dirs: Vec::new(), items: Vec::new(), replace: Vec::new() };
+    let mut run = Run { p: p.clone(), all: if staged { Some(Answer::Replace) } else { default_answer() }, all_lost: staged || default_answer().is_some(), errors: Vec::new(), pool: None, top_fail: Arc::default(), rm_dirs: Vec::new(), items: Vec::new(), links: Vec::new(), replace: Vec::new() };
     // what to move instantly (moving within a volume) and what to copy
     let (mut files, mut bytes) = (0u64, 0u64);
-    for s in &paths {
+    for (s, _) in &paths {
         if !(mv && same_volume(s, &dest)) {
             scan(s, &mut files, &mut bytes);
         }
@@ -928,7 +1111,7 @@ fn go(paths: Vec<PathBuf>, dest: PathBuf, mv: bool, staged: bool) -> Result<Opti
                 break;
             }
             let f = Failure {
-                src: paths.first().cloned().unwrap_or_default(),
+                src: paths.first().map(|p| p.0.clone()).unwrap_or_default(),
                 dst: dest.clone(),
                 msg: crate::tr!("Потрібно {}, а вільно лише {}", crate::model::fmt_size(bytes), crate::model::fmt_size(free)),
                 code: 112,
@@ -940,7 +1123,7 @@ fn go(paths: Vec<PathBuf>, dest: PathBuf, mv: bool, staged: bool) -> Result<Opti
         }
     }
     let n = match THREADS.load(Ordering::Relaxed) {
-        0 => paths.first().map_or(1, |s| crate::win::copy_threads_auto(s, &dest)),
+        0 => paths.first().map_or(1, |(s, _)| crate::win::copy_threads_auto(s, &dest)),
         k => k as usize,
     }
     .clamp(1, 8);
@@ -949,23 +1132,26 @@ fn go(paths: Vec<PathBuf>, dest: PathBuf, mv: bool, staged: bool) -> Result<Opti
     if n > 1 {
         run.pool = Some(Pool::new(&p, n));
     }
-    for s in &paths {
+    for (s, d) in &paths {
         if p.cancel.load(Ordering::Relaxed) {
             break;
         }
         let Some(name) = s.file_name() else { continue };
-        let d = dest.join(name);
-        if mv && s.parent() == Some(dest.as_path()) {
+        let Some(dir) = d.parent() else { continue };
+        if mv && s.parent() == Some(dir) {
             continue; // moving into the same folder — do nothing
         }
-        if dest.starts_with(s) {
+        if dir.starts_with(s) {
             run.errors.push(crate::tr!("Не можна скопіювати «{}» саму в себе", s.display()));
             continue;
+        }
+        if !dir.exists() {
+            let _ = std::fs::create_dir_all(dir);
         }
         let is_dir = s.is_dir();
         let existed = d.exists();
         // folders are merged, files — a question
-        let target = if is_dir && existed && s != &d { Some(d.clone()) } else { resolve(&mut run, s, d.clone()) };
+        let target = if is_dir && existed && s != d { Some(d.clone()) } else { resolve(&mut run, s, d.clone()) };
         let Some(t) = target else { continue };
         if mv && same_volume(s, &dest) && !t.exists() {
             *p.current.lock().unwrap() = name.to_string_lossy().into_owned();
@@ -982,6 +1168,7 @@ fn go(paths: Vec<PathBuf>, dest: PathBuf, mv: bool, staged: bool) -> Result<Opti
                 }
             }
         }
+        run.links = way(s);
         copy_tree(&mut run, s, &t, mv, false);
     }
     if let Some(pool) = run.pool.take() {
@@ -1049,6 +1236,41 @@ mod tests {
             }
         }
         assert_eq!(std::fs::read_to_string(b.join("d").join("mine")).unwrap(), "mine");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// What the copy has not made is not taken away by its undo; a link is copied as a folder, also one that leads back.
+    #[test]
+    fn links_and_a_folder_in_the_way() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!("teka-links-{}", std::process::id()));
+        let (a, b, t) = (base.join("a"), base.join("b"), base.join("t"));
+        for d in [&a, &b.join("x"), &t.join("in"), &a.join("sub")] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(a.join("x"), "a file").unwrap();
+        std::fs::write(b.join("x").join("mine"), "mine").unwrap();
+        std::fs::write(t.join("in").join("f"), "f").unwrap();
+        // a file over a folder: refused, and nothing to undo
+        *PART.lock().unwrap() = None;
+        set_prefs(1, false, true, 1);
+        let r = run(vec![a.join("x")], b.clone(), false);
+        assert!(r.is_err() && PART.lock().unwrap().take().is_none());
+        assert_eq!(std::fs::read_to_string(b.join("x").join("mine")).unwrap(), "mine");
+        // a link to a folder, and in the target one that leads back to it
+        crate::tools::make_links(crate::tools::LinkKind::Junction, vec![t.clone()], a.clone()).unwrap();
+        crate::tools::make_links(crate::tools::LinkKind::Junction, vec![a.clone()], t.clone()).unwrap();
+        let r = run(vec![a.clone()], b.clone(), false);
+        set_prefs(0, false, true, 0);
+        let text = r.unwrap_err();
+        assert!(text.contains("саму в себе") || !text.is_empty());
+        let c = b.join("a");
+        assert_eq!(std::fs::read_to_string(c.join("t").join("in").join("f")).unwrap(), "f");
+        assert!(!dir_link(&c.join("t")) && dir_link(&a.join("t")) && t.join("in").join("f").exists());
+        assert!(matches!(PART.lock().unwrap().take(), Some(Undo::Recycle(v)) if v == [c]));
+        for l in [a.join("t"), t.join("a")] {
+            std::fs::remove_dir(l).unwrap();
+        }
         std::fs::remove_dir_all(&base).unwrap();
     }
 

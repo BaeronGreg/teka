@@ -5701,3 +5701,75 @@ de: Dateien verschieben, auf ein anderes Laufwerk kopieren; Strg kopiert immer, 
 
 uk: Старих версій замінених файлів немає: Кошик їх не прийняв ({})
 de: Keine alten Fassungen der ersetzten Dateien: Der Papierkorb hat sie nicht angenommen ({})
+
+uk: Після заміни наявний файл не повернути: тут немає Кошика.
+de: Nach dem Ersetzen lässt sich die vorhandene Datei nicht zurückholen: Hier gibt es keinen Papierkorb.
+
+uk: Після заміни наявний файл не повернути: він не вміщається в Кошик.
+de: Nach dem Ersetzen lässt sich die vorhandene Datei nicht zurückholen: Sie passt nicht in den Papierkorb.
+
+uk: На сервері Кошика немає: старі файли повернути не вийде.
+de: Auf einem Server gibt es keinen Papierkorb: Die alten Dateien lassen sich nicht zurückholen.
+
+uk: Повернути не вийде, бо Кошик їх не прийме: {}
+de: Nicht zurückzuholen, der Papierkorb nimmt sie nicht an: {}
+
+uk: Зникне назавжди, бо Кошик не прийме: {}
+de: Verschwindet endgültig, der Papierkorb nimmt es nicht an: {}
+
+uk: У Кошик піде ще {}
+de: Außerdem in den Papierkorb: {}
+
+uk: Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.
+de: Der Papierkorb nimmt {} nicht an: endgültig löschen?\nDas lässt sich nicht rückgängig machen.
+
+uk: Відтоді змінено: {}
+de: Seitdem geändert: {}
+
+uk: Посилання на теку
+de: Verknüpfung zu einem Ordner
+
+uk: Посилання на файл
+de: Verknüpfung zu einer Datei
+
+uk: Посилання зникне, а те, на що воно вказує, лишиться.
+de: Die Verknüpfung verschwindet, ihr Ziel bleibt.
+
+uk: Після зміни розширення файл може не відкриватися.\nПерейменувати «{}» на «{}»?
+de: Mit einer anderen Erweiterung lässt sich die Datei vielleicht nicht mehr öffnen.\n„{}“ in „{}“ umbenennen?
+
+uk: Відновити з Кошика
+de: Aus dem Papierkorb wiederherstellen
+
+uk: «{}»: тут уже є тека з такою назвою
+de: „{}“: Hier gibt es bereits einen Ordner mit diesem Namen
+
+uk: «{}»: посилання на теку можна лише скопіювати на інший диск, не перемістити
+de: „{}“: Eine Verknüpfung zu einem Ordner lässt sich auf ein anderes Laufwerk nur kopieren, nicht verschieben
+
+uk: Видалено назавжди {}
+de: Endgültig gelöscht: {}
+
+uk: Не видалено, бо файл змінився, зайнятий або іншої копії вже немає: {}
+de: Nicht gelöscht, die Datei wurde geändert, wird verwendet oder die andere Kopie fehlt: {}
+
+uk: Дублікати: {}
+de: Duplikate: {}
+
+uk: Пропущено, бо змінилося після порівняння: {}
+de: Übersprungen, nach dem Vergleich geändert: {}
+
+uk: Не видалено: {}
+de: Nicht gelöscht: {}
+
+uk: Не вдалося видалити
+de: Löschen fehlgeschlagen
+
+uk: Закрийте програму, що тримає файл, і натисніть «Повторити».
+de: Schließen Sie das Programm, das die Datei verwendet, und klicken Sie auf „Wiederholen“.
+
+uk: Порівняно лише за назвою: вміст цих файлів може відрізнятися.
+de: Nur nach Namen verglichen: Der Inhalt dieser Dateien kann sich unterscheiden.
+
+uk: Видалено назавжди, повернути не можна: {}
+de: Endgültig gelöscht, nicht wiederherstellbar: {}

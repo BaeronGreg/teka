@@ -139,6 +139,7 @@ impl App {
         let i_run = ic("play", Tone::Green);
         let p = self.active;
         let has_sel = !self.sel().is_empty();
+        let (dual, in_bin) = (self.dual, matches!(self.tab(self.active).loc, Loc::Recycle));
         // what can be done right here: a button is bright only when its action has something to work on
         let (can_newdir, can_props, can_zip, can_slides) = {
             let t = self.tab(p);
@@ -182,7 +183,7 @@ impl App {
                         match id {
                             "copy" => {
                                 sel_menu(ui, has_sel, timg(i_copy), k!("Копіювати ▾"), k!("Копіювати вибране в іншу панель або в буфер"), |ui| {
-                                    mi(ui, a, k!("Копіювати в іншу панель"), "", Action::TransferToOther(false));
+                                    ui.add_enabled_ui(dual, |ui| mi(ui, a, k!("Копіювати в іншу панель"), "", Action::TransferToOther(false)));
                                     mi(ui, a, k!("Копіювати з фільтром…"), "", Action::StartCopyFilter(false));
                                     mi(ui, a, k!("Копіювати в буфер"), "Ctrl+C", Action::ClipCopy(false));
                                     mi(ui, a, k!("Копіювати шлях"), "Ctrl+Shift+C", Action::CopyPath);
@@ -191,7 +192,7 @@ impl App {
                             }
                             "move" => {
                                 sel_menu(ui, has_sel, timg(i_move), k!("Перемістити ▾"), k!("Перемістити вибране в іншу панель або вирізати в буфер"), |ui| {
-                                    mi(ui, a, k!("Перемістити в іншу панель"), "", Action::TransferToOther(true));
+                                    ui.add_enabled_ui(dual, |ui| mi(ui, a, k!("Перемістити в іншу панель"), "", Action::TransferToOther(true)));
                                     mi(ui, a, k!("Перемістити з фільтром…"), "", Action::StartCopyFilter(true));
                                     mi(ui, a, k!("Вирізати в буфер"), "Ctrl+X", Action::ClipCopy(true));
                                 });
@@ -208,7 +209,11 @@ impl App {
                             }
                             "delete" => {
                                 sel_menu(ui, has_sel, timg(i_del), k!("Видалити ▾"), k!("Видалити вибране: у Кошик (Del) або назавжди (Shift+Del)"), |ui| {
-                                    mi(ui, a, k!("У Кошик"), "Del", Action::Delete(false));
+                                    if in_bin {
+                                        mi(ui, a, k!("Відновити"), "", Action::RecycleRestore);
+                                    } else {
+                                        mi(ui, a, k!("У Кошик"), "Del", Action::Delete(false));
+                                    }
                                     mi(ui, a, k!("Назавжди"), "Shift+Del", Action::Delete(true));
                                     ui.separator();
                                     mi(ui, a, k!("Стерти без відновлення…"), "", Action::StartErase);

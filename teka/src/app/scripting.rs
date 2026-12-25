@@ -180,7 +180,7 @@ impl App {
                         self.rename_one(t, name);
                     }
                 }
-                Step::Recycle(paths) => self.run_op(FileOp::Recycle, paths, None),
+                Step::Recycle(paths) => self.recycle_now(paths),
                 // it is there already: nothing was made, so there is nothing to undo
                 Step::MkDir(d) if d.is_dir() => {}
                 Step::MkDir(d) => match std::fs::create_dir_all(&d) {
@@ -237,6 +237,18 @@ impl App {
         self.run_rhai_with(label, &src, "button", Vec::new());
     }
 
+    /// The words of a script. Several events may come at once (a tab, a folder, the selection): each keeps its line, or only the
+    /// last one was ever seen.
+    fn script_says(&mut self, event: &str, text: String) {
+        self.said.retain(|(e, _, at)| e != event && at.elapsed().as_secs_f32() < 3.0);
+        if event == "button" {
+            self.said.clear();
+        }
+        self.said.push((event.to_string(), text, std::time::Instant::now()));
+        let all: Vec<&str> = self.said.iter().map(|s| s.1.as_str()).collect();
+        self.status(all.join("\n"));
+    }
+
     pub(super) fn run_rhai_with(&mut self, label: &str, src: &str, event: &str, data: Vec<(String, rhai::Dynamic)>) {
         let p = self.active;
         let mut dir = self.cur_dir(p).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
@@ -252,7 +264,7 @@ impl App {
         match crate::rhaiscript::run(src, snap) {
             Ok((steps, out)) => {
                 if !out.is_empty() {
-                    self.status(out.join(" · "));
+                    self.script_says(event, out.join(" · "));
                 }
                 self.script = steps.into();
                 self.script_if.clear();

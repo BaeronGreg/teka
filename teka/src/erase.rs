@@ -765,7 +765,7 @@ impl EraseDlg {
             if self.medium == win::Medium::Ssd {
                 warn(ui, t("На SSD це зазвичай зайве й зношує диск: місце видалених файлів він очищає сам."));
             }
-            return match crate::app::dialog_buttons(ui, Some((t("Почати"), *free > 0)), t("Скасувати"), |_| {}) {
+            return match crate::app::dialog_row(ui, Some((t("Почати"), *free > 0)), true, t("Скасувати"), |_| {}) {
                 Some(true) => Some(DlgOut::Apply(Job::Free(root.clone()))),
                 Some(false) => Some(DlgOut::Cancel),
                 None => None,

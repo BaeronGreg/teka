@@ -115,6 +115,7 @@ menuicons.rs: Відкрити батьківську теку у вкладці
 menuicons.rs: Відкрити в Провіднику
 menuicons.rs: Відкрити в іншій панелі
 menuicons.rs: Відкрити за допомогою
+menuicons.rs: Відновити з Кошика
 menuicons.rs: Відновити закриту вкладку
 menuicons.rs: Гарячі клавіші
 menuicons.rs: Групи вкладок

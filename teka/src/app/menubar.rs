@@ -443,6 +443,7 @@ impl App {
         let colls = self.coll_names();
         let in_coll = matches!(self.tab(p).loc, Loc::Collection(_));
         let in_ftp = matches!(self.tab(p).loc, Loc::Ftp(..));
+        let can_restore = matches!(self.tab(p).loc, Loc::Recycle) && !self.sel().is_empty();
         let layouts: Vec<String> = self.layouts.iter().map(|l| l.name.clone()).collect();
         let sites = self.ftp_sites.clone();
         let thumbs = self.tab(p).fmt.view == ViewMode::Thumbs;
@@ -557,6 +558,7 @@ impl App {
                     });
                     msep(ui);
                     mii(ui, a, None, k!("Перейменувати"), "F2", Action::StartRename);
+                    miie(ui, a, can_restore, None, k!("Відновити з Кошика"), "", Action::RecycleRestore);
                     mii(ui, a, None, k!("Пакетне перейменування…"), "Shift+F2", Action::StartBatchRename);
                 });
                 msub(ui, k!("Сервери"), |ui| {

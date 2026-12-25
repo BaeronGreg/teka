@@ -34,12 +34,15 @@ impl App {
                     self.jobs.submit_d(title, detail, work);
                 }
             }
-            SyncOut::Ask(gone) => {
+            SyncOut::Ask(gone, lost) => {
+                // what cannot be brought back comes first
+                let (names_of, all) = if lost.is_empty() { (&gone, crate::tr!("У Кошик піде {what}:", what_of(&gone))) } else { (&lost, crate::tr!("Зникне назавжди, бо Кошик не прийме: {}", what_of(&lost))) };
+                let (rest, text) = (gone.iter().filter(|p| !lost.contains(p)).cloned().collect::<Vec<_>>(), all);
+                let gone = names_of.clone();
                 // the names, as many as can be read
                 let names: Vec<String> = gone.iter().take(8).map(|p| p.display().to_string()).collect();
                 let more = if gone.len() > names.len() { format!("\n… +{}", gone.len() - names.len()) } else { String::new() };
-                let text = crate::tr!("У Кошик піде {what}:", what_of(&gone));
-                self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Синхронізація").into(), text: format!("{text}\n{}{more}", names.join("\n")), danger: true, then: ConfirmThen::Sync });
+                self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Синхронізація").into(), text: format!("{text}\n{}{more}{}", names.join("\n"), if lost.is_empty() || rest.is_empty() { String::new() } else { format!("\n{}", crate::tr!("У Кошик піде ще {}", what_of(&rest))) }), danger: true, then: ConfirmThen::Sync });
             }
             SyncOut::SaveTask(t) => {
                 let name = t.name.clone();
@@ -159,16 +162,35 @@ impl App {
 
     pub(super) fn ask_replace(&mut self, taken: &[PathBuf], dir: &Path, then: ConfirmThen) {
         let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir.display().to_string());
-        self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Файл уже існує").into(), text: crate::tr!("У теці «{}» вже є {what}. Замінити?", name, what_of(taken)), danger: true, then });
+        let mut text = crate::tr!("У теці «{}» вже є {what}. Замінити?", name, what_of(taken));
+        // before the answer, not after it
+        if crate::ftp::is_ftp_path(dir) {
+            text += &format!("\n{}", crate::i18n::t("На сервері Кошика немає: старі файли повернути не вийде."));
+        } else {
+            let lost: Vec<PathBuf> = taken.iter().map(|n| dir.join(n)).filter(|p| win::no_way_back(p).is_some()).collect();
+            if !lost.is_empty() {
+                text += &format!("\n{}", crate::tr!("Повернути не вийде, бо Кошик їх не прийме: {}", what_of(&lost)));
+            }
+        }
+        self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Файл уже існує").into(), text, danger: true, then });
     }
 
     /// Undo a log entry; when it would throw away files changed since then, it asks first.
     pub(super) fn undo_entry(&mut self, i: usize, sure: bool) {
         let changed = if sure { Vec::new() } else { self.jobs.changed_since(i) };
+        let away = if sure { Vec::new() } else { self.jobs.away_by_undo(i) };
+        if !away.is_empty() {
+            let mut text = format!("{}\n", self.jobs.title(i)) + crate::tr!("Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.", what_of(&away)).as_str();
+            if !changed.is_empty() {
+                text += &format!("\n{}", crate::tr!("Відтоді змінено: {}", what_of(&changed)));
+            }
+            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text, danger: true, then: ConfirmThen::UndoForGood(i) });
+            return;
+        }
         if !changed.is_empty() {
             let names: Vec<String> = changed.iter().take(6).map(|p| p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())).collect();
             let more = if changed.len() > names.len() { format!(" … +{}", changed.len() - names.len()) } else { String::new() };
-            let text = crate::tr!("Відтоді змінено: {}. Скасування прибере їх у Кошик разом зі змінами.", format!("{}{more}", names.join(", ")));
+            let text = format!("{}\n", self.jobs.title(i)) + crate::tr!("Відтоді змінено: {}. Скасування прибере їх у Кошик разом зі змінами.", format!("{}{more}", names.join(", "))).as_str();
             self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text, danger: true, then: ConfirmThen::Undo(i) });
             return;
         }
@@ -256,7 +278,7 @@ impl App {
         }
         // our own question, in the language and the colours of Teka (until 0.56.2 the one of Windows)
         if op == FileOp::Delete {
-            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Видалити назавжди").into(), text: crate::tr!("Видалити назавжди {what}?\nЦе не можна відмінити.", what_of(&paths)), danger: true, then: ConfirmThen::ForGood(paths) });
+            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Видалити назавжди").into(), text: crate::tr!("Видалити назавжди {what}?\nЦе не можна відмінити.", what_of(&paths)) + link_note(&paths).as_str(), danger: true, then: ConfirmThen::ForGood(paths) });
             return;
         }
         self.submit_op(op, paths, dest);
@@ -308,10 +330,19 @@ impl App {
     /// Recycle Bin after the question if the settings want it; for good — Windows itself always asks.
     pub(super) fn delete_paths(&mut self, paths: Vec<PathBuf>, perm: bool) {
         if !perm && self.nav.confirm_recycle && !paths.is_empty() {
-            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Кошик").into(), text: crate::tr!("Перемістити в Кошик {what}?", what_of(&paths)), danger: false, then: ConfirmThen::Recycle(paths) });
+            let (text, danger) = recycle_question(&paths);
+            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Кошик").into(), text, danger, then: ConfirmThen::Recycle(paths) });
             return;
         }
-        self.run_op(if perm { FileOp::Delete } else { FileOp::Recycle }, paths, None);
+        if perm { self.run_op(FileOp::Delete, paths, None) } else { self.recycle_now(paths) }
+    }
+
+    /// To the Recycle Bin without a question, unless something would be gone for good.
+    pub(super) fn recycle_now(&mut self, paths: Vec<PathBuf>) {
+        match recycle_question(&paths) {
+            (text, true) => self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Кошик").into(), text, danger: true, then: ConfirmThen::Recycle(paths) }),
+            _ => self.run_op(FileOp::Recycle, paths, None),
+        }
     }
 
     /// Puts an operation into the queue — without checks and without asking (`run_op` does that).
@@ -331,15 +362,37 @@ impl App {
             (FileOp::Move, Some(d)) => self.jobs.submit_d(crate::tr!("Переміщення: {what}{to}", what, to), detail, move_job(paths, d)),
             (FileOp::Recycle, _) => self.jobs.submit_d(crate::tr!("У Кошик: {what}", what), detail, move || {
                 let since = std::time::SystemTime::now() - std::time::Duration::from_secs(2);
-                win::file_op(FileOp::Recycle, &paths, None)?;
+                let gone_from: Vec<PathBuf> = paths.iter().filter(|p| std::fs::symlink_metadata(p).is_ok()).cloned().collect();
+                let r = crate::copier::delete(&paths, false);
                 // only what is in the bin now: a drive without one deletes for good
                 let there = crate::recycle::deleted_since(since);
                 let back: Vec<PathBuf> = paths.into_iter().filter(|p| there.iter().any(|i| i.orig == *p)).collect();
-                Ok((!back.is_empty()).then_some(Undo::Restore(back, since)))
+                let away: Vec<PathBuf> = gone_from.iter().filter(|p| !back.contains(p) && std::fs::symlink_metadata(p).is_err()).cloned().collect();
+                let mut steps = Vec::new();
+                if !back.is_empty() {
+                    steps.push(Undo::Restore(back, since));
+                }
+                if !away.is_empty() {
+                    steps.push(Undo::Gone(away));
+                }
+                let undo = if steps.len() > 1 { Some(Undo::Steps(steps)) } else { steps.pop() };
+                if r.is_err() {
+                    *crate::copier::PART.lock().unwrap() = undo.clone();
+                }
+                r.map(|_| undo)
             }),
-            (op, d) => self.jobs.submit_d(crate::tr!("Видалення назавжди: {what}", what), detail, move || {
-                win::file_op(op, &paths, d.as_deref()).map(|_| None)
+            (FileOp::Delete, _) => self.jobs.submit_d(crate::tr!("Видалення назавжди: {what}", what), detail, move || {
+                let had: Vec<PathBuf> = paths.iter().filter(|p| std::fs::symlink_metadata(p).is_ok()).cloned().collect();
+                let r = crate::copier::delete(&paths, true);
+                let gone: Vec<PathBuf> = had.into_iter().filter(|p| std::fs::symlink_metadata(p).is_err()).collect();
+                let undo = (!gone.is_empty()).then_some(Undo::Gone(gone));
+                if r.is_err() {
+                    *crate::copier::PART.lock().unwrap() = undo.clone();
+                }
+                r.map(|_| undo)
             }),
+            // a copy to nowhere
+            (FileOp::Copy | FileOp::Move, None) => {}
         }
     }
 
@@ -347,7 +400,7 @@ impl App {
         let bad = |t: &str| t.is_empty() || t.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']);
         match self.dialog.take() {
             Some(Dialog::Rename { path, text, .. }) => {
-                if !self.rename_one(path.clone(), text.clone()) {
+                if !self.rename_asked(path.clone(), text.clone()) {
                     self.dialog = Some(Dialog::Rename { path, text, first: true });
                 }
             }

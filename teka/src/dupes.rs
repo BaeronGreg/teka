@@ -309,13 +309,114 @@ fn scan(o: &Opts, sh: &Shared) -> Vec<Group> {
     groups
 }
 
+/// A group on its way out: the copies that stay, and those to be deleted.
+struct Going {
+    stay: Vec<PathBuf>,
+    go: Vec<DupFile>,
+}
+
+/// What the deletion has done.
+struct Gone {
+    n: usize,
+    /// Not deleted: changed since the search, or the copy that was to stay is no longer there.
+    left: Vec<PathBuf>,
+    /// Some of them for good: there is no bin.
+    away: bool,
+    undo: Option<crate::jobs::Undo>,
+    err: Option<String>,
+}
+
+/// Opened so that nobody else can write to it or delete it meanwhile.
+fn hold(p: &Path) -> Option<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().read(true).share_mode(1).open(p).ok()
+}
+
+/// Byte by byte, both read anew: neither the list of the search nor the kept hashes are asked.
+fn same_bytes(a: &mut (impl Read + ?Sized), b: &mut (impl Read + ?Sized)) -> bool {
+    let (mut x, mut y) = (vec![0u8; 1 << 20], vec![0u8; 1 << 20]);
+    let fill = |r: &mut dyn FnMut(&mut [u8]) -> std::io::Result<usize>, v: &mut [u8]| -> Option<usize> {
+        let mut n = 0;
+        while n < v.len() {
+            match r(&mut v[n..]) {
+                Ok(0) => break,
+                Ok(k) => n += k,
+                Err(_) => return None,
+            }
+        }
+        Some(n)
+    };
+    loop {
+        let (Some(n), Some(m)) = (fill(&mut |v| a.read(v), &mut x), fill(&mut |v| b.read(v), &mut y)) else { return false };
+        if n != m || x[..n] != y[..n] {
+            return false;
+        }
+        if n == 0 {
+            return true;
+        }
+    }
+}
+
+/// Deletes the duplicates, group by group, each checked right before. The search may have been an hour ago, or by the first
+/// megabytes only: a file that had been changed since then was deleted as a “duplicate” with the new contents (until 0.56.4).
+/// `content` — the same contents were looked for; by the name it is enough that nothing has changed and that a copy stays.
+fn remove(groups: Vec<Going>, content: bool) -> Gone {
+    let since = SystemTime::now() - Duration::from_secs(2);
+    let mut out = Gone { n: 0, left: Vec::new(), away: false, undo: None, err: None };
+    let mut binned = Vec::new();
+    for g in groups {
+        // the copy that stays is held until its group is done
+        let real = g.stay.iter().find_map(|p| Some((p, hold(p)?)));
+        let packed = if real.is_none() { g.stay.iter().filter(|p| is_virtual(p)).find_map(|p| crate::archive::virtual_parts(p)).and_then(|(a, i)| crate::archive::read_bytes(&a, &i).ok()) } else { None };
+        let sure = |f: &DupFile| -> bool {
+            if real.is_none() && packed.is_none() {
+                return false;
+            }
+            let Some(mut b) = hold(&f.path) else { return false };
+            if !content {
+                return b.metadata().is_ok_and(|m| m.len() == f.size && m.modified().ok() == f.mtime);
+            }
+            match (&real, &packed) {
+                // a handle of its own: every file is compared from the beginning
+                (Some((p, _)), _) => std::fs::File::open(p).is_ok_and(|mut a| same_bytes(&mut a, &mut b)),
+                (None, Some(v)) => same_bytes(&mut v.as_slice(), &mut b),
+                _ => false,
+            }
+        };
+        let (go, stay): (Vec<DupFile>, Vec<DupFile>) = g.go.into_iter().partition(sure);
+        out.left.extend(stay.into_iter().map(|f| f.path));
+        let go: Vec<PathBuf> = go.into_iter().map(|f| f.path).collect();
+        if go.is_empty() {
+            continue;
+        }
+        out.away |= go.iter().any(|p| crate::win::no_way_back(p).is_some());
+        if let Err(e) = crate::win::bin_or_away_quietly(&go) {
+            out.err.get_or_insert(e);
+        }
+        let gone: Vec<PathBuf> = go.into_iter().filter(|p| !p.exists()).collect();
+        out.n += gone.len();
+        binned.extend(gone);
+    }
+    let there = crate::recycle::deleted_since(since);
+    let (back, lost): (Vec<PathBuf>, Vec<PathBuf>) = binned.into_iter().partition(|p| there.iter().any(|i| i.orig == *p));
+    let mut steps = Vec::new();
+    if !back.is_empty() {
+        steps.push(crate::jobs::Undo::Restore(back, since));
+    }
+    if !lost.is_empty() {
+        steps.push(crate::jobs::Undo::Gone(lost));
+    }
+    out.undo = if steps.len() > 1 { Some(crate::jobs::Undo::Steps(steps)) } else { steps.pop() };
+    out
+}
+
 // ---------------------------------------------------------------- window
 
 pub enum DupOut {
     Close,
     Reveal(PathBuf),
-    /// Deleted to the Recycle Bin: the text for the status bar.
-    Deleted(Result<String, String>),
+    /// Deleted: the text for the status bar and the log, how to take it back.
+    Deleted(String, Option<crate::jobs::Undo>),
 }
 
 #[derive(Clone, Copy)]
@@ -332,7 +433,7 @@ pub struct DupWin {
     groups: Vec<Group>,
     scanned: bool,
     job: Option<Arc<Shared>>,
-    exec: Option<Arc<Mutex<Option<Result<usize, String>>>>>,
+    exec: Option<Arc<Mutex<Option<Gone>>>>,
     /// “Ask before moving to the Recycle Bin” of the settings; set before every frame.
     pub confirm: bool,
     /// The marked files the question is open for.
@@ -399,13 +500,20 @@ impl DupWin {
         if let Some(r) = finished {
             self.exec = None;
             // remove from the list what is no longer on disk
+            // … and what is no longer a duplicate
             for g in &mut self.groups {
-                g.files.retain(|f| f.path.exists());
+                g.files.retain(|f| (is_virtual(&f.path) && crate::archive::virtual_parts(&f.path).is_some()) || f.path.exists() && !r.left.contains(&f.path));
             }
             self.groups.retain(|g| g.files.len() > 1);
-            return Some(DupOut::Deleted(
-                r.map(|n| crate::tr!("У Кошик переміщено {}", plural(n, crate::i18n::t("дублікат"), crate::i18n::t("дублікати"), crate::i18n::t("дублікатів")))),
-            ));
+            let what = plural(r.n, crate::i18n::t("дублікат"), crate::i18n::t("дублікати"), crate::i18n::t("дублікатів"));
+            let mut text = if r.away { crate::tr!("Видалено назавжди {}", what) } else { crate::tr!("У Кошик переміщено {}", what) };
+            if !r.left.is_empty() {
+                text += &format!("\n{}", crate::tr!("Не видалено, бо файл змінився, зайнятий або іншої копії вже немає: {}", crate::app::what_of(&r.left)));
+            }
+            if let Some(e) = r.err {
+                text += &format!("\n{e}");
+            }
+            return Some(DupOut::Deleted(text, r.undo));
         }
         None
     }
@@ -567,7 +675,8 @@ impl DupWin {
                         let txt = crate::tr!("🗑 Позначені в Кошик ({}, {})", marked.len(), fmt_size(msize));
                         let r = ui.add_enabled(!marked.is_empty() && !all_in_group && !busy, crate::menuicons::gbutton(ui, crate::menuicons::raw(txt.clone())));
                         if r.clicked() {
-                            if self.confirm {
+                            // by the name alone they may be quite different files: always asked
+                            if self.confirm || self.opts.method != Method::Content || marked.iter().any(|p| crate::win::no_way_back(p).is_some()) {
                                 self.ask = Some(marked);
                             } else {
                                 self.recycle(ctx, marked);
@@ -578,7 +687,7 @@ impl DupWin {
             });
 }) });
         if let Some(v) = self.ask.take() {
-            match crate::app::ask_recycle(ctx, "dupes-recycle", &v) {
+            match crate::app::ask_recycle(ctx, "dupes-recycle", &v, if self.opts.method == Method::Content { "" } else { crate::i18n::t("Порівняно лише за назвою: вміст цих файлів може відрізнятися.") }) {
                 Some(true) => self.recycle(ctx, v),
                 Some(false) => {}
                 None => self.ask = Some(v),
@@ -596,11 +705,22 @@ impl DupWin {
     }
 
     fn recycle(&mut self, ctx: &egui::Context, marked: Vec<PathBuf>) {
-        let slot: Arc<Mutex<Option<Result<usize, String>>>> = Arc::default();
-        let (s2, c, n) = (slot.clone(), ctx.clone(), marked.len());
+        let slot: Arc<Mutex<Option<Gone>>> = Arc::default();
+        let (s2, c) = (slot.clone(), ctx.clone());
+        let gone: std::collections::HashSet<PathBuf> = marked.into_iter().collect();
+        let groups: Vec<Going> = self
+            .groups
+            .iter()
+            .map(|g| {
+                let (go, stay): (Vec<DupFile>, Vec<DupFile>) = g.files.iter().cloned().partition(|f| gone.contains(&f.path));
+                Going { stay: stay.into_iter().map(|f| f.path).collect(), go }
+            })
+            .filter(|g| !g.go.is_empty())
+            .collect();
+        let content = self.opts.method == Method::Content;
         std::thread::spawn(move || {
-            let r = crate::win::file_op(crate::win::FileOp::Recycle, &marked, None).map(|_| n);
-            *s2.lock().unwrap() = Some(r);
+            crate::win::com_init();
+            *s2.lock().unwrap() = Some(remove(groups, content));
             c.request_repaint();
         });
         self.exec = Some(slot);
@@ -724,6 +844,36 @@ mod tests {
         o.min_size = 1024;
         assert!(scan(&o, &sh).is_empty());
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// Right before the deletion everything is read again: a changed file, one that differs only at its end, and the last copy
+    /// stay. (In tests the bin is not used: `remove` deletes nothing there.)
+    #[test]
+    fn only_real_duplicates_go() {
+        let d = std::env::temp_dir().join(format!("teka-dupes-sure-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let file = |n: &str, s: &[u8]| {
+            let p = d.join(n);
+            std::fs::write(&p, s).unwrap();
+            let m = std::fs::metadata(&p).unwrap();
+            DupFile { path: p, size: m.len(), mtime: m.modified().ok(), marked: true }
+        };
+        let long = vec![7u8; 3_000_000];
+        let mut end = long.clone();
+        end[2_999_999] = 8;
+        let (keep, same, other) = (file("keep", &long), file("same", &long), file("end", &end));
+        let mut a = std::fs::File::open(&keep.path).unwrap();
+        assert!(same_bytes(&mut a, &mut std::fs::File::open(&same.path).unwrap()));
+        assert!(!same_bytes(&mut std::fs::File::open(&keep.path).unwrap(), &mut std::fs::File::open(&other.path).unwrap()));
+        assert!(!same_bytes(&mut &long[..10], &mut &long[..11]));
+        // a file that differs, and a group whose other copy has gone
+        let r = remove(vec![Going { stay: vec![keep.path.clone()], go: vec![other.clone()] }, Going { stay: vec![d.join("no such")], go: vec![same.clone()] }], true);
+        assert_eq!((r.n, r.left.len()), (0, 2));
+        assert!(other.path.exists() && same.path.exists());
+        // by the name: changed since the search
+        std::fs::write(&same.path, "new").unwrap();
+        assert_eq!(remove(vec![Going { stay: vec![keep.path.clone()], go: vec![same.clone()] }], false).left, [same.path.clone()]);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

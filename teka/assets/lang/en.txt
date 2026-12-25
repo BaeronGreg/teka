@@ -5701,3 +5701,75 @@ en: Move the files, to another drive — copy; Ctrl always copies, Shift always 
 
 uk: Старих версій замінених файлів немає: Кошик їх не прийняв ({})
 en: No old versions of the replaced files: the Recycle Bin did not take them ({})
+
+uk: Після заміни наявний файл не повернути: тут немає Кошика.
+en: Once replaced, the existing file cannot be brought back: there is no Recycle Bin here.
+
+uk: Після заміни наявний файл не повернути: він не вміщається в Кошик.
+en: Once replaced, the existing file cannot be brought back: it does not fit into the Recycle Bin.
+
+uk: На сервері Кошика немає: старі файли повернути не вийде.
+en: A server has no Recycle Bin: the old files cannot be brought back.
+
+uk: Повернути не вийде, бо Кошик їх не прийме: {}
+en: Cannot be brought back, the Recycle Bin does not take them: {}
+
+uk: Зникне назавжди, бо Кошик не прийме: {}
+en: Will be gone for good, the Recycle Bin does not take them: {}
+
+uk: У Кошик піде ще {}
+en: Also to the Recycle Bin: {}
+
+uk: Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.
+en: The Recycle Bin does not take {}: delete for good?\nThis cannot be undone.
+
+uk: Відтоді змінено: {}
+en: Changed since then: {}
+
+uk: Посилання на теку
+en: Link to a folder
+
+uk: Посилання на файл
+en: Link to a file
+
+uk: Посилання зникне, а те, на що воно вказує, лишиться.
+en: The link goes, what it points to stays.
+
+uk: Після зміни розширення файл може не відкриватися.\nПерейменувати «{}» на «{}»?
+en: With another extension the file may no longer open.\nRename “{}” to “{}”?
+
+uk: Відновити з Кошика
+en: Restore from the Recycle Bin
+
+uk: «{}»: тут уже є тека з такою назвою
+en: “{}”: there is already a folder with this name here
+
+uk: «{}»: посилання на теку можна лише скопіювати на інший диск, не перемістити
+en: “{}”: a link to a folder can only be copied to another drive, not moved
+
+uk: Видалено назавжди {}
+en: Deleted permanently: {}
+
+uk: Не видалено, бо файл змінився, зайнятий або іншої копії вже немає: {}
+en: Not deleted, the file has changed, is in use, or the other copy is gone: {}
+
+uk: Дублікати: {}
+en: Duplicates: {}
+
+uk: Пропущено, бо змінилося після порівняння: {}
+en: Skipped, changed after the comparison: {}
+
+uk: Не видалено: {}
+en: Not deleted: {}
+
+uk: Не вдалося видалити
+en: Could not delete
+
+uk: Закрийте програму, що тримає файл, і натисніть «Повторити».
+en: Close the program that is using the file and press “Retry”.
+
+uk: Порівняно лише за назвою: вміст цих файлів може відрізнятися.
+en: Compared by name only: the contents of these files may differ.
+
+uk: Видалено назавжди, повернути не можна: {}
+en: Deleted permanently, it cannot be brought back: {}

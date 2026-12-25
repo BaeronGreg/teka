@@ -5701,3 +5701,75 @@ es: Mover los archivos, a otra unidad copiarlos; Ctrl siempre copia, Mayús siem
 
 uk: Старих версій замінених файлів немає: Кошик їх не прийняв ({})
 es: No hay versiones antiguas de los archivos reemplazados: la Papelera no los aceptó ({})
+
+uk: Після заміни наявний файл не повернути: тут немає Кошика.
+es: Una vez reemplazado, el archivo existente no se podrá recuperar: aquí no hay Papelera.
+
+uk: Після заміни наявний файл не повернути: він не вміщається в Кошик.
+es: Una vez reemplazado, el archivo existente no se podrá recuperar: no cabe en la Papelera.
+
+uk: На сервері Кошика немає: старі файли повернути не вийде.
+es: En un servidor no hay Papelera: los archivos antiguos no se podrán recuperar.
+
+uk: Повернути не вийде, бо Кошик їх не прийме: {}
+es: No se podrán recuperar, la Papelera no los acepta: {}
+
+uk: Зникне назавжди, бо Кошик не прийме: {}
+es: Desaparecerá para siempre, la Papelera no lo acepta: {}
+
+uk: У Кошик піде ще {}
+es: Además, a la Papelera: {}
+
+uk: Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.
+es: La Papelera no acepta {}: ¿eliminar permanentemente?\nEsto no se puede deshacer.
+
+uk: Відтоді змінено: {}
+es: Modificados desde entonces: {}
+
+uk: Посилання на теку
+es: Enlace a una carpeta
+
+uk: Посилання на файл
+es: Enlace a un archivo
+
+uk: Посилання зникне, а те, на що воно вказує, лишиться.
+es: El enlace desaparece; aquello a lo que apunta se conserva.
+
+uk: Після зміни розширення файл може не відкриватися.\nПерейменувати «{}» на «{}»?
+es: Con otra extensión es posible que el archivo ya no se abra.\n¿Cambiar el nombre de «{}» a «{}»?
+
+uk: Відновити з Кошика
+es: Restaurar de la Papelera
+
+uk: «{}»: тут уже є тека з такою назвою
+es: «{}»: aquí ya hay una carpeta con este nombre
+
+uk: «{}»: посилання на теку можна лише скопіювати на інший диск, не перемістити
+es: «{}»: un enlace a una carpeta solo se puede copiar a otra unidad, no mover
+
+uk: Видалено назавжди {}
+es: Eliminado permanentemente: {}
+
+uk: Не видалено, бо файл змінився, зайнятий або іншої копії вже немає: {}
+es: No eliminado: el archivo ha cambiado, está en uso o ya no existe la otra copia: {}
+
+uk: Дублікати: {}
+es: Duplicados: {}
+
+uk: Пропущено, бо змінилося після порівняння: {}
+es: Omitido, ha cambiado después de la comparación: {}
+
+uk: Не видалено: {}
+es: No eliminado: {}
+
+uk: Не вдалося видалити
+es: No se pudo eliminar
+
+uk: Закрийте програму, що тримає файл, і натисніть «Повторити».
+es: Cierre el programa que usa el archivo y pulse «Reintentar».
+
+uk: Порівняно лише за назвою: вміст цих файлів може відрізнятися.
+es: Comparados solo por nombre: el contenido de estos archivos puede ser distinto.
+
+uk: Видалено назавжди, повернути не можна: {}
+es: Eliminado permanentemente, no se puede recuperar: {}

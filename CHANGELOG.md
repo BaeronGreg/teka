@@ -2,6 +2,27 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.56.4
+
+- **The search for duplicates deletes only real duplicates.** Right before the deletion every file is compared byte by byte with the copy that stays. When it has changed since the search, is in use, or the other copy is gone, Teka leaves it alone and says so. Even a changed file used to be deleted. Ctrl+Z brings back what went to the Recycle Bin.
+- **Synchronization does not touch what has changed since the comparison**: such files are skipped and compared anew.
+- **Where there is no Recycle Bin, Enter pressed out of habit after Delete erases nothing**: “Delete permanently” has to be clicked. Duplicates found by name only come with a warning that their contents may differ.
+- **After “Delete permanently” Ctrl+Z says that it cannot be brought back**, and does not take up an older action. The question before an undo names the action.
+- **Deleting a file in use** asks in a window of Teka: retry, skip or cancel. A window of Windows used to open.
+- **Undo does not touch what has not been copied.** When a folder of the same name stood in the place of a file and the copy failed, Ctrl+Z moved that very folder to the Recycle Bin. Now it stays, and Teka says plainly that there is a folder here already.
+- **A folder moved to another drive only in part** (one file was in use) is put together again in its old place by Ctrl+Z.
+- **A link to a folder is copied** as an ordinary folder with all its contents; it used to be “Access denied”. A link that leads back into the same folder does not start an endless copy.
+- **Questions no longer hide behind the window of the copy.** “File already exists” and “Could not copy” always lie on top, and every button can be reached. When a file is in use, the one that is in use is named.
+- **Synchronization copies the way ordinary copying does**: with the progress, a pause and the question “Retry or skip” about files in use, without windows of Windows.
+- **A link to a folder or a file can be told at once**: an arrow on the icon and the type “Link to a folder”. When it is deleted, Teka says that what it points to stays.
+- **Another extension is asked about**, as in Windows: the file may no longer open after it.
+- **The Recycle Bin**: “Restore” now stands in the menus “Edit” and “Delete” too, not only in the right-click menu.
+- **Smaller things**: “to the other pane” is inactive with one pane; the words of several scripts are shown together, not only the last ones; buttons for what cannot be taken back are red in the viewer and in erasing free space too.
+- **The old file does not vanish even when the drive has no room.** If you press “Copy anyway” and the writing breaks off, the file to be replaced stays in its place: the new one is written beside it and takes its place only when it is whole. The same goes for drives without a Recycle Bin.
+- **A warning before the replacement, not after it.** When the old file does not fit into the Recycle Bin, or there is none (a memory stick, a network folder, a server), “File already exists” says plainly that it cannot be brought back. “For all” does not cover such files without a consent of its own. The same warning stands in extracting, downloading and synchronization.
+- **Deleting and Ctrl+Z where there is no Recycle Bin** ask in a window of Teka, not in one of Windows, and always say that the file will be gone for good.
+- **Smaller things**: in a low window “File already exists” scrolls, and “Cancel all” can always be pressed; the buttons of actions in the synchronization are of one width and no longer stick out of their column.
+
 ### What's new in 0.56.2
 
 - **A replaced file is no longer gone for good.** Copying, moving, extracting an archive and downloading from a server put the old files into the Recycle Bin, and Ctrl+Z brings them back. When the drive has no bin or the file does not fit into it, “Undo” says plainly which old versions are missing. When a moved folder has been merged with an existing one, Ctrl+Z takes back only what came.

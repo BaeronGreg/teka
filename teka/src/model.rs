@@ -94,7 +94,20 @@ impl Entry {
 #[derive(Default, Clone)]
 pub struct TypeNames(HashMap<String, String>);
 
+/// Set in `Entry::attrs` beside the attributes of Windows (it uses no such bit): a symbolic link or a junction. The attribute
+/// “reparse point” alone says nothing, files of a cloud have it too.
+pub const ATTR_LINK: u32 = 0x4000_0000;
+
 impl TypeNames {
+    /// The type of an item: a link is called a link.
+    pub fn of(&mut self, e: &Entry) -> String {
+        match (e.attrs & ATTR_LINK != 0, e.is_dir) {
+            (true, true) => crate::i18n::t("Посилання на теку").into(),
+            (true, false) => crate::i18n::t("Посилання на файл").into(),
+            _ => self.get(&e.ext, e.is_dir),
+        }
+    }
+
     pub fn get(&mut self, ext: &str, is_dir: bool) -> String {
         let key = if is_dir { "/".to_string() } else { ext.to_string() };
         self.0.entry(key).or_insert_with(|| win::type_name(ext, is_dir)).clone()
@@ -136,7 +149,7 @@ pub fn read_raw(dir: &Path) -> std::io::Result<Vec<RawEntry>> {
                 let ft = |t: windows_sys::Win32::Foundation::FILETIME| (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64;
                 out.push(RawEntry {
                     name,
-                    attrs: fd.dwFileAttributes,
+                    attrs: fd.dwFileAttributes | if fd.dwFileAttributes & 0x400 != 0 && matches!(fd.dwReserved0, 0xA000_0003 | 0xA000_000C) { ATTR_LINK } else { 0 },
                     size: (fd.nFileSizeHigh as u64) << 32 | fd.nFileSizeLow as u64,
                     times: [ft(fd.ftLastWriteTime), ft(fd.ftCreationTime), ft(fd.ftLastAccessTime)],
                 });
@@ -175,7 +188,7 @@ pub fn list_dir(dir: &Path, show_hidden: bool, types: &mut TypeNames) -> std::io
             continue;
         }
         let mut en = entry_raw(dir.join(&r.name), r);
-        en.type_name = types.get(&en.ext, en.is_dir);
+        en.type_name = types.of(&en);
         out.push(en);
     }
     Ok(out)
@@ -220,7 +233,7 @@ pub fn list_dir_std(dir: &Path, show_hidden: bool, types: &mut TypeNames) -> std
             continue;
         }
         let mut en = make_entry(e.path(), e.file_name().to_string_lossy().into_owned(), &md);
-        en.type_name = types.get(&en.ext, en.is_dir);
+        en.type_name = types.of(&en);
         out.push(en);
     }
     Ok(out)
@@ -234,7 +247,7 @@ fn sort_name(path: &Path, attrs: u32, name: &str, is_dir: bool) -> Vec<u8> {
 
 /// An item from metadata (without the type name — the main thread fills it in through `TypeNames`).
 pub fn make_entry(path: PathBuf, name: String, md: &std::fs::Metadata) -> Entry {
-    let attrs = md.file_attributes();
+    let attrs = md.file_attributes() | if md.file_type().is_symlink() { ATTR_LINK } else { 0 };
     let is_dir = attrs & ATTR_DIRECTORY != 0;
     let ext = if is_dir {
         String::new()

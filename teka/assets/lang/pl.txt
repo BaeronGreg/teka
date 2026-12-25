@@ -5701,3 +5701,75 @@ pl: Przeniesienie plików, na inny dysk — kopiowanie; Ctrl zawsze kopiuje, Shi
 
 uk: Старих версій замінених файлів немає: Кошик їх не прийняв ({})
 pl: Brak starych wersji zastąpionych plików: Kosz ich nie przyjął ({})
+
+uk: Після заміни наявний файл не повернути: тут немає Кошика.
+pl: Po zastąpieniu istniejącego pliku nie da się przywrócić: nie ma tu Kosza.
+
+uk: Після заміни наявний файл не повернути: він не вміщається в Кошик.
+pl: Po zastąpieniu istniejącego pliku nie da się przywrócić: nie mieści się w Koszu.
+
+uk: На сервері Кошика немає: старі файли повернути не вийде.
+pl: Na serwerze nie ma Kosza: starych plików nie da się przywrócić.
+
+uk: Повернути не вийде, бо Кошик їх не прийме: {}
+pl: Nie da się przywrócić, Kosz ich nie przyjmie: {}
+
+uk: Зникне назавжди, бо Кошик не прийме: {}
+pl: Zniknie na zawsze, Kosz tego nie przyjmie: {}
+
+uk: У Кошик піде ще {}
+pl: Oprócz tego do Kosza: {}
+
+uk: Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.
+pl: Kosz nie przyjmie: {}. Usunąć trwale?\nTego nie można cofnąć.
+
+uk: Відтоді змінено: {}
+pl: Od tego czasu zmieniono: {}
+
+uk: Посилання на теку
+pl: Łącze do folderu
+
+uk: Посилання на файл
+pl: Łącze do pliku
+
+uk: Посилання зникне, а те, на що воно вказує, лишиться.
+pl: Łącze zniknie, a to, na co wskazuje, pozostanie.
+
+uk: Після зміни розширення файл може не відкриватися.\nПерейменувати «{}» на «{}»?
+pl: Po zmianie rozszerzenia plik może się nie otwierać.\nZmienić nazwę „{}” na „{}”?
+
+uk: Відновити з Кошика
+pl: Przywróć z Kosza
+
+uk: «{}»: тут уже є тека з такою назвою
+pl: „{}”: jest tu już folder o tej nazwie
+
+uk: «{}»: посилання на теку можна лише скопіювати на інший диск, не перемістити
+pl: „{}”: łącze do folderu można na inny dysk tylko skopiować, nie przenieść
+
+uk: Видалено назавжди {}
+pl: Usunięto trwale: {}
+
+uk: Не видалено, бо файл змінився, зайнятий або іншої копії вже немає: {}
+pl: Nie usunięto, plik się zmienił, jest używany albo nie ma już innej kopii: {}
+
+uk: Дублікати: {}
+pl: Duplikaty: {}
+
+uk: Пропущено, бо змінилося після порівняння: {}
+pl: Pominięto, zmienione po porównaniu: {}
+
+uk: Не видалено: {}
+pl: Nie usunięto: {}
+
+uk: Не вдалося видалити
+pl: Nie udało się usunąć
+
+uk: Закрийте програму, що тримає файл, і натисніть «Повторити».
+pl: Zamknij program, który używa pliku, i naciśnij „Ponów”.
+
+uk: Порівняно лише за назвою: вміст цих файлів може відрізнятися.
+pl: Porównano tylko nazwy: zawartość tych plików może się różnić.
+
+uk: Видалено назавжди, повернути не можна: {}
+pl: Usunięto trwale, nie można przywrócić: {}

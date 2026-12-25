@@ -1,6 +1,6 @@
 [package]
 name = "teka"
-version = "0.56.2"
+version = "0.56.4"
 edition = "2021"
 description = "Teka — a two-pane file manager for Windows"
 
