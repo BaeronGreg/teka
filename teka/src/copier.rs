@@ -318,6 +318,19 @@ struct Run {
     top_fail: Arc<AtomicBool>,
     /// Source folders of a move: removed at the end, when the pool finishes copying (empty ones — `remove_dir`).
     rm_dirs: Vec<PathBuf>,
+    /// What stands in the target now: the topmost new items and the replaced files (for the undo).
+    items: Vec<Item>,
+    /// Files to be put in place of existing ones: after all the others, when the old ones are in the Recycle Bin.
+    replace: Vec<Task>,
+}
+
+/// One thing the copy has put into the target.
+struct Item {
+    dst: PathBuf,
+    src: PathBuf,
+    /// It stands in place of an older file.
+    replaced: bool,
+    fail: Arc<AtomicBool>,
 }
 
 /// A file for a pool thread.
@@ -325,6 +338,8 @@ struct Task {
     src: PathBuf,
     dst: PathBuf,
     mv: bool,
+    /// It takes the place of an older file that goes into the Recycle Bin first.
+    keep: bool,
     fail: Arc<AtomicBool>,
 }
 
@@ -353,7 +368,7 @@ impl Pool {
                             t.fail.store(true, Ordering::Relaxed);
                             continue;
                         }
-                        match copy_one(&p, &t.src, &t.dst) {
+                        match copy_one(&p, &t.src, &t.dst, t.keep) {
                             None => {
                                 if t.mv {
                                     let _ = std::fs::remove_file(&t.src);
@@ -502,7 +517,7 @@ unsafe extern "system" fn progress_cb(
 }
 
 /// Copy one file (in any thread). None — done; Some("") — cancelled; otherwise the error text.
-fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path) -> Option<String> {
+fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path, keep: bool) -> Option<String> {
     use windows_sys::Win32::Storage::FileSystem::CopyFileExW;
     let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     *p.current.lock().unwrap() = name.clone();
@@ -520,6 +535,10 @@ fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path) -> Option<String> {
         p.done.fetch_sub(counted.min(p.done.load(Ordering::Relaxed)), Ordering::Relaxed);
     };
     let (ok, err, counted) = loop {
+        // before every attempt: a file that was in use may be free by now, and “Retry” wrote over it past the bin
+        if keep && dst.is_file() {
+            let _ = to_bin(&[dst.to_path_buf()]);
+        }
         let (mut ok, mut err, mut counted) = attempt(if big { 0x1000 } else { 0 });
         if !ok && big && !p.cancel.load(Ordering::Relaxed) {
             // some file systems and network folders cannot do without the cache — once more in the ordinary way
@@ -578,25 +597,105 @@ fn copy_one(p: &Arc<Progress>, src: &Path, dst: &Path) -> Option<String> {
 
 /// A file: into the pool (if there is one) or right here. When moving, the source is deleted after a successful
 /// copy.
-fn copy_file(run: &mut Run, src: &Path, dst: &Path, mv: bool) -> bool {
+fn send(run: &mut Run, task: Task) -> bool {
     if let Some(tx) = run.pool.as_ref().and_then(|p| p.tx.as_ref()) {
-        let _ = tx.send(Task { src: src.to_path_buf(), dst: dst.to_path_buf(), mv, fail: run.top_fail.clone() });
+        let _ = tx.send(task);
         return true;
     }
-    match copy_one(&run.p, src, dst) {
+    match copy_one(&run.p, &task.src, &task.dst, task.keep) {
         None => {
-            if mv {
-                let _ = std::fs::remove_file(src);
+            if task.mv {
+                let _ = std::fs::remove_file(&task.src);
             }
             true
         }
         Some(e) => {
+            task.fail.store(true, Ordering::Relaxed);
             if !e.is_empty() {
                 run.errors.push(e);
             }
             false
         }
     }
+}
+
+/// Remember what has been put into the target; everything inside of a new folder belongs to that folder.
+fn note(run: &mut Run, src: &Path, dst: &Path, replaced: bool, fail: &Arc<AtomicBool>) {
+    run.items.push(Item { dst: dst.to_path_buf(), src: src.to_path_buf(), replaced, fail: fail.clone() });
+}
+
+/// A file in its place: a new one at once, one in place of another later (`replace_all`).
+fn copy_file(run: &mut Run, src: &Path, dst: &Path, mv: bool, inside: bool) -> bool {
+    let old = std::fs::metadata(dst).is_ok_and(|m| m.is_file());
+    let fail = if inside { run.top_fail.clone() } else { Arc::default() };
+    let task = Task { src: src.to_path_buf(), dst: dst.to_path_buf(), mv, keep: false, fail: fail.clone() };
+    // two files of the same name in one copy: the first one is ours, there is nothing to keep
+    let ours = run.items.iter().any(|i| i.dst == dst);
+    if !inside && !ours {
+        note(run, src, dst, old, &fail);
+    }
+    if old {
+        run.replace.push(task);
+        return true;
+    }
+    send(run, task)
+}
+
+/// `cargo test` must not fill the real Recycle Bin: there it is a drive without one.
+fn to_bin(v: &[PathBuf]) -> Result<(), String> {
+    if cfg!(test) { Err(String::new()) } else { crate::win::recycle_only(v) }
+}
+
+/// The files that take the place of others. The old ones go into the Recycle Bin first, all at once: until 0.56.2 they were
+/// written over, and neither Ctrl+Z nor the bin could bring them back. Returns the old files that are in the bin (as they are
+/// called there) and since when.
+fn replace_all(run: &mut Run, threads: usize) -> (Vec<PathBuf>, SystemTime) {
+    let mut since = SystemTime::now() - Duration::from_secs(2);
+    let tasks = std::mem::take(&mut run.replace);
+    if tasks.is_empty() || run.p.cancel.load(Ordering::Relaxed) {
+        tasks.iter().for_each(|t| t.fail.store(true, Ordering::Relaxed));
+        return (Vec::new(), since);
+    }
+    let old: Vec<PathBuf> = run.items.iter().filter(|i| i.replaced).map(|i| i.dst.clone()).collect();
+    let same = |a: &Path, b: &Path| a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase();
+    // the same place emptied a moment ago: that entry of the bin is not ours
+    if let Some(t) = crate::recycle::deleted_since(since).iter().filter(|i| old.iter().any(|o| same(o, &i.orig))).filter_map(|i| i.deleted).max() {
+        since = t + Duration::from_millis(1);
+    }
+    // both versions need room; on a full drive the new one is written over the old one, as before
+    let need: u64 = tasks.iter().filter(|t| !(t.mv && same_volume(&t.src, &t.dst))).filter_map(|t| std::fs::metadata(&t.src).ok()).map(|m| m.len()).sum();
+    let room = tasks.first().and_then(|t| t.dst.parent()).and_then(crate::win::free_bytes).is_none_or(|free| need < free);
+    if room {
+        // together too much for the bin, or one of them is in use: then each by itself, below and in `copy_one`
+        let _ = to_bin(&old);
+    }
+    if threads > 1 && tasks.len() > 1 {
+        run.pool = Some(Pool::new(&run.p, threads));
+    }
+    for mut t in tasks {
+        t.keep = room && run.items.iter().any(|i| i.replaced && i.dst == t.dst);
+        let near = t.mv && same_volume(&t.src, &t.dst);
+        if near && t.keep && t.dst.exists() {
+            let _ = to_bin(std::slice::from_ref(&t.dst));
+        }
+        if near && !t.dst.exists() && crate::win::rename_new(&t.src, &t.dst).is_ok() {
+            continue;
+        }
+        send(run, t);
+    }
+    if let Some(pool) = run.pool.take() {
+        run.errors.extend(pool.finish());
+    }
+    // no new file after all (an error, a cancel): the old one comes back
+    let binned = crate::recycle::deleted_since(since);
+    let name = |o: &PathBuf| binned.iter().find(|i| same(o, &i.orig)).map(|i| i.orig.clone());
+    let lost: Vec<PathBuf> = old.iter().filter(|o| !o.exists()).filter_map(name).collect();
+    if !lost.is_empty() {
+        if let Err(e) = crate::recycle::restore_deleted(&lost, since) {
+            run.errors.push(e);
+        }
+    }
+    (old.iter().filter_map(name).filter(|o| !lost.contains(o)).collect(), since)
 }
 
 /// Where to put a file with regard to a conflict; None — skip.
@@ -628,15 +727,29 @@ fn resolve(run: &mut Run, src: &Path, dst: PathBuf) -> Option<PathBuf> {
 }
 
 /// Copy (or move by copying) a tree; returns whether everything succeeded.
-fn copy_tree(run: &mut Run, src: &Path, dst: &Path, mv: bool) -> bool {
+/// `inside` — in a folder that is new itself.
+fn copy_tree(run: &mut Run, src: &Path, dst: &Path, mv: bool, inside: bool) -> bool {
     if run.p.cancel.load(Ordering::Relaxed) {
         return false;
     }
+    // within a volume: at once, also in a folder that is merged with an existing one
+    if mv && same_volume(src, dst) && !dst.exists() && crate::win::rename_new(src, dst).is_ok() {
+        if !inside {
+            note(run, src, dst, false, &Arc::default());
+        }
+        return true;
+    }
     let is_dir = std::fs::symlink_metadata(src).map(|m| m.is_dir()).unwrap_or(false);
     if is_dir {
+        let new = !dst.exists();
         if let Err(e) = std::fs::create_dir_all(dst) {
             run.errors.push(crate::tr!("«{}»: {}", dst.display(), crate::model::io_err(&e)));
             return false;
+        }
+        let above = (new && !inside).then(|| std::mem::take(&mut run.top_fail));
+        if above.is_some() {
+            let fail = run.top_fail.clone();
+            note(run, src, dst, false, &fail);
         }
         let mut all_ok = true;
         if let Ok(rd) = std::fs::read_dir(src) {
@@ -646,7 +759,7 @@ fn copy_tree(run: &mut Run, src: &Path, dst: &Path, mv: bool) -> bool {
                 let sub_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
                 let target = if sub_dir { Some(d) } else { resolve(run, &s, d) };
                 match target {
-                    Some(t) => all_ok &= copy_tree(run, &s, &t, mv),
+                    Some(t) => all_ok &= copy_tree(run, &s, &t, mv, inside || new),
                     None => {
                         all_ok = false;
                         let mut f = 0;
@@ -658,29 +771,145 @@ fn copy_tree(run: &mut Run, src: &Path, dst: &Path, mv: bool) -> bool {
                 }
             }
         }
+        if let Some(above) = above {
+            if !all_ok {
+                run.top_fail.store(true, Ordering::Relaxed);
+            }
+            run.top_fail = above;
+        }
         if mv && all_ok {
             run.rm_dirs.push(src.to_path_buf()); // after the content — the order is “nested ones first”
         }
         all_ok
     } else {
-        copy_file(run, src, dst, mv)
+        copy_file(run, src, dst, mv, inside)
     }
 }
 
-fn same_volume(a: &Path, b: &Path) -> bool {
+pub fn same_volume(a: &Path, b: &Path) -> bool {
     let root = |p: &Path| p.components().next().map(|c| c.as_os_str().to_string_lossy().to_uppercase());
     root(a).is_some() && root(a) == root(b)
 }
 
+/// How to take back what a copy had done before it was stopped or failed (its answer is an error then); `jobs` takes it.
+pub static PART: Mutex<Option<Undo>> = Mutex::new(None);
+
+/// How to take the copy back: the new things go away, the replaced ones come out of the bin. What cannot come back is said
+/// (`Undo::Lost`), not passed over.
+fn undo_of(items: &[Item], mv: bool, kept: Vec<PathBuf>, since: SystemTime, gone: Vec<PathBuf>) -> Option<Undo> {
+    let kept_low: std::collections::HashSet<String> = kept.iter().map(|k| k.to_string_lossy().to_lowercase()).collect();
+    let has_old = |i: &Item| kept_low.contains(&i.dst.to_string_lossy().to_lowercase());
+    let mut steps = Vec::new();
+    if mv {
+        let from = |i: &Item| i.src.parent().unwrap_or(Path::new("")).to_path_buf();
+        let went = || items.iter().filter(|i| !i.fail.load(Ordering::Relaxed));
+        let moved: Vec<_> = went().map(|i| (i.dst.clone(), from(i))).collect();
+        // moved under another name (“keep both”): the old name too
+        let names: Vec<_> = went().filter(|i| i.dst.file_name() != i.src.file_name()).filter_map(|i| Some((from(i).join(i.dst.file_name()?), i.src.clone()))).collect();
+        // merged folders are not among the items, and an empty one would not come back by itself
+        let dirs: Vec<PathBuf> = gone.into_iter().filter(|d| !items.iter().any(|i| d.starts_with(&i.src))).collect();
+        if !moved.is_empty() {
+            steps.push(Undo::MoveBack(moved));
+        }
+        if !names.is_empty() {
+            steps.push(Undo::Rename(names));
+        }
+        if !dirs.is_empty() {
+            steps.push(Undo::Folders(dirs));
+        }
+    } else {
+        // a new file whose old version is lost stays: better this one than none
+        let made: Vec<_> = items.iter().filter(|i| !i.replaced || has_old(i)).map(|i| i.dst.clone()).collect();
+        if !made.is_empty() {
+            steps.push(Undo::Recycle(made));
+        }
+    }
+    let lost: Vec<PathBuf> = items.iter().filter(|i| i.replaced && !has_old(i) && !i.fail.load(Ordering::Relaxed)).map(|i| i.dst.clone()).collect();
+    if !kept.is_empty() {
+        steps.push(Undo::Restore(kept, since));
+    }
+    if !lost.is_empty() {
+        steps.push(Undo::Lost(lost));
+    }
+    if steps.len() > 1 { Some(Undo::Steps(steps)) } else { steps.pop() }
+}
+
 /// Copy or move `paths` to the folder `dest`. Returns the undo (for the log).
 pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>, String> {
+    go(paths, dest, mv, false)
+}
+
+/// What stands ready in the folder `stage` (made by Teka in the same drive) goes to `dest` in place of what is there: the
+/// question has been asked already. The old files go into the Recycle Bin, the undo takes the new ones away.
+pub fn settle(stage: &Path, dest: &Path) -> Result<Option<Undo>, String> {
+    let all: Vec<PathBuf> = std::fs::read_dir(stage).map_err(|e| crate::model::io_err(&e))?.flatten().map(|e| e.path()).collect();
+    go(all, dest.to_path_buf(), true, true)
+}
+
+/// Old files that a download has put away: (into the bin, or nowhere). Downloads go one after another (`submit_net`).
+static ASIDE: Mutex<(Vec<PathBuf>, Vec<PathBuf>)> = Mutex::new((Vec::new(), Vec::new()));
+
+/// A finished file `new` takes the name of `old`, which goes into the Recycle Bin.
+pub fn take_place(new: &Path, old: &Path) -> std::io::Result<()> {
+    if !old.exists() {
+        return std::fs::rename(new, old);
+    }
+    let since = SystemTime::now() - Duration::from_secs(2);
+    let kept = to_bin(&[old.to_path_buf()]).is_ok();
+    if !kept {
+        std::fs::remove_file(old)?;
+    }
+    if let Err(e) = std::fs::rename(new, old) {
+        if kept {
+            let _ = crate::recycle::restore_deleted(&[old.to_path_buf()], since);
+        }
+        return Err(e);
+    }
+    let mut a = ASIDE.lock().unwrap();
+    if kept { &mut a.0 } else { &mut a.1 }.push(old.to_path_buf());
+    Ok(())
+}
+
+/// Runs a download and makes its undo: `work` returns what was not there before. What it had done before an error can be taken
+/// back too (`PART`).
+pub fn with_old_kept(work: impl FnOnce() -> Result<Vec<PathBuf>, String>) -> Result<Option<Undo>, String> {
+    *ASIDE.lock().unwrap() = Default::default();
+    let since = SystemTime::now() - Duration::from_secs(2);
+    let r = work();
+    let (kept, lost) = std::mem::take(&mut *ASIDE.lock().unwrap());
+    let (new, err) = match r {
+        Ok(v) => (v, None),
+        Err(e) => (Vec::new(), Some(e)),
+    };
+    let away: Vec<PathBuf> = new.into_iter().chain(kept.iter().cloned()).collect();
+    let mut steps = Vec::new();
+    if !away.is_empty() {
+        steps.push(Undo::Recycle(away));
+    }
+    if !kept.is_empty() {
+        steps.push(Undo::Restore(kept, since));
+    }
+    if !lost.is_empty() {
+        steps.push(Undo::Lost(lost));
+    }
+    let undo = if steps.len() > 1 { Some(Undo::Steps(steps)) } else { steps.pop() };
+    match err {
+        Some(e) => {
+            *PART.lock().unwrap() = undo;
+            Err(e)
+        }
+        None => Ok(undo),
+    }
+}
+
+fn go(paths: Vec<PathBuf>, dest: PathBuf, mv: bool, staged: bool) -> Result<Option<Undo>, String> {
     let from = match paths.first() {
         // the temporary folder would say nothing
         Some(p) if crate::virtdrop::is_ours(p) => crate::i18n::t("інша програма").into(),
         p => p.and_then(|s| s.parent()).map(|d| d.display().to_string()).unwrap_or_default(),
     };
     let p = Progress::begin(if mv { Kind::Move } else { Kind::Copy }, from, dest.display().to_string());
-    let mut run = Run { p: p.clone(), all: default_answer(), errors: Vec::new(), pool: None, top_fail: Arc::default(), rm_dirs: Vec::new() };
+    let mut run = Run { p: p.clone(), all: if staged { Some(Answer::Replace) } else { default_answer() }, errors: Vec::new(), pool: None, top_fail: Arc::default(), rm_dirs: Vec::new(), items: Vec::new(), replace: Vec::new() };
     // what to move instantly (moving within a volume) and what to copy
     let (mut files, mut bytes) = (0u64, 0u64);
     for s in &paths {
@@ -720,10 +949,6 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
     if n > 1 {
         run.pool = Some(Pool::new(&p, n));
     }
-    let mut created: Vec<PathBuf> = Vec::new();
-    // what was moved: (to, from, whether it succeeded here, the pool's error mark)
-    let mut moved_pending: Vec<(PathBuf, PathBuf, bool, Arc<AtomicBool>)> = Vec::new();
-    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     for s in &paths {
         if p.cancel.load(Ordering::Relaxed) {
             break;
@@ -746,7 +971,7 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
             *p.current.lock().unwrap() = name.to_string_lossy().into_owned();
             match crate::win::rename_new(s, &t) {
                 Ok(()) => {
-                    moved.push((t, s.parent().unwrap_or(Path::new("")).to_path_buf()));
+                    note(&mut run, s, &t, false, &Arc::default());
                     continue;
                 }
                 Err(_) => {
@@ -757,34 +982,18 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
                 }
             }
         }
-        if t.exists() && !is_dir {
-            // replace an existing file
-        }
-        let new_top = !t.exists();
-        run.top_fail = Arc::default();
-        let ok = copy_tree(&mut run, s, &t, mv);
-        if mv {
-            moved_pending.push((t, s.parent().unwrap_or(Path::new("")).to_path_buf(), ok, run.top_fail.clone()));
-        } else if new_top {
-            created.push(t);
-        }
+        copy_tree(&mut run, s, &t, mv, false);
     }
     if let Some(pool) = run.pool.take() {
         run.errors.extend(pool.finish());
     }
+    let (kept, since) = replace_all(&mut run, n);
     // source folders of a move — only empty ones (a file that was not copied leaves its folder in place)
-    for d in &run.rm_dirs {
-        let _ = std::fs::remove_dir(d);
-    }
-    for (t, from, ok, fail) in moved_pending {
-        if ok && !fail.load(Ordering::Relaxed) {
-            moved.push((t, from));
-        }
-    }
+    let gone: Vec<PathBuf> = run.rm_dirs.iter().filter(|d| std::fs::remove_dir(d).is_ok()).cloned().collect();
     *CURRENT.lock().unwrap() = None;
     // the summary for the “Not everything was copied” window (not after a cancel: the user stopped it themselves)
     let failed = std::mem::take(&mut *p.failed.lock().unwrap());
-    if !p.cancel.load(Ordering::Relaxed) && !failed.is_empty() {
+    if !p.cancel.load(Ordering::Relaxed) && !failed.is_empty() && !staged {
         let shown: Vec<String> = failed.iter().map(|(s, _, e)| crate::tr!("«{}»: {}", s.display(), e)).collect();
         let other = run.errors.iter().filter(|e| !shown.contains(e)).cloned().collect();
         *SUMMARY.lock().unwrap() = Some(Summary { mv, failed, other });
@@ -793,21 +1002,55 @@ pub fn run(paths: Vec<PathBuf>, dest: PathBuf, mv: bool) -> Result<Option<Undo>,
     if p.cancel.load(Ordering::Relaxed) && run.errors.is_empty() {
         run.errors.push(crate::i18n::t("Скасовано").into());
     }
+    let undo = undo_of(&run.items, mv && !staged, kept, since, gone);
     if !run.errors.is_empty() {
+        *PART.lock().unwrap() = undo;
         let n = run.errors.len();
         let first: Vec<String> = run.errors.into_iter().take(3).collect();
         return Err(if n > 3 { crate::tr!("{} … і ще {} помилок", first.join("; "), n - 3) } else { first.join("; ") });
     }
-    Ok(if mv {
-        (!moved.is_empty()).then_some(Undo::MoveBack(moved))
-    } else {
-        (!created.is_empty()).then_some(Undo::Recycle(created))
-    })
+    Ok(undo)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A folder merged with an existing one: the undo takes back what came, never what had been there; an old version that is
+    /// nowhere is named. (With the Recycle Bin: `live/replaceundo.py`.)
+    #[test]
+    fn undo_of_a_merged_folder() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!("teka-merge-{}", std::process::id()));
+        let (a, b) = (base.join("a"), base.join("b"));
+        for (p, s) in [("a/d/x", "new"), ("b/d/x", "old"), ("a/d/y", "y"), ("a/d/sub/z", "z"), ("b/d/mine", "mine")] {
+            let p = base.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, s).unwrap();
+        }
+        std::fs::create_dir_all(a.join("d").join("empty")).unwrap();
+        for mv in [false, true] {
+            set_prefs(1, false, true, 1); // replace without a question
+            let u = run(vec![a.join("d")], b.clone(), mv);
+            set_prefs(0, false, true, 0);
+            assert_eq!(std::fs::read_to_string(b.join("d").join("x")).unwrap(), "new");
+            assert_eq!(a.join("d").exists(), !mv);
+            let mut v = match u {
+                Ok(Some(Undo::Steps(v))) => v,
+                Ok(u) => panic!("one step or none: {}", u.is_some()),
+                Err(e) => panic!("mv {mv}: {e}"),
+            };
+            assert!(matches!(v.pop(), Some(Undo::Lost(l)) if l.contains(&b.join("d").join("x")) && l.len() == if mv { 3 } else { 1 }));
+            match &v[0] {
+                Undo::Recycle(l) if !mv => assert!(l.len() == 3 && l.contains(&b.join("d").join("sub")) && !l.contains(&b.join("d").join("x"))),
+                // copied the first time, so all of them take the place of others now
+                Undo::MoveBack(l) if mv => assert!(l.iter().all(|(n, f)| *f != a && !n.ends_with("mine") && *n != b.join("d"))),
+                _ => panic!("another undo"),
+            }
+        }
+        assert_eq!(std::fs::read_to_string(b.join("d").join("mine")).unwrap(), "mine");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn copy_move_conflicts() {

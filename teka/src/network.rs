@@ -119,6 +119,10 @@ pub fn is_device(p: &Path) -> bool {
 
 /// Open a device the way Explorer does (the default shell action — usually the device's web page).
 pub fn open_device(p: &Path) {
+    #[cfg(debug_assertions)]
+    if crate::win::recorded("device", &p.to_string_lossy(), "") {
+        return;
+    }
     let p = p.to_path_buf();
     std::thread::spawn(move || unsafe {
         use windows_sys::Win32::UI::Shell::{SHParseDisplayName, ShellExecuteExW, SEE_MASK_IDLIST, SHELLEXECUTEINFOW};

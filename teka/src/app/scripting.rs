@@ -103,7 +103,8 @@ impl App {
                 }
                 Step::Filter(f) => {
                     let f = self.script_subst(&f);
-                    self.tab_mut(p).filter = f;
+                    // the list is made anew at once: only the words in the status bar changed until the folder was read again
+                    self.apply(Action::QuickFilter(f), ctx);
                 }
                 Step::Run(prog, args) => {
                     let c = crate::system::CustomCmd { label: prog.clone(), program: prog, args: args.replace("{other}", &self.other_dir_quoted()), ..Default::default() };
@@ -180,6 +181,8 @@ impl App {
                     }
                 }
                 Step::Recycle(paths) => self.run_op(FileOp::Recycle, paths, None),
+                // it is there already: nothing was made, so there is nothing to undo
+                Step::MkDir(d) if d.is_dir() => {}
                 Step::MkDir(d) => match std::fs::create_dir_all(&d) {
                     Ok(()) => {
                         let n = d.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
@@ -255,7 +258,7 @@ impl App {
                 self.script_if.clear();
                 self.script_item = None;
             }
-            Err(e) => self.status(format!("{} (Rhai): {e}", crate::tr!("«{}»", label))),
+            Err(e) => self.status(format!("{} (Rhai): {e}", if label.contains('«') { label.to_string() } else { crate::tr!("«{}»", label) })),
         }
     }
 

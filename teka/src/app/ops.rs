@@ -28,6 +28,19 @@ impl App {
     pub(super) fn sync_out(&mut self, o: SyncOut) {
         match o {
             SyncOut::Close => self.sync = None,
+            SyncOut::Run => {
+                if let Some(w) = &mut self.sync {
+                    let (title, detail, work) = w.job();
+                    self.jobs.submit_d(title, detail, work);
+                }
+            }
+            SyncOut::Ask(gone) => {
+                // the names, as many as can be read
+                let names: Vec<String> = gone.iter().take(8).map(|p| p.display().to_string()).collect();
+                let more = if gone.len() > names.len() { format!("\n… +{}", gone.len() - names.len()) } else { String::new() };
+                let text = crate::tr!("У Кошик піде {what}:", what_of(&gone));
+                self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Синхронізація").into(), text: format!("{text}\n{}{more}", names.join("\n")), danger: true, then: ConfirmThen::Sync });
+            }
             SyncOut::SaveTask(t) => {
                 let name = t.name.clone();
                 self.sync_tasks.retain(|x| x.name != t.name);
@@ -149,6 +162,23 @@ impl App {
         self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Файл уже існує").into(), text: crate::tr!("У теці «{}» вже є {what}. Замінити?", name, what_of(taken)), danger: true, then });
     }
 
+    /// Undo a log entry; when it would throw away files changed since then, it asks first.
+    pub(super) fn undo_entry(&mut self, i: usize, sure: bool) {
+        let changed = if sure { Vec::new() } else { self.jobs.changed_since(i) };
+        if !changed.is_empty() {
+            let names: Vec<String> = changed.iter().take(6).map(|p| p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())).collect();
+            let more = if changed.len() > names.len() { format!(" … +{}", changed.len() - names.len()) } else { String::new() };
+            let text = crate::tr!("Відтоді змінено: {}. Скасування прибере їх у Кошик разом зі змінами.", format!("{}{more}", names.join(", ")));
+            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text, danger: true, then: ConfirmThen::Undo(i) });
+            return;
+        }
+        self.undoing = self.jobs.undo(i);
+        if let Some((_, what)) = &self.undoing {
+            let what = what.clone();
+            self.status(crate::tr!("Скасовую: {t}", what));
+        }
+    }
+
     /// `run_op` after the question about replacing.
     pub(super) fn run_op_sure(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
         // FTP: downloading, uploading, deleting
@@ -159,8 +189,7 @@ impl App {
             match (op, dest) {
                 (FileOp::Copy | FileOp::Move, Some(d)) if !crate::ftp::is_ftp_path(&d) => {
                     self.jobs.submit_net(crate::tr!("Завантаження {what} з сервера", what), move || {
-                        let created = crate::ftp::download(&items, &d)?;
-                        Ok((!created.is_empty()).then_some(Undo::Recycle(created)))
+                        crate::copier::with_old_kept(|| crate::ftp::download(&items, &d))
                     });
                 }
                 (FileOp::Delete | FileOp::Recycle, _) => {
@@ -224,6 +253,11 @@ impl App {
                 self.dialog = Some(Dialog::Confirm { title: title.into(), text, danger: false, then: ConfirmThen::Op(op, paths, d.clone()) });
                 return;
             }
+        }
+        // our own question, in the language and the colours of Teka (until 0.56.2 the one of Windows)
+        if op == FileOp::Delete {
+            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Видалити назавжди").into(), text: crate::tr!("Видалити назавжди {what}?\nЦе не можна відмінити.", what_of(&paths)), danger: true, then: ConfirmThen::ForGood(paths) });
+            return;
         }
         self.submit_op(op, paths, dest);
     }
@@ -293,10 +327,15 @@ impl App {
             .unwrap_or_default();
         let detail = crate::jobs::detail(&paths, dest.as_deref());
         match (op, dest) {
-            (FileOp::Copy, Some(d)) => self.jobs.submit_d(crate::tr!("Копіювання {what}{to}", what, to), detail, copy_job(paths, d)),
-            (FileOp::Move, Some(d)) => self.jobs.submit_d(crate::tr!("Переміщення {what}{to}", what, to), detail, move_job(paths, d)),
+            (FileOp::Copy, Some(d)) => self.jobs.submit_d(crate::tr!("Копіювання: {what}{to}", what, to), detail, copy_job(paths, d)),
+            (FileOp::Move, Some(d)) => self.jobs.submit_d(crate::tr!("Переміщення: {what}{to}", what, to), detail, move_job(paths, d)),
             (FileOp::Recycle, _) => self.jobs.submit_d(crate::tr!("У Кошик: {what}", what), detail, move || {
-                win::file_op(FileOp::Recycle, &paths, None).map(|_| None)
+                let since = std::time::SystemTime::now() - std::time::Duration::from_secs(2);
+                win::file_op(FileOp::Recycle, &paths, None)?;
+                // only what is in the bin now: a drive without one deletes for good
+                let there = crate::recycle::deleted_since(since);
+                let back: Vec<PathBuf> = paths.into_iter().filter(|p| there.iter().any(|i| i.orig == *p)).collect();
+                Ok((!back.is_empty()).then_some(Undo::Restore(back, since)))
             }),
             (op, d) => self.jobs.submit_d(crate::tr!("Видалення назавжди: {what}", what), detail, move || {
                 win::file_op(op, &paths, d.as_deref()).map(|_| None)

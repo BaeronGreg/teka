@@ -76,6 +76,17 @@ fn net_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context, again:
     tx
 }
 
+/// The settings could not be read, or not all of them: say it, and where the copies are.
+fn broken_settings() -> Option<Dialog> {
+    let lost = crate::config::LOST.lock().unwrap().take()?;
+    let text = if lost.is_empty() {
+        crate::i18n::t("Файл налаштувань пошкоджено, прочитати його не вдалося. Його збережено поруч як teka-broken-….json. Повернути налаштування можна з резервної копії.").to_string()
+    } else {
+        crate::tr!("Не всі налаштування вдалося прочитати, ці стали типовими: {}. Старий файл збережено поруч як teka-broken-….json.", lost.join(", "))
+    };
+    Some(Dialog::Confirm { title: crate::i18n::t("Налаштування").into(), text, danger: false, then: ConfirmThen::Backups })
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, cfg: Config, startup: Vec<String>) -> Self {
         crate::trace::step("App::new: window and OpenGL ready");
@@ -183,7 +194,7 @@ impl App {
             drives: win::drives(),
             tree: Tree::default(),
             actions: Vec::new(),
-            dialog: None,
+            dialog: broken_settings(),
             dialog_err: None,
             extract_wait: None,
             receiving: Vec::new(),
@@ -321,6 +332,8 @@ impl App {
             next_win: if cfg.nav.restore_windows { cfg.extra_windows.len() as u32 } else { 0 },
             close_cur: false,
             ui_win: 0,
+            undoing: None,
+            tell: None,
         }
     }
 

@@ -360,6 +360,28 @@ impl App {
             });
     }
 
+    /// The last message, whole, at the bottom in the middle for some seconds. On the toolbar (until 0.56.2) it was cut off at
+    /// what mattered, and the buttons moved away under the hand.
+    pub(super) fn message(&self, ctx: &egui::Context) {
+        let Some((s, at)) = &self.status else { return };
+        // longer texts are read longer
+        let stay = Duration::from_millis((4000 + 45 * s.chars().count() as u64).clamp(6000, 14000));
+        let Some(left) = stay.checked_sub(at.elapsed()) else { return };
+        ctx.request_repaint_after(left + Duration::from_millis(20));
+        let pal = crate::theme::pal();
+        egui::Area::new(ctx.viewport_id().0.with("message"))
+            .order(egui::Order::Foreground)
+            // over the edge of the window while a question lies in the middle
+            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, if self.dialog.is_some() || self.replace_name.is_some() { -6.0 } else { -64.0 }])
+            .interactable(false)
+            .show(ctx, |ui| {
+                Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
+                    ui.set_max_width((ctx.content_rect().width() - 80.0).clamp(200.0, 620.0));
+                    ui.add(egui::Label::new(RichText::new(s).color(pal.status)).wrap());
+                });
+            });
+    }
+
     pub(super) fn external_drop(&mut self, ctx: &egui::Context) {
         let files: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
@@ -385,7 +407,7 @@ impl App {
             Some(d) => {
                 // `external_hover` serves the main window only; in a second window there is no payload
                 let right = payload.map_or_else(|| dragged_in_right(egui::Pos2::ZERO), |p| p.right);
-                self.actions.extend(DragFiles { from: EXTERNAL, paths: files, right }.drop_into(&d, win::key_now(0x10)));
+                self.actions.extend(DragFiles { from: EXTERNAL, paths: files, right }.drop_into(&d, egui::Modifiers { shift: win::key_now(0x10), ctrl: win::key_now(0x11), ..Default::default() }));
             }
             None => self.status(crate::i18n::t("Перетягніть файли на панель із текою")),
         }
@@ -524,12 +546,14 @@ impl App {
     }
 
     /// What is being dragged — compact, next to the pointer: a “stack” of icons (thumbnails for photos) to the left
-    /// of and above the pointer, a counter and a mark of the action (“+” — copy, an arrow — move with Shift). No
+    /// of and above the pointer, a counter and a mark of the action (“+” — copy, an arrow — move). No
     /// text.
     pub(super) fn drag_tooltip(&mut self, ctx: &egui::Context) {
         let Some(pl) = DragAndDrop::payload::<DragFiles>(ctx) else { return };
         let Some(pos) = ctx.pointer_hover_pos() else { return };
-        let shift = ctx.input(|i| i.modifiers.shift) && !pl.paths.iter().any(|p| crate::virtdrop::is_ours(p));
+        // over a place that takes no files there is no mark
+        let dest = ctx.data_mut(|d| d.remove_temp::<PathBuf>(Id::unique("drag-dest")));
+        let mv = dest.map(|d| pl.moves(&d, ctx.input(|i| i.modifiers)));
         let n = pl.paths.len();
         // up to the first three items: (texture, size)
         let mut pics: Vec<(egui::TextureId, egui::Vec2)> = Vec::new();
@@ -573,9 +597,10 @@ impl App {
             painter.text(c, egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(11.5), ink);
         }
         // the action — next to the pointer
+        let Some(mv) = mv else { return };
         let c = r.right_bottom() - vec2(1.0, 1.0);
         painter.circle(c, 8.0, fill, egui::Stroke::new(1.5, pal.list_bg));
-        painter.text(c, egui::Align2::CENTER_CENTER, if shift { "→" } else { "+" }, egui::FontId::proportional(12.0), ink);
+        painter.text(c, egui::Align2::CENTER_CENTER, if mv { "→" } else { "+" }, egui::FontId::proportional(12.0), ink);
     }
 
     /// Everything that belongs to one window: keys, menus, panes, dialogs, actions (0.28 — for the second window
@@ -637,6 +662,9 @@ impl App {
             self.viewer.end_frame();
         }
         self.typeahead_hint(ctx);
+        if self.ui_win == self.cur_win() {
+            self.message(ctx);
+        }
         // dialogs and tool windows — in the window that was used last
         let tools_here = self.ui_win == self.cur_win();
         if tools_here {
@@ -736,10 +764,21 @@ impl App {
     }
 
     pub(super) fn tool_windows(&mut self, ctx: &egui::Context) {
+        let over = self.dialog.is_some();
         self.dialogs(ctx);
+        if over {
+            // Escape has been for the dialog, not for the window under it
+            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+        }
         self.ask_ui(ctx);
+        // like all other windows, unless they work, or the panes have the keys
+        let esc = !over && self.tool_window_has_keys(ctx) && esc_closes(ctx);
         if let Some(w) = self.sync.as_mut().filter(|w| !w.docked) {
-            if let Some(o) = w.ui(ctx) {
+            let mut o = w.ui(ctx);
+            if o.is_none() && esc && !w.works() {
+                o = Some(SyncOut::Close);
+            }
+            if let Some(o) = o {
                 self.sync_out(o);
             }
         }
@@ -789,7 +828,11 @@ impl App {
             }
         }
         if let Some(w) = &mut self.settings {
-            match w.ui(ctx) {
+            let mut o = w.ui(ctx);
+            if o.is_none() && !over && esc_closes(ctx) && !w.takes_escape() {
+                o = Some(crate::settings::SettingsOut::Close);
+            }
+            match o {
                 Some(crate::settings::SettingsOut::Close) => self.settings = None,
                 Some(crate::settings::SettingsOut::Changed(s)) => {
                     if s.theme != self.theme {
@@ -937,7 +980,11 @@ impl App {
         }
         if let Some(w) = &mut self.dupes {
             w.confirm = self.nav.confirm_recycle;
-            match w.ui(ctx) {
+            let mut o = w.ui(ctx);
+            if o.is_none() && esc && !w.works() {
+                o = Some(DupOut::Close);
+            }
+            match o {
                 Some(DupOut::Close) => self.dupes = None,
                 Some(DupOut::Reveal(p)) => {
                     self.dupes = None;

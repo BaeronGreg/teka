@@ -190,9 +190,34 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
     let body = src.trim_start().strip_prefix("#rhai").unwrap_or(src);
     eng.run(body).map_err(|e| crate::model::any_err(&e))?;
     drop(eng);
-    let ops = Rc::try_unwrap(ops).map(|c| c.into_inner()).unwrap_or_default();
+    let ops = joined(Rc::try_unwrap(ops).map(|c| c.into_inner()).unwrap_or_default());
     let out = Rc::try_unwrap(out).map(|c| c.into_inner()).unwrap_or_default();
     Ok((ops, out))
+}
+
+/// A loop that copies one file after another is one action for the user: one question, one entry of the log, one “Undo”.
+/// Files with the same name stay apart, or they would meet in the target within one copy.
+fn joined(ops: Vec<Step>) -> Vec<Step> {
+    let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    let mut names = std::collections::HashSet::new();
+    let mut out: Vec<Step> = Vec::new();
+    for op in ops {
+        match (out.last_mut(), op) {
+            (Some(Step::TransferPaths(a, d, m)), Step::TransferPaths(b, d2, m2)) if *d == d2 && *m == m2 && !b.iter().any(|p| names.contains(&name(p))) => {
+                names.extend(b.iter().map(name));
+                a.extend(b);
+            }
+            (Some(Step::Recycle(a)), Step::Recycle(b)) => a.extend(b),
+            (_, op) => {
+                names.clear();
+                if let Step::TransferPaths(b, ..) = &op {
+                    names.extend(b.iter().map(name));
+                }
+                out.push(op);
+            }
+        }
+    }
+    out
 }
 
 /// A short reference for the settings window.
@@ -223,6 +248,10 @@ command("refresh");
         assert_eq!(ops[1], Step::TransferPaths(vec![PathBuf::from(r"C:\a\y.jpg")], PathBuf::from(r"D:\b"), false));
         assert_eq!(ops[2], Step::MkDir(PathBuf::from(r"C:\a\нова")));
         assert_eq!(ops[3], Step::Cmd("refresh"));
+        // copies one by one are one action; a second file of the same name is another one
+        let (p, d) = (|x: &str| PathBuf::from(x), PathBuf::from(r"D:\b"));
+        let one = |x: &str| Step::TransferPaths(vec![p(x)], d.clone(), false);
+        assert_eq!(joined(vec![one(r"C:\a\1"), one(r"C:\a\2"), one(r"C:\c\1")]), vec![Step::TransferPaths(vec![p(r"C:\a\1"), p(r"C:\a\2")], d.clone(), false), one(r"C:\c\1")]);
         // errors and an endless loop do not hang the program
         let snap = || Snapshot { dir: String::new(), other: String::new(), selected: Vec::new(), entries: Vec::new(), event: "start".into(), data: Vec::new() };
         assert!(run("#rhai\ncommand(\"нема\")", snap()).is_err());

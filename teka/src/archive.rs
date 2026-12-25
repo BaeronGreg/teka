@@ -503,6 +503,24 @@ fn children(all: &[crate::rarlist::Row], arc: &Path, inner: &str) -> Vec<Entry> 
 /// Extract the selected items (inner paths; an empty list — the whole archive) into `dest`. The structure is kept
 /// relative to the folder where they were selected.
 pub fn extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Option<Undo>, String> {
+    let last = |s: &str| s.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_string();
+    let tops: std::collections::HashSet<String> =
+        if selected.is_empty() { items(arc)?.iter().map(|i| i.0.split('/').next().unwrap_or_default().to_string()).collect() } else { selected.iter().map(|s| last(s)).collect() };
+    if !tops.iter().any(|n| !n.is_empty() && dest.join(n).exists()) {
+        return extract_new(arc, selected, dest);
+    }
+    // something stands there already: first beside it, then in its place, so that the old files get into the Recycle Bin
+    // (until 0.56.2 they were written over)
+    let ms = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let stage = dest.join(format!(".teka-new-{ms}"));
+    std::fs::create_dir_all(&stage).map_err(|e| crate::model::io_err(&e))?;
+    let r = extract_new(arc, selected, &stage).and_then(|_| crate::copier::settle(&stage, dest));
+    let _ = std::fs::remove_dir_all(&stage);
+    r
+}
+
+/// `extract` into a place where nothing is replaced.
+fn extract_new(arc: &Path, selected: &[String], dest: &Path) -> Result<Option<Undo>, String> {
     if is_zip(arc) {
         zip_extract(arc, selected, dest)
     } else if seven::exe().is_some() {

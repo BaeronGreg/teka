@@ -83,7 +83,7 @@ impl App {
                     self.status(t("Звіт скопійовано"));
                 }
                 if ui.button(t("Відкрити теку журналу")).clicked() {
-                    let _ = std::process::Command::new("explorer").arg(crate::config::data_dir()).spawn();
+                    crate::win::run_verb("open", &crate::config::data_dir().to_string_lossy(), "", None);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button(t("Закрити")).clicked() {

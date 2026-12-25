@@ -94,6 +94,13 @@ pub fn wide<R>(ui: &mut Ui, need: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
+/// The content of a dialog that may be higher than the window of Teka (a laptop at 125–150 %): it scrolls then, or the title
+/// with the cross and the buttons were beyond the edges.
+pub fn tall<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let room = (ui.ctx().content_rect().height() - 96.0).max(160.0);
+    egui::ScrollArea::vertical().id_salt("tall").max_height(room).min_scrolled_height(room).auto_shrink([false, true]).show(ui, |ui| ui.vertical(add).inner).inner
+}
+
 /// Lines that belong together (check boxes under one another, rows of a list): 24 from one to the next.
 pub fn close_lines(ui: &mut Ui) {
     ui.spacing_mut().item_spacing.y = 4.0;
@@ -217,6 +224,7 @@ pub fn select_all(ui: &Ui, r: &egui::Response, text: &str) {
 
 /// Fixed keys (the rest are in keys::COMMANDS and can be reassigned in the settings).
 pub(super) const HOTKEYS: &[(TextKey, TextKey)] = &[
+    (k!("Перетягування"), k!("Перемістити файли, на інший диск — копіювати; Ctrl — завжди копіювати, Shift — завжди перемістити")),
     (k!("Enter"), k!("Відкрити")),
     (k!("Tab"), k!("Перейти в іншу панель")),
     (k!("Ctrl+Tab"), k!("Наступна вкладка")),
@@ -229,7 +237,6 @@ pub(super) const HOTKEYS: &[(TextKey, TextKey)] = &[
     (k!("→ / ←"), k!("Розгорнути / згорнути теку прямо в списку")),
     (k!("Esc"), k!("Зняти виділення / очистити фільтр")),
     (k!("Літери"), k!("Швидкий перехід за назвою")),
-    (k!("Перетягування"), k!("Копіювати в іншу панель або теку (Shift — перемістити)")),
 ];
 
 /// Set a file as the wallpaper (a photo from an archive is first put into a temporary folder).

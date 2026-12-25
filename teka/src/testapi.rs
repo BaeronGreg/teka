@@ -334,6 +334,11 @@ fn rows(items: &[Item]) -> String {
     out
 }
 
+/// The left button pressed or released.
+fn left(pos: Pos2, pressed: bool, modifiers: Modifiers) -> Event {
+    Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers }
+}
+
 /// “Ctrl+Shift+F” → the key and the modifiers.
 fn keys(s: &str) -> Option<(Key, Modifiers)> {
     let mut m = Modifiers::NONE;
@@ -478,13 +483,29 @@ impl Run<'_> {
                 }
                 self.send(v).and(ok)
             }
-            // drag:<x>,<y>,<x2>,<y2> — press, move and release with the left button, in points
-            "drag" => {
-                let v: Vec<f32> = a.split(',').filter_map(|s| s.trim().parse().ok()).collect();
-                let &[x, y, x2, y2] = v.as_slice() else { return Err("drag:<x>,<y>,<x2>,<y2>".into()) };
+            // drag:<x>,<y>,<x2>,<y2> — press, move and release with the left button, in points; shiftdrag:, ctrldrag: — the key is
+            // pressed on the way, as people do it (pressed before, it would change the selection). hold:, shifthold:, ctrlhold: —
+            // the same without the release: look at it (shot:), then drop: within the same call
+            "drag" | "shiftdrag" | "ctrldrag" | "hold" | "shifthold" | "ctrlhold" => {
+                let v: Vec<f32> = a.split(',').map(|s| s.trim().parse().map_err(|_| format!("{cmd}: “{s}” is not a number"))).collect::<Result<_, _>>()?;
+                let &[x, y, x2, y2] = v.as_slice() else { return Err(format!("{cmd}:<x>,<y>,<x2>,<y2>")) };
+                let m = match cmd {
+                    "shiftdrag" | "shifthold" => Modifiers::SHIFT,
+                    "ctrldrag" | "ctrlhold" => Modifiers { ctrl: true, command: true, ..Modifiers::NONE },
+                    _ => Modifiers::NONE,
+                };
                 let (p, q) = (Pos2::new(x, y), Pos2::new(x2, y2));
-                let b = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
-                self.send(vec![vec![Event::PointerMoved(p)], vec![b(p, true)], vec![Event::PointerMoved(p.lerp(q, 0.5))], vec![Event::PointerMoved(q)], vec![b(q, false)]]).and(ok)
+                let mut ev = vec![vec![Event::PointerMoved(p)], vec![left(p, true, Modifiers::NONE)], vec![Event::PointerMoved(p.lerp(q, 0.5))], vec![Event::ModifiersChanged(m)], vec![Event::PointerMoved(q)], vec![Event::PointerMoved(q)]];
+                if cmd.ends_with("drag") {
+                    ev.extend([vec![left(q, false, m)], vec![Event::ModifiersChanged(Modifiers::NONE)]]);
+                }
+                self.send(ev).and(ok)
+            }
+            // drop:<x>,<y> — release what hold: has taken; the key stays pressed until then
+            "drop" => {
+                let (x, y) = a.split_once(',').and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?))).ok_or("drop:<x>,<y>")?;
+                let q = Pos2::new(x, y);
+                self.send(vec![vec![Event::PointerMoved(q)], vec![left(q, false, Modifiers::NONE)], vec![Event::ModifiersChanged(Modifiers::NONE)]]).and(ok)
             }
             "ctrlclick" => self.click(a, 1, Modifiers { ctrl: true, command: true, ..Modifiers::NONE }).and(ok),
             "shiftclick" => self.click(a, 1, Modifiers::SHIFT).and(ok),

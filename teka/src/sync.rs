@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 use eframe::egui::{self, Align, Layout, RichText, Ui};
 use egui_extras::{Column, TableBuilder};
 
+use crate::jobs::Undo;
 use crate::model::{fmt_size, fmt_time, plural, ATTR_DIRECTORY, ATTR_HIDDEN, ATTR_SYSTEM};
 
 /// A time difference that counts as equal (FAT stores time with a precision of 2 s).
@@ -315,26 +316,63 @@ pub fn plan(left: &Path, right: &Path, items: &[Item]) -> Plan {
     p
 }
 
-pub fn execute(p: &Plan) -> Result<(), String> {
-    // if there is a file on one side and a folder with the same name on the other — first remove the old target
-    let conflicts: Vec<PathBuf> =
-        p.to_right.iter().chain(&p.to_left).filter(|(s, d)| d.exists() && s.is_dir() != d.is_dir()).map(|(_, d)| d.clone()).collect();
-    crate::win::file_op(crate::win::FileOp::Recycle, &conflicts, None).ok();
-    if p.delete_first && !p.delete.is_empty() {
-        crate::win::file_op(crate::win::FileOp::Recycle, &p.delete, None)?;
+/// Carries the plan out; the answer is how to take it back: the new files to the Recycle Bin, the deleted and the replaced
+/// ones out of it. Until 0.56.2 a replaced file was gone without a trace, and Ctrl+Z took back whatever came before.
+pub fn execute(p: &Plan) -> (Result<(), String>, Option<Undo>) {
+    // the time in the entries of the bin may be a little behind the clock
+    let since = SystemTime::now() - Duration::from_secs(2);
+    let recycle = |v: &[PathBuf]| if v.is_empty() { Ok(()) } else { crate::win::file_op(crate::win::FileOp::Recycle, v, None) };
+    let pairs = || p.to_right.iter().chain(&p.to_left);
+    // new here: these go away on “Undo”
+    let fresh: Vec<PathBuf> = pairs().filter(|(_, d)| !d.exists()).map(|(_, d)| d.clone()).collect();
+    // a file on one side and a folder with the same name on the other: the old target goes first
+    let conflicts: Vec<PathBuf> = pairs().filter(|(s, d)| d.exists() && s.is_dir() != d.is_dir()).map(|(_, d)| d.clone()).collect();
+    let _ = recycle(&conflicts);
+    // files that will be replaced: into the bin where there is one; from a drive without a bin nothing is deleted for that
+    let replaced: Vec<PathBuf> = pairs().filter(|(s, d)| s.is_file() && d.is_file()).map(|(_, d)| d.clone()).collect();
+    if !replaced.is_empty() {
+        let _ = crate::win::recycle_only(&replaced);
     }
-    crate::win::copy_pairs(&p.to_right)?;
-    crate::win::copy_pairs(&p.to_left)?;
-    if !p.delete_first && !p.delete.is_empty() {
-        crate::win::file_op(crate::win::FileOp::Recycle, &p.delete, None)?;
+    let work = || {
+        if p.delete_first {
+            recycle(&p.delete)?;
+        }
+        crate::win::copy_pairs(&p.to_right)?;
+        crate::win::copy_pairs(&p.to_left)?;
+        if !p.delete_first {
+            recycle(&p.delete)?;
+        }
+        Ok(())
+    };
+    let r = work();
+    // what was not copied after all keeps its old version
+    let lost: Vec<PathBuf> = replaced.iter().filter(|d| !d.exists()).cloned().collect();
+    if !lost.is_empty() {
+        let _ = crate::recycle::restore_deleted(&lost, since);
     }
-    Ok(())
+    let binned = crate::recycle::deleted_since(since);
+    let back: Vec<PathBuf> = conflicts.iter().chain(&replaced).chain(&p.delete).filter(|d| binned.iter().any(|i| i.orig == **d)).cloned().collect();
+    // a replaced file is taken away only when its old version can come back
+    let mut away: Vec<PathBuf> = fresh.into_iter().filter(|d| d.exists()).collect();
+    away.extend(conflicts.iter().chain(&replaced).filter(|d| d.exists() && back.contains(d)).cloned());
+    let mut steps = Vec::new();
+    if !away.is_empty() {
+        steps.push(Undo::Recycle(away));
+    }
+    if !back.is_empty() {
+        steps.push(Undo::Restore(back, since));
+    }
+    (r, (!steps.is_empty()).then_some(Undo::Steps(steps)))
 }
 
 // ---------------------------------------------------------------- window
 
 pub enum SyncOut {
     Close,
+    /// Carry it out (`SyncWin::job`).
+    Run,
+    /// The same, but these files will be deleted: ask first.
+    Ask(Vec<PathBuf>),
     /// The synchronization is done: the text for the status bar.
     Done(Result<String, String>),
     /// Save the current options as a job.
@@ -686,7 +724,8 @@ impl SyncWin {
                             .add_enabled(total > 0 && !busy && self.ready(), crate::app::main_button(crate::tr!("▶ Синхронізувати ({total})", total).trim_start_matches('▶')))
                             .clicked()
                         {
-                            self.run(ctx, nr, nl, nd);
+                            let gone = self.to_delete();
+                            *out = Some(if gone.is_empty() { SyncOut::Run } else { SyncOut::Ask(gone) });
                         }
                     });
                 });
@@ -694,28 +733,47 @@ impl SyncWin {
         }
     }
 
-    fn run(&mut self, ctx: &egui::Context, nr: usize, nl: usize, nd: usize) {
+    pub fn works(&self) -> bool {
+        self.exec.is_some()
+    }
+
+    /// What will go to the Recycle Bin.
+    fn to_delete(&self) -> Vec<PathBuf> {
+        plan(&self.left, &self.right, &self.items).delete
+    }
+
+    /// The synchronization as a job for the queue: its title, details, and the work.
+    pub fn job(&mut self) -> (String, String, impl FnOnce() -> Result<Option<Undo>, String> + Send + 'static) {
         let mut p = plan(&self.left, &self.right, &self.items);
         p.delete_first = self.opts.delete_first;
         let slot: Arc<Mutex<Option<Result<(), String>>>> = Arc::default();
-        let (s2, c) = (slot.clone(), ctx.clone());
-        std::thread::spawn(move || {
-            let r = execute(&p);
-            *s2.lock().unwrap() = Some(r);
-            c.request_repaint();
-        });
+        let s2 = slot.clone();
         self.exec = Some(slot);
         let mut parts = Vec::new();
-        if nr > 0 {
-            parts.push(format!("→ {nr}"));
+        if !p.to_right.is_empty() {
+            parts.push(format!("→ {}", p.to_right.len()));
         }
-        if nl > 0 {
-            parts.push(format!("← {nl}"));
+        if !p.to_left.is_empty() {
+            parts.push(format!("← {}", p.to_left.len()));
         }
-        if nd > 0 {
-            parts.push(crate::tr!("у Кошик {nd}", nd));
+        if !p.delete.is_empty() {
+            parts.push(crate::tr!("у Кошик {nd}", p.delete.len()));
         }
         self.exec_summary = crate::tr!("Синхронізовано: {}", parts.join(", "));
+        let all: Vec<PathBuf> = p.to_right.iter().chain(&p.to_left).map(|x| x.1.clone()).chain(p.delete.iter().cloned()).collect();
+        let name = |d: &Path| d.file_name().map_or_else(|| d.display().to_string(), |n| n.to_string_lossy().into_owned());
+        let title = crate::tr!("Синхронізація «{}» і «{}»: {}", name(&self.left), name(&self.right), parts.join(", "));
+        (title, crate::jobs::detail(&all, None), move || {
+            let (r, undo) = execute(&p);
+            *s2.lock().unwrap() = Some(r.clone());
+            match r {
+                Ok(()) => Ok(undo),
+                Err(e) => {
+                    *crate::copier::PART.lock().unwrap() = undo;
+                    Err(e)
+                }
+            }
+        })
     }
 
     fn table(&mut self, ui: &mut Ui) {
@@ -896,7 +954,7 @@ mod tests {
                 it.action = SyncAction::Skip;
             }
         }
-        execute(&plan(&l, &r, &items)).unwrap();
+        execute(&plan(&l, &r, &items)).0.unwrap();
         assert_eq!(std::fs::read_to_string(r.join("sub").join("deep.txt")).unwrap(), "новий вміст");
         assert!(r.join("new.txt").exists());
         let Compared { items: after, .. } = compare(&l, &r, o, Mode::Update, &no, &d, None);

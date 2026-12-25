@@ -948,6 +948,10 @@ pub fn shell_passthrough(p: &str) -> bool {
             }
         }
     }
+    #[cfg(debug_assertions)]
+    if crate::win::recorded("explorer", p, "") {
+        return true;
+    }
     let win = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
     if std::process::Command::new(Path::new(&win).join("explorer.exe")).arg(p).spawn().is_err() {
         return false;

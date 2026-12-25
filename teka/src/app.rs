@@ -268,6 +268,10 @@ pub struct App {
     next_win: u32,
     close_cur: bool,
     ui_win: u32,
+    /// The undo that is running (its title in the queue, what it takes back): a message says when it is over.
+    undoing: Option<(String, String)>,
+    /// A job that is told about when it has finished: its title and the message.
+    tell: Option<(String, String)>,
 }
 
 impl App {

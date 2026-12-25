@@ -324,13 +324,18 @@ impl Tab {
             Loc::Dir(p) if crate::network::is_server_root(&p) => Loc::Network(Some(p.to_string_lossy().trim_end_matches('\\').to_string())),
             l => l,
         };
+        // the same folder once more only reads it again: a filter stays (a script that sets it on entering is not called)
+        let mut filter = String::new();
         if loc != self.loc {
             let old = std::mem::replace(&mut self.loc, loc);
             self.back.push(old);
             self.fwd.clear();
+        } else {
+            filter = std::mem::take(&mut self.filter);
         }
         self.update_trail();
         self.reset();
+        self.filter = filter;
     }
 
     pub fn go_back(&mut self) {
@@ -603,13 +608,12 @@ pub fn wild_match(name: &str, pat: &str) -> bool {
     m(&n, &p)
 }
 
-/// A filter: with `*`/`?` — a full match, without them — a substring.
+/// A filter: with `*`/`?` — a full match, without them — a substring; several are separated by “;”, as everywhere in Teka.
 fn wildcard_contains(name: &str, pat: &str) -> bool {
-    if pat.contains(['*', '?']) {
-        wild_match(name, pat)
-    } else {
-        name.contains(pat)
-    }
+    let one = |p: &str| if p.contains(['*', '?']) { wild_match(name, p) } else { name.contains(p) };
+    // a name may have a “;” of its own
+    let mut parts = pat.split(';').map(str::trim).filter(|p| !p.is_empty()).peekable();
+    one(pat) || parts.peek().is_none() || parts.any(one)
 }
 
 /// Format of a tab with search results: with the “Folder” column. The text in the pane while the Recycle Bin or
@@ -787,6 +791,8 @@ mod tests {
         assert_eq!(t.view.len(), 4);
         t.toggle_group("Файли");
         assert_eq!(t.view.len(), 1);
+        assert!(wildcard_contains("a.zip", "*.7z; *.zip") && wildcard_contains("b.7z", "*.7z;*.zip") && !wildcard_contains("c.txt", "*.7z;*.zip"));
+        assert!(wildcard_contains("a;b.txt", "a;b") && wildcard_contains("c.txt", "*.txt;") && wildcard_contains("c.txt", ";") && !wildcard_contains("c.txt", "zip;"));
         t.filter = "*.txt".into();
         t.toggle_group("Файли");
         assert_eq!(t.view.len(), 2);

@@ -386,7 +386,18 @@ fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
     DocView::Host { file: real, host: None, error: None, still: Default::default(), before: Default::default() }
 }
 
+fn rows_of(n: usize) -> String {
+    crate::model::plural(n, crate::i18n::t("рядок"), crate::i18n::t("рядки"), crate::i18n::t("рядків"))
+}
+
 impl DocView {
+    /// The viewer leaves this document for another file.
+    pub fn leave(&mut self) {
+        if let DocView::Host { host: Some(h), .. } = self {
+            h.no_wait();
+        }
+    }
+
     /// The next document in the same window: the one before stays on the screen until this one is ready.
     pub fn after(&mut self, old: Option<DocView>) {
         if let (DocView::Host { before, .. }, Some(DocView::Host { host, before: b, .. })) = (self, old) {
@@ -617,6 +628,11 @@ impl DocView {
         matches!(self, DocView::Pdf { slides: true, .. })
     }
 
+    /// Slides, and there is no further one in this direction.
+    pub fn slides_end(&self, forward: bool) -> bool {
+        matches!(self, DocView::Pdf { slides: true, pdf, .. } if pdf.as_ref().is_none_or(|p| p.at_end(forward)))
+    }
+
     /// In a table the arrows go through the cells, not through the files.
     pub fn is_table(&self) -> bool {
         matches!(self, DocView::Office { doc: crate::office::Office::Ready(crate::office::Shown::Book(_)), .. })
@@ -642,9 +658,9 @@ impl DocView {
         match self {
             DocView::Host { host: Some(_), .. } => crate::i18n::t("обробник перегляду Windows").into(),
             DocView::Host { .. } => crate::i18n::t("обробник перегляду Windows (запуск…)").into(),
-            DocView::Text { lines, markdown: true, .. } => crate::tr!("Markdown · {lines} рядків", lines),
+            DocView::Text { lines, markdown: true, .. } => format!("Markdown · {}", rows_of(*lines)),
             DocView::Text { lines, cut, .. } => {
-                let s = crate::tr!("текст · {lines} рядків", lines);
+                let s = crate::tr!("текст · {}", rows_of(*lines));
                 if *cut { format!("{s} {}", crate::tr!("… показано перші {}", crate::model::fmt_size(MAX_TEXT as u64))) } else { s }
             }
             DocView::Hex { size, .. } => format!("hex · {}", crate::model::fmt_size(*size)),

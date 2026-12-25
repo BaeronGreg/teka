@@ -212,7 +212,7 @@ pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool) -> Result<Option<Undo>, Str
         groups.entry(d).or_default().push(s);
     }
     let mut made_dirs: Vec<PathBuf> = Vec::new();
-    let (mut created, mut moved) = (Vec::new(), Vec::new());
+    let (mut created, mut moved, mut rest) = (Vec::new(), Vec::new(), Vec::new());
     let mut errs = Vec::new();
     for (dest, files) in groups {
         if !dest.exists() {
@@ -226,9 +226,15 @@ pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool) -> Result<Option<Undo>, Str
             }
         }
         match crate::copier::run(files, dest.clone(), mv) {
-            Ok(Some(Undo::Recycle(v))) => created.extend(v.into_iter().filter(|p| !made_dirs.iter().any(|m| p.starts_with(m)))),
-            Ok(Some(Undo::MoveBack(v))) => moved.extend(v),
-            Ok(_) => {}
+            Ok(u) => {
+                for u in u.into_iter().flat_map(|u| if let Undo::Steps(v) = u { v } else { vec![u] }) {
+                    match u {
+                        Undo::Recycle(v) => created.extend(v.into_iter().filter(|p| !made_dirs.iter().any(|m| p.starts_with(m)))),
+                        Undo::MoveBack(v) => moved.extend(v),
+                        u => rest.push(u),
+                    }
+                }
+            }
             Err(e) if e == crate::i18n::t("Скасовано") => {
                 errs.push(e);
                 break;
@@ -239,12 +245,19 @@ pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool) -> Result<Option<Undo>, Str
     if !errs.is_empty() {
         return Err(errs.join("; "));
     }
-    Ok(if mv {
-        (!moved.is_empty()).then_some(Undo::MoveBack(moved))
+    // “lost” ends the undo with a message: after everything else
+    rest.sort_by_key(|u| matches!(u, Undo::Lost(_)));
+    if mv {
+        if !moved.is_empty() {
+            rest.insert(0, Undo::MoveBack(moved));
+        }
     } else {
         created.extend(made_dirs);
-        (!created.is_empty()).then_some(Undo::Recycle(created))
-    })
+        if !created.is_empty() {
+            rest.insert(0, Undo::Recycle(created));
+        }
+    }
+    Ok(if rest.len() > 1 { Some(Undo::Steps(rest)) } else { rest.pop() })
 }
 
 #[cfg(test)]

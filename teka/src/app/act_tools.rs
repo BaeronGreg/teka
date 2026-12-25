@@ -81,6 +81,8 @@ impl App {
                 let fmt = search_format(self.formats.default.clone());
                 let mut tab = Tab::new(Loc::Search(Box::new(spec), id), fmt);
                 tab.fmt_pending = false;
+                // going to a folder from here: the format of that tab, not the columns of a search
+                tab.sticky = self.tab(p).sticky.clone();
                 let pane = &mut self.panes[p];
                 pane.tabs.push(tab);
                 pane.active = pane.tabs.len() - 1;
@@ -170,7 +172,7 @@ impl App {
                 let dir = self.cur_dir(p);
                 if let Some(path) = win::save_file_dialog(crate::i18n::t("Експорт списку"), &name, dir.as_deref(), &[(crate::i18n::t("CSV для Excel (*.csv)"), "*.csv")], "csv") {
                     match crate::tools::write_csv(&path, &rows) {
-                        Ok(()) => self.status(crate::tr!("Список збережено: {} рядків", rows.len() - 1)),
+                        Ok(()) => self.status(crate::tr!("Список збережено: {}", plural(rows.len() - 1, crate::i18n::t("рядок"), crate::i18n::t("рядки"), crate::i18n::t("рядків")))),
                         Err(e) => self.status(crate::tr!("Не вдалося зберегти: {e}", e)),
                     }
                 }
@@ -240,6 +242,10 @@ impl App {
                 } else if let Err(e) = crate::system::run_custom(&c, std::slice::from_ref(&path), Some(&path)) {
                     self.status(e);
                 }
+            }
+            Action::RunCustom(i) if self.custom.get(i).is_some_and(|c| c.program.trim().is_empty()) => {
+                let l = self.custom[i].label.clone();
+                self.status(crate::tr!("Кнопці «{}» не вказано, що запускати: Налаштування → Додатково → Власні кнопки й сценарії", l));
             }
             Action::RunCustom(i) => {
                 if let Some(c) = self.custom.get(i).cloned().filter(|c| crate::rhaiscript::is_rhai(&c.program)) {
@@ -371,7 +377,10 @@ impl App {
                 let imgs: Vec<PathBuf> = t.view_paths().filter(|e| !e.is_dir && crate::imaging::is_photo(&e.path)).map(|e| e.path.clone()).collect();
                 let start = t.cursor.clone().filter(|c| imgs.contains(c)).or_else(|| imgs.first().cloned());
                 match start {
-                    Some(s) => self.apply(Action::ViewImage(p, s), ctx),
+                    Some(s) => {
+                        self.apply(Action::ViewImage(p, s.clone()), ctx);
+                        self.imgviews.iter_mut().filter(|v| v.shows(&s)).for_each(|v| v.start_slideshow());
+                    }
                     None => self.status(crate::i18n::t("У цій теці немає зображень")),
                 }
             }

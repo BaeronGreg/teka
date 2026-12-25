@@ -1270,7 +1270,7 @@ fn item_events(r: &Response, vi: usize, e: &Entry, ev: &mut Ev, dragging: bool, 
     if ev.manual && dragging && r.contains_pointer() && !ctx.input(|i| i.modifiers.shift) {
         let after = ctx.pointer_hover_pos().is_some_and(|p| p.y > r.rect.center().y);
         let y = if after { r.rect.bottom() } else { r.rect.top() };
-        ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("reorder"))).hline(r.rect.x_range(), y, Stroke::new(2.5_f32, accent()));
+        ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("reorder"))).hline(r.interact_rect.x_range(), y, Stroke::new(2.5_f32, accent()));
         ev.reorder = Some((vi, after));
         if r.double_clicked() {
             ev.dbl = Some(vi);
@@ -1296,7 +1296,8 @@ fn item_events(r: &Response, vi: usize, e: &Entry, ev: &mut Ev, dragging: bool, 
     if dragging && e.is_dir && r.contains_pointer() {
         ev.drop_dir = Some(e.path.clone());
         ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("drop-hl"))).rect_stroke(
-            r.rect,
+            // the part in view: a row may be wider than the pane, and the frame went over the other one
+            r.interact_rect,
             CornerRadius::same(2),
             Stroke::new(1.5_f32, accent()),
             StrokeKind::Inside,
@@ -1357,6 +1358,14 @@ fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev
     }
     // the pane of an FTP/SFTP/WebDAV server is virtual, but files can be dropped into it (uploading)
     let drop_root = if search { drop_to } else { Some(dir) };
+    if let Some(root) = drop_root.filter(|_| dragging && ev.reorder.is_none() && ui.rect_contains_pointer(ui.max_rect())) {
+        if let Some(pl) = DragAndDrop::payload::<DragFiles>(&ctx) {
+            let target = ev.drop_dir.as_deref().unwrap_or(root);
+            if !pl.paths.iter().any(|p| p == target) && (pl.from != pi || ev.drop_dir.is_some()) {
+                pl.over(&ctx, target);
+            }
+        }
+    }
     if let Some(root) = drop_root.filter(|_| dragging && ctx.input(|i| i.pointer.any_released()) && ui.rect_contains_pointer(ui.max_rect())) {
         if let Some(pl) = DragAndDrop::take_payload::<DragFiles>(&ctx) {
             // manual sorting in the same tab — change the order instead of copying
@@ -1371,7 +1380,7 @@ fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev
             // the right button works inside the same folder too (a copy, a shortcut), but not after a shaky click
             let moved = pl.right.zip(ctx.pointer_interact_pos()).is_some_and(|(a, b)| a.distance(b) > 16.0);
             if !pl.paths.contains(&target) && (pl.from != pi || ev.drop_dir.is_some() || moved) {
-                cx.actions.extend(pl.drop_into(&target, mods.shift));
+                cx.actions.extend(pl.drop_into(&target, ctx.input(|i| i.modifiers)));
             }
         }
     }

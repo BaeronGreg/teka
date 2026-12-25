@@ -206,6 +206,13 @@ impl App {
         if let Some(e) = errs.into_iter().last() {
             self.status(e);
         }
+        // “Undoing…” would stay on the screen as if it were not over
+        if let Some((_, what)) = self.undoing.take_if(|u| fin.iter().any(|(t, e, _)| e.is_empty() && *t == u.0)) {
+            self.status(crate::tr!("Скасовано: {}", what));
+        }
+        if let Some((_, text)) = self.tell.take_if(|u| fin.iter().any(|(t, e, _)| e.is_empty() && *t == u.0)) {
+            self.status(text);
+        }
         if !fin.is_empty() {
             self.reload_all();
             // the “operation finished” event (0.32) — after the folders are read again

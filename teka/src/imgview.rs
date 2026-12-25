@@ -826,7 +826,12 @@ impl ImgView {
                 let table = self.doc.as_ref().is_some_and(|d| d.is_table());
                 let by = match k {
                     Key::ArrowLeft | Key::ArrowRight if table => continue,
-                    Key::ArrowLeft | Key::ArrowRight | Key::Space | Key::Backspace if self.doc.as_ref().is_some_and(|d| d.is_slides()) => continue,
+                    // past the last slide (and back from the first) — the next file
+                    Key::ArrowLeft | Key::ArrowRight | Key::Space | Key::Backspace
+                        if self.doc.as_ref().is_some_and(|d| d.is_slides() && !d.slides_end(matches!(k, Key::ArrowRight | Key::Space))) =>
+                    {
+                        continue
+                    }
                     Key::PageUp | Key::PageDown | Key::Home | Key::End | Key::ArrowUp | Key::ArrowDown => continue,
                     Key::Plus | Key::Equals => z * 1.25,
                     Key::Minus => z * 0.8,
@@ -881,7 +886,8 @@ impl ImgView {
 
     /// A document, text or hex for the current file (None for a photo without hex).
     fn load_doc(&mut self) {
-        let old = self.doc.take();
+        let mut old = self.doc.take();
+        old.iter_mut().for_each(|d| d.leave());
         let Some(cur) = self.files.get(self.idx).cloned() else { return };
         if self.hex {
             self.doc = Some(crate::docview::hex(&cur));
@@ -970,7 +976,13 @@ impl ImgView {
             n += 1;
         }
         let m = match crate::imaging::save_rgba(w, h, &px, &out) {
-            Ok(()) => crate::tr!("Збережено «{}» ({w} × {h})", out.file_name().unwrap_or_default().to_string_lossy(), w, h),
+            Ok(()) => {
+                // the new file is next to this one in the row, and the counter knows of it
+                if self.files.get(self.idx) == Some(&src) && !is_virtual(&src) {
+                    self.files.insert(self.idx + 1, out.clone());
+                }
+                crate::tr!("Збережено «{}» ({w} × {h})", out.file_name().unwrap_or_default().to_string_lossy(), w, h)
+            }
             Err(e) => crate::tr!("Не вдалося зберегти: {e}", e),
         };
         self.set_note(m);
@@ -984,6 +996,13 @@ impl ImgView {
     fn toggle_top(&mut self) {
         self.on_top = !self.on_top;
         self.prefs_changed = true;
+    }
+
+    /// The button “Slide show” of the main window: the show goes at once.
+    pub fn start_slideshow(&mut self) {
+        if self.slideshow.is_none() && self.files.len() > 1 {
+            self.toggle_slideshow();
+        }
     }
 
     fn toggle_slideshow(&mut self) {
@@ -1355,7 +1374,8 @@ impl ImgView {
                     (n, _) if n > 1 => crate::tr!(" · {n} кадрів (показано перший)", n),
                     _ => String::new(),
                 };
-                ui.label(RichText::new(format!("{} × {} · {ext}{frames}", img.orig.0, img.orig.1)).small().color(dim));
+                let (w, h) = if self.rot % 2 == 1 { (img.orig.1, img.orig.0) } else { img.orig };
+                ui.label(RichText::new(format!("{w} × {h} · {ext}{frames}")).small().color(dim));
                 let z = match self.zoom {
                     None => crate::tr!("ВМІСТИТИ ({:.0}%)", self.last_fit * 100.0),
                     Some(z) => format!("{:.0}%", z * 100.0),

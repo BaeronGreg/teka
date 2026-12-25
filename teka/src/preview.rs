@@ -477,6 +477,11 @@ impl PreviewHost {
         PreviewHost { path: path.to_path_buf(), ctl, born: std::time::Instant::now(), wait: true }
     }
 
+    /// The viewer only goes on to another file: nobody needs this one free at once, and the window does not wait.
+    pub fn no_wait(&mut self) {
+        self.wait = false;
+    }
+
     pub fn state(&self) -> State {
         self.ctl.lock().state.clone()
     }
@@ -806,7 +811,10 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
                     if visible {
                         let _ = windows::Win32::Graphics::Gdi::UpdateWindow(c.wnd);
                         crate::win::cloak(c.wnd.0, false);
+                        // `DwmFlush` counts frames of the fastest monitor: two of 240 Hz are over before one of 60 Hz has
+                        // shown the curtain
                         crate::win::dwm_flush();
+                        std::thread::sleep(std::time::Duration::from_millis(20));
                         crate::win::dwm_flush();
                     }
                 }
@@ -904,6 +912,10 @@ unsafe fn run(ctl: &Control, parent: HWND, path: &Path) {
         if let Some(h) = hook {
             let _ = windows::Win32::UI::Accessibility::UnhookWinEvent(h);
         }
+        // first the document, then what covers it: while the handler was unloading (Excel — 0.2 s), its white window was
+        // seen over the next file (`Drop` asks for hiding too, but this thread reads no messages any more)
+        let _ = ShowWindow(child, SW_HIDE);
+        crate::win::dwm_flush();
         drop(dark);
         drop(curtain);
         let _ = handler.Unload();
@@ -938,14 +950,33 @@ pub(crate) unsafe fn above_owner(wnd: HWND, owner: HWND) {
         while let Some(p) = prev.filter(|p| *p == wnd) {
             prev = GetWindow(p, GW_HWNDPREV).ok();
         }
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+        if top(owner) && !top(wnd) {
+            // the owner is kept above other programs: only a window of the same kind can stand over it. Without this the
+            // curtain was under the viewer, and the empty page of Word was seen
+            let _ = SetWindowPos(wnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+        }
         let after = match prev {
             // the owner is the first of the ordinary windows
             Some(p) if top(p) && !top(owner) => HWND_NOTOPMOST,
             Some(p) => p,
             None => HWND_TOP,
         };
-        let _ = SetWindowPos(wnd, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        let _ = SetWindowPos(wnd, Some(after), 0, 0, 0, 0, flags);
     }
+}
+
+/// Whether the window stands somewhere above the other one.
+unsafe fn is_above(wnd: HWND, other: HWND) -> bool {
+    let mut at = unsafe { GetWindow(other, GW_HWNDPREV).ok() };
+    for _ in 0..500 {
+        match at {
+            Some(h) if h == wnd => return true,
+            Some(h) => at = unsafe { GetWindow(h, GW_HWNDPREV).ok() },
+            None => break,
+        }
+    }
+    false
 }
 
 impl Curtain {
@@ -1070,6 +1101,13 @@ impl Curtain {
             };
             let mut p = windows::Win32::Foundation::POINT { x: r[0], y: r[1] };
             let _ = windows::Win32::Graphics::Gdi::ClientToScreen(owner, &mut p);
+            // the order may have changed since the curtain was made (another window came or went at that moment)
+            for _ in 0..3 {
+                if is_above(self.wnd, owner) {
+                    break;
+                }
+                above_owner(self.wnd, owner);
+            }
             let _ = SetWindowPos(self.wnd, None, p.x, p.y, r[2] - r[0], r[3] - r[1], SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
     }

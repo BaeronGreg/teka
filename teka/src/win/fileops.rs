@@ -173,7 +173,8 @@ pub fn file_op(op: FileOp, from: &[PathBuf], to: Option<&Path>) -> Result<(), St
             FileOp::Copy => FOF_ALLOWUNDO | if same_dir { FOF_RENAMEONCOLLISION } else { 0 },
             FileOp::Move => FOF_ALLOWUNDO,
             FileOp::Recycle => FOF_ALLOWUNDO | FOF_WANTNUKEWARNING,
-            FileOp::Delete => 0,
+            // FOF_NOCONFIRMATION: Teka has asked already
+            FileOp::Delete => 0x10,
         } as _;
         let r = SHFileOperationW(&mut s);
         CoUninitialize();

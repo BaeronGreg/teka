@@ -224,31 +224,31 @@ fn base(kind: ThemeKind, a: [u8; 3]) -> Pal {
     let dark_sel = Color32::from_rgb(a[0] / 3 + 20, a[1] / 3 + 30, a[2] / 3 + 45);
     match kind {
         ThemeKind::Oled => Pal {
-            // a black background; borders and hover are slightly lighter, so that the parts of the window do not
-            // merge
+            // every surface is truly black (until 0.56.2 windows and panels were dark grey, and on an OLED screen that is
+            // seen); thin lines part them, and what is typed into or pressed is lighter
             accent,
             list_bg: Color32::BLACK,
-            head: Color32::from_gray(12),
-            head_active: mix(accent, 10, 0.22),
-            toolbar: Color32::from_gray(10),
+            head: Color32::BLACK,
+            head_active: mix(accent, 0, 0.22),
+            toolbar: Color32::BLACK,
             side: Color32::BLACK,
-            tabs: Color32::from_gray(6),
+            tabs: Color32::BLACK,
             text: Color32::from_gray(225),
             dim: Color32::from_gray(150),
             hidden: Color32::from_gray(100),
             hover: Color32::from_gray(26),
-            line: Color32::from_gray(40),
+            line: Color32::from_gray(48),
             bar_bg: Color32::from_gray(45),
             bar_border: Color32::from_gray(80),
             error: Color32::from_rgb(240, 110, 110),
             status: Color32::from_rgb(240, 200, 120),
-            panel: Color32::from_gray(8),
-            window: Color32::from_gray(14),
-            field: Color32::BLACK,
+            panel: Color32::BLACK,
+            window: Color32::BLACK,
+            field: Color32::from_gray(24),
             faint: Color32::from_gray(8),
             // lighter than the background, so that checkboxes and circles are visible on black
             control: Color32::from_gray(60),
-            button: Color32::from_gray(20),
+            button: Color32::from_gray(30),
             selection: dark_sel,
             title: Color32::BLACK,
             path_active: Color32::from_rgb((a[0] as f32 * 0.62) as u8, (a[1] as f32 * 0.62) as u8, (a[2] as f32 * 0.62) as u8),
@@ -626,6 +626,14 @@ pub fn apply(ctx: &egui::Context, t: &Theme) {
         w.active.weak_bg_fill = lerp(p.button, p.text, 0.16);
         w.open.bg_fill = lerp(p.control, p.panel, 0.4);
         w.open.weak_bg_fill = p.button;
+        if t.kind == ThemeKind::Oled {
+            // a dark grey on black is told from it only on a good screen: fields and boxes have an edge with a contrast of
+            // 3 : 1 (WCAG 1.4.11), and buttons the same one, so that all of them look alike
+            w.inactive.bg_stroke = Stroke::new(1.0_f32, Color32::from_gray(90));
+            // egui paints the titles of windows with this shade; an open list is told by its edge instead
+            w.open.weak_bg_fill = p.window;
+            w.open.bg_stroke = Stroke::new(1.0_f32, lerp(p.line, p.text, 0.25));
+        }
         for s in [&mut w.hovered, &mut w.active, &mut w.open] {
             s.fg_stroke.color = p.text;
         }

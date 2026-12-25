@@ -144,7 +144,7 @@ impl App {
     }
 
     fn run_rhai_event(&mut self, event: &str, label: &str, src: &str, data: Vec<(String, rhai::Dynamic)>) {
-        let src = if src.trim_start().starts_with("#rhai") { src.to_string() } else { format!("#rhai\n{src}") };
+        let src = if src.trim_start().starts_with("#rhai") { src.to_string() } else { format!("#rhai {src}") };
         self.run_rhai_with(label, &src, event, data);
     }
 

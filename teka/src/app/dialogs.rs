@@ -162,7 +162,7 @@ impl App {
                     }
                     ui.vertical(|ui| {
                         ui.add(egui::Label::new(RichText::new(crate::tr!("«{}» уже є в цій теці", fname)).strong().size(15.5)).wrap());
-                        ui.label(RichText::new(crate::i18n::t("Виберіть, що зробити з файлом, який копіюється.")).color(pl.dim));
+                        ui.label(RichText::new(crate::i18n::t("Виберіть, що зробити з новим файлом.")).color(pl.dim));
                     });
                 });
                 ui.add_space(8.0);
@@ -171,7 +171,7 @@ impl App {
                 ui.horizontal_top(|ui| {
                     for k in 0..2 {
                         let (title, path, size, time, other_size, other_time) = if k == 0 {
-                            (crate::i18n::t("Новий — звідки копіюється"), &c.src, c.src_size, c.src_time, c.dst_size, c.dst_time)
+                            (crate::i18n::t("Новий — той, що прийде"), &c.src, c.src_size, c.src_time, c.dst_size, c.dst_time)
                         } else {
                             (crate::i18n::t("Наявний — у теці призначення"), &c.dst, c.dst_size, c.dst_time, c.src_size, c.src_time)
                         };
@@ -229,7 +229,10 @@ impl App {
                     clip.text(pos2(r.left() + 42.0, r.top() + 28.0), Align2::LEFT_TOP, sub, egui::FontId::proportional(small), pl.dim);
                     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
                 };
-                let mut all = ui.ctx().input(|i| i.modifiers.shift);
+                // the tick stays until an answer is given; Shift is the same for one click
+                let tick = egui::Id::unique("replace-for-all");
+                let shift = ui.ctx().input(|i| i.modifiers.shift);
+                let mut all = shift || ui.data(|d| d.get_temp(tick)).unwrap_or(false);
                 use crate::menuicons::Tone;
                 ui.horizontal(|ui| {
                     if big(ui, "arrow-down-to-line", Tone::Blue, crate::i18n::t("Замінити"), crate::i18n::t("Записати новий замість наявного").to_string()) {
@@ -267,7 +270,9 @@ impl App {
                 ui.add_space(8.0);
                 ui.separator();
                 ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.checkbox(&mut all, crate::i18n::t("Для всіх наступних конфліктів (або Shift)"));
+                    if ui.checkbox(&mut all, crate::i18n::t("Для всіх наступних конфліктів (або Shift)")).changed() {
+                        ui.data_mut(|d| d.insert_temp(tick, all));
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(crate::i18n::t("Скасувати все")).clicked() {
                             pick = Some((Answer::Cancel, false));
@@ -278,6 +283,7 @@ impl App {
         if let Some(n) = rename_to {
             p.answer_rename(n);
         } else if let Some((a, all)) = pick {
+            ctx.data_mut(|d| d.remove::<bool>(egui::Id::unique("replace-for-all")));
             p.answer(a, all);
         }
     }
@@ -288,7 +294,10 @@ impl App {
         // the button says what will happen; it is read without the question
         let (yes, no) = match then {
             ConfirmThen::Recycle(_) | ConfirmThen::ServerDelete(..) => (k!("Видалити"), k!("Скасувати")),
-            ConfirmThen::RecyclePurge(_) => (k!("Видалити назавжди"), k!("Скасувати")),
+            ConfirmThen::RecyclePurge(_) | ConfirmThen::ForGood(_) => (k!("Видалити назавжди"), k!("Скасувати")),
+            ConfirmThen::Backups => (k!("Резервні копії…"), k!("Закрити")),
+            ConfirmThen::Undo(_) => (k!("Прибрати в Кошик"), k!("Залишити")),
+            ConfirmThen::Sync => (k!("Синхронізувати"), k!("Скасувати")),
             ConfirmThen::EmptyBin => (k!("Очистити Кошик"), k!("Скасувати")),
             ConfirmThen::Op(FileOp::Move, ..) => (k!("   Перемістити   "), k!("Скасувати")),
             ConfirmThen::Op(..) => (k!("Копіювати"), k!("Скасувати")),
@@ -323,6 +332,10 @@ impl App {
         let Some(Dialog::Confirm { then, .. }) = self.dialog.take() else { return };
         match (then, yes) {
             (ConfirmThen::Recycle(paths), true) => self.run_op(FileOp::Recycle, paths, None),
+            (ConfirmThen::Backups, true) => self.actions.push(Action::OpenBackups),
+            (ConfirmThen::Undo(i), true) => self.undo_entry(i, true),
+            (ConfirmThen::Sync, true) => self.sync_out(SyncOut::Run),
+            (ConfirmThen::ForGood(paths), true) => self.submit_op(FileOp::Delete, paths, None),
             (ConfirmThen::RecyclePurge(paths), true) => {
                 let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
                 self.jobs.submit(crate::tr!("Видалення з Кошика: {what}", what), move || crate::recycle::purge(&paths).map(|_| None));
@@ -801,7 +814,7 @@ impl App {
                 Dialog::BatchRename(br) => {
                     batch = wide(ui, 900.0, |ui| {
                         ui.set_min_width(900.0);
-                        br.ui(ui)
+                        tall(ui, |ui| br.ui(ui))
                     });
                     if std::mem::take(&mut br.presets_changed) {
                         self.rename_presets = br.presets.clone();
@@ -825,7 +838,8 @@ impl App {
                     }
                 }
                 Dialog::Hotkeys => {
-                    egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
+                    let h = (ui.ctx().content_rect().height() - 190.0).clamp(120.0, 520.0);
+                    egui::ScrollArea::vertical().max_height(h).min_scrolled_height(h).show(ui, |ui| {
                         close_lines(ui);
                         egui::Grid::new("hotkeys").num_columns(2).spacing([24.0, 3.0]).show(ui, |ui| {
                             for (id, label, _) in crate::keys::COMMANDS {

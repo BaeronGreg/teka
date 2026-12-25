@@ -1185,8 +1185,6 @@ uk: Виберіть файли для перейменування
 pl: Zaznacz pliki do zmiany nazwy
 uk: Скасовую: {t}
 pl: Cofanie: {t}
-uk: Немає операції, яку можна скасувати (видалене відновлюється з Кошика)
-pl: Nie ma czego cofnąć (usunięte elementy przywraca się z Kosza)
 uk: Виберіть файли або теки
 pl: Zaznacz pliki lub foldery
 uk: Посилання ({}) у «{}»
@@ -1291,8 +1289,8 @@ uk: Експорт списку
 pl: Eksportuj listę
 uk: CSV для Excel (*.csv)
 pl: CSV dla Excela (*.csv)
-uk: Список збережено: {} рядків
-pl: Zapisano listę: {} wierszy
+uk: Список збережено: {}
+pl: Lista zapisana: {}
 uk: Скопійовано рядків: {} — можна вставити в Excel
 pl: Skopiowano wiersze: {} — wklej je do Excela
 uk: Виберіть зображення (на диску, не в архіві)
@@ -1331,8 +1329,6 @@ uk: Швидкий перехід за назвою
 pl: Szybki skok po nazwie
 uk: Перетягування
 pl: Przeciągnij i upuść
-uk: Копіювати в іншу панель або теку (Shift — перемістити)
-pl: Kopiuj do drugiego panelu lub folderu (Shift — przenieś)
 uk: Не вдалося змінити шпалери
 pl: Nie udało się zmienić tapety
 uk: Вигляд:
@@ -1799,9 +1795,9 @@ uk: Архів відкрито лише для читання: можна ві�
 pl: Archiwum jest otwarte tylko do odczytu: można otwierać i rozpakowywać
 uk: Не можна копіювати чи переміщати теку саму в себе
 pl: Folderu nie można skopiować ani przenieść do niego samego
-uk: Копіювання {what}{to}
+uk: Копіювання: {what}{to}
 pl: Kopiowanie {what}{to}
-uk: Переміщення {what}{to}
+uk: Переміщення: {what}{to}
 pl: Przenoszenie {what}{to}
 uk: У Кошик: {what}
 pl: Do Kosza: {what}
@@ -2095,10 +2091,8 @@ uk: обробник перегляду Windows
 pl: Obsługa podglądu Windows
 uk: обробник перегляду Windows (запуск…)
 pl: Obsługa podglądu Windows (uruchamianie…)
-uk: Markdown · {lines} рядків
-pl: Markdown · wiersze: {lines}
-uk: текст · {lines} рядків
-pl: tekst · wiersze: {lines}
+uk: текст · {}
+pl: tekst · {}
 uk: увесь файл
 pl: cały plik
 uk: перші 100 МБ
@@ -2881,14 +2875,14 @@ uk: Програма, що починається з «@», — це списо�
 pl: Program zaczynający się od „@” to lista poleceń Teka
 uk: Фото → інша панель
 pl: Zdjęcia → drugi panel
-uk: @select *.jpg; *.jpeg; *.png\n@copyto {other}\n@status Фото скопійовано
-pl: @select *.jpg; *.jpeg; *.png\n@copyto {other}\n@status Skopiowano zdjęcia
+uk: @if !ext jpg,jpeg,png\n@clear\n@select *.jpg; *.jpeg; *.png\n@endif\n@copyto {other}\n@status Копіюю фото
+pl: @if !ext jpg,jpeg,png\n@clear\n@select *.jpg; *.jpeg; *.png\n@endif\n@copyto {other}\n@status Kopiuję zdjęcia
 uk: Сценарій мовою Rhai: змінні, цикли, умови, функції
 pl: Skrypt w języku Rhai: zmienne, pętle, warunki, funkcje
 uk: Великі фото → інша панель
 pl: Duże zdjęcia → drugi panel
-uk: #rhai\n// копіює виділені (або всі) фото, більші за 1 МБ\nlet src = selected();\nif src.len() < 2 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"розмір\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Великих фото: ${n}`);
-pl: #rhai\n// kopiuje zaznaczone (lub wszystkie) zdjęcia większe niż 1 MB\nlet src = selected();\nif src.len() < 2 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"size\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Duże zdjęcia: ${n}`);
+uk: #rhai\n// копіює виділені (або всі) фото, більші за 1 МБ\nlet src = selected();\nif src.len() == 0 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"розмір\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Великих фото: ${n}`);
+pl: #rhai\n// kopiuje zaznaczone (lub wszystkie) zdjęcia większe niż 1 MB\nlet src = selected();\nif src.len() == 0 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"size\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Duże zdjęcia: ${n}`);
 uk: Глобальна клавіша Ctrl+Alt+E — показати «Теку» з будь-якої програми
 pl: Globalny skrót Ctrl+Alt+E — pokaż Teka z dowolnego programu
 uk: Фоновий режим
@@ -3147,8 +3141,8 @@ uk: // сумарний розмір виділених файлів\nlet total 
 pl: // łączny rozmiar zaznaczonych plików\nlet total = 0;\nfor f in selected() { let i = info(f); if type_of(i) == \"map\" && !i.is_dir { total += i.size; } }\nif selected().len() > 1 { print(`Zaznaczono ${selected().len()}: ${total / 1024} KB`); }
 uk: Сигнал після довгої операції
 pl: Sygnał po długiej operacji
-uk: // повідомити про довгі операції й помилки\nlet d = event_data();\nif !d.ok { print(`Помилка: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Завершено за ${d.secs.round()} с: ${d.title}`); }
-pl: // zgłaszaj długie operacje i błędy\nlet d = event_data();\nif !d.ok { print(`Błąd: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Zakończono w ${d.secs.round()} s: ${d.title}`); }
+uk: // повідомити про довгі операції й помилки\nlet d = event_data();\nif !d.ok { print(`Помилка: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Завершено за ${d.secs.round().to_int()} с: ${d.title}`); }
+pl: // zgłaszaj długie operacje i błędy\nlet d = event_data();\nif !d.ok { print(`Błąd: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Zakończono w ${d.secs.round().to_int()} s: ${d.title}`); }
 uk: Назва вкладки
 pl: Nazwa karty
 uk: // показати, яка вкладка активна\nlet d = event_data();\nprint(`Вкладка ${d.index + 1} з ${d.count}: ${file_name(dir())}`);
@@ -3719,8 +3713,8 @@ uk: Потрібно місця: {}
 pl: Wymagane miejsce: {}
 uk: Копіювання…
 pl: Kopiowanie…
-uk: Готово: {}
-pl: Gotowe: {}
+uk: Скасовано: {}
+pl: Cofnięto: {}
 uk: Відкрити теку
 pl: Otwórz folder
 uk: Записати
@@ -3813,8 +3807,8 @@ uk: новіший
 pl: nowszy
 uk: «{}» уже є в цій теці
 pl: „{}” już jest w tym folderze
-uk: Виберіть, що зробити з файлом, який копіюється.
-pl: Wybierz, co zrobić z kopiowanym plikiem.
+uk: Виберіть, що зробити з новим файлом.
+pl: Wybierz, co zrobić z nowym plikiem.
 uk: Для всіх наступних конфліктів (або Shift)
 pl: Dla wszystkich kolejnych konfliktów (lub Shift)
 uk: Залишити наявний, новий не копіювати
@@ -3827,8 +3821,8 @@ uk: Наявний — у теці призначення
 pl: Istniejący — w folderze docelowym
 uk: Новий отримає назву «{}»
 pl: Nowy otrzyma nazwę „{}”
-uk: Новий — звідки копіюється
-pl: Nowy — skąd jest kopiowany
+uk: Новий — той, що прийде
+pl: Nowy — ten, który przybędzie
 uk: Клік — гортати вкладки праворуч, утримання — список усіх вкладок
 pl: Kliknięcie — przewiń karty w prawo, przytrzymanie — lista wszystkich kart
 uk: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок
@@ -5641,3 +5635,69 @@ pl: Windows nie podaje, na jakim nośniku leżą te pliki. Programy do odzyskiwa
 
 uk: Файли лежать на іншому комп'ютері. «Тека» перезапише їхній вміст, але сервер може зберігати старі версії або записати нові дані в інше місце: цього звідси не видно.
 pl: Te pliki leżą na innym komputerze. Teka nadpisze ich zawartość, ale serwer może przechowywać starsze wersje albo zapisać nowe dane w innym miejscu: stąd tego nie widać.
+
+uk: рядок
+pl: wiersz
+
+uk: рядки
+pl: wiersze
+
+uk: рядків
+pl: wierszy
+
+uk: Спершу закінчіть або скасуйте копіювання, яке триває
+pl: Najpierw zakończ albo anuluj trwające kopiowanie
+
+uk: Готово: {}
+pl: Gotowe: {}
+
+uk: Синхронізація «{}» і «{}»: {}
+pl: Synchronizacja „{}” i „{}”: {}
+
+uk: У Кошик піде {what}:
+pl: Do Kosza: {what}
+
+uk: Синхронізувати
+pl: Synchronizuj
+
+uk: Синхронізація
+pl: Synchronizacja
+
+uk: Немає операції, яку можна скасувати
+pl: Nie ma czego cofnąć
+
+uk: Значок стану поставлено. Його видно у стовпці «Стан»: правий клік по заголовку → Стовпці → Загальні
+pl: Ikona stanu ustawiona. Widać ją w kolumnie „Stan”: prawy przycisk na nagłówku → Kolumny → Ogólne
+
+uk: Відтоді змінено: {}. Скасування прибере їх у Кошик разом зі змінами.
+pl: Od tego czasu zmieniono: {}. Cofnięcie przeniesie je do Kosza razem ze zmianami.
+
+uk: Прибрати в Кошик
+pl: Przenieś do Kosza
+
+uk: Залишити
+pl: Zostaw
+
+uk: Кнопці «{}» не вказано, що запускати: Налаштування → Додатково → Власні кнопки й сценарії
+pl: Przycisk „{}” nie ma czego uruchomić: Ustawienia → Zaawansowane → Własne przyciski i skrypty
+
+uk: У фільтрі «{}» є порожня умова: вкажіть, що шукати
+pl: Filtr „{}” ma pusty warunek: podaj, czego szukać
+
+uk: Файл налаштувань пошкоджено, прочитати його не вдалося. Його збережено поруч як teka-broken-….json. Повернути налаштування можна з резервної копії.
+pl: Plik ustawień jest uszkodzony i nie udało się go odczytać. Zachowano go obok jako teka-broken-….json. Ustawienia można przywrócić z kopii zapasowej.
+
+uk: Не всі налаштування вдалося прочитати, ці стали типовими: {}. Старий файл збережено поруч як teka-broken-….json.
+pl: Nie wszystkie ustawienia udało się odczytać, te mają wartości domyślne: {}. Stary plik zachowano obok jako teka-broken-….json.
+
+uk: Резервні копії…
+pl: Kopie zapasowe…
+
+uk: Відновлено з Кошика: {}
+pl: Przywrócono z Kosza: {}
+
+uk: Перемістити файли, на інший диск — копіювати; Ctrl — завжди копіювати, Shift — завжди перемістити
+pl: Przeniesienie plików, na inny dysk — kopiowanie; Ctrl zawsze kopiuje, Shift zawsze przenosi
+
+uk: Старих версій замінених файлів немає: Кошик їх не прийняв ({})
+pl: Brak starych wersji zastąpionych plików: Kosz ich nie przyjął ({})

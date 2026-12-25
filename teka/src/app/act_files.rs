@@ -76,7 +76,9 @@ impl App {
                 }
                 let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
                 // “Undo” — back to the Recycle Bin
-                self.jobs.submit(crate::tr!("Відновлення з Кошика: {what}", what), move || {
+                let title = crate::tr!("Відновлення з Кошика: {what}", what);
+                self.tell = Some((title.clone(), crate::tr!("Відновлено з Кошика: {}", what)));
+                self.jobs.submit(title, move || {
                     let back = crate::recycle::restore(&paths)?;
                     Ok((!back.is_empty()).then_some(crate::jobs::Undo::Recycle(back)))
                 });
@@ -261,7 +263,13 @@ impl App {
                 self.status(if self.nav.power_select { crate::i18n::t("Режим Power: клік і стрілки не скидають виділення (пробіл / Insert — виділити)") } else { crate::i18n::t("Режим Power вимкнено") });
             }
             Action::RenameTo(path, text) => {
-                self.rename_one(path, text);
+                // a name that cannot be taken goes back into the field, not away
+                if !self.rename_one(path.clone(), text.clone()) && self.props.is_none() {
+                    let t = self.tab_mut(p);
+                    if t.fmt.view == ViewMode::Details && t.entries.iter().any(|e| e.path == path) {
+                        t.rename = Some(InlineRename { path, text, first: true });
+                    }
+                }
             }
             Action::StartBatchRename => {
                 let sel = self.sel();
@@ -271,13 +279,11 @@ impl App {
                     self.dialog = Some(Dialog::BatchRename(Box::new(BatchRename::new(sel, self.rename_last.clone(), self.rename_presets.clone()))));
                 }
             }
+            // the question of a copy that is not finished is open, or the copy runs: “Undo” took back the one before it
+            Action::UndoRename if crate::copier::current().is_some() => self.status(crate::i18n::t("Спершу закінчіть або скасуйте копіювання, яке триває")),
             Action::UndoRename => match self.jobs.last_undoable() {
-                Some(i) => {
-                    let t = self.jobs.journal[i].title.clone();
-                    self.jobs.undo(i);
-                    self.status(crate::tr!("Скасовую: {t}", t));
-                }
-                None => self.status(crate::i18n::t("Немає операції, яку можна скасувати (видалене відновлюється з Кошика)")),
+                Some(i) => self.undo_entry(i, false),
+                None => self.status(crate::i18n::t("Немає операції, яку можна скасувати")),
             },
             Action::StartSelectPattern(deselect) => {
                 if self.tab(p).loc != Loc::ThisPc {
@@ -338,6 +344,10 @@ impl App {
                     }
                 }
                 self.save_config();
+                // the icon stands in a column of its own, and that one is usually not shown
+                if st != 0 && !self.tab(p).fmt.cols.contains(&SortKey::Status) {
+                    self.status(crate::i18n::t("Значок стану поставлено. Його видно у стовпці «Стан»: правий клік по заголовку → Стовпці → Загальні"));
+                }
             }
             Action::OpenAttrs => {
                 let sel = self.sel();

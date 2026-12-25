@@ -2,6 +2,30 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.56.2
+
+- **A replaced file is no longer gone for good.** Copying, moving, extracting an archive and downloading from a server put the old files into the Recycle Bin, and Ctrl+Z brings them back. When the drive has no bin or the file does not fit into it, “Undo” says plainly which old versions are missing. When a moved folder has been merged with an existing one, Ctrl+Z takes back only what came.
+- **Dragging moves the files within a drive**, as in Windows, and copies them to another one. Ctrl always copies, Shift always moves; the mark by the pointer shows which. Files from other programs are copied, as before.
+- **The black (OLED) theme is truly black**: the settings, the search, the log, dialogs, menus and titles of windows are no longer dark grey, and fields and buttons are well seen on the black.
+- **“Delete for good” asks in a window of Teka**, in the colors of the theme and the language of the program, not in one of Windows.
+- **“File already exists”**: the box “For all further conflicts” can be ticked now (only Shift worked before).
+- **A stopped copy can be taken back**: Ctrl+Z removes the files that had been copied before “Cancel all”. While a copy is going on, Ctrl+Z no longer takes back the action before it.
+- **A synchronization can be taken back**: it stands in the log, and Ctrl+Z brings both folders back as they were. Before it deletes, Teka asks and names the files, and replaced files go to the Recycle Bin first (they used to be gone for good).
+- **Ctrl+Z brings back what was deleted to the Recycle Bin.** And when you have already changed a copied file, Teka asks before taking it away.
+- **A damaged file with the settings no longer resets everything**: Teka keeps all that can be read, says what could not be, and offers the backups.
+- **Scripts**: the examples “Photos → other pane” and “Large photos → other pane” copy only what is selected (all when no photo is), several copies in a row are taken back by one Ctrl+Z, and an example of an event goes behind your text, not in place of it.
+- **“Restore” in the Recycle Bin** says what has been restored.
+- **The quick filter takes several patterns** separated by “;” (`*.zip;*.7z`), and a filter set by a script works at once.
+- **Escape closes** the synchronization, the search for duplicates and the settings (when nothing has been changed in them).
+- **The button “Slide show” starts the show at once.** The column “Folder” no longer stays in a folder after a search.
+- **Small windows and a scale of 125–150 %**: batch rename, keyboard shortcuts and properties fit or scroll, and the address no longer covers the “Home” button.
+- **Less silence**: an empty condition of a filter cannot be saved, a button without a program says what it lacks, and after “Status icon” it is said where to see it.
+- **Word and Excel documents in the viewer no longer flash white** while turning over files.
+- **Messages stand at the bottom in the middle, whole**, not cut off on the toolbar, and the buttons no longer jump because of them. When an action has been undone, it is said.
+- **A name that cannot be used stays in the field**: after “Lake: what?.jpg” it is enough to correct it.
+- **The viewer**: the arrows lead out of a presentation to the next file; the size in the status line turns with the photo; after “Crop and save” the new file is in the counter.
+- **Excel tables**: the seams between colored cells no longer tremble while scrolling.
+
 ### What's new in 0.56.1
 
 - **Excel sparklines with all that Excel has**: marks of the highest, the lowest, the first and the last point, the axis, a scale of their own or one for the group, the thickness of the line, empty cells, the direction from right to left. Until now only points below zero and all the markers were drawn.
@@ -244,7 +268,7 @@ English release notes. The release description on GitHub is taken from the “Wh
 - **Custom theme** (Settings → Interface → Themes and accent → “Custom”): start from the dark, light or black theme and change any of 24 colours — file list, folder tree, window title bar (Windows 11), active path field, drive usage bars, panels, path bar, dialogs, buttons, selection, text, errors and more. “Save theme” keeps it in the list of saved themes (with its accent colour) — switch between them with one click. “Export to file…” writes a small JSON file with all colours, “Import from file…” loads one and adds it to the saved themes, so themes can be shared. Change only the file list background and all panels, dialogs, menus and buttons take on its tint; change the text colour and secondary text follows. The “Active pane path field” colour also sets the line above the active pane and the field border, so the active pane can be marked without the accent colour. A right-click on a colour returns it to the base theme's. Grey, error and warning text in the sync, duplicate finder and tool windows now follows the theme too, and text on accent-coloured buttons turns black on a light accent.
 
 ### What's new in 0.48.1
-- **Black (OLED) theme**: Settings → Interface → Themes and accent → “Black (OLED)”. File lists, the folder tree and the photo viewer background are pure black, panels and borders only slightly lighter. The theme choices now show each theme's own colour in their circles.
+- **Black (OLED) theme**: Settings → Interface → Themes and accent → “Black (OLED)”. All windows and panels are pure black, parted by thin lines. The theme choices now show each theme's own colour in their circles.
 - **The folder tree no longer slows down on big folders.** When a folder with thousands of subfolders is expanded (for example `AppData\Local\Temp`), the tree only processes the rows in view; before, every mouse move redrew the window slowly (6 times slower with 2000 subfolders).
 - **How often to make the automatic settings backup**: Settings → System → Reset and backup → “Automatic backup”: every day, every 3 days, every week, every 2 weeks, every month or only before updates. A running Teka now checks every hour too, so a Teka that stays in the tray for weeks still makes its backups.
 - **No more identical backups**: an automatic backup (also the one before an update) is skipped when the settings have not changed since the last one, so older backups are no longer pushed into the Recycle Bin by copies of the same settings.

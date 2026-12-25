@@ -16,6 +16,14 @@ use crate::win::{self, FileOp};
 pub enum Undo {
     /// Remove what was created (copies, new folders, file parts) — to the Recycle Bin.
     Recycle(Vec<PathBuf>),
+    /// Out of the Recycle Bin to their places: what was deleted from these paths since then.
+    Restore(Vec<PathBuf>, SystemTime),
+    /// One after another.
+    Steps(Vec<Undo>),
+    /// Folders that a move has removed.
+    Folders(Vec<PathBuf>),
+    /// Replaced files whose old versions are nowhere: the last step, it only says so.
+    Lost(Vec<PathBuf>),
     /// Bring back what was moved: (where it lies now, where it was taken from — a folder).
     MoveBack(Vec<(PathBuf, PathBuf)>),
     /// Renaming: (new name, old one).
@@ -37,6 +45,14 @@ impl Undo {
                     win::file_op(FileOp::Recycle, &v, None)
                 }
             }
+            Undo::Restore(v, since) => crate::recycle::restore_deleted(&v, since),
+            Undo::Steps(v) => v.into_iter().try_for_each(Undo::run),
+            Undo::Folders(v) => v.iter().try_for_each(|d| std::fs::create_dir_all(d)).map_err(|e| crate::model::io_err(&e)),
+            Undo::Lost(v) => {
+                let names: Vec<String> = v.iter().take(4).filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
+                let more = if v.len() > names.len() { format!(" … +{}", v.len() - names.len()) } else { String::new() };
+                Err(crate::tr!("Старих версій замінених файлів немає: Кошик їх не прийняв ({})", format!("{}{more}", names.join(", "))))
+            }
             Undo::MoveBack(v) => {
                 // group by the destination folder
                 let mut groups: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
@@ -47,6 +63,8 @@ impl Undo {
                     }
                 }
                 for (dir, files) in groups {
+                    // the folder may have gone with the move
+                    std::fs::create_dir_all(&dir).map_err(|e| crate::model::io_err(&e))?;
                     // by Teka itself: Windows would open its own window and its own questions
                     crate::copier::run(files, dir, true)?;
                 }
@@ -89,7 +107,7 @@ struct State {
     net_queue: VecDeque<(u64, String, String, Work)>,
     list: Vec<(u64, String, JobState)>,
     /// (name, details, duration in s, result).
-    finished: Vec<(String, String, f32, Result<Option<Undo>, String>)>,
+    finished: Vec<(String, String, f32, Result<Option<Undo>, String>, Option<Undo>)>,
 }
 
 pub struct JournalEntry {
@@ -105,12 +123,14 @@ pub struct JournalEntry {
     pub ok: Result<(), String>,
     pub undo: Option<Undo>,
     pub undone: bool,
+    /// When it was finished: what has been changed after that is not thrown away without a question.
+    done: SystemTime,
 }
 
 impl JournalEntry {
     fn new(title: String, detail: String, secs: f32, ok: Result<(), String>, undo: Option<Undo>) -> Self {
         let (date, time) = now();
-        JournalEntry { date, time, title, detail, secs, ok, undo, undone: false }
+        JournalEntry { date, time, title, detail, secs, ok, undo, undone: false, done: SystemTime::now() }
     }
 
     /// A CSV line (the separator is “;”, as Excel with Ukrainian settings expects).
@@ -204,13 +224,16 @@ fn worker(s2: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context, net: bool) {
         set_state(&s2, id, JobState::Running);
         ctx.request_repaint();
         let t0 = Instant::now();
+        crate::copier::PART.lock().unwrap().take();
         let r = work();
+        // what a stopped copy has made can be taken back too
+        let part = crate::copier::PART.lock().unwrap().take();
         let secs = t0.elapsed().as_secs_f32();
         set_state(&s2, id, match &r {
             Ok(_) => JobState::Done,
             Err(e) => JobState::Failed(e.clone()),
         });
-        m.lock().unwrap().finished.push((title, detail, secs, r));
+        m.lock().unwrap().finished.push((title, detail, secs, r, part));
         ctx.request_repaint();
     }
 }
@@ -271,13 +294,13 @@ impl Jobs {
         let done = std::mem::take(&mut self.st.0.lock().unwrap().finished);
         let mut fin = Vec::new();
         let mut errs = Vec::new();
-        for (title, detail, secs, r) in done {
+        for (title, detail, secs, r, part) in done {
             fin.push((title.clone(), r.as_ref().err().cloned().unwrap_or_default(), secs));
             let (ok, undo) = match r {
                 Ok(u) => (Ok(()), u),
                 Err(e) => {
                     errs.push(format!("{title}: {e}"));
-                    (Err(e), None)
+                    (Err(e), part)
                 }
             };
             self.push(JournalEntry::new(title, detail, secs, ok, undo));
@@ -311,13 +334,45 @@ impl Jobs {
         self.journal.iter().rposition(|j| j.undo.is_some() && !j.undone)
     }
 
-    /// Put undoing a log entry into the queue.
-    pub fn undo(&mut self, i: usize) {
-        let Some(e) = self.journal.get_mut(i) else { return };
-        let Some(u) = e.undo.take() else { return };
+    /// Files that this undo would throw away although somebody has worked on them since.
+    pub fn changed_since(&self, i: usize) -> Vec<PathBuf> {
+        fn walk(p: &std::path::Path, t: SystemTime, left: &mut usize, out: &mut Vec<PathBuf>) {
+            let Ok(m) = std::fs::symlink_metadata(p) else { return };
+            *left = left.saturating_sub(1);
+            if m.is_dir() && !m.file_type().is_symlink() {
+                for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+                    if *left > 0 {
+                        walk(&e.path(), t, left, out);
+                    }
+                }
+            } else if m.modified().is_ok_and(|x| x > t) {
+                out.push(p.to_path_buf());
+            }
+        }
+        fn made(u: &Undo, out: &mut Vec<PathBuf>) {
+            match u {
+                Undo::Recycle(v) => out.extend(v.iter().cloned()),
+                Undo::Steps(v) => v.iter().for_each(|u| made(u, out)),
+                _ => {}
+            }
+        }
+        let Some(e) = self.journal.get(i) else { return Vec::new() };
+        let (mut v, mut out, mut left) = (Vec::new(), Vec::new(), 20_000);
+        e.undo.iter().for_each(|u| made(u, &mut v));
+        // a second for the clock of the drive
+        v.iter().for_each(|p| walk(p, e.done + std::time::Duration::from_secs(1), &mut left, &mut out));
+        out
+    }
+
+    /// Put undoing a log entry into the queue; the title of that job and what it takes back.
+    pub fn undo(&mut self, i: usize) -> Option<(String, String)> {
+        let e = self.journal.get_mut(i)?;
+        let u = e.undo.take()?;
         e.undone = true;
-        let title = crate::tr!("Скасування: {}", e.title);
-        self.submit(title, move || u.run().map(|_| None));
+        let what = e.title.clone();
+        let title = crate::tr!("Скасування: {}", what);
+        self.submit(title.clone(), move || u.run().map(|_| None));
+        Some((title, what))
     }
 
     /// Content of the “Log” tab of the bottom panel: the queue, the log with a filter, CSV.

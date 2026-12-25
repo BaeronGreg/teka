@@ -459,6 +459,11 @@ impl SettingsWin {
         self.s.nav = nav;
     }
 
+    /// Escape is for a key being chosen, or something has been changed and not applied: then only a button closes.
+    pub fn takes_escape(&self) -> bool {
+        self.capture.is_some() || self.s != self.applied
+    }
+
     pub fn ui(&mut self, ctx: &egui::Context) -> Option<SettingsOut> {
         let mut out = None;
         let mut open = true;
@@ -993,15 +998,15 @@ impl SettingsWin {
                             }
                         };
                         one(ui, crate::i18n::t("Блокнот"), "", &|| CustomCmd { label: crate::i18n::t("Блокнот").into(), program: "notepad.exe".into(), args: "{path}".into(), ..Default::default() });
-                        one(ui, crate::i18n::t("PowerShell у поточній теці"), "", &|| CustomCmd { label: "PowerShell".into(), program: "powershell.exe".into(), args: "-NoExit -Command Set-Location -LiteralPath {dir}".into(), ..Default::default() });
+                        one(ui, crate::i18n::t("PowerShell у поточній теці"), "", &|| CustomCmd { label: "PowerShell".into(), program: "powershell.exe".into(), args: "-NoExit".into(), ..Default::default() });
                         one(ui, crate::i18n::t("Фото → інша панель"), crate::i18n::t("Програма, що починається з «@», — це список команд «Теки»"), &|| CustomCmd {
                             label: crate::i18n::t("Фото → інша панель").into(),
-                            program: crate::i18n::t("@select *.jpg; *.jpeg; *.png\n@copyto {other}\n@status Фото скопійовано").into(),
+                            program: crate::i18n::t("@if !ext jpg,jpeg,png\n@clear\n@select *.jpg; *.jpeg; *.png\n@endif\n@copyto {other}\n@status Копіюю фото").into(),
                             ..Default::default()
                         });
                         one(ui, crate::i18n::t("Великі фото → інша панель"), crate::i18n::t("Сценарій мовою Rhai: змінні, цикли, умови, функції"), &|| CustomCmd {
                             label: crate::i18n::t("Великі фото → інша панель").into(),
-                            program: crate::i18n::t("#rhai\n// копіює виділені (або всі) фото, більші за 1 МБ\nlet src = selected();\nif src.len() < 2 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"розмір\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Великих фото: ${n}`);").into(),
+                            program: crate::i18n::t("#rhai\n// копіює виділені (або всі) фото, більші за 1 МБ\nlet src = selected();\nif src.len() == 0 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"розмір\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Великих фото: ${n}`);").into(),
                             ..Default::default()
                         });
                     });

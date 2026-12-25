@@ -1,7 +1,7 @@
 //! Word and Excel documents drawn by egui: a page of text to read, and a table. Only what is near the view is laid
 //! out; the colours of a document are changed as much as is needed to read them on the background of the theme.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -2031,10 +2031,11 @@ fn cells(ui: &Ui, book: &Book, s: &crate::office::xlsx::Sheet, g: &Grid, part: &
     let joined: Vec<&[u32; 4]> = s.joined.iter().take_while(|j| j[0] <= r1).filter(|j| j[2] >= r0 && j[3] >= c0 && j[1] <= c1).take(3000).collect();
     let covered = |r: u32, col: u32| joined.iter().any(|j| (j[0]..=j[2]).contains(&r) && (j[1]..=j[3]).contains(&col));
 
-    // what the rules of the sheet do to the cells in view, also to empty ones
-    let looks: HashMap<(u32, u32), std::sync::Arc<RuleLook>> = match &s.rules {
+    // what the rules of the sheet do to the cells in view, also to empty ones. In the order of rows and columns: the
+    // fills lie one point over each other, and in a chance order the seams were different in every frame
+    let looks: BTreeMap<(u32, u32), std::sync::Arc<RuleLook>> = match &s.rules {
         Some(_) => rows.iter().flat_map(|r| (c0..=c1).map(move |c| (r.0, c))).take(20_000).filter_map(|(r, c)| Some(((r, c), book.look(s, r, c)?))).collect(),
-        None => HashMap::new(),
+        None => BTreeMap::new(),
     };
     let look_at = |r: u32, col: u32| looks.get(&(r, col)).map(|l| &**l);
     let fill_at = |r: u32, col: u32| look_at(r, col).and_then(|l| l.dxf.fill).or_else(|| s.cell(r, col).and_then(|x| book.style(x).fill));

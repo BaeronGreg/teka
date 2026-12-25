@@ -507,12 +507,9 @@ fn get_file(c: &Handle, remote: &str, local: &Path, size: Option<u64>) -> Result
     finish_part(&part, local)
 }
 
-/// “.part” → the real name (replacing an existing file).
+/// “.part” → the real name (an existing file goes into the Recycle Bin).
 pub fn finish_part(part: &Path, local: &Path) -> Result<(), String> {
-    if local.exists() {
-        std::fs::remove_file(local).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
-    }
-    std::fs::rename(part, local).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))
+    crate::copier::take_place(part, local).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))
 }
 
 fn get_tree(c: &Handle, remote: &str, is_dir: bool, local: &Path) -> Result<(), String> {

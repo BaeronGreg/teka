@@ -435,16 +435,81 @@ pub fn path() -> PathBuf {
     data_dir().join("teka.json")
 }
 
+/// What could not be read from the settings at the start (names of the values; empty — the whole file); the window tells it.
+pub static LOST: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
+
+/// Everything that can be read from settings with a fault. One unknown value (a newer Teka, a hand) used to throw away all: tabs,
+/// favorites, collections, buttons (until 0.56.2).
+fn salvage(s: &str) -> (Config, Vec<String>) {
+    use serde_json::Value;
+    let whole = |v: &Value| serde_json::from_value::<Config>(v.clone()).is_ok();
+    let Ok(Value::Object(from)) = serde_json::from_str::<Value>(s) else { return (Config::default(), Vec::new()) };
+    let Ok(mut base) = serde_json::to_value(Config::default()) else { return (Config::default(), Vec::new()) };
+    let mut lost = Vec::new();
+    for (k, v) in from {
+        let was = base.get(&k).cloned();
+        base[&k] = v.clone();
+        if whole(&base) {
+            continue;
+        }
+        match (v, was) {
+            // a group of settings: each of them by itself
+            (Value::Object(m), Some(was @ Value::Object(_))) => {
+                base[&k] = was;
+                for (n, x) in m {
+                    let old = base[&k].get(&n).cloned();
+                    base[&k][&n] = x;
+                    if !whole(&base) {
+                        lost.push(format!("{k}.{n}"));
+                        match old {
+                            Some(o) => base[&k][&n] = o,
+                            None => drop(base[&k].as_object_mut().and_then(|o| o.remove(&n))),
+                        }
+                    }
+                }
+            }
+            // a list: without the items that cannot be read
+            (Value::Array(a), _) => {
+                let mut good = Vec::new();
+                for x in a {
+                    good.push(x);
+                    base[&k] = Value::Array(good.clone());
+                    if !whole(&base) {
+                        good.pop();
+                    }
+                }
+                base[&k] = Value::Array(good);
+                lost.push(k);
+            }
+            (_, was) => {
+                lost.push(k.clone());
+                match was {
+                    Some(o) => base[&k] = o,
+                    None => drop(base.as_object_mut().and_then(|o| o.remove(&k))),
+                }
+            }
+        }
+    }
+    match serde_json::from_value(base) {
+        Ok(c) => (c, lost),
+        Err(_) => (Config::default(), Vec::new()),
+    }
+}
+
 impl Config {
     pub fn load() -> Self {
         let Ok(s) = std::fs::read_to_string(path()) else { return Self::default() };
         match serde_json::from_str(&s) {
             Ok(c) => c,
             Err(_) => {
+                let (mut c, lost) = salvage(&s);
+                // somebody has worked with Teka here: no greeting as at the first start
+                c.welcomed = true;
+                *LOST.lock().unwrap() = Some(lost);
                 // do not lose a damaged file: on exit the default settings would be written in its place
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 let _ = std::fs::copy(path(), path().with_file_name(format!("teka-broken-{secs}.json")));
-                Self::default()
+                c
             }
         }
     }
@@ -485,5 +550,31 @@ pub fn flush() {
     let s = PENDING.lock().unwrap().take();
     if let Some(s) = s {
         write_now(s);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One value that cannot be read costs only itself; the rest of the settings stays.
+    #[test]
+    fn faulty_settings_are_saved() {
+        let mut c = Config::default();
+        c.welcomed = true;
+        let mut v = serde_json::to_value(&c).unwrap();
+        v["theme"]["kind"] = "Pink".into();
+        v["theme"]["accent"] = serde_json::json!([1, 2, 3]);
+        v["nav"]["lang"] = "pl".into();
+        v["nav"]["ui_scale"] = "large".into();
+        v["favorites"] = serde_json::json!(["C:\\A", 5, "C:\\B"]);
+        let s = v.to_string();
+        assert!(serde_json::from_str::<Config>(&s).is_err());
+        let (c, mut lost) = salvage(&s);
+        lost.sort();
+        assert_eq!(lost, ["favorites", "nav.ui_scale", "theme.kind"]);
+        assert_eq!((c.nav.lang.as_str(), c.theme.accent, c.favorites.len()), ("pl", [1, 2, 3], 2));
+        // not JSON at all
+        assert!(salvage("{\"nav\": {").1.is_empty());
     }
 }

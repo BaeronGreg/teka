@@ -255,6 +255,14 @@ pub enum ConfirmThen {
     ServerDelete(Vec<(PathBuf, bool)>, String),
     /// The `@confirm` step of a script: “Yes” — the script goes on, “No” — it stops.
     Script,
+    /// Open the backups of the settings.
+    Backups,
+    /// Undo of a log entry whose files have been changed since.
+    Undo(usize),
+    /// Synchronization that deletes.
+    Sync,
+    /// Shift+Del: past the Recycle Bin.
+    ForGood(Vec<PathBuf>),
     /// Recycle Bin: delete the selected items permanently.
     RecyclePurge(Vec<PathBuf>),
     /// Empty the whole Recycle Bin.
@@ -354,8 +362,27 @@ pub struct DragFiles {
 }
 
 impl DragFiles {
+    /// Whether a drop into `dest` moves the files: as in Windows, within a drive they are moved, to another one copied; Shift
+    /// moves and Ctrl copies always. What another program gives is copied: it may still need its files. The same for what lies
+    /// in an archive or on a server.
+    pub fn moves(&self, dest: &Path, mods: egui::Modifiers) -> bool {
+        let real = |p: &Path| !crate::ftp::is_ftp_path(p) && crate::archive::virtual_parts(p).is_none();
+        if self.paths.iter().any(|p| crate::virtdrop::is_ours(p)) || mods.ctrl {
+            return false;
+        }
+        mods.shift || self.from != super::frame::EXTERNAL && real(dest) && self.paths.iter().all(|p| real(p) && crate::copier::same_volume(p, dest))
+    }
+
+    /// The place under the pointer, for the mark by the pointer (“+” or an arrow).
+    pub fn over(&self, ctx: &egui::Context, dest: &Path) {
+        if self.right.is_none() {
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique("drag-dest"), dest.to_path_buf()));
+        }
+    }
+
     /// What dropping these files into `dest` does; `None` — nothing.
-    pub fn drop_into(&self, dest: &Path, mv: bool) -> Option<Action> {
+    pub fn drop_into(&self, dest: &Path, mods: egui::Modifiers) -> Option<Action> {
+        let mv = self.moves(dest, mods);
         let (paths, dest) = (self.paths.clone(), dest.to_path_buf());
         if self.right.is_some() {
             return Some(Action::DropMenu { paths, dest });
@@ -377,11 +404,17 @@ mod tests {
         let dir = Path::new(r"C:\a");
         let files = |from, right| DragFiles { from, paths: vec![dir.join("x.txt")], right };
         let other = Path::new(r"C:\b");
-        assert!(matches!(files(0, None).drop_into(other, true), Some(Action::Transfer { mv: true, .. })));
+        assert!(matches!(files(0, None).drop_into(other, egui::Modifiers::SHIFT), Some(Action::Transfer { mv: true, .. })));
+        // within a drive — move, to another one — copy; the keys are stronger; from another program — copy
+        let ctrl = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+        let none = egui::Modifiers::NONE;
+        let far = Path::new(r"D:\b");
+        assert!(files(0, None).moves(other, none) && !files(0, None).moves(far, none) && !files(0, None).moves(other, ctrl) && files(0, None).moves(far, egui::Modifiers::SHIFT));
+        assert!(!files(super::super::frame::EXTERNAL, None).moves(other, none) && !files(0, None).moves(Path::new("ftp://a@b/c"), none));
         // the right button never copies by itself
-        assert!(matches!(files(0, Some(egui::Pos2::ZERO)).drop_into(other, false), Some(Action::DropMenu { .. })));
-        assert!(matches!(files(super::super::frame::EXTERNAL, Some(egui::Pos2::ZERO)).drop_into(dir, false), Some(Action::DropMenu { .. })));
+        assert!(matches!(files(0, Some(egui::Pos2::ZERO)).drop_into(other, egui::Modifiers::NONE), Some(Action::DropMenu { .. })));
+        assert!(matches!(files(super::super::frame::EXTERNAL, Some(egui::Pos2::ZERO)).drop_into(dir, egui::Modifiers::NONE), Some(Action::DropMenu { .. })));
         // carried out of the window and back to its own folder
-        assert!(files(super::super::frame::EXTERNAL, None).drop_into(dir, false).is_none());
+        assert!(files(super::super::frame::EXTERNAL, None).drop_into(dir, egui::Modifiers::NONE).is_none());
     }
 }

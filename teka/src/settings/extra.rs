@@ -71,27 +71,27 @@ impl SettingsWin {
                     ui.add(TextEdit::multiline(&mut n.ev_new).code_editor().desired_rows(3).desired_width(f32::INFINITY).hint_text(crate::i18n::t("let d = event_data(); print(`Нових файлів: ${d.files.len()}`);")));
                     ui.menu_button(crate::i18n::t("Приклади ▾"), |ui| {
                         if ui.button(crate::i18n::t("Кількість фото")).clicked() {
-                            n.ev_enter = crate::i18n::t("// показати, скільки фото в теці\nlet n = files().filter(|f| [\"jpg\", \"jpeg\", \"png\"].contains(f.ext.to_lower())).len();\nif n > 0 { print(`Фото в теці: ${n}`); }").into();
+                            add_example(&mut n.ev_enter, crate::i18n::t("// показати, скільки фото в теці\nlet n = files().filter(|f| [\"jpg\", \"jpeg\", \"png\"].contains(f.ext.to_lower())).len();\nif n > 0 { print(`Фото в теці: ${n}`); }"));
                             ui.close();
                         }
                         if ui.button(crate::i18n::t("Розмір виділеного")).clicked() {
-                            n.ev_select = crate::i18n::t("// сумарний розмір виділених файлів\nlet total = 0;\nfor f in selected() { let i = info(f); if type_of(i) == \"map\" && !i.is_dir { total += i.size; } }\nif selected().len() > 1 { print(`Виділено ${selected().len()}: ${total / 1024} КБ`); }").into();
+                            add_example(&mut n.ev_select, crate::i18n::t("// сумарний розмір виділених файлів\nlet total = 0;\nfor f in selected() { let i = info(f); if type_of(i) == \"map\" && !i.is_dir { total += i.size; } }\nif selected().len() > 1 { print(`Виділено ${selected().len()}: ${total / 1024} КБ`); }"));
                             ui.close();
                         }
                         if ui.button(crate::i18n::t("Сигнал після довгої операції")).clicked() {
-                            n.ev_op = crate::i18n::t("// повідомити про довгі операції й помилки\nlet d = event_data();\nif !d.ok { print(`Помилка: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Завершено за ${d.secs.round()} с: ${d.title}`); }").into();
+                            add_example(&mut n.ev_op, crate::i18n::t("// повідомити про довгі операції й помилки\nlet d = event_data();\nif !d.ok { print(`Помилка: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Завершено за ${d.secs.round().to_int()} с: ${d.title}`); }"));
                             ui.close();
                         }
                         if ui.button(crate::i18n::t("Назва вкладки")).clicked() {
-                            n.ev_tab = crate::i18n::t("// показати, яка вкладка активна\nlet d = event_data();\nprint(`Вкладка ${d.index + 1} з ${d.count}: ${file_name(dir())}`);").into();
+                            add_example(&mut n.ev_tab, crate::i18n::t("// показати, яка вкладка активна\nlet d = event_data();\nprint(`Вкладка ${d.index + 1} з ${d.count}: ${file_name(dir())}`);"));
                             ui.close();
                         }
                         if ui.button(crate::i18n::t("Виділити нові файли")).clicked() {
-                            n.ev_new = crate::i18n::t("// виділити файли, що щойно з'явилися (напр. завантаження), якщо тека в активній панелі\nlet d = event_data();\nif d.dir == dir() {\n    select(d.files);\n    print(`Нових файлів: ${d.files.len()}`);\n}").into();
+                            add_example(&mut n.ev_new, crate::i18n::t("// виділити файли, що щойно з'явилися (напр. завантаження), якщо тека в активній панелі\nlet d = event_data();\nif d.dir == dir() {\n    select(d.files);\n    print(`Нових файлів: ${d.files.len()}`);\n}"));
                             ui.close();
                         }
                         if ui.button(crate::i18n::t("Фільтр у «Завантаженнях»")).clicked() {
-                            n.ev_enter = crate::i18n::t("// у «Завантаженнях» — лише нові архіви й інсталятори\nif file_name(dir()) == \"Downloads\" || file_name(dir()) == \"Завантаження\" {\n    filter(\"*.zip;*.7z;*.exe;*.msi\");\n}").into();
+                            add_example(&mut n.ev_enter, crate::i18n::t("// у «Завантаженнях» — лише нові архіви й інсталятори\nif file_name(dir()) == \"Downloads\" || file_name(dir()) == \"Завантаження\" {\n    filter(\"*.zip;*.7z;*.exe;*.msi\");\n}"));
                             ui.close();
                         }
                     });
@@ -677,4 +677,17 @@ pub fn translations(ui: &mut egui::Ui, o: &mut OwnLang, lang: &mut String, files
         ui.add_space(4.0);
         note(ui, t("Готовим файлом можна поділитися: інша людина кладе його в теку lang поруч із налаштуваннями «Теки» й вибирає мову тут. Беріть чужі файли лише в тих, кому довіряєте: неправильний підпис на кнопці теж може нашкодити."));
     }
+}
+
+/// An example goes behind what the user has written: it used to replace it without a word (until 0.56.2).
+fn add_example(field: &mut String, example: &str) {
+    if field.contains(example) {
+        return;
+    }
+    if !field.trim().is_empty() {
+        let end = field.trim_end().len();
+        field.truncate(end);
+        field.push_str("\n;\n\n");
+    }
+    field.push_str(example);
 }

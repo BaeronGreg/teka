@@ -1185,8 +1185,6 @@ uk: Виберіть файли для перейменування
 en: Select files to rename
 uk: Скасовую: {t}
 en: Undoing: {t}
-uk: Немає операції, яку можна скасувати (видалене відновлюється з Кошика)
-en: Nothing to undo (deleted items are restored from the Recycle Bin)
 uk: Виберіть файли або теки
 en: Select files or folders
 uk: Посилання ({}) у «{}»
@@ -1291,8 +1289,8 @@ uk: Експорт списку
 en: Export list
 uk: CSV для Excel (*.csv)
 en: CSV for Excel (*.csv)
-uk: Список збережено: {} рядків
-en: List saved: {} rows
+uk: Список збережено: {}
+en: List saved: {}
 uk: Скопійовано рядків: {} — можна вставити в Excel
 en: Rows copied: {} — paste them into Excel
 uk: Виберіть зображення (на диску, не в архіві)
@@ -1331,8 +1329,6 @@ uk: Швидкий перехід за назвою
 en: Quick jump by name
 uk: Перетягування
 en: Drag and drop
-uk: Копіювати в іншу панель або теку (Shift — перемістити)
-en: Copy to the other pane or a folder (Shift — move)
 uk: Не вдалося змінити шпалери
 en: Could not change the wallpaper
 uk: Вигляд:
@@ -1799,9 +1795,9 @@ uk: Архів відкрито лише для читання: можна ві�
 en: The archive is open read-only: you can open and extract
 uk: Не можна копіювати чи переміщати теку саму в себе
 en: A folder cannot be copied or moved into itself
-uk: Копіювання {what}{to}
+uk: Копіювання: {what}{to}
 en: Copying {what}{to}
-uk: Переміщення {what}{to}
+uk: Переміщення: {what}{to}
 en: Moving {what}{to}
 uk: У Кошик: {what}
 en: To the Recycle Bin: {what}
@@ -2095,10 +2091,8 @@ uk: обробник перегляду Windows
 en: Windows preview handler
 uk: обробник перегляду Windows (запуск…)
 en: Windows preview handler (starting…)
-uk: Markdown · {lines} рядків
-en: Markdown · {lines} lines
-uk: текст · {lines} рядків
-en: text · {lines} lines
+uk: текст · {}
+en: text · {}
 uk: увесь файл
 en: whole file
 uk: перші 100 МБ
@@ -2881,14 +2875,14 @@ uk: Програма, що починається з «@», — це списо�
 en: A program starting with “@” is a list of Teka commands
 uk: Фото → інша панель
 en: Photos → other pane
-uk: @select *.jpg; *.jpeg; *.png\n@copyto {other}\n@status Фото скопійовано
-en: @select *.jpg; *.jpeg; *.png\n@copyto {other}\n@status Photos copied
+uk: @if !ext jpg,jpeg,png\n@clear\n@select *.jpg; *.jpeg; *.png\n@endif\n@copyto {other}\n@status Копіюю фото
+en: @if !ext jpg,jpeg,png\n@clear\n@select *.jpg; *.jpeg; *.png\n@endif\n@copyto {other}\n@status Copying photos
 uk: Сценарій мовою Rhai: змінні, цикли, умови, функції
 en: A script in the Rhai language: variables, loops, conditions, functions
 uk: Великі фото → інша панель
 en: Large photos → other pane
-uk: #rhai\n// копіює виділені (або всі) фото, більші за 1 МБ\nlet src = selected();\nif src.len() < 2 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"розмір\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Великих фото: ${n}`);
-en: #rhai\n// copies the selected (or all) photos larger than 1 MB\nlet src = selected();\nif src.len() < 2 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"size\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Large photos: ${n}`);
+uk: #rhai\n// копіює виділені (або всі) фото, більші за 1 МБ\nlet src = selected();\nif src.len() == 0 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"розмір\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Великих фото: ${n}`);
+en: #rhai\n// copies the selected (or all) photos larger than 1 MB\nlet src = selected();\nif src.len() == 0 { src = files().map(|f| f.path); }\nlet n = 0;\nfor f in src {\n    let e = ext(f).to_lower();\n    if (e == \"jpg\" || e == \"png\") && calc(\"size\", f) > 1048576 {\n        copy(f, other());\n        n += 1;\n    }\n}\nprint(`Large photos: ${n}`);
 uk: Глобальна клавіша Ctrl+Alt+E — показати «Теку» з будь-якої програми
 en: Global hotkey Ctrl+Alt+E — show Teka from any program
 uk: Фоновий режим
@@ -3147,8 +3141,8 @@ uk: // сумарний розмір виділених файлів\nlet total 
 en: // total size of the selected files\nlet total = 0;\nfor f in selected() { let i = info(f); if type_of(i) == \"map\" && !i.is_dir { total += i.size; } }\nif selected().len() > 1 { print(`Selected ${selected().len()}: ${total / 1024} KB`); }
 uk: Сигнал після довгої операції
 en: Signal after a long operation
-uk: // повідомити про довгі операції й помилки\nlet d = event_data();\nif !d.ok { print(`Помилка: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Завершено за ${d.secs.round()} с: ${d.title}`); }
-en: // report long operations and errors\nlet d = event_data();\nif !d.ok { print(`Error: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Finished in ${d.secs.round()} s: ${d.title}`); }
+uk: // повідомити про довгі операції й помилки\nlet d = event_data();\nif !d.ok { print(`Помилка: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Завершено за ${d.secs.round().to_int()} с: ${d.title}`); }
+en: // report long operations and errors\nlet d = event_data();\nif !d.ok { print(`Error: ${d.title} — ${d.error}`); }\nelse if d.secs > 20.0 { print(`Finished in ${d.secs.round().to_int()} s: ${d.title}`); }
 uk: Назва вкладки
 en: Tab name
 uk: // показати, яка вкладка активна\nlet d = event_data();\nprint(`Вкладка ${d.index + 1} з ${d.count}: ${file_name(dir())}`);
@@ -3719,8 +3713,8 @@ uk: Потрібно місця: {}
 en: Space required: {}
 uk: Копіювання…
 en: Copying…
-uk: Готово: {}
-en: Done: {}
+uk: Скасовано: {}
+en: Undone: {}
 uk: Відкрити теку
 en: Open folder
 uk: Записати
@@ -3813,8 +3807,8 @@ uk: новіший
 en: newer
 uk: «{}» уже є в цій теці
 en: “{}” is already in this folder
-uk: Виберіть, що зробити з файлом, який копіюється.
-en: Choose what to do with the file being copied.
+uk: Виберіть, що зробити з новим файлом.
+en: Choose what to do with the new file.
 uk: Для всіх наступних конфліктів (або Shift)
 en: For all following conflicts (or Shift)
 uk: Залишити наявний, новий не копіювати
@@ -3827,8 +3821,8 @@ uk: Наявний — у теці призначення
 en: Existing — in the destination folder
 uk: Новий отримає назву «{}»
 en: The new one will be named “{}”
-uk: Новий — звідки копіюється
-en: New — being copied from
+uk: Новий — той, що прийде
+en: New — the one that is coming
 uk: Клік — гортати вкладки праворуч, утримання — список усіх вкладок
 en: Click — scroll tabs to the right, hold — list of all tabs
 uk: Клік — гортати вкладки ліворуч, утримання — список усіх вкладок
@@ -5641,3 +5635,69 @@ en: Windows does not say what kind of drive these files are on. Recovery program
 
 uk: Файли лежать на іншому комп'ютері. «Тека» перезапише їхній вміст, але сервер може зберігати старі версії або записати нові дані в інше місце: цього звідси не видно.
 en: These files are on another computer. Teka overwrites their contents, but the server may keep older versions or put the new data in another place: that cannot be seen from here.
+
+uk: рядок
+en: line
+
+uk: рядки
+en: lines
+
+uk: рядків
+en: lines
+
+uk: Спершу закінчіть або скасуйте копіювання, яке триває
+en: First finish or cancel the copying that is going on
+
+uk: Готово: {}
+en: Done: {}
+
+uk: Синхронізація «{}» і «{}»: {}
+en: Synchronizing “{}” and “{}”: {}
+
+uk: У Кошик піде {what}:
+en: To the Recycle Bin: {what}
+
+uk: Синхронізувати
+en: Synchronize
+
+uk: Синхронізація
+en: Synchronization
+
+uk: Немає операції, яку можна скасувати
+en: There is nothing to undo
+
+uk: Значок стану поставлено. Його видно у стовпці «Стан»: правий клік по заголовку → Стовпці → Загальні
+en: The status icon is set. It is seen in the column “Status”: right-click the header → Columns → General
+
+uk: Відтоді змінено: {}. Скасування прибере їх у Кошик разом зі змінами.
+en: Changed since then: {}. Undoing will move them to the Recycle Bin together with the changes.
+
+uk: Прибрати в Кошик
+en: Move to the Recycle Bin
+
+uk: Залишити
+en: Keep
+
+uk: Кнопці «{}» не вказано, що запускати: Налаштування → Додатково → Власні кнопки й сценарії
+en: The button “{}” has nothing to run: Settings → Advanced → Custom buttons and scripts
+
+uk: У фільтрі «{}» є порожня умова: вкажіть, що шукати
+en: The filter “{}” has an empty condition: say what to look for
+
+uk: Файл налаштувань пошкоджено, прочитати його не вдалося. Його збережено поруч як teka-broken-….json. Повернути налаштування можна з резервної копії.
+en: The file with the settings is damaged and could not be read. It is kept beside as teka-broken-….json. The settings can be brought back from a backup.
+
+uk: Не всі налаштування вдалося прочитати, ці стали типовими: {}. Старий файл збережено поруч як teka-broken-….json.
+en: Not all settings could be read, these are back to their defaults: {}. The old file is kept beside as teka-broken-….json.
+
+uk: Резервні копії…
+en: Backups…
+
+uk: Відновлено з Кошика: {}
+en: Restored from the Recycle Bin: {}
+
+uk: Перемістити файли, на інший диск — копіювати; Ctrl — завжди копіювати, Shift — завжди перемістити
+en: Move the files, to another drive — copy; Ctrl always copies, Shift always moves
+
+uk: Старих версій замінених файлів немає: Кошик їх не прийняв ({})
+en: No old versions of the replaced files: the Recycle Bin did not take them ({})

@@ -53,6 +53,7 @@ sftp.rs: 1 × tr!("перейменування «{part}»", part), x)
 sftp.rs: 1 × tr!("тека «{dir}»", dir), x)
 sftp.rs: 2 × tr!("«{}»", part), x)
 sftp.rs: 2 × {x}
+sync.rs: 1 × Err(e)
 update.rs: 1 × Failed(e)
 update.rs: 1 × tr!("Не вдалося завантажити оновлення: {e}", e)
 update.rs: 1 × tr!("Не вдалося оновити: {e}", e)

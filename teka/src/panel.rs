@@ -291,7 +291,9 @@ fn nav_bar(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
         ui.add_space(6.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // buttons of the pane: close, swap, show this folder in the other pane
-            if cx.dual {
+            // in a narrow pane the address goes first: with these buttons it lay over “Home”, and they were not seen either.
+            // The same is in the menu “Panes”
+            if cx.dual && ui.available_width() > 200.0 {
                 ui.spacing_mut().item_spacing.x = 1.0;
                 if pane_btn(ui, "x", crate::i18n::t("Закрити цю панель (лишити одну)")) {
                     cx.actions.push(Action::ClosePane(pi));
@@ -885,16 +887,18 @@ fn tabs_bar(ui: &mut Ui, pi: usize, pane: &Pane, cx: &mut Cx) {
                     cx.actions.push(Action::SelectTab(pi, i));
                 }
             }
-            // files dropped on a tab are copied to its folder (Shift — moved)
+            // files dropped on a tab go to its folder (`DragFiles::moves`: copied or moved)
             if let Loc::Dir(d) = &t.loc {
                 let ctx = ui.ctx().clone();
                 if egui::DragAndDrop::has_payload_of_type::<crate::app::DragFiles>(&ctx) && r.contains_pointer() {
+                    if let Some(pl) = egui::DragAndDrop::payload::<crate::app::DragFiles>(&ctx).filter(|p| !p.paths.contains(d)) {
+                        pl.over(&ctx, d);
+                    }
                     ui.painter().rect_stroke(r.rect, 3.0, Stroke::new(1.5_f32, accent()), egui::StrokeKind::Inside);
                     if ctx.input(|i| i.pointer.any_released()) {
                         if let Some(pl) = egui::DragAndDrop::take_payload::<crate::app::DragFiles>(&ctx) {
-                            let mv = ctx.input(|i| i.modifiers.shift);
                             if !pl.paths.iter().any(|p| p == d) {
-                                cx.actions.extend(pl.drop_into(d, mv));
+                                cx.actions.extend(pl.drop_into(d, ctx.input(|i| i.modifiers)));
                             }
                         }
                     }

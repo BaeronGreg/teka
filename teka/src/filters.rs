@@ -677,6 +677,10 @@ impl FilterWin {
             match row {
                 Some(false) => out = Some(FilterOut::Close),
                 None if !apply => {}
+                _ if self.list.iter().any(|f| blank(&f.root)) => {
+                    let name = self.list.iter().find(|f| blank(&f.root)).map(|f| f.name.clone()).unwrap_or_default();
+                    self.err = Some(crate::tr!("У фільтрі «{}» є порожня умова: вкажіть, що шукати", name));
+                }
                 _ => match check(&self.list) {
                     Ok(()) => {
                         self.err = None;
@@ -690,6 +694,14 @@ impl FilterWin {
             out = Some(FilterOut::Close);
         }
         out
+    }
+}
+
+/// A condition on a text without the text: it fits everything, and “select by the filter” selected all.
+fn blank(n: &Node) -> bool {
+    match n {
+        Node::Cond(c) => matches!(c.field, Field::Name | Field::Path | Field::Content | Field::Prop(_)) && !matches!(c.op, Op::Equals) && c.a.trim().is_empty(),
+        Node::Group { items, .. } => items.iter().any(blank),
     }
 }
 

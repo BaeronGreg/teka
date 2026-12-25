@@ -590,6 +590,11 @@ impl DupWin {
         out
     }
 
+    /// Escape must not close it now: it works or asks.
+    pub fn works(&self) -> bool {
+        self.exec.is_some() || self.ask.is_some()
+    }
+
     fn recycle(&mut self, ctx: &egui::Context, marked: Vec<PathBuf>) {
         let slot: Arc<Mutex<Option<Result<usize, String>>>> = Arc::default();
         let (s2, c, n) = (slot.clone(), ctx.clone(), marked.len());

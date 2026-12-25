@@ -209,6 +209,14 @@ impl Pdf {
         &self.state
     }
 
+    /// Whether there is no page after (or before) the one in view: the arrows go on to the next file then.
+    pub fn at_end(&self, forward: bool) -> bool {
+        match &self.state {
+            State::Ready(p) if forward => self.page + 1 >= p.len(),
+            _ => self.page == 0 || !matches!(self.state, State::Ready(_)),
+        }
+    }
+
     /// The page in view and the number of pages, "3 / 12"; empty until the document is open.
     pub fn page_text(&self) -> String {
         match &self.state {

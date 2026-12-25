@@ -267,9 +267,8 @@ impl App {
                     let wid = egui::Id::unique(("tb-widths", self.toolbar_size));
                     let mut cache: std::collections::HashMap<String, f32> = ui.ctx().data(|d| d.get_temp(wid)).unwrap_or_default();
                     let help_w = cache.get("#help").copied().unwrap_or(isz + 100.0);
-                    // room for the copy progress, the name of a job or a message (yellow text): the buttons retreat
+                    // room for the copy progress or the name of a job: the buttons retreat
                     // into the “»” menu meanwhile instead of ending up under the text
-                    let msg = self.status.as_ref().is_some_and(|(_, t)| t.elapsed() < Duration::from_secs(6));
                     // copy progress on the toolbar — if chosen so, or the window was hidden
                     let copy_now = crate::copier::current();
                     let copy_place = copy_now.as_ref().map(|p| self.copy_win.place(p, self.nav.copy_progress == 0));
@@ -278,7 +277,7 @@ impl App {
                     let quiet = copy_place == Some(crate::copywin::Place::Nowhere);
                     let busy_w = if copy_here {
                         36.0 // the copy progress ring
-                    } else if self.jobs.busy() > 0 && !quiet || msg {
+                    } else if self.jobs.busy() > 0 && !quiet {
                         220.0
                     } else {
                         0.0
@@ -389,17 +388,6 @@ impl App {
                                 }
                             });
                             ui.ctx().request_repaint_after(Duration::from_millis(300));
-                        } else if let Some((s, t)) = &self.status {
-                            if t.elapsed() < Duration::from_secs(6) && ui.available_width() - used > 40.0 {
-                                // no wider than 360 points — otherwise the text runs over the buttons
-                                let w = (ui.available_width() - used).clamp(0.0, 360.0);
-                                ui.allocate_ui(vec2(w, 20.0), |ui| {
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        ui.add(Label::new(RichText::new(s).color(crate::theme::pal().status)).truncate()).on_hover_text(s);
-                                    });
-                                });
-                                ui.ctx().request_repaint_after(Duration::from_secs(1));
-                            }
                         }
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = gap;

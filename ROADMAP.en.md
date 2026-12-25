@@ -2,7 +2,7 @@
 
 **English** · [Українська](ROADMAP.md)
 
-State as of version **0.56.1** (2026-12-25). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
+State as of version **0.56.2** (2026-12-25). What is already done and how to use it is in [DOCS.en.md](DOCS.en.md); this file only has a short summary and what lies ahead.
 Difficulty: **E** easy · **M** medium · **H** hard.
 
 ---
@@ -36,6 +36,7 @@ The original plan is done; what has been done is in section 1 and in the History
 | Languages: proofreading by native speakers; right-to-left languages | M | A new language — see STRUCTURE.en.md “A new language” |
 | Cloud: testing OneDrive and Dropbox with the real services | M | Only on a mock server so far: they need client IDs from the owner. Google Drive is checked, except exporting Google documents: that too was only tried on a mock server |
 | Cloud: Google shared drives, SharePoint | M | Optional |
+| “The file is in use by another program”: show which programs hold it, and let them be closed or ended | M | Windows itself names the program that holds a file. Ending it only after a question: what is not saved in that program is lost. System processes are left alone |
 | README: animations of the properties and the context menu | M | Optional. They show programs installed on the PC, so record them only on a clean system with made-up files: no user names, real drives, folders, addresses or accounts; review every frame and strip the metadata |
 
 Always: after every version update the documentation in both languages (Ukrainian is the primary one).
