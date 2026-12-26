@@ -5797,3 +5797,84 @@ en: There are files in it that the comparison does not show (hidden or not passi
 
 uk: Наявний файл щойно перенесено цією ж дією, іншого примірника немає. Щоб не втратити його, виберіть «Зберегти обидва».
 en: The existing file has just been moved here by this same action, there is no other copy. Choose “Keep both” so as not to lose it.
+
+uk: Тип, дата й інші стовпці того самого кольору, що й назви
+en: Type, date and the other columns in the same colour as the names
+
+uk: Частина «{}» має інший розмір, ніж «{}»: можливо, вона неповна.
+en: The part “{}” is of another size than “{}”: it may be incomplete.
+
+uk: Остання частина «{}» більша за інші: можливо, інші неповні.
+en: The last part “{}” is bigger than the others: they may be incomplete.
+
+uk: Усі частини однакового розміру, а остання зазвичай менша: можливо, бракує «{}».
+en: All parts are of the same size, and the last one is usually smaller: “{}” may be missing.
+
+uk: Об'єднати все одно?
+en: Join anyway?
+
+uk: Об'єднати
+en: Join
+
+uk: Дізнаюся, яка програма тримає файл…
+en: Finding out which program has the file open…
+
+uk: Файл уже вільний. Натисніть «Повторити».
+en: The file is free now. Press “Retry”.
+
+uk: Windows не каже, яка програма тримає файл. Можливо, він відкритий на іншому комп'ютері.
+en: Windows does not say which program has the file open. It may be open on another computer.
+
+uk: Завершити «{}»? Усе, що в цій програмі не збережено, пропаде.
+en: End “{}”? Everything not saved in this program will be lost.
+
+uk: Завершити програму
+en: End the program
+
+uk: Не завершувати
+en: Do not end
+
+uk: Не вдалося завершити «{}»: {}
+en: Could not end “{}”: {}
+
+uk: Файл тримає:
+en: The file is open in:
+
+uk: Це сама «Тека»: закрийте перегляд цього файлу.
+en: This is Teka itself: close the view of this file.
+
+uk: Закрийте його вікно з цим файлом.
+en: Close its window with this file.
+
+uk: Служба Windows: «Тека» її не чіпає.
+en: A Windows service: Teka does not touch it.
+
+uk: Частина Windows: «Тека» її не чіпає.
+en: A part of Windows: Teka does not touch it.
+
+uk: Завершити…
+en: End…
+
+uk: Припинити програму негайно, без збереження
+en: Stop the program at once, without saving
+
+uk: Попросити програму закрити всі її вікна: про незбережене вона запитає сама
+en: Ask the program to close all its windows: it asks about unsaved work itself
+
+uk: Не вдалося закрити «{}»: {}
+en: Could not close “{}”: {}
+
+uk: «{}» ще не закрилася: можливо, вона питає про незбережене.
+en: “{}” has not closed yet: it may be asking about unsaved work.
+
+uk: Не вдалося перейменувати
+en: Could not rename
+
+uk: «{}» відкрито в іншій програмі
+en: “{}” is open in another program
+
+uk: Теку тримає програма, що в ній працює, наприклад термінал чи редактор. Windows не каже, яка саме: закрийте її й натисніть «Повторити».
+en: A program working in this folder holds it, such as a terminal or an editor. Windows does not say which one: close it and press “Retry”.
+
+uk: Тека використовується іншою програмою
+en: The folder is used by another program

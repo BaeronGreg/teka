@@ -201,7 +201,14 @@ fn look(u: &Undo, done: SystemTime, stop: &AtomicBool, out: &Mutex<Checked>) {
     let own: HashSet<&PathBuf> = from.iter().map(|s| &s.made).collect();
     let mut last = Vec::new();
     let mut exacts: std::collections::HashMap<PathBuf, bool> = Default::default();
+    // files of one name, one in place of another: the undo has the newest first, and that one stands there now. The originals of
+    // the earlier ones are other files (until 0.57 “the last copy” was said of a file whose original is there)
+    let mut stands = HashSet::new();
     for s in from {
+        // (an archive has many originals at once, and each of them counts)
+        if s.same && !stands.insert(s.made.to_string_lossy().to_lowercase()) {
+            continue;
+        }
         if stop.load(Ordering::Relaxed) {
             break;
         }

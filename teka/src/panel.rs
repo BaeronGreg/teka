@@ -53,6 +53,7 @@ pub struct Cx<'a> {
     /// List font: size (%) and monospaced.
     pub list_font: u32,
     pub list_mono: bool,
+    pub list_bright: bool,
     /// Power mode (a click does not clear the selection).
     pub power: bool,
     /// Drive buttons above the list; the panes are linked (browsed together).
@@ -1381,7 +1382,7 @@ pub fn drives_view(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx) {
                                     let t = if e.hidden() { RichText::new(&e.name).color(crate::theme::pal().hidden) } else { RichText::new(&e.name) };
                                     ui.add(Label::new(t).selectable(false).truncate());
                                 }
-                                SortKey::Size | SortKey::Type => crate::list::cell(ui, *k, &e, cx.sizes, None),
+                                SortKey::Size | SortKey::Type => crate::list::cell(ui, *k, &e, cx.sizes, None, cx.list_bright),
                                 SortKey::DriveUsed if total > 0 => {
                                     if let Some(s) = e.size_val() {
                                         used_bar(ui, s as f32 / total as f32, cx.anim[pi].2, cx.bar_percent);

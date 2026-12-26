@@ -71,6 +71,7 @@ mod dialogs;
 mod props;
 mod openwith;
 mod menuskin;
+mod holders;
 pub use drives::*;
 pub use icons::*;
 pub use shell::*;
@@ -81,6 +82,7 @@ pub use dialogs::*;
 pub use props::*;
 pub use openwith::*;
 pub use menuskin::*;
+pub use holders::*;
 
 #[cfg(test)]
 mod tests {

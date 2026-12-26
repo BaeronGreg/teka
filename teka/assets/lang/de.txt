@@ -5797,3 +5797,84 @@ de: Darin sind Dateien, die der Vergleich nicht zeigt (versteckt oder vom Filter
 
 uk: Наявний файл щойно перенесено цією ж дією, іншого примірника немає. Щоб не втратити його, виберіть «Зберегти обидва».
 de: Die vorhandene Datei wurde gerade durch dieselbe Aktion hierher verschoben, ein weiteres Exemplar gibt es nicht. Wählen Sie „Beide behalten“, um sie nicht zu verlieren.
+
+uk: Тип, дата й інші стовпці того самого кольору, що й назви
+de: Typ, Datum und die anderen Spalten in derselben Farbe wie die Namen
+
+uk: Частина «{}» має інший розмір, ніж «{}»: можливо, вона неповна.
+de: Der Teil „{}“ hat eine andere Größe als „{}“: Vielleicht ist er unvollständig.
+
+uk: Остання частина «{}» більша за інші: можливо, інші неповні.
+de: Der letzte Teil „{}“ ist größer als die anderen: Vielleicht sind diese unvollständig.
+
+uk: Усі частини однакового розміру, а остання зазвичай менша: можливо, бракує «{}».
+de: Alle Teile sind gleich groß, der letzte ist aber meist kleiner: Vielleicht fehlt „{}“.
+
+uk: Об'єднати все одно?
+de: Trotzdem zusammenfügen?
+
+uk: Об'єднати
+de: Zusammenfügen
+
+uk: Дізнаюся, яка програма тримає файл…
+de: Es wird ermittelt, welches Programm die Datei geöffnet hat…
+
+uk: Файл уже вільний. Натисніть «Повторити».
+de: Die Datei ist jetzt frei. Klicken Sie auf „Wiederholen“.
+
+uk: Windows не каже, яка програма тримає файл. Можливо, він відкритий на іншому комп'ютері.
+de: Windows nennt nicht, welches Programm die Datei geöffnet hat. Vielleicht ist sie auf einem anderen Computer geöffnet.
+
+uk: Завершити «{}»? Усе, що в цій програмі не збережено, пропаде.
+de: „{}“ beenden? Alles, was in diesem Programm nicht gespeichert ist, geht verloren.
+
+uk: Завершити програму
+de: Programm beenden
+
+uk: Не завершувати
+de: Nicht beenden
+
+uk: Не вдалося завершити «{}»: {}
+de: „{}“ konnte nicht beendet werden: {}
+
+uk: Файл тримає:
+de: Die Datei ist geöffnet in:
+
+uk: Це сама «Тека»: закрийте перегляд цього файлу.
+de: Das ist Teka selbst: Schließen Sie die Ansicht dieser Datei.
+
+uk: Закрийте його вікно з цим файлом.
+de: Schließen Sie sein Fenster mit dieser Datei.
+
+uk: Служба Windows: «Тека» її не чіпає.
+de: Ein Windows-Dienst: Teka rührt ihn nicht an.
+
+uk: Частина Windows: «Тека» її не чіпає.
+de: Ein Teil von Windows: Teka rührt ihn nicht an.
+
+uk: Завершити…
+de: Beenden…
+
+uk: Припинити програму негайно, без збереження
+de: Das Programm sofort beenden, ohne zu speichern
+
+uk: Попросити програму закрити всі її вікна: про незбережене вона запитає сама
+de: Das Programm bitten, alle seine Fenster zu schließen: Nach Ungespeichertem fragt es selbst
+
+uk: Не вдалося закрити «{}»: {}
+de: „{}“ konnte nicht geschlossen werden: {}
+
+uk: «{}» ще не закрилася: можливо, вона питає про незбережене.
+de: „{}“ ist noch nicht geschlossen: Vielleicht fragt es nach Ungespeichertem.
+
+uk: Не вдалося перейменувати
+de: Umbenennen fehlgeschlagen
+
+uk: «{}» відкрито в іншій програмі
+de: „{}“ ist in einem anderen Programm geöffnet
+
+uk: Теку тримає програма, що в ній працює, наприклад термінал чи редактор. Windows не каже, яка саме: закрийте її й натисніть «Повторити».
+de: Ein Programm, das in diesem Ordner arbeitet, hält ihn fest, zum Beispiel ein Terminal oder ein Editor. Windows nennt nicht, welches: Schließen Sie es und klicken Sie auf „Wiederholen“.
+
+uk: Тека використовується іншою програмою
+de: Der Ordner wird von einem anderen Programm verwendet

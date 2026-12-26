@@ -16,6 +16,7 @@ mod update;
 mod wins;
 mod events;
 mod asks;
+mod busy;
 pub use asks::PATIENCE;
 mod load;
 mod find;
@@ -90,6 +91,8 @@ pub struct App {
     dialog: Option<Dialog>,
     /// What is wrong with the input of the open dialog.
     dialog_err: Option<String>,
+    /// Who holds the file a copy is asking about.
+    holders: Option<busy::Busy>,
     /// “Extract to the other pane”: the names in the archive are being read; the archive, where to.
     /// Files another program is still giving (`virtdrop`): (their folder, where to).
     receiving: Vec<(PathBuf, PathBuf)>,

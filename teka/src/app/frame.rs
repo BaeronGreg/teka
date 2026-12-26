@@ -245,6 +245,7 @@ impl App {
             label_style: self.nav.label_style,
             list_font: self.nav.list_font,
             list_mono: self.nav.list_mono,
+            list_bright: self.nav.list_bright,
             slow_rename: self.nav.slow_rename,
             icon_click: self.nav.list_icon_click,
             power: self.nav.power_select,

@@ -421,7 +421,17 @@ impl App {
                 match (any.as_deref().and_then(crate::tools::join_parts), self.target_dir()) {
                     (Some((parts, name)), Some(d)) => {
                         let out = d.join(&name);
-                        self.jobs.submit(crate::tr!("Об'єднання {} частин у «{name}»", parts.len(), name), move || crate::tools::join_files(&parts, &out));
+                        match crate::tools::join_doubt(&parts).filter(|_| !out.exists()) {
+                            Some(why) => {
+                                let text = format!("{why}\n{}", crate::i18n::t("Об'єднати все одно?"));
+                                self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Об'єднати частини").into(), text, danger: false, then: ConfirmThen::Join(parts, out) });
+                            }
+                            None => self.join(parts, out),
+                        }
+                    }
+                    (None, _) if any.as_deref().is_some_and(crate::tools::is_part) => {
+                        let n = any.as_deref().and_then(crate::tools::missing_part).unwrap_or_default();
+                        self.status(crate::tr!("Бракує частини «{}»", n));
                     }
                     _ => self.status(crate::i18n::t("Виберіть частину файлу (.001, .002, …)")),
                 }

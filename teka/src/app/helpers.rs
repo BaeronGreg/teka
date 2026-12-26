@@ -121,11 +121,25 @@ impl App {
         let t = text.trim();
         let bad = t.is_empty() || t.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']);
         if bad || ext(&old).is_none() || ext(&old) == ext(t) || path.is_dir() {
-            return self.rename_one(path, text);
+            return self.rename_typed(path, text);
         }
         let text = crate::tr!("Після зміни розширення файл може не відкриватися.\nПерейменувати «{}» на «{}»?", old, t);
         self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Перейменувати").into(), text, danger: false, then: ConfirmThen::Rename(path, t.to_string()) });
         true
+    }
+
+    /// `rename_one`; a file in use gets a window that names the program. Not for scripts: these go on without questions.
+    pub(super) fn rename_typed(&mut self, path: PathBuf, text: String) -> bool {
+        let local = !crate::ftp::is_ftp_path(&path);
+        let before = self.status.take();
+        let name = text.trim().to_string();
+        let ok = self.rename_one(path.clone(), text);
+        let bad = name.is_empty() || name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']);
+        if !ok && local && !bad && !path.with_file_name(&name).exists() && self.ask_busy(path, name) {
+            self.status = before; // the window says it
+            return true;
+        }
+        ok
     }
 
     pub(super) fn rename_one(&mut self, path: PathBuf, text: String) -> bool {

@@ -102,8 +102,11 @@ pub struct Tree {
     pub by_hand: bool,
     /// The last folder on a drive: its branch stays while the pane is on a server or in a collection. A hidden folder on the
     /// way (AppData) used to vanish with thousands of rows, and the tree jumped (0.50.3).
-    last_dir: Option<PathBuf>,
-    last_lc: Option<PathBuf>,
+    /// One for each pane, or a change of panes would take the branch of the other one away.
+    last: [Option<(PathBuf, PathBuf)>; 2],
+    /// The pane the tree was drawn for, and where each pane was then.
+    pane_was: Option<usize>,
+    seen: [Option<Loc>; 2],
     /// The server of the address book the pane is on, and until when to bring its row into view.
     site: Option<String>,
     site_until: Option<std::time::Instant>,
@@ -465,15 +468,22 @@ impl Tree {
         ui.spacing_mut().item_spacing.y = 1.0;
         // the pane went to another folder — show it in the tree
         let cur_dir = cx.current.and_then(|l| l.dir()).map(Path::to_path_buf);
+        // Only the other pane has become active, and it is where it was: the tree stays, or it jumped between two far folders
+        // at every click (until 0.57). The folder is marked if it is in view; the first time each pane is shown its folder
+        let side = cx.pane.min(1);
+        let quiet = self.pane_was.is_some_and(|p| p != side) && self.seen[side].as_ref() == cx.current;
+        self.pane_was = Some(side);
+        if self.seen[side].as_ref() != cx.current {
+            self.seen[side] = cx.current.cloned();
+        }
         if cur_dir != self.synced {
-            self.reveal = if cx.follow { cur_dir.clone() } else { None };
+            self.reveal = if cx.follow && !quiet { cur_dir.clone() } else { None };
             self.reveal_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(4));
             self.reveal_drawn = false;
-            self.by_hand = false;
+            self.by_hand = quiet;
             self.synced = cur_dir.clone();
-            if cur_dir.is_some() {
-                self.last_dir = cur_dir.clone();
-                self.last_lc = cur_dir.as_deref().map(lc);
+            if let Some(d) = &cur_dir {
+                self.last[side] = Some((d.clone(), lc(d)));
             }
         }
         // the wheel is stronger than going to a folder that is still being read
@@ -485,7 +495,7 @@ impl Tree {
             _ => None,
         };
         if site != self.site {
-            self.site_until = (cx.follow && site.is_some()).then(|| std::time::Instant::now() + std::time::Duration::from_millis(300));
+            self.site_until = (cx.follow && !quiet && site.is_some()).then(|| std::time::Instant::now() + std::time::Duration::from_millis(300));
             self.site_center = None;
             self.site = site;
         }
@@ -497,9 +507,9 @@ impl Tree {
         let is_pc = cx.current == Some(&Loc::ThisPc);
         // (an own look of the tree at start-up stays as in the settings)
         let start = self.layout_open.is_empty() && !cx.layout.is_empty();
-        if is_pc && !self.was_pc && cx.collapse_pc && !start {
+        if is_pc && !self.was_pc && cx.collapse_pc && !start && !quiet {
             self.collapse_except(ui.ctx(), None);
-            (self.last_dir, self.last_lc) = (None, None);
+            self.last = [None, None];
             self.scroll_pc = 20;
         }
         self.was_pc = is_pc;
@@ -867,26 +877,28 @@ impl Tree {
                     ui.weak((if subs.is_none() { crate::pane::loading(path) } else { k!("(порожньо)") }).t());
                 }
                 let subs = subs.unwrap_or_default();
-                let mut extra = None;
+                let mut extra: Vec<(String, PathBuf)> = Vec::new();
                 // the path to the pane's folder goes through a hidden folder (AppData…) — show it while the pane is
                 // there (doing it only during the expansion does not work: the folder disappeared, the branch got
                 // shorter, the scrolling jumped away)
-                let on_path = self.in_drives && self.last_lc.as_ref().is_some_and(|c| c.starts_with(&path_lc) && *c != path_lc);
-                if on_path {
-                    if let Some(next) = self.last_dir.as_deref().and_then(|r| r.components().nth(path.components().count())) {
+                for (dir, c) in self.last.iter().flatten() {
+                    if !self.in_drives || !c.starts_with(&path_lc) || *c == path_lc {
+                        continue;
+                    }
+                    if let Some(next) = dir.components().nth(path.components().count()) {
                         let child = path.join(next);
                         let name_lc = next.as_os_str().to_string_lossy().to_lowercase();
-                        if !subs.iter().any(|(n, _)| same_name(n, &name_lc)) {
-                            extra = Some((next.as_os_str().to_string_lossy().into_owned(), child));
+                        if !subs.iter().any(|(n, _)| same_name(n, &name_lc)) && !extra.iter().any(|(n, _)| same_name(n, &name_lc)) {
+                            extra.push((next.as_os_str().to_string_lossy().into_owned(), child));
                         }
                     }
                 }
                 // on the way to the pane's folder or to the folder to be shown — always draw these subfolders
                 let depth = path.components().count();
-                let next_lc = |p: &Option<PathBuf>| {
-                    p.as_ref().filter(|r| r.starts_with(&path_lc)).and_then(|r| r.components().nth(depth)).map(|c| c.as_os_str().to_owned())
+                let next_lc = |p: Option<&PathBuf>| {
+                    p.filter(|r| r.starts_with(&path_lc)).and_then(|r| r.components().nth(depth)).map(|c| c.as_os_str().to_owned())
                 };
-                let keep: Vec<String> = [next_lc(&self.reveal_lc), next_lc(&self.last_lc)].into_iter().flatten().map(|k| k.to_string_lossy().into_owned()).collect();
+                let keep: Vec<String> = std::iter::once(self.reveal_lc.as_ref()).chain(self.last.iter().map(|l| l.as_ref().map(|l| &l.1))).filter_map(next_lc).map(|k| k.to_string_lossy().into_owned()).collect();
                 let spacing = ui.spacing().item_spacing.y;
                 // subfolders that are drawn even outside the view: expanded, on the way to a folder to be shown, under
                 // the keyboard cursor, about to be expanded
@@ -927,7 +939,7 @@ impl Tree {
                     self.child(ui, cx, n, p, spacing);
                     i += 1;
                 }
-                if let Some((n, p)) = &extra {
+                for (n, p) in &extra {
                     self.child(ui, cx, n, p, spacing);
                 }
             });
@@ -1125,6 +1137,7 @@ mod tests {
         let known = [("Desktop".to_string(), home.join("s01")), ("Downloads".to_string(), loads.clone())];
         let (mut tree, mut icons, ctx) = (Tree::default(), Icons::default(), egui::Context::default());
         let mut t = 0.0;
+        let side = std::cell::Cell::new(0);
         // one frame: (scroll offset, height of the tree, how much it wants to move by itself)
         let mut frame = |tree: &mut Tree, at: &Loc, to: Option<f32>| {
             t += 0.05;
@@ -1147,7 +1160,7 @@ mod tests {
                         sites: &[],
                         current: Some(at),
                         hidden: false,
-                        pane: 0,
+                        pane: side.get(),
                         actions: &mut Vec::new(),
                         collections: &[],
                         follow: true,
@@ -1188,6 +1201,26 @@ mod tests {
             let (got, h, by_itself) = frame(&mut tree, &at, Some(*y));
             assert!((got - y).abs() < 1.0 && (h - height).abs() < 1.0 && by_itself.abs() < 0.5, "at {y}: {got}, height {h} of {height}, moves by {by_itself}");
         }
+        // only the other pane becomes active: shown its folder the first time, after that the tree stays where it is
+        let mut settle = |tree: &mut Tree, at: &Loc, pane: usize| {
+            side.set(pane);
+            for _ in 0..50 {
+                frame(tree, at, None);
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            frame(tree, at, None).0
+        };
+        let here = settle(&mut tree, &at, 0);
+        let there = settle(&mut tree, &deep, 1);
+        assert!((here - there).abs() > 100.0, "{here} {there}");
+        for _ in 0..2 {
+            assert!((settle(&mut tree, &at, 0) - there).abs() < 1.0);
+            assert!((settle(&mut tree, &deep, 1) - there).abs() < 1.0);
+        }
+        // … until the pane goes to another folder
+        let next = Loc::Dir(root.join("z38"));
+        assert!((settle(&mut tree, &next, 0) - there).abs() > 100.0);
+        settle(&mut tree, &at, 0);
         // the arrow keys: every press is one row down, past the second row of a folder too
         tree.focus = true;
         (tree.sel, tree.sel_id) = (None, None);

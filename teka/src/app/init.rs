@@ -196,6 +196,7 @@ impl App {
             actions: Vec::new(),
             dialog: broken_settings(),
             dialog_err: None,
+            holders: None,
             extract_wait: None,
             receiving: Vec::new(),
             // automatic backups stop when their password cannot be read: this must not go unnoticed

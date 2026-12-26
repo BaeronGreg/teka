@@ -414,6 +414,7 @@ impl SettingsWin {
             13 => {
                 n.list_font = dn.list_font;
                 n.list_mono = dn.list_mono;
+                n.list_bright = dn.list_bright;
             }
             27 => n.fmt_carry = dn.fmt_carry,
             28 => {
@@ -1464,6 +1465,7 @@ impl SettingsWin {
                     }
                 });
                 check(ui, &mut n.list_mono, crate::i18n::t("Моноширинний шрифт (зручно порівнювати назви й розміри)"));
+                check(ui, &mut n.list_bright, crate::i18n::t("Тип, дата й інші стовпці того самого кольору, що й назви"));
                 note(ui, crate::i18n::t("Діє в режимі «Деталі» разом із Ctrl+коліщатком (воно — для кожної теки окремо). Масштаб усього вікна — «Мова й масштаб»."));
                 ui.add_space(4.0);
                 let size = 13.0 * n.list_font as f32 / 100.0;

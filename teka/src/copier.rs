@@ -198,6 +198,10 @@ pub fn current() -> Option<Arc<Progress>> {
 impl Progress {
     /// Start an operation: it is the current one until `end`.
     pub fn begin(kind: Kind, from: String, to: String) -> Arc<Progress> {
+        // one progress for the whole program: a test that does not wait for its turn takes the question of another one away, and
+        // that one waits without end (the push of 0.57 stood still)
+        #[cfg(test)]
+        assert!(TEST_LOCK.try_lock().is_err());
         let p = Arc::new(Progress {
             kind,
             mv: kind == Kind::Move,
@@ -448,7 +452,7 @@ impl Pool {
 
 /// The file that keeps `p` from being deleted, and the code of the error: in a folder — the first one found. It is opened as
 /// for a deletion, nothing is changed.
-fn in_the_way(p: &Path, left: &mut usize) -> Option<(PathBuf, i32)> {
+pub fn in_the_way(p: &Path, left: &mut usize) -> Option<(PathBuf, i32)> {
     use std::os::windows::fs::OpenOptionsExt;
     // DELETE; everything shared; a folder and a link by themselves (BACKUP_SEMANTICS | OPEN_REPARSE_POINT)
     let e = std::fs::OpenOptions::new().access_mode(0x1_0000).share_mode(7).custom_flags(0x0220_0000).open(p).err();
@@ -1136,7 +1140,15 @@ fn undo_of(items: &[Item], mv: bool, kept: Vec<PathBuf>, since: SystemTime, gone
         if !made.is_empty() {
             // what came through a temporary folder of Teka has no original here
             let set: HashSet<&PathBuf> = made.iter().collect();
-            let from = items.iter().filter(|i| i.dst.ancestors().any(|a| set.contains(&a.to_path_buf())) && !crate::archive::is_temp(&i.src)).map(|i| Source { made: i.dst.clone(), src: i.src.clone(), same: true }).collect();
+            // several files of one name, one in place of another: what stands there came from the last one that arrived. The
+            // earlier ones are other files, and “the last copy” was said of an original that is there (until 0.57)
+            let mut of: HashMap<String, usize> = HashMap::new();
+            for (k, i) in items.iter().enumerate() {
+                if !i.fail.load(Ordering::Relaxed) || !of.contains_key(&low(&i.dst)) {
+                    of.insert(low(&i.dst), k);
+                }
+            }
+            let from = items.iter().enumerate().filter(|(k, i)| of[&low(&i.dst)] == *k).map(|x| x.1).filter(|i| i.dst.ancestors().any(|a| set.contains(&a.to_path_buf())) && !crate::archive::is_temp(&i.src)).map(|i| Source { made: i.dst.clone(), src: i.src.clone(), same: true }).collect();
             steps.push(Undo::Copies { made, from });
         }
     }
@@ -1788,6 +1800,31 @@ assert!(r.is_ok() && asked == 0);
         assert_eq!(j.check(0).last, [b.join("to/d/x")]);
         let _ = std::fs::remove_dir_all(&b);
     }
+    /// Files of one name and of different sizes, each in place of the one before: the original of what stands there is there.
+    #[test]
+    fn z3_last_one_only_when_it_is() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let b = base("z3");
+        let v: Vec<PathBuf> = (1..4).map(|k| b.join(format!("{k}/a.txt"))).collect();
+        for (k, p) in v.iter().enumerate() {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "x".repeat(k + 1)).unwrap();
+        }
+        let to = b.join("to/a.txt");
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        // the file that was there is in the bin; what came first failed or was replaced
+        let item = |p: &PathBuf, fail: bool| Item { dst: to.clone(), src: p.clone(), replaced: true, fail: Arc::new(AtomicBool::new(fail)) };
+        std::fs::copy(&v[1], &to).unwrap();
+        let undo = undo_of(&[item(&v[0], false), item(&v[1], false), item(&v[2], true)], false, vec![to.clone()], SystemTime::now(), Vec::new());
+        let mut j = crate::jobs::Jobs::new(eframe::egui::Context::default());
+        j.record("x", undo);
+        assert!(j.check(0).last.is_empty(), "{:?}", j.check(0));
+        // the original of this very one goes: now it is the last
+        std::fs::remove_file(&v[1]).unwrap();
+        assert_eq!(j.check(0).last, [to.clone()]);
+        let _ = std::fs::remove_dir_all(&b);
+    }
+
     #[test]
     fn z2_undo_of_a_replacing_move() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());

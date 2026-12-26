@@ -7,13 +7,28 @@ impl App {
     /// The “File already exists” dialog for the current copying. The question “could not copy” (or “not enough
     /// space” before the start) — 0.46.16.
     pub(super) fn error_dialog(&mut self, ctx: &egui::Context) {
-        let Some(p) = crate::copier::current() else { return };
-        let Some(f) = p.failure.lock().unwrap().clone() else { return };
+        let f = crate::copier::current().and_then(|p| Some((p.failure.lock().unwrap().clone()?, p.clone())));
+        let Some((f, p)) = f else {
+            self.holders = None;
+            return;
+        };
         use crate::copier::OnError;
+        // a running program cannot be written over: Windows calls that “access denied”
+        let file = match f.code {
+            _ if f.space => None,
+            32 | 33 => Some(&f.src),
+            5 if f.dst.is_file() => Some(&f.dst),
+            _ => None,
+        };
+        if self.holders.as_ref().map(|h| &h.file) != file {
+            self.holders = file.cloned().map(busy::Busy::new);
+        }
         let pl = crate::theme::pal();
         let mut pick: Option<OnError> = None;
         let fname = f.src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| f.src.display().to_string());
         let title = if f.space { crate::i18n::t("Не вистачає місця") } else if p.kind == crate::copier::Kind::Delete { crate::i18n::t("Не вдалося видалити") } else if p.mv { crate::i18n::t("Не вдалося перемістити") } else { crate::i18n::t("Не вдалося скопіювати") };
+        // a program works in this folder: `Busy` says what to do
+        let in_folder = file.is_some_and(|p| p.is_dir());
         egui::Window::new(title)
             .id(egui::Id::unique("copy-error-dialog"))
             .order(egui::Order::Foreground) // above the window of the progress, which covered its buttons
@@ -47,8 +62,13 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(10, 8))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.add(egui::Label::new(RichText::new(&f.msg).color(if f.space { pl.text } else { pl.error })).wrap());
+                        let msg = if in_folder { crate::i18n::t("Тека використовується іншою програмою") } else { f.msg.as_str() };
+                        ui.add(egui::Label::new(RichText::new(msg).color(if f.space { pl.text } else { pl.error })).wrap());
                     });
+                if let Some(h) = &mut self.holders {
+                    ui.add_space(4.0);
+                    h.ui(ui, f.code != 5);
+                }
                 ui.add_space(4.0);
                 let hint = if f.space {
                     crate::i18n::t("Звільніть місце й натисніть «Перевірити ще раз». Файли, які буде замінено, теж звільнять трохи місця.")
@@ -57,7 +77,9 @@ impl App {
                 } else {
                     crate::i18n::t("Виправте причину (закрийте програму, що тримає файл, звільніть місце, підключіть диск) і натисніть «Повторити».")
                 };
-                ui.add(egui::Label::new(RichText::new(hint).color(pl.dim)).wrap());
+                if !in_folder {
+                    ui.add(egui::Label::new(RichText::new(hint).color(pl.dim)).wrap());
+                }
                 ui.add_space(8.0);
                 ui.separator();
                 ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -330,6 +352,7 @@ impl App {
             ConfirmThen::Op(FileOp::Move, ..) => (k!("   Перемістити   "), k!("Скасувати")),
             ConfirmThen::Op(..) => (k!("Копіювати"), k!("Скасувати")),
             ConfirmThen::Replace(..) | ConfirmThen::ReplaceAll(..) => (k!("Замінити"), k!("Скасувати")),
+            ConfirmThen::Join(..) => (k!("Об'єднати"), k!("Скасувати")),
             // the question is the author's own
             ConfirmThen::Script => (k!("Так"), k!("Ні")),
         };
@@ -364,7 +387,7 @@ impl App {
         match (then, yes) {
             (ConfirmThen::Recycle(paths), true) => self.run_op(FileOp::Recycle, paths, None),
             (ConfirmThen::Backups, true) => self.actions.push(Action::OpenBackups),
-            (ConfirmThen::Rename(p, name), true) => drop(self.rename_one(p, name)),
+            (ConfirmThen::Rename(p, name), true) => drop(self.rename_typed(p, name)),
             (ConfirmThen::Undo(i) | ConfirmThen::UndoForGood(i), true) => self.undo_entry(i, true),
             (ConfirmThen::Sync, true) => self.sync_out(SyncOut::Run),
             (ConfirmThen::ForGood(paths), true) => self.submit_op(FileOp::Delete, paths, None),
@@ -385,6 +408,7 @@ impl App {
                 self.run_op_sure(op, paths, Some(d));
             }
             (ConfirmThen::ReplaceAll(zip, d), true) => self.extract_all(zip, d, true),
+            (ConfirmThen::Join(parts, out), true) => self.join(parts, out),
             (ConfirmThen::EmptyBin, true) => {
                 self.jobs.submit(crate::i18n::t("Очищення Кошика"), || crate::recycle::empty().map(|_| None));
             }
@@ -406,6 +430,10 @@ impl App {
             self.confirm_dialog(ctx);
             return;
         }
+        if matches!(self.dialog, Some(Dialog::Busy { .. })) {
+            self.busy_dialog(ctx);
+            return;
+        }
         let Some(d) = &mut self.dialog else {
             if self.dialog_err.take().is_some() {
                 ctx.data_mut(|m| m.remove::<String>(egui::Id::unique("dialog-err")));
@@ -425,7 +453,7 @@ impl App {
         });
         let (mut close, mut submit) = (false, false);
         let title = match d {
-            Dialog::Confirm { .. } => "",
+            Dialog::Confirm { .. } | Dialog::Busy { .. } => "",
             Dialog::Rename { .. } => crate::i18n::t("Перейменувати"),
             Dialog::NewFolder { .. } => crate::i18n::t("Нова тека"),
             Dialog::NewFile { .. } => crate::i18n::t("Новий текстовий документ"),
@@ -475,7 +503,7 @@ impl App {
                 dialog_style(ui);
                 dialog_modal(ui);
                 match d {
-                Dialog::Confirm { .. } => {}
+                Dialog::Confirm { .. } | Dialog::Busy { .. } => {}
                 Dialog::Rename { text, first, path } | Dialog::NewFolder { text, first, dir: path } | Dialog::NewFile { text, first, dir: path } => {
                     ui.label(if new_folder { crate::i18n::t("Назва нової теки:") } else if new_file { crate::i18n::t("Назва файлу:") } else { crate::i18n::t("Нова назва:") });
                     let out = TextEdit::singleline(text).desired_width(380.0).show(ui);

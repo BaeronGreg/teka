@@ -1106,6 +1106,7 @@ mod tests {
 
     #[test]
     fn compare_and_mirror() {
+        let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let base = std::env::temp_dir().join(format!("teka-sync-{}", std::process::id()));
         let (l, r) = (base.join("L"), base.join("R"));
         std::fs::create_dir_all(l.join("sub")).unwrap();

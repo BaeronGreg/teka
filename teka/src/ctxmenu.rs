@@ -8,7 +8,7 @@ use crate::format::{FolderFormat, GroupKey, ViewMode};
 use crate::model::SortKey;
 use crate::pane::{Loc, Tab};
 use crate::menuicons::{raw, Caption};
-use crate::tools::{join_parts, LinkKind};
+use crate::tools::{is_part, LinkKind};
 
 pub enum MI {
     Item { text: Caption, key: String, action: Action, checked: bool, enabled: bool },
@@ -159,7 +159,7 @@ fn tool_items(single_file: Option<&Path>) -> Vec<MI> {
     let mut v = vec![item(k!("Атрибути й дати…"), "", Action::OpenAttrs), MI::Sub(k!("Створити посилання в іншій панелі").into(), links)];
     if let Some(f) = single_file {
         v.push(item(k!("Розбити файл на частини…"), "", Action::StartSplit));
-        if join_parts(f).is_some() {
+        if is_part(f) {
             v.push(item(k!("Об'єднати частини"), "", Action::JoinParts));
         }
     }

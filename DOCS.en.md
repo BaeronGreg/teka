@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.56.5)
+## Features (version 0.57)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -86,7 +86,8 @@ Menu, button and setting names below are given as they appear in the English int
 ### Tools (context menu → Tools, or the main Tools menu)
 - **Attributes and dates**: read-only / hidden / system / archive (☑ set, ☐ clear, ▣ leave unchanged), modification and creation time, optionally for the whole content of folders. Can be undone.
 - **Create links** (in the other pane's folder): a .lnk shortcut, a hard link, a symbolic link (needs Windows developer mode), a junction for folders.
-- **Split a file** into parts `.001`, `.002`… (ready-made sizes: CD, FAT32, e-mail) and **Join parts** back.
+- **Split a file** into parts `.001`, `.002`… (ready-made sizes: CD, FAT32, e-mail) and **Join parts** back; when a part seems to be missing, it is said.
+- **A file in use by another program**: the window names the program, and it can be closed or ended (after a question), then the action retried.
 - **List**: a summary of file types (count, size, share, “Select”), export to CSV for Excel, copy the list to the clipboard (pastes into Excel), print (Ctrl+P).
 - **Convert images**: another format or size for the selected photos.
 
@@ -111,6 +112,14 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.57
+
+- **Who has the file open.** When a file cannot be copied, replaced, deleted or renamed because another program has it open, Teka shows which one. There you can **close** that program (it asks about unsaved work itself) or **end** it at once: Teka asks first, because unsaved work is lost. Services and parts of Windows itself are left alone. When the file is free, the window says so; then press “Retry”.
+- **The tree does not jump between the panes.** A click on the other pane only moves the mark, if its folder is in view. The tree moves when a pane goes to another folder.
+- **Joining parts warns about an incomplete file**: when the last part seems to be missing, or one is shorter than the others, it asks first. When a part in the middle is missing, the menu item no longer vanishes but says which one.
+- **Columns in the colour of the names**: Settings → Interface → List font → “Type, date and the other columns in the same colour as the names”.
+- Ctrl+Z no longer asks about “the last copy” when several files of one name were copied and the originals are there.
 
 ### What's new in 0.56.5
 

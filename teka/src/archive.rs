@@ -1155,6 +1155,7 @@ mod tests {
 
     #[test]
     fn create_list_extract() {
+        let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let base = std::env::temp_dir().join(format!("teka-zip-{}", std::process::id()));
         let src = base.join("src");
         std::fs::create_dir_all(src.join("Тека").join("глибше")).unwrap();
@@ -1195,6 +1196,7 @@ mod tests {
     #[test]
     #[ignore]
     fn real_rars() {
+        let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(list) = std::env::var("TEKA_RARS") else { return };
         let start = std::time::Instant::now();
         let (mut n, mut solid, mut read, mut bad, mut lib_no) = (0, 0, 0, 0, 0);
@@ -1278,6 +1280,7 @@ mod tests {
     /// Photos of a solid archive from several threads at once, and a selection longer than a command line.
     #[test]
     fn solid_in_one_pass() {
+        let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         if !seven_available() {
             return;
         }
@@ -1325,6 +1328,7 @@ mod tests {
     /// Many files of different kinds: order, content, times, a file bigger than `IN_MEMORY`, names equal for Windows.
     #[test]
     fn zip_in_threads() {
+        let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let base = std::env::temp_dir().join(format!("teka-zipt-{}", std::process::id()));
         let src = base.join("src");
         std::fs::create_dir_all(src.join("sub").join("порожня")).unwrap();
@@ -1372,6 +1376,7 @@ mod tests {
 
     #[test]
     fn seven_parse_and_roundtrip() {
+        let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let out = r"7-Zip
 
 --

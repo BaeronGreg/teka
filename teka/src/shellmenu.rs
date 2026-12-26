@@ -392,6 +392,20 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, new_in: Option<&Path>,
         match std::env::var("TEKA_TEST_MENU").as_deref() {
             Ok("delete") => return Ok(Picked::Delete),
             Ok("rename") => return Ok(Picked::Rename),
+            // an item of ours, by its Ukrainian name
+            Ok(v) if v.starts_with("teka:") => {
+                fn find(v: Vec<MI>, name: &str) -> Option<crate::app::Action> {
+                    v.into_iter().find_map(|m| {
+                        let hit = crate::ctxmenu::label_of(&m) == Some(name);
+                        match m {
+                            MI::Item { action, .. } if hit => Some(action),
+                            MI::Sub(_, v) => find(v, name),
+                            _ => None,
+                        }
+                    })
+                }
+                return Ok(find(extra, &v[5..]).map_or(Picked::Nothing, Picked::Teka));
+            }
             _ => {}
         }
     }

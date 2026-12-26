@@ -360,7 +360,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                                     if crate::columns::is_lazy(*k) && e.extra_val(*k).is_none() && !virt && crate::columns::applies(*k, e.is_dir) {
                                         cx.col_req.push((e.path.clone(), *k));
                                     }
-                                    return cell(ui, *k, e, cx.sizes, root.as_deref());
+                                    return cell(ui, *k, e, cx.sizes, root.as_deref(), cx.list_bright);
                                 }
                                 ui.add_space(2.0 + e.depth as f32 * 16.0);
                                 if e.is_dir && !virt {
@@ -854,9 +854,11 @@ fn cell_text(k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) -> St
 }
 
 /// `root` — the search folder: the “Folder” column then shows the path relative to it.
-pub(crate) fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>) {
+pub(crate) fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: Option<&Path>, bright: bool) {
+    // `NavPrefs::list_bright`: like the names
+    let soft = if bright { ui.visuals().text_color() } else { dim() };
     let dim = |ui: &mut Ui, s: String| {
-        ui.add(Label::new(RichText::new(s).color(dim())).selectable(false).truncate());
+        ui.add(Label::new(RichText::new(s).color(soft)).selectable(false).truncate());
     };
     match k {
         SortKey::Size => {
@@ -878,7 +880,7 @@ pub(crate) fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: O
         SortKey::Age => {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(4.0);
-                ui.add(Label::new(RichText::new(crate::model::age_str(e.modified)).color(crate::app::dim())).selectable(false));
+                ui.add(Label::new(RichText::new(crate::model::age_str(e.modified)).color(soft)).selectable(false));
             });
         }
         SortKey::Prop(_) | SortKey::Checksum(_) | SortKey::SizeOnDisk | SortKey::DirCount | SortKey::Custom(_) | SortKey::DeletedFrom | SortKey::Deleted => {
@@ -889,11 +891,11 @@ pub(crate) fn cell(ui: &mut Ui, k: SortKey, e: &Entry, sizes: &DirSizes, root: O
             if k.right() {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_space(4.0);
-                    ui.add(Label::new(RichText::new(t).color(crate::app::dim())).selectable(false));
+                    ui.add(Label::new(RichText::new(t).color(soft)).selectable(false));
                 });
             } else {
                 let mono = matches!(k, SortKey::Checksum(_));
-                let mut rt = RichText::new(t).color(crate::app::dim());
+                let mut rt = RichText::new(t).color(soft);
                 if mono {
                     rt = rt.monospace();
                 }
@@ -1464,7 +1466,7 @@ pub fn file_tools_menu(ui: &mut Ui, a: &mut Vec<Action>, colls: &[String], in_co
         });
         if let Some(e) = e.filter(|e| !e.is_dir) {
             mi(ui, a, k!("Розбити файл на частини…"), "", Action::StartSplit);
-            if crate::tools::join_parts(&e.path).is_some() {
+            if crate::tools::is_part(&e.path) {
                 mi(ui, a, k!("Об'єднати частини"), "", Action::JoinParts);
             }
         }

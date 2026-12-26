@@ -1,6 +1,6 @@
 [package]
 name = "teka"
-version = "0.56.5"
+version = "0.57.0"
 edition = "2021"
 description = "Teka — a two-pane file manager for Windows"
 
@@ -74,6 +74,7 @@ features = [
     "Win32_NetworkManagement_NetManagement",
     "Win32_NetworkManagement_WNet",
     "Win32_System_ProcessStatus",
+    "Win32_System_RestartManager",
     "Win32_System_SystemInformation",
 ]
 

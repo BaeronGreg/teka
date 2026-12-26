@@ -2,6 +2,14 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.57
+
+- **Who has the file open.** When a file cannot be copied, replaced, deleted or renamed because another program has it open, Teka shows which one. There you can **close** that program (it asks about unsaved work itself) or **end** it at once: Teka asks first, because unsaved work is lost. Services and parts of Windows itself are left alone. When the file is free, the window says so; then press “Retry”.
+- **The tree does not jump between the panes.** A click on the other pane only moves the mark, if its folder is in view. The tree moves when a pane goes to another folder.
+- **Joining parts warns about an incomplete file**: when the last part seems to be missing, or one is shorter than the others, it asks first. When a part in the middle is missing, the menu item no longer vanishes but says which one.
+- **Columns in the colour of the names**: Settings → Interface → List font → “Type, date and the other columns in the same colour as the names”.
+- Ctrl+Z no longer asks about “the last copy” when several files of one name were copied and the originals are there.
+
 ### What's new in 0.56.5
 
 - **Files of the same name are no longer lost.** When, for example, two `DSC_0001.jpg` were moved together from different folders, one could be written over the other without a question. Now Teka asks about each, and a replaced one goes into the Recycle Bin. Where there is no bin, it says that the existing file has just been moved by this same action and is the last one.

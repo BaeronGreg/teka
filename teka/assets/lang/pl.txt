@@ -5797,3 +5797,84 @@ pl: Są tam pliki, których porównanie nie pokazuje (ukryte lub poza filtrem), 
 
 uk: Наявний файл щойно перенесено цією ж дією, іншого примірника немає. Щоб не втратити його, виберіть «Зберегти обидва».
 pl: Istniejący plik został przed chwilą przeniesiony tą samą operacją, innego egzemplarza nie ma. Aby go nie stracić, wybierz „Zachowaj oba”.
+
+uk: Тип, дата й інші стовпці того самого кольору, що й назви
+pl: Typ, data i pozostałe kolumny w tym samym kolorze co nazwy
+
+uk: Частина «{}» має інший розмір, ніж «{}»: можливо, вона неповна.
+pl: Część „{}” ma inny rozmiar niż „{}”: może być niepełna.
+
+uk: Остання частина «{}» більша за інші: можливо, інші неповні.
+pl: Ostatnia część „{}” jest większa od pozostałych: mogą być niepełne.
+
+uk: Усі частини однакового розміру, а остання зазвичай менша: можливо, бракує «{}».
+pl: Wszystkie części mają ten sam rozmiar, a ostatnia jest zwykle mniejsza: może brakować „{}”.
+
+uk: Об'єднати все одно?
+pl: Połączyć mimo to?
+
+uk: Об'єднати
+pl: Połącz
+
+uk: Дізнаюся, яка програма тримає файл…
+pl: Sprawdzam, który program ma otwarty plik…
+
+uk: Файл уже вільний. Натисніть «Повторити».
+pl: Plik jest już wolny. Naciśnij „Ponów”.
+
+uk: Windows не каже, яка програма тримає файл. Можливо, він відкритий на іншому комп'ютері.
+pl: Windows nie podaje, który program ma otwarty plik. Może jest otwarty na innym komputerze.
+
+uk: Завершити «{}»? Усе, що в цій програмі не збережено, пропаде.
+pl: Zakończyć „{}”? Wszystko, czego nie zapisano w tym programie, przepadnie.
+
+uk: Завершити програму
+pl: Zakończ program
+
+uk: Не завершувати
+pl: Nie kończ
+
+uk: Не вдалося завершити «{}»: {}
+pl: Nie udało się zakończyć „{}”: {}
+
+uk: Файл тримає:
+pl: Plik jest otwarty w:
+
+uk: Це сама «Тека»: закрийте перегляд цього файлу.
+pl: To sama Teka: zamknij podgląd tego pliku.
+
+uk: Закрийте його вікно з цим файлом.
+pl: Zamknij jego okno z tym plikiem.
+
+uk: Служба Windows: «Тека» її не чіпає.
+pl: Usługa Windows: Teka jej nie rusza.
+
+uk: Частина Windows: «Тека» її не чіпає.
+pl: Część Windows: Teka jej nie rusza.
+
+uk: Завершити…
+pl: Zakończ…
+
+uk: Припинити програму негайно, без збереження
+pl: Zatrzymaj program natychmiast, bez zapisywania
+
+uk: Попросити програму закрити всі її вікна: про незбережене вона запитає сама
+pl: Poproś program o zamknięcie wszystkich jego okien: o niezapisane zapyta sam
+
+uk: Не вдалося закрити «{}»: {}
+pl: Nie udało się zamknąć „{}”: {}
+
+uk: «{}» ще не закрилася: можливо, вона питає про незбережене.
+pl: „{}” jeszcze się nie zamknął: może pyta o niezapisane zmiany.
+
+uk: Не вдалося перейменувати
+pl: Nie udało się zmienić nazwy
+
+uk: «{}» відкрито в іншій програмі
+pl: „{}” jest otwarty w innym programie
+
+uk: Теку тримає програма, що в ній працює, наприклад термінал чи редактор. Windows не каже, яка саме: закрийте її й натисніть «Повторити».
+pl: Folder trzyma program, który w nim pracuje, na przykład terminal lub edytor. Windows nie podaje, który: zamknij go i naciśnij „Ponów”.
+
+uk: Тека використовується іншою програмою
+pl: Folder jest używany przez inny program

@@ -5797,3 +5797,84 @@ es: Contiene archivos que la comparación no muestra (ocultos o fuera del filtro
 
 uk: Наявний файл щойно перенесено цією ж дією, іншого примірника немає. Щоб не втратити його, виберіть «Зберегти обидва».
 es: El archivo existente acaba de moverse aquí con esta misma acción y no hay otro ejemplar. Para no perderlo, elija «Conservar ambos».
+
+uk: Тип, дата й інші стовпці того самого кольору, що й назви
+es: Tipo, fecha y las demás columnas del mismo color que los nombres
+
+uk: Частина «{}» має інший розмір, ніж «{}»: можливо, вона неповна.
+es: La parte «{}» tiene otro tamaño que «{}»: puede que esté incompleta.
+
+uk: Остання частина «{}» більша за інші: можливо, інші неповні.
+es: La última parte «{}» es mayor que las demás: puede que estas estén incompletas.
+
+uk: Усі частини однакового розміру, а остання зазвичай менша: можливо, бракує «{}».
+es: Todas las partes tienen el mismo tamaño y la última suele ser menor: puede que falte «{}».
+
+uk: Об'єднати все одно?
+es: ¿Unir de todos modos?
+
+uk: Об'єднати
+es: Unir
+
+uk: Дізнаюся, яка програма тримає файл…
+es: Averiguando qué programa tiene abierto el archivo…
+
+uk: Файл уже вільний. Натисніть «Повторити».
+es: El archivo ya está libre. Pulse «Reintentar».
+
+uk: Windows не каже, яка програма тримає файл. Можливо, він відкритий на іншому комп'ютері.
+es: Windows no indica qué programa tiene abierto el archivo. Puede que esté abierto en otro equipo.
+
+uk: Завершити «{}»? Усе, що в цій програмі не збережено, пропаде.
+es: ¿Finalizar «{}»? Se perderá todo lo que no se haya guardado en este programa.
+
+uk: Завершити програму
+es: Finalizar el programa
+
+uk: Не завершувати
+es: No finalizar
+
+uk: Не вдалося завершити «{}»: {}
+es: No se pudo finalizar «{}»: {}
+
+uk: Файл тримає:
+es: El archivo está abierto en:
+
+uk: Це сама «Тека»: закрийте перегляд цього файлу.
+es: Es la propia Teka: cierre la vista de este archivo.
+
+uk: Закрийте його вікно з цим файлом.
+es: Cierre su ventana con este archivo.
+
+uk: Служба Windows: «Тека» її не чіпає.
+es: Un servicio de Windows: Teka no lo toca.
+
+uk: Частина Windows: «Тека» її не чіпає.
+es: Una parte de Windows: Teka no la toca.
+
+uk: Завершити…
+es: Finalizar…
+
+uk: Припинити програму негайно, без збереження
+es: Detener el programa de inmediato, sin guardar
+
+uk: Попросити програму закрити всі її вікна: про незбережене вона запитає сама
+es: Pedir al programa que cierre todas sus ventanas: él mismo preguntará por lo no guardado
+
+uk: Не вдалося закрити «{}»: {}
+es: No se pudo cerrar «{}»: {}
+
+uk: «{}» ще не закрилася: можливо, вона питає про незбережене.
+es: «{}» aún no se ha cerrado: puede que esté preguntando por lo no guardado.
+
+uk: Не вдалося перейменувати
+es: No se pudo cambiar el nombre
+
+uk: «{}» відкрито в іншій програмі
+es: «{}» está abierto en otro programa
+
+uk: Теку тримає програма, що в ній працює, наприклад термінал чи редактор. Windows не каже, яка саме: закрийте її й натисніть «Повторити».
+es: La carpeta la retiene un programa que trabaja en ella, por ejemplo un terminal o un editor. Windows no indica cuál: ciérrelo y pulse «Reintentar».
+
+uk: Тека використовується іншою програмою
+es: La carpeta está en uso por otro programa

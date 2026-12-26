@@ -277,12 +277,16 @@ pub enum ConfirmThen {
     Replace(FileOp, Vec<PathBuf>, PathBuf),
     /// The same for a whole archive into the other pane.
     ReplaceAll(PathBuf, PathBuf),
+    /// Join these parts into this file although something seems to be missing.
+    Join(Vec<PathBuf>, PathBuf),
 }
 
 pub enum Dialog {
     /// A “Yes / No” question in Teka's style (instead of a Windows window).
     Confirm { title: String, text: String, danger: bool, then: ConfirmThen },
     Rename { path: PathBuf, text: String, first: bool },
+    /// Renaming `path` to `name` has failed: a program holds the file.
+    Busy { path: PathBuf, name: String, who: Box<super::busy::Busy> },
     NewFolder { dir: PathBuf, text: String, first: bool },
     NewFile { dir: PathBuf, text: String, first: bool },
     /// FTP password: (server, password, save in Credential Manager).

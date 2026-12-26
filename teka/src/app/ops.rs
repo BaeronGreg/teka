@@ -176,6 +176,11 @@ impl App {
         self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Файл уже існує").into(), text, danger: true, then });
     }
 
+    pub(super) fn join(&mut self, parts: Vec<PathBuf>, out: PathBuf) {
+        let name = out.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self.jobs.submit(crate::tr!("Об'єднання {} частин у «{name}»", parts.len(), name), move || crate::tools::join_files(&parts, &out));
+    }
+
     /// Undo a log entry; when it would throw away files changed since then, it asks first.
     pub(super) fn undo_entry(&mut self, i: usize, sure: bool) {
         let c = if sure { crate::jobs::Checked { all: true, ..Default::default() } } else { self.jobs.check(i) };
