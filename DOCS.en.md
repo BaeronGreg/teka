@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.56.4)
+## Features (version 0.56.5)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -111,6 +111,18 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.56.5
+
+- **Files of the same name are no longer lost.** When, for example, two `DSC_0001.jpg` were moved together from different folders, one could be written over the other without a question. Now Teka asks about each, and a replaced one goes into the Recycle Bin. Where there is no bin, it says that the existing file has just been moved by this same action and is the last one.
+- **The same folder by two addresses** (`Z:\docs` and `\\server\docs`): moving it “into itself” touches nothing. It used to destroy the file.
+- **A folder that could not be read no longer passes for a copied one**: it is named in the window “Not everything was copied”. The same for packing and uploading to a server.
+- **Synchronization**: “Mirror” does not delete an extra folder as a whole when there are hidden files in it, or files that do not pass the filter, and does not put a file in place of such a folder.
+- **Ctrl+Z warns about the last copy.** If the original has been deleted or changed after copying, unpacking or packing, Teka first says that it would take away the last copy, and asks.
+- **“Cancel all” stops a move within a drive too**: the rest of the files is no longer replaced.
+- **Ctrl+Z notices what was changed right after the action**, even within a fraction of a second, and asks before taking the changed file away. A date in the future (a camera with a wrong clock) no longer brings up a needless question.
+- **A moved file does not stay in two places without a word.** Read-only files move to a network folder and from it, and Ctrl+Z brings them back without a second copy. When a file is in use by another program, Teka asks before copying; when the original cannot be deleted, it says so.
+- **Smaller things**: joining parts says which one is missing; after an error in copying with a filter the rest can be undone; Ctrl+Z notices an old file put into a folder just made, and says when it could not check everything in time; thousands of small files are copied faster; “Retry skipped” does not ask about a copy that Teka itself has just made; Enter in the question before Ctrl+Z takes nothing away; Escape closes the window “Not everything was moved”; replacing a read-only file in a network folder no longer ends with “Access denied” and leaves no extra files.
 
 ### What's new in 0.56.4
 

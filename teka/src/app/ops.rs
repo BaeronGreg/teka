@@ -34,7 +34,7 @@ impl App {
                     self.jobs.submit_d(title, detail, work);
                 }
             }
-            SyncOut::Ask(gone, lost) => {
+            SyncOut::Ask(gone, lost, hides) => {
                 // what cannot be brought back comes first
                 let (names_of, all) = if lost.is_empty() { (&gone, crate::tr!("У Кошик піде {what}:", what_of(&gone))) } else { (&lost, crate::tr!("Зникне назавжди, бо Кошик не прийме: {}", what_of(&lost))) };
                 let (rest, text) = (gone.iter().filter(|p| !lost.contains(p)).cloned().collect::<Vec<_>>(), all);
@@ -42,7 +42,8 @@ impl App {
                 // the names, as many as can be read
                 let names: Vec<String> = gone.iter().take(8).map(|p| p.display().to_string()).collect();
                 let more = if gone.len() > names.len() { format!("\n… +{}", gone.len() - names.len()) } else { String::new() };
-                self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Синхронізація").into(), text: format!("{text}\n{}{more}{}", names.join("\n"), if lost.is_empty() || rest.is_empty() { String::new() } else { format!("\n{}", crate::tr!("У Кошик піде ще {}", what_of(&rest))) }), danger: true, then: ConfirmThen::Sync });
+                let hides = if hides.is_empty() { String::new() } else { format!("\n\n{}", crate::tr!("Там є файли, яких порівняння не показує (приховані або поза фільтром), вони зникнуть теж: {}", what_of(&hides))) };
+                self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Синхронізація").into(), text: format!("{text}\n{}{more}{}{hides}", names.join("\n"), if lost.is_empty() || rest.is_empty() { String::new() } else { format!("\n{}", crate::tr!("У Кошик піде ще {}", what_of(&rest))) }), danger: true, then: ConfirmThen::Sync });
             }
             SyncOut::SaveTask(t) => {
                 let name = t.name.clone();
@@ -177,12 +178,22 @@ impl App {
 
     /// Undo a log entry; when it would throw away files changed since then, it asks first.
     pub(super) fn undo_entry(&mut self, i: usize, sure: bool) {
-        let changed = if sure { Vec::new() } else { self.jobs.changed_since(i) };
-        let away = if sure { Vec::new() } else { self.jobs.away_by_undo(i) };
-        if !away.is_empty() {
-            let mut text = format!("{}\n", self.jobs.title(i)) + crate::tr!("Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.", what_of(&away)).as_str();
+        let c = if sure { crate::jobs::Checked { all: true, ..Default::default() } } else { self.jobs.check(i) };
+        let (changed, away) = (c.changed, c.away);
+        // the user has deleted the originals since then: what the undo takes away is all there is
+        let mut last = (!c.last.is_empty()).then(|| crate::tr!("Це останній примірник, бо оригіналу вже немає або він тепер інший: {}", what_of(&c.last)));
+        if !c.all {
+            let more = crate::i18n::t("Перевірено не все: файлів дуже багато або диск відповідає повільно. Серед них можуть бути змінені файли й останні примірники.");
+            last = Some(last.map_or(more.to_string(), |l| format!("{l}\n\n{more}")));
+        }
+        if !away.is_empty() || !c.bin && !sure {
+            let first = if c.bin { crate::tr!("Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.", what_of(&away)) } else { crate::i18n::t("Кошик може не прийняти цих файлів, тоді вони зникнуть назавжди.").to_string() };
+            let mut text = format!("{}\n{first}", self.jobs.title(i));
             if !changed.is_empty() {
                 text += &format!("\n{}", crate::tr!("Відтоді змінено: {}", what_of(&changed)));
+            }
+            if let Some(l) = last {
+                text += &format!("\n\n{l}");
             }
             self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text, danger: true, then: ConfirmThen::UndoForGood(i) });
             return;
@@ -190,8 +201,12 @@ impl App {
         if !changed.is_empty() {
             let names: Vec<String> = changed.iter().take(6).map(|p| p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())).collect();
             let more = if changed.len() > names.len() { format!(" … +{}", changed.len() - names.len()) } else { String::new() };
-            let text = format!("{}\n", self.jobs.title(i)) + crate::tr!("Відтоді змінено: {}. Скасування прибере їх у Кошик разом зі змінами.", format!("{}{more}", names.join(", "))).as_str();
+            let text = format!("{}\n", self.jobs.title(i)) + crate::tr!("Відтоді змінено: {}. Скасування прибере їх у Кошик разом зі змінами.", format!("{}{more}", names.join(", "))).as_str() + last.map_or_else(String::new, |l| format!("\n\n{l}")).as_str();
             self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text, danger: true, then: ConfirmThen::Undo(i) });
+            return;
+        }
+        if let Some(l) = last {
+            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text: format!("{}\n{l}", self.jobs.title(i)), danger: true, then: ConfirmThen::Undo(i) });
             return;
         }
         self.undoing = self.jobs.undo(i);
@@ -291,7 +306,7 @@ impl App {
             std::fs::create_dir_all(&dest).map_err(|e| io_err(&e))?;
             let created_dir = dest.read_dir().map(|mut r| r.next().is_none()).unwrap_or(false);
             let u = crate::archive::extract(&zip, &[], &dest)?;
-            Ok(if created_dir && !to_other { Some(crate::jobs::Undo::Recycle(vec![dest])) } else { u })
+            Ok(if created_dir && !to_other { crate::jobs::Undo::made(vec![dest], &[zip]) } else { u })
         });
     }
 
@@ -607,8 +622,8 @@ impl App {
                 let mv = f.mv;
                 let to = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dest.display().to_string());
                 self.jobs.submit(crate::tr!("{} з фільтром → «{to}»", if mv { crate::i18n::t("Переміщення") } else { crate::i18n::t("Копіювання") }, to), move || {
-                    let items = f.collect(&sel, &dest)?;
-                    crate::copyfilter::run(items, mv)
+                    let (items, unread) = f.collect(&sel, &dest)?;
+                    crate::copyfilter::run(items, mv, unread)
                 });
             }
             Some(Dialog::Convert(files, c)) if c.suffix.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) => {
@@ -628,18 +643,21 @@ impl App {
                 };
                 let what = plural(files.len(), crate::i18n::t("зображення"), crate::i18n::t("зображення"), crate::i18n::t("зображень"));
                 self.jobs.submit(crate::tr!("Перетворення: {what}", what), move || {
-                    let mut made = Vec::new();
+                    let (mut made, mut from) = (Vec::new(), Vec::new());
                     let mut errs = Vec::new();
                     for f in &files {
                         match crate::imaging::convert(f, &o) {
-                            Ok(p) => made.push(p),
+                            Ok(p) => {
+                                from.push(crate::jobs::Source { made: p.clone(), src: f.clone(), same: false });
+                                made.push(p);
+                            }
                             Err(e) => errs.push(e),
                         }
                     }
                     if !errs.is_empty() {
                         return Err(errs.join("; "));
                     }
-                    Ok((!made.is_empty()).then_some(Undo::Recycle(made)))
+                    Ok((!made.is_empty()).then_some(Undo::Copies { made, from }))
                 });
             }
             Some(Dialog::SelectAdvanced(c)) => {

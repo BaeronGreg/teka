@@ -64,7 +64,9 @@ impl CopyFilter {
     }
 
     /// Pairs (file, destination folder) for `sel` → `dest`.
-    pub fn collect(&self, sel: &[PathBuf], dest: &Path) -> Result<Vec<(PathBuf, PathBuf)>, String> {
+    /// The files that pass the filter with the folders for them, and what could not be read.
+    #[allow(clippy::type_complexity)]
+    pub fn collect(&self, sel: &[PathBuf], dest: &Path) -> Result<(Vec<(PathBuf, PathBuf)>, Vec<String>), String> {
         let pats = split(&self.pattern);
         let excl = split(&self.exclude);
         let (min, max, since) = self.limits()?;
@@ -89,9 +91,16 @@ impl CopyFilter {
                 && !max.is_some_and(|m| md.len() > m)
                 && !since.is_some_and(|s| md.modified().map_or(true, |t| t < s))
         };
-        let mut out = Vec::new();
+        let (mut out, mut unread) = (Vec::new(), Vec::new());
+        let mut bad = |p: &Path, e: std::io::Error| unread.push(crate::tr!("«{}»: {}", p.display(), crate::model::io_err(&e)));
         for s in sel {
-            let Ok(md) = std::fs::metadata(s) else { continue };
+            let md = match std::fs::metadata(s) {
+                Ok(m) => m,
+                Err(e) => {
+                    bad(s, e);
+                    continue;
+                }
+            };
             if md.is_file() {
                 if ok(s, &md) {
                     out.push((s.clone(), dest.to_path_buf()));
@@ -105,10 +114,22 @@ impl CopyFilter {
             let base = s.parent().unwrap_or(s);
             let mut stack = vec![s.clone()];
             while let Some(d) = stack.pop() {
-                let Ok(rd) = std::fs::read_dir(&d) else { continue };
-                for e in rd.flatten() {
+                let rd = match std::fs::read_dir(&d) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        bad(&d, e);
+                        continue;
+                    }
+                };
+                for e in rd {
+                    let (e, md) = match e.and_then(|e| e.metadata().map(|m| (e, m))) {
+                        Ok(x) => x,
+                        Err(e) => {
+                            bad(&d, e);
+                            continue;
+                        }
+                    };
                     let p = e.path();
-                    let Ok(md) = e.metadata() else { continue };
                     if md.is_dir() {
                         if !excluded(&e.file_name().to_string_lossy()) {
                             stack.push(p);
@@ -120,10 +141,13 @@ impl CopyFilter {
                 }
             }
         }
+        if out.is_empty() && !unread.is_empty() {
+            return Err(unread.join("; "));
+        }
         if out.is_empty() {
             return Err(crate::i18n::t("Жоден файл не підходить під фільтр").into());
         }
-        Ok(out)
+        Ok((out, unread))
     }
 
     /// Content of the dialog: Some(true) — run, Some(false) — cancel.
@@ -205,15 +229,14 @@ fn split(s: &str) -> Vec<String> {
     s.split(';').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect()
 }
 
-/// Transfer pairs (file, folder) through `copier` by destination folders; the Undo is shared.
-pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool) -> Result<Option<Undo>, String> {
+/// Transfer pairs (file, folder) through `copier` by destination folders; the Undo is shared. `errs` — what could not be read.
+pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool, mut errs: Vec<String>) -> Result<Option<Undo>, String> {
     let mut groups: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
     for (s, d) in items {
         groups.entry(d).or_default().push(s);
     }
     let mut made_dirs: Vec<PathBuf> = Vec::new();
-    let (mut created, mut moved, mut rest) = (Vec::new(), Vec::new(), Vec::new());
-    let mut errs = Vec::new();
+    let mut undos: Vec<Undo> = Vec::new();
     for (dest, files) in groups {
         if !dest.exists() {
             // the topmost folder that did not exist yet — for Ctrl+Z
@@ -226,38 +249,41 @@ pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool) -> Result<Option<Undo>, Str
             }
         }
         match crate::copier::run(files, dest.clone(), mv) {
-            Ok(u) => {
-                for u in u.into_iter().flat_map(|u| if let Undo::Steps(v) = u { v } else { vec![u] }) {
-                    match u {
-                        Undo::Recycle(v) => created.extend(v.into_iter().filter(|p| !made_dirs.iter().any(|m| p.starts_with(m)))),
-                        Undo::MoveBack(v) => moved.extend(v),
-                        u => rest.push(u),
-                    }
+            Ok(u) => undos.extend(u),
+            Err(e) => {
+                // what has been carried over until then can be taken back
+                undos.extend(crate::copier::PART.lock().unwrap().take());
+                errs.push(e);
+                if crate::copier::stopped() {
+                    break;
                 }
             }
-            Err(e) if e == crate::i18n::t("Скасовано") => {
-                errs.push(e);
-                break;
-            }
-            Err(e) => errs.push(e),
         }
+    }
+    let mut undo = Undo::chain(undos);
+    if !mv && !made_dirs.is_empty() {
+        // the new folders go as a whole, at the end: what came out of the bin into them goes too
+        let mut from = Vec::new();
+        let mut v = match undo {
+            Some(Undo::Steps(v)) => v,
+            u => u.into_iter().collect(),
+        };
+        for u in &mut v {
+            if let Undo::Copies { made, from: f } = u {
+                made.retain(|p| !made_dirs.iter().any(|m| p.starts_with(m)));
+                from.append(f);
+            }
+        }
+        v.retain(|u| !matches!(u, Undo::Copies { made, .. } if made.is_empty()));
+        v.push(Undo::Copies { made: made_dirs, from });
+        v.reverse();
+        undo = Undo::chain(v);
     }
     if !errs.is_empty() {
+        *crate::copier::PART.lock().unwrap() = undo;
         return Err(errs.join("; "));
     }
-    // “lost” ends the undo with a message: after everything else
-    rest.sort_by_key(|u| matches!(u, Undo::Lost(_)));
-    if mv {
-        if !moved.is_empty() {
-            rest.insert(0, Undo::MoveBack(moved));
-        }
-    } else {
-        created.extend(made_dirs);
-        if !created.is_empty() {
-            rest.insert(0, Undo::Recycle(created));
-        }
-    }
-    Ok(if rest.len() > 1 { Some(Undo::Steps(rest)) } else { rest.pop() })
+    Ok(undo)
 }
 
 #[cfg(test)]
@@ -282,8 +308,8 @@ mod tests {
         f.pattern = "*.jpg".into();
         f.exclude = "tmp".into();
         let items = f.collect(&[src.join("фото"), src.join("tmp"), src.join("e.jpg")], &dest).unwrap();
-        assert_eq!(items.len(), 3);
-        let undo = run(items, false).unwrap();
+        assert_eq!(items.0.len(), 3);
+        let undo = run(items.0, false, items.1).unwrap();
         assert!(dest.join("фото").join("a.jpg").exists());
         assert!(dest.join("фото").join("2024").join("b.JPG").exists());
         assert!(!dest.join("фото").join("c.txt").exists());
@@ -291,7 +317,7 @@ mod tests {
         assert!(dest.join("e.jpg").exists());
         // Ctrl+Z will remove the whole folder “фото” and e.jpg
         match undo {
-            Some(Undo::Recycle(v)) => {
+            Some(Undo::Copies { made: v, .. }) => {
                 assert!(v.contains(&dest.join("фото")) && v.contains(&dest.join("e.jpg")) && v.len() == 2, "{v:?}");
             }
             _ => panic!("undo"),
@@ -299,7 +325,7 @@ mod tests {
         f.structure = false;
         f.pattern = "b.jpg".into();
         let items = f.collect(&[src.join("фото")], &dest.join("flat")).unwrap();
-        assert_eq!(items, vec![(src.join("фото").join("2024").join("b.JPG"), dest.join("flat"))]);
+        assert_eq!(items.0, vec![(src.join("фото").join("2024").join("b.JPG"), dest.join("flat"))]);
         f.pattern = "*.png".into();
         assert!(f.collect(&[src.clone()], &dest).is_err());
         std::fs::remove_dir_all(&base).unwrap();

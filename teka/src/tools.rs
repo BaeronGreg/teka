@@ -488,7 +488,7 @@ pub fn split_file(file: &Path, part: u64, dest: &Path) -> Result<Option<Undo>, S
         }
         n += 1;
     }
-    Ok(Some(Undo::Recycle(created)))
+    Ok(Undo::made(created, &[file.to_path_buf()]))
 }
 
 /// Parts for joining: by any part “x.001”/“x.002”… find all of them in order.
@@ -509,12 +509,22 @@ pub fn join_files(parts: &[PathBuf], out: &Path) -> Result<Option<Undo>, String>
     if out.exists() {
         return Err(crate::tr!("«{}» уже існує", out.display()));
     }
+    // “.001, .002, .004”: without the third one the result would be broken, and “done” was said (until 0.56.5)
+    if let Some((dir, base)) = parts.first().and_then(|p| Some((p.parent()?, p.file_stem()?.to_string_lossy().to_lowercase()))) {
+        let after = crate::model::kids(dir)?.into_iter().any(|e| {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            n.rsplit_once('.').is_some_and(|(b, x)| b == base && x.len() == 3 && x.parse::<usize>().is_ok_and(|k| k > parts.len()))
+        });
+        if after {
+            return Err(crate::tr!("Бракує частини «{}»", format!("{}.{:03}", parts[0].file_stem().unwrap_or_default().to_string_lossy(), parts.len() + 1)));
+        }
+    }
     let mut o = std::fs::File::create(out).map_err(io)?;
     for p in parts {
         let mut f = std::fs::File::open(p).map_err(io)?;
         std::io::copy(&mut f, &mut o).map_err(io)?;
     }
-    Ok(Some(Undo::Recycle(vec![out.to_path_buf()])))
+    Ok(Undo::made(vec![out.to_path_buf()], parts))
 }
 
 // ---------------------------------------------------------------- summary of types and export
@@ -619,6 +629,12 @@ mod tests {
         let out = base.join("зібраний.bin");
         join_files(&parts, &out).unwrap();
         assert_eq!(std::fs::read(&out).unwrap(), data);
+        // the second one is missing
+        std::fs::remove_file(&parts[1]).unwrap();
+        std::fs::copy(&parts[0], base.join("великий.bin.002")).unwrap();
+        std::fs::rename(&parts[2], base.join("великий.bin.004")).unwrap();
+        let (p2, _) = join_parts(&parts[0]).unwrap();
+        assert!(p2.len() == 2 && join_files(&p2, &base.join("no.bin")).is_err_and(|e| e.contains(".003")) && !base.join("no.bin").exists());
 
         // attributes and the date with undo
         let t = parse_time("01.02.2020 03:04").unwrap();

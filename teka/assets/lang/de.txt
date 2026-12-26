@@ -5773,3 +5773,27 @@ de: Nur nach Namen verglichen: Der Inhalt dieser Dateien kann sich unterscheiden
 
 uk: Видалено назавжди, повернути не можна: {}
 de: Endgültig gelöscht, nicht wiederherstellbar: {}
+
+uk: скопійовано, але оригінал теж лишився, видалити його не вдалося: {}
+de: kopiert, aber das Original ist ebenfalls noch da, es konnte nicht gelöscht werden: {}
+
+uk: Другу копію залишено, бо вона вже не така, як оригінал, або зайнята: {}
+de: Die zweite Kopie wurde behalten, weil sie nicht mehr mit dem Original übereinstimmt oder verwendet wird: {}
+
+uk: Це останній примірник, бо оригіналу вже немає або він тепер інший: {}
+de: Das ist das letzte Exemplar, weil das Original nicht mehr da ist oder jetzt anders ist: {}
+
+uk: Бракує частини «{}»
+de: Der Teil „{}“ fehlt
+
+uk: Перевірено не все: файлів дуже багато або диск відповідає повільно. Серед них можуть бути змінені файли й останні примірники.
+de: Nicht alles wurde geprüft: Es sind sehr viele Dateien, oder das Laufwerk antwortet langsam. Darunter können geänderte Dateien und letzte Exemplare sein.
+
+uk: Кошик може не прийняти цих файлів, тоді вони зникнуть назавжди.
+de: Der Papierkorb nimmt diese Dateien vielleicht nicht an, dann sind sie endgültig weg.
+
+uk: Там є файли, яких порівняння не показує (приховані або поза фільтром), вони зникнуть теж: {}
+de: Darin sind Dateien, die der Vergleich nicht zeigt (versteckt oder vom Filter ausgeschlossen), sie verschwinden ebenfalls: {}
+
+uk: Наявний файл щойно перенесено цією ж дією, іншого примірника немає. Щоб не втратити його, виберіть «Зберегти обидва».
+de: Die vorhandene Datei wurde gerade durch dieselbe Aktion hierher verschoben, ein weiteres Exemplar gibt es nicht. Wählen Sie „Beide behalten“, um sie nicht zu verlieren.

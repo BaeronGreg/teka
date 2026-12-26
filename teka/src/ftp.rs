@@ -561,7 +561,7 @@ fn put_tree(site: &Site, c: &Handle, local: &Path, remote: &str) -> Result<(), S
     unsafe {
         if local.is_dir() {
             FtpCreateDirectoryA(c.0, to_srv(remote).as_ptr()); // may already exist
-            for e in std::fs::read_dir(local).map_err(|e| crate::model::io_err(&e))?.flatten() {
+            for e in crate::model::kids(local)? {
                 let name = e.file_name().to_string_lossy().into_owned();
                 put_tree(site, c, &e.path(), &format!("{}/{}", remote.trim_end_matches('/'), name))?;
             }

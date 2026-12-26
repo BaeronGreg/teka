@@ -667,7 +667,7 @@ mod tests {
         let to = std::env::temp_dir().join(format!("teka-drop-test-{}", std::process::id()));
         std::fs::create_dir_all(&to).unwrap();
         let undo = crate::jobs::copy_job(got.clone(), to.clone())().unwrap();
-        assert!(matches!(undo, Some(crate::jobs::Undo::Recycle(v)) if v.len() == 5));
+        assert!(matches!(undo, Some(crate::jobs::Undo::Copies { made: v, .. }) if v.len() == 5));
         assert!(crate::propwin::is_blocked(&to.join("photo.png")) && to.join("dir").join("sub").join("in.txt").is_file());
         assert!(!got[0].exists() && !offer_dir(&got[0]).unwrap().exists());
         let _ = std::fs::remove_dir_all(&to);

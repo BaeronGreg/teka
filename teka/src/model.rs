@@ -764,6 +764,12 @@ pub fn any_err(e: &(dyn std::error::Error + 'static)) -> String {
 }
 
 /// The same for an error of reading or writing.
+/// What is in a folder; an error if it cannot be read to the end. `read_dir(…).flatten()` passes over that without a word: the
+/// copy of a closed folder was empty, and “done” was said (until 0.56.5).
+pub fn kids(d: &std::path::Path) -> Result<Vec<std::fs::DirEntry>, String> {
+    std::fs::read_dir(d).and_then(|r| r.collect()).map_err(|e| crate::tr!("«{}»: {}", d.display(), io_err(&e)))
+}
+
 pub fn io_err(e: &std::io::Error) -> String {
     crate::errtext::io(e)
 }

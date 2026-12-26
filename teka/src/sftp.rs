@@ -282,7 +282,7 @@ pub fn download(site: &Site, items: &[(String, bool)], dest: &Path) -> Result<Ve
 fn put_tree(sftp: &Sftp, cut: &Cut, local: &Path, remote: &str) -> Result<(), String> {
     if local.is_dir() {
         let _ = sftp.mkdir(Path::new(remote), 0o755); // may already exist
-        for en in std::fs::read_dir(local).map_err(|x| crate::model::io_err(&x))?.flatten() {
+        for en in crate::model::kids(local)? {
             put_tree(sftp, cut, &en.path(), &child(remote, &en.file_name().to_string_lossy()))?;
         }
         return Ok(());

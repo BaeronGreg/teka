@@ -133,9 +133,9 @@ impl CopyWin {
     }
 
     /// The “Not everything was copied” window: the list of skipped files with the reasons. Returns (is it a move,
-    /// [(folder, files)]) for “Retry skipped”.
+    /// [(folder, files)], [(original, copy)] where only the original has to go) for “Retry skipped”.
     #[allow(clippy::type_complexity)]
-    pub fn summary_ui(&mut self, ctx: &egui::Context) -> Option<(bool, Vec<(std::path::PathBuf, Vec<std::path::PathBuf>)>)> {
+    pub fn summary_ui(&mut self, ctx: &egui::Context) -> Option<(bool, Vec<(std::path::PathBuf, Vec<std::path::PathBuf>)>, Vec<(std::path::PathBuf, std::path::PathBuf)>)> {
         let s = self.summary.as_ref()?;
         let pl = crate::theme::pal();
         let (mut close, mut retry) = (false, false);
@@ -196,15 +196,18 @@ impl CopyWin {
             // the skipped ones — into the same folder where they were to go (grouped by the destination folder)
             let mut groups: Vec<(std::path::PathBuf, Vec<std::path::PathBuf>)> = Vec::new();
             for (src, dst, _) in s.failed {
+                if s.twice.iter().any(|t| t.0 == src) {
+                    continue; // copied already
+                }
                 let d = dst.parent().map(|d| d.to_path_buf()).unwrap_or_default();
                 match groups.iter_mut().find(|g| g.0 == d) {
                     Some(g) => g.1.push(src),
                     None => groups.push((d, vec![src])),
                 }
             }
-            return Some((s.mv, groups));
+            return Some((s.mv, groups, s.twice));
         }
-        if close {
+        if close || crate::app::esc_closes(ctx) {
             self.summary = None;
         }
         None

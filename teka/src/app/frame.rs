@@ -805,7 +805,11 @@ impl App {
         if let Some(s) = crate::copier::take_summary() {
             self.copy_win.summary = Some(s);
         }
-        if let Some((mv, groups)) = self.copy_win.summary_ui(ctx) {
+        if let Some((mv, groups, twice)) = self.copy_win.summary_ui(ctx) {
+            if !twice.is_empty() {
+                let what = what_of(&twice.iter().map(|t| t.0.clone()).collect::<Vec<_>>());
+                self.jobs.submit(crate::tr!("Переміщення: {what}{to}", what, ""), move || crate::copier::finish_move(twice));
+            }
             for (d, ps) in groups {
                 self.run_op(if mv { FileOp::Move } else { FileOp::Copy }, ps, Some(d));
             }

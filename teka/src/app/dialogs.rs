@@ -227,6 +227,9 @@ impl App {
                             win::NoWayBack::TooBig => crate::i18n::t("Після заміни наявний файл не повернути: він не вміщається в Кошик."),
                         }).strong()).wrap());
                     });
+                    if c.own {
+                        ui.add(egui::Label::new(RichText::new(crate::i18n::t("Наявний файл щойно перенесено цією ж дією, іншого примірника немає. Щоб не втратити його, виберіть «Зберегти обидва».")).color(pl.error)).wrap());
+                    }
                     ui.add_space(8.0);
                 }
                 // big buttons: icon, name, explanation
@@ -351,8 +354,9 @@ impl App {
             answer = Some(false);
         }
         if answer.is_none() {
-            // Del and Enter by habit, and there is no bin: a file must not vanish for good like that
-            let habit = matches!(then, ConfirmThen::UndoForGood(_)) || *danger && matches!(then, ConfirmThen::Recycle(_));
+            // Del and Enter by habit, and there is no bin: a file must not vanish for good like that; and no work or last copy
+            // by an undo, even into the bin
+            let habit = matches!(then, ConfirmThen::Undo(_) | ConfirmThen::UndoForGood(_)) || *danger && matches!(then, ConfirmThen::Recycle(_));
             answer = ctx.input(|i| if !habit && i.key_pressed(egui::Key::Enter) { Some(true) } else if i.key_pressed(egui::Key::Escape) { Some(false) } else { None });
         }
         let Some(yes) = answer else { return };

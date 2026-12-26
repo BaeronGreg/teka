@@ -1,9 +1,9 @@
 //! The queue of file operations (one at a time, in a background thread) and the operation log with undo. Every job
 //! is a closure that returns an undo step (`Undo`) or an error.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Instant, SystemTime};
 
@@ -11,11 +11,23 @@ use eframe::egui::{self, RichText};
 
 use crate::win;
 
+/// What a file or folder has been made from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Source {
+    pub made: PathBuf,
+    pub src: PathBuf,
+    /// A copy: the contents are the same. (Not so for an archive and what came out of it.)
+    pub same: bool,
+}
+
 /// How to undo a finished operation.
 #[derive(Clone, Debug)]
 pub enum Undo {
     /// Remove what was created (copies, new folders, file parts) — to the Recycle Bin.
     Recycle(Vec<PathBuf>),
+    /// Remove files made out of others (copies, unpacked files, archives). The user may have deleted the originals since then,
+    /// and these are the last ones: that is asked about (`Jobs::check`).
+    Copies { made: Vec<PathBuf>, from: Vec<Source> },
     /// Out of the Recycle Bin to their places: what was deleted from these paths since then.
     Restore(Vec<PathBuf>, SystemTime),
     /// One after another.
@@ -26,8 +38,12 @@ pub enum Undo {
     Gone(Vec<PathBuf>),
     /// Replaced files whose old versions are nowhere: the last step, it only says so.
     Lost(Vec<PathBuf>),
+    /// Moved files whose original has stayed too: (the copy, the original).
+    Twice(Vec<(PathBuf, PathBuf)>),
     /// Bring back what was moved: (where it lies now, where it was taken from — a folder).
     MoveBack(Vec<(PathBuf, PathBuf)>),
+    /// The same with the name it had: (where it lies now, what it was).
+    MoveTo(Vec<(PathBuf, PathBuf)>),
     /// Renaming: (new name, old one).
     Rename(Vec<(PathBuf, PathBuf)>),
     /// Previous attributes and times: (path, attributes, modified, created).
@@ -36,10 +52,225 @@ pub enum Undo {
     Meta(Vec<(PathBuf, Vec<(usize, String)>)>),
 }
 
+/// Of a file that is in two places after a move only the original stays. The copy goes only when both are the same at this
+/// moment, byte by byte: the user may have deleted the original by himself, and then the copy is all there is (it goes back to
+/// the place of the original), or changed it. `false` — the copy has been left where it is.
+pub fn one_of_two(copy: &std::path::Path, orig: &std::path::Path) -> bool {
+    use crate::dupes::{hold, same_bytes};
+    let gone = win::gone;
+    if gone(copy) {
+        return true;
+    }
+    if gone(orig) {
+        return orig.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && crate::copier::back(copy, orig).is_ok() && gone(copy);
+    }
+    // held until the copy is away: nobody can delete or change the original meanwhile
+    let (Some(mut o), Some(mut c)) = (hold(orig), hold(copy)) else { return false };
+    if !same_bytes(&mut o, &mut c) {
+        return false;
+    }
+    drop(c);
+    crate::copier::delete(&[copy.to_path_buf()], false).is_ok() && gone(copy)
+}
+
+/// The files under `s.made` whose original is gone or has become another one: (path). A folder is compared by its lists, so a
+/// server is asked once for a folder and not for every file.
+fn last_ones_in(s: &Source, done: SystemTime, own: &HashSet<&PathBuf>, exact: bool, stop: &AtomicBool, out: &mut Vec<PathBuf>) {
+    let (Ok(m), src) = (std::fs::symlink_metadata(&s.made), std::fs::symlink_metadata(&s.src)) else { return };
+    match src {
+        Err(_) => out.push(s.made.clone()),
+        Ok(o) if s.same => differ(&s.made, &m, &s.src, &o, done, (own, exact), stop, out),
+        Ok(_) => {}
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn differ(made: &std::path::Path, m: &std::fs::Metadata, src: &std::path::Path, o: &std::fs::Metadata, done: SystemTime, own: (&HashSet<&PathBuf>, bool), stop: &AtomicBool, out: &mut Vec<PathBuf>) {
+    // of a link the contents have been copied
+    let real = if o.file_type().is_symlink() { std::fs::metadata(src).ok() } else { None };
+    let o = real.as_ref().unwrap_or(o);
+    if m.is_dir() && o.is_dir() {
+        let list = |d: &std::path::Path| std::fs::read_dir(d).into_iter().flatten().flatten().filter_map(|e| Some((e.file_name(), e.metadata().ok()?)));
+        let there: std::collections::HashMap<_, _> = list(src).map(|(n, m)| (n.to_string_lossy().to_lowercase(), m)).collect();
+        for (n, m) in list(made) {
+            if stop.load(Ordering::Relaxed) {
+                return;
+            }
+            if own.0.contains(&made.join(&n)) {
+                continue;
+            }
+            match there.get(&n.to_string_lossy().to_lowercase()) {
+                None => out.push(made.join(n)),
+                Some(o) => differ(&made.join(&n), &m, &src.join(&n), o, done, own, stop, out),
+            }
+        }
+        return;
+    }
+    // written since then, and the date is another one now (a stick counts by two seconds)
+    let (a, b) = (m.modified().unwrap_or(done), o.modified().unwrap_or(done));
+    let apart = a.duration_since(b).or_else(|_| b.duration_since(a)).unwrap_or_default().as_secs() > 2;
+    if m.is_dir() != o.is_dir() || m.is_file() && (m.len() != o.len() || b > done && apart) {
+        out.push(made.to_path_buf());
+        return;
+    }
+    // changed with the same length and date (an encrypted container, a tag of a photo): NTFS knows that something was done to
+    // it, and the contents say whether it matters
+    if m.is_file() && own.1 && win::touched(src).is_some_and(|x| x > done + std::time::Duration::from_secs(2)) {
+        let same = m.len() <= 32 << 20 && std::fs::File::open(made).and_then(|mut a| Ok(crate::dupes::same_bytes(&mut a, &mut std::fs::File::open(src)?))).unwrap_or(false);
+        if !same {
+            out.push(made.to_path_buf());
+        }
+    }
+}
+
+/// What stands against an undo (`Jobs::check`).
+#[derive(Default, Clone, Debug)]
+pub struct Checked {
+    /// There is no bin for these: they would be deleted for good.
+    pub away: Vec<PathBuf>,
+    /// Somebody has worked on these since.
+    pub changed: Vec<PathBuf>,
+    /// The original is gone or has been changed: the last ones there are.
+    pub last: Vec<PathBuf>,
+    /// It is known what `away` says.
+    pub bin: bool,
+    /// Everything has been looked at.
+    pub all: bool,
+}
+
+/// Everything an undo takes away: (path, its contents are not known: another file may have been put into it).
+fn taken(u: &Undo, out: &mut Vec<(PathBuf, bool)>) {
+    match u {
+        Undo::Recycle(v) => out.extend(v.iter().map(|p| (p.clone(), true))),
+        // a copy is compared with its original, name by name
+        Undo::Copies { made, from } => {
+            let same: HashSet<&PathBuf> = from.iter().filter(|s| s.same).map(|s| &s.made).collect();
+            out.extend(made.iter().map(|p| (p.clone(), !same.contains(p))));
+        }
+        Undo::Steps(v) => v.iter().for_each(|u| taken(u, out)),
+        _ => {}
+    }
+}
+
+fn look(u: &Undo, done: SystemTime, stop: &AtomicBool, out: &Mutex<Checked>) {
+    fn walk(p: &std::path::Path, t: SystemTime, exact: bool, strange: bool, top: bool, stop: &AtomicBool, out: &mut Vec<PathBuf>) {
+        if stop.load(Ordering::Relaxed) {
+            return;
+        }
+        let Ok(m) = std::fs::symlink_metadata(p) else { return };
+        // put there afterwards: moved from the same drive, a file keeps all its dates, but NTFS knows
+        let late = || exact && strange && !top && win::touched(p).is_some_and(|x| x > t + std::time::Duration::from_secs(2));
+        if m.is_dir() && !m.file_type().is_symlink() {
+            if late() {
+                out.push(p.to_path_buf());
+                return;
+            }
+            for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+                walk(&e.path(), t, exact, strange, false, stop, out);
+            }
+        // a file moved or copied into a folder of ours keeps its old time of change, but is new there
+        } else if m.modified().is_ok_and(|x| x > t) || m.created().is_ok_and(|x| x > t) {
+            // a date in the future (a camera with a wrong clock) came with the file and says nothing
+            if !exact || win::touched(p).is_none_or(|x| x > t) {
+                out.push(p.to_path_buf());
+            }
+        } else if late() {
+            out.push(p.to_path_buf());
+        }
+    }
+    fn all<'a>(u: &'a Undo, out: &mut Vec<&'a Source>) {
+        match u {
+            Undo::Copies { from, .. } => out.extend(from),
+            Undo::Steps(v) => v.iter().for_each(|u| all(u, out)),
+            _ => {}
+        }
+    }
+    let (mut v, mut from) = (Vec::new(), Vec::new());
+    taken(u, &mut v);
+    all(u, &mut from);
+    let mut rooms = Default::default();
+    let away = v.iter().take_while(|_| !stop.load(Ordering::Relaxed)).filter(|p| win::no_way_back_by(&p.0, &mut rooms).is_some()).map(|p| p.0.clone()).collect();
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
+    {
+        let mut o = out.lock().unwrap();
+        (o.away, o.bin) = (away, true);
+    }
+    // what came into a copied folder by this same entry has an original of its own
+    let own: HashSet<&PathBuf> = from.iter().map(|s| &s.made).collect();
+    let mut last = Vec::new();
+    let mut exacts: std::collections::HashMap<PathBuf, bool> = Default::default();
+    for s in from {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        // the drive of the originals is asked once for a folder: NTFS of this PC, or not
+        let dir = s.src.parent().unwrap_or(&s.src).to_path_buf();
+        let exact = *exacts.entry(dir).or_insert_with(|| win::exact_times(&s.src));
+        last_ones_in(s, done, &own, exact, stop, &mut last);
+    }
+    last.dedup();
+    out.lock().unwrap().last = last;
+    let mut changed = Vec::new();
+    for (p, strange) in &v {
+        // the clock of a memory stick counts by two seconds, that of a server may be another one
+        let exact = win::exact_times(p);
+        let slack = if exact { 0 } else { 2 };
+        walk(p, done + std::time::Duration::from_secs(slack), exact, *strange, true, stop, &mut changed);
+    }
+    let mut o = out.lock().unwrap();
+    o.changed = changed;
+    o.all = !stop.load(Ordering::Relaxed);
+}
+
 impl Undo {
+    /// The undo of several things done one after another (`v` — in that order): the last one first, neighbours of a kind
+    /// together, what is only said at the end.
+    pub fn chain(v: Vec<Undo>) -> Option<Undo> {
+        let (mut steps, mut lost): (Vec<Undo>, Vec<PathBuf>) = (Vec::new(), Vec::new());
+        for u in v.into_iter().rev().flat_map(|u| if let Undo::Steps(v) = u { v } else { vec![u] }) {
+            match (steps.last_mut(), u) {
+                (_, Undo::Lost(l)) => lost.extend(l),
+                (Some(Undo::Copies { made, from }), Undo::Copies { made: m, from: f }) => {
+                    made.extend(m);
+                    from.extend(f);
+                }
+                // the same place twice: what stood there before has no way back (`Lost`), there is nothing more to move
+                (Some(Undo::MoveBack(a)), Undo::MoveBack(b)) => {
+                    let had: HashSet<PathBuf> = a.iter().map(|x| x.0.clone()).collect();
+                    a.extend(b.into_iter().filter(|x| !had.contains(&x.0)));
+                }
+                (_, u) => steps.push(u),
+            }
+        }
+        if !lost.is_empty() {
+            steps.push(Undo::Lost(lost));
+        }
+        if steps.len() > 1 { Some(Undo::Steps(steps)) } else { steps.pop() }
+    }
+
+    /// The files made, each from all of `src` (`same` — see `Source`).
+    pub fn made(made: Vec<PathBuf>, src: &[PathBuf]) -> Option<Undo> {
+        let from = made.iter().flat_map(|m| src.iter().map(|s| Source { made: m.clone(), src: s.clone(), same: false })).collect();
+        (!made.is_empty()).then_some(Undo::Copies { made, from })
+    }
+
+    /// The same undo, but what is taken away has come out of `src`.
+    pub fn out_of(self, src: &std::path::Path) -> Undo {
+        match self {
+            Undo::Recycle(v) | Undo::Copies { made: v, .. } => {
+                let from = v.iter().map(|m| Source { made: m.clone(), src: src.to_path_buf(), same: false }).collect();
+                Undo::Copies { made: v, from }
+            }
+            Undo::Steps(v) => Undo::Steps(v.into_iter().map(|u| u.out_of(src)).collect()),
+            u => u,
+        }
+    }
+
     pub fn run(self) -> Result<(), String> {
         match self {
-            Undo::Recycle(v) => {
+            Undo::Recycle(v) | Undo::Copies { made: v, .. } => {
                 let v: Vec<PathBuf> = v.into_iter().filter(|p| p.exists()).collect();
                 if v.is_empty() {
                     Ok(())
@@ -48,7 +279,26 @@ impl Undo {
                 }
             }
             Undo::Restore(v, since) => crate::recycle::restore_deleted(&v, since),
-            Undo::Steps(v) => v.into_iter().try_for_each(Undo::run),
+            Undo::Steps(v) => {
+                // what only says something says it at the end; the rest goes back all the same
+                let mut said: Vec<String> = Vec::new();
+                for u in v {
+                    let word = matches!(u, Undo::Twice(_) | Undo::Lost(_) | Undo::MoveBack(_) | Undo::MoveTo(_));
+                    crate::copier::go_on();
+                    match u.run() {
+                        Err(e) if word && !crate::copier::stopped() => said.push(e),
+                        r => r?,
+                    }
+                }
+                if said.is_empty() { Ok(()) } else { Err(said.join("; ")) }
+            }
+            Undo::Twice(v) => {
+                let left: Vec<PathBuf> = v.into_iter().filter(|(copy, orig)| !one_of_two(copy, orig)).map(|(copy, _)| copy).collect();
+                if left.is_empty() {
+                    return Ok(());
+                }
+                Err(crate::tr!("Другу копію залишено, бо вона вже не така, як оригінал, або зайнята: {}", crate::app::what_of(&left)))
+            }
             Undo::Folders(v) => v.iter().try_for_each(|d| std::fs::create_dir_all(d)).map_err(|e| crate::model::io_err(&e)),
             Undo::Gone(v) => Err(crate::tr!("Видалено назавжди, повернути не можна: {}", crate::app::what_of(&v))),
             Undo::Lost(v) => {
@@ -57,21 +307,43 @@ impl Undo {
                 Err(crate::tr!("Старих версій замінених файлів немає: Кошик їх не прийняв ({})", format!("{}{more}", names.join(", "))))
             }
             Undo::MoveBack(v) => {
-                // group by the destination folder
+                // neighbours by the destination folder; the order stays: a file goes out of a folder before the folder goes
                 let mut groups: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
                 for (now, dir) in v {
-                    match groups.iter_mut().find(|g| g.0 == dir) {
+                    match groups.last_mut().filter(|g| g.0 == dir) {
                         Some(g) => g.1.push(now),
                         None => groups.push((dir, vec![now])),
                     }
                 }
+                let mut errs: Vec<String> = Vec::new();
                 for (dir, files) in groups {
+                    crate::copier::go_on();
                     // the folder may have gone with the move
-                    std::fs::create_dir_all(&dir).map_err(|e| crate::model::io_err(&e))?;
+                    let r = std::fs::create_dir_all(&dir).map_err(|e| crate::model::io_err(&e));
                     // by Teka itself: Windows would open its own window and its own questions
-                    crate::copier::run(files, dir, true)?;
+                    if let Err(e) = r.and_then(|_| crate::copier::run(files, dir, true)) {
+                        errs.push(e);
+                        // one that does not go back must not keep the others
+                        if crate::copier::stopped() {
+                            break;
+                        }
+                    }
                 }
-                Ok(())
+                if errs.is_empty() { Ok(()) } else { Err(errs.join("; ")) }
+            }
+            Undo::MoveTo(v) => {
+                let mut errs: Vec<String> = Vec::new();
+                for (now, was) in v {
+                    crate::copier::go_on();
+                    let r = std::fs::create_dir_all(was.parent().unwrap_or(&was)).map_err(|e| crate::model::io_err(&e));
+                    if let Err(e) = r.and_then(|_| crate::copier::back(&now, &was)) {
+                        errs.push(e);
+                        if crate::copier::stopped() {
+                            break;
+                        }
+                    }
+                }
+                if errs.is_empty() { Ok(()) } else { Err(errs.join("; ")) }
             }
             Undo::Rename(v) => crate::rename::execute(&v).map(|_| ()),
             Undo::Attrs(v) => {
@@ -110,7 +382,7 @@ struct State {
     net_queue: VecDeque<(u64, String, String, Work)>,
     list: Vec<(u64, String, JobState)>,
     /// (name, details, duration in s, result).
-    finished: Vec<(String, String, f32, Result<Option<Undo>, String>, Option<Undo>)>,
+    finished: Vec<(String, String, f32, Result<Option<Undo>, String>, Option<Undo>, SystemTime)>,
 }
 
 pub struct JournalEntry {
@@ -236,7 +508,7 @@ fn worker(s2: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context, net: bool) {
             Ok(_) => JobState::Done,
             Err(e) => JobState::Failed(e.clone()),
         });
-        m.lock().unwrap().finished.push((title, detail, secs, r, part));
+        m.lock().unwrap().finished.push((title, detail, secs, r, part, SystemTime::now()));
         ctx.request_repaint();
     }
 }
@@ -297,7 +569,7 @@ impl Jobs {
         let done = std::mem::take(&mut self.st.0.lock().unwrap().finished);
         let mut fin = Vec::new();
         let mut errs = Vec::new();
-        for (title, detail, secs, r, part) in done {
+        for (title, detail, secs, r, part, at) in done {
             fin.push((title.clone(), r.as_ref().err().cloned().unwrap_or_default(), secs));
             let (ok, undo) = match r {
                 Ok(u) => (Ok(()), u),
@@ -306,7 +578,8 @@ impl Jobs {
                     (Err(e), part)
                 }
             };
-            self.push(JournalEntry::new(title, detail, secs, ok, undo));
+            // the moment of the work, not of this frame: what was changed in between is changed too
+            self.push(JournalEntry { done: at, ..JournalEntry::new(title, detail, secs, ok, undo) });
         }
         (errs, fin)
     }
@@ -343,47 +616,28 @@ impl Jobs {
         self.journal.get(i).map(|e| e.title.clone()).unwrap_or_default()
     }
 
-    /// What the undo of this entry would delete for good: there is no bin for it.
-    pub fn away_by_undo(&self, i: usize) -> Vec<PathBuf> {
-        fn made(u: &Undo, out: &mut Vec<PathBuf>) {
-            match u {
-                Undo::Recycle(v) => out.extend(v.iter().filter(|p| win::no_way_back(p).is_some()).cloned()),
-                Undo::Steps(v) => v.iter().for_each(|u| made(u, out)),
-                _ => {}
-            }
+    /// What stands against the undo of this entry. Looked at beside the window: a server that does not answer, or very many
+    /// files, must not stop it. What has not been looked at in time is said, not passed over (until 0.56.5 it was).
+    pub fn check(&self, i: usize) -> Checked {
+        let Some((u, done)) = self.journal.get(i).and_then(|e| Some((e.undo.clone()?, e.done))) else { return Checked { bin: true, all: true, ..Default::default() } };
+        let (stop, out) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Checked::default())));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut v = Vec::new();
+        taken(&u, &mut v);
+        let (s, o) = (stop.clone(), out.clone());
+        let work = std::thread::Builder::new().name("undo-check".into()).spawn(move || {
+            win::com_init();
+            look(&u, done, &s, &o);
+            let _ = tx.send(());
+        });
+        let limit = std::env::var("TEKA_TEST_SLOW").ok().filter(|_| cfg!(debug_assertions)).and_then(|v| v.parse().ok()).unwrap_or(1500);
+        let ready = work.is_ok() && rx.recv_timeout(std::time::Duration::from_millis(limit)).is_ok();
+        stop.store(true, Ordering::Relaxed);
+        let mut c = out.lock().unwrap().clone();
+        if !ready {
+            c.all = false;
         }
-        let mut out = Vec::new();
-        self.journal.get(i).and_then(|e| e.undo.as_ref()).iter().for_each(|u| made(u, &mut out));
-        out
-    }
-
-    pub fn changed_since(&self, i: usize) -> Vec<PathBuf> {
-        fn walk(p: &std::path::Path, t: SystemTime, left: &mut usize, out: &mut Vec<PathBuf>) {
-            let Ok(m) = std::fs::symlink_metadata(p) else { return };
-            *left = left.saturating_sub(1);
-            if m.is_dir() && !m.file_type().is_symlink() {
-                for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
-                    if *left > 0 {
-                        walk(&e.path(), t, left, out);
-                    }
-                }
-            } else if m.modified().is_ok_and(|x| x > t) {
-                out.push(p.to_path_buf());
-            }
-        }
-        fn made(u: &Undo, out: &mut Vec<PathBuf>) {
-            match u {
-                Undo::Recycle(v) => out.extend(v.iter().cloned()),
-                Undo::Steps(v) => v.iter().for_each(|u| made(u, out)),
-                _ => {}
-            }
-        }
-        let Some(e) = self.journal.get(i) else { return Vec::new() };
-        let (mut v, mut out, mut left) = (Vec::new(), Vec::new(), 20_000);
-        e.undo.iter().for_each(|u| made(u, &mut v));
-        // a second for the clock of the drive
-        v.iter().for_each(|p| walk(p, e.done + std::time::Duration::from_secs(1), &mut left, &mut out));
-        out
+        c
     }
 
     /// Put undoing a log entry into the queue; the title of that job and what it takes back.
@@ -542,6 +796,65 @@ pub fn move_job(paths: Vec<PathBuf>, dest: PathBuf) -> impl FnOnce() -> Result<O
 
 #[cfg(test)]
 mod tests {
+
+    /// Moved into a folder that Teka has made: the undo would take it along.
+    #[test]
+    fn an_old_file_put_into_a_new_folder() {
+        use super::*;
+        let d = std::env::temp_dir().join("teka-old-in-new");
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("new/in")).unwrap();
+        std::fs::create_dir_all(d.join("album")).unwrap();
+        for f in ["mine.txt", "new/a.txt", "album/b.txt"] {
+            std::fs::write(d.join(f), "x").unwrap();
+        }
+        let mut j = Jobs::new(egui::Context::default());
+        j.push(JournalEntry::new("x".into(), String::new(), 0.0, Ok(()), Some(Undo::Recycle(vec![d.join("new")]))));
+        let c = j.check(0);
+        assert!(c.all && c.changed.is_empty() && c.last.is_empty(), "{c:?}");
+        std::thread::sleep(std::time::Duration::from_millis(2300));
+        // a move within the drive leaves all the dates as they were
+        std::fs::rename(d.join("mine.txt"), d.join("new/in/mine.txt")).unwrap();
+        std::fs::rename(d.join("album"), d.join("new/album")).unwrap();
+        let c = j.check(0);
+        assert!(c.all && c.changed.len() == 2, "{c:?}");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Packed, split, joined, copied: the original is there — nothing to say; it is gone or another one — these are the last.
+    #[test]
+    fn the_last_ones_are_named() {
+        use super::*;
+        let d = std::env::temp_dir().join("teka-last-ones");
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("p")).unwrap();
+        let f = d.join("f.txt");
+        let mut j = Jobs::new(egui::Context::default());
+        let all = |u: &Undo, j: &mut Jobs| {
+            j.push(JournalEntry::new("x".into(), String::new(), 0.0, Ok(()), Some(u.clone())));
+            let c = j.check(j.journal.len() - 1);
+            assert!(c.all);
+            c.last.len()
+        };
+        std::fs::write(&f, "0123456789").unwrap();
+        let zip = crate::archive::create(std::slice::from_ref(&f), &d.join("a.zip")).unwrap().unwrap();
+        let parts = crate::tools::split_file(&f, 4, &d.join("p")).unwrap().unwrap();
+        let Undo::Copies { made, .. } = &parts else { panic!("not copies") };
+        let made = made.clone();
+        assert_eq!(made.len(), 3);
+        let joined = crate::tools::join_files(&made, &d.join("j.txt")).unwrap().unwrap();
+        let copy = Undo::Copies { made: vec![d.join("j.txt")], from: vec![Source { made: d.join("j.txt"), src: f.clone(), same: true }] };
+        for u in [&zip, &parts, &joined, &copy] {
+            assert_eq!(all(u, &mut j), 0, "{u:?}");
+        }
+        std::fs::write(&f, "another").unwrap();
+        assert_eq!((all(&copy, &mut j), all(&zip, &mut j)), (1, 0));
+        std::fs::remove_file(&f).unwrap();
+        assert_eq!((all(&copy, &mut j), all(&zip, &mut j), all(&parts, &mut j)), (1, 1, 3));
+        std::fs::remove_file(&made[1]).unwrap();
+        assert_eq!(all(&joined, &mut j), 1);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
     /// A server that does not respond does not hold up local operations: the server queue has its own thread.
     #[test]
     fn net_queue_does_not_block_local() {
@@ -611,7 +924,7 @@ mod tests {
         assert!(a.join("1.txt").exists() && !b.join("1.txt").exists());
         // copying: undo removes only the new copy (through the Recycle Bin — only the plan itself is checked here)
         match copy_job(vec![a.join("1.txt")], b.clone())().unwrap() {
-            Some(Undo::Recycle(v)) => assert_eq!(v, vec![b.join("1.txt")]),
+            Some(Undo::Copies { made: v, .. }) => assert_eq!(v, vec![b.join("1.txt")]),
             other => panic!("{other:?}"),
         }
         std::fs::remove_dir_all(&base).unwrap();

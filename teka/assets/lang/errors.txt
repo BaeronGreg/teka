@@ -21,6 +21,7 @@ archive.rs: 4 × Err(e)
 backups.rs: 1 × Err(e)
 backups.rs: 4 × {e}
 cloud.rs: 4 × {e}
+copyfilter.rs: 2 × Err(e)
 decoders.rs: 1 × {e}
 erase.rs: 1 × tr!("«{}»: {}", path.display(), e)
 erase.rs: 1 × tr!("Файли стерто, але старий вміст стиснених міг лишитися на диску ({}). Зітріть ще й вільне місце.", e)
@@ -31,6 +32,7 @@ imgview.rs: 1 × Err(e)
 imgview.rs: 1 × tr!("Не вдалося зберегти: {e}", e)
 install.rs: 1 × Err(e)
 install.rs: 2 × {e}
+jobs.rs: 1 × Err(e)
 jobs.rs: 1 × tr!("помилка: {e}", e)
 jobs.rs: 1 × {err}
 jobs.rs: 2 × {e}
@@ -58,3 +60,4 @@ update.rs: 1 × Failed(e)
 update.rs: 1 × tr!("Не вдалося завантажити оновлення: {e}", e)
 update.rs: 1 × tr!("Не вдалося оновити: {e}", e)
 update.rs: 6 × {e}
+win/fileops.rs: 2 × Err(e)

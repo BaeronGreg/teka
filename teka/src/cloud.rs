@@ -1372,7 +1372,7 @@ pub fn download(site: &Site, items: &[(String, bool)], dest: &Path) -> Result<Ve
 fn put_tree(site: &Site, k: Kind, local: &Path, remote: &str) -> Result<(), String> {
     if local.is_dir() {
         mkdir(site, remote)?;
-        for e in std::fs::read_dir(local).map_err(|e| crate::model::io_err(&e))?.flatten() {
+        for e in crate::model::kids(local)? {
             let name = e.file_name().to_string_lossy().into_owned();
             put_tree(site, k, &e.path(), &join_path(remote, &name))?;
         }

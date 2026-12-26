@@ -5773,3 +5773,27 @@ en: Compared by name only: the contents of these files may differ.
 
 uk: Видалено назавжди, повернути не можна: {}
 en: Deleted permanently, it cannot be brought back: {}
+
+uk: скопійовано, але оригінал теж лишився, видалити його не вдалося: {}
+en: copied, but the original has stayed too, it could not be deleted: {}
+
+uk: Другу копію залишено, бо вона вже не така, як оригінал, або зайнята: {}
+en: The second copy has been left, because it is no longer the same as the original or is in use: {}
+
+uk: Це останній примірник, бо оригіналу вже немає або він тепер інший: {}
+en: This is the last copy, because the original is gone or is different now: {}
+
+uk: Бракує частини «{}»
+en: Part “{}” is missing
+
+uk: Перевірено не все: файлів дуже багато або диск відповідає повільно. Серед них можуть бути змінені файли й останні примірники.
+en: Not everything has been checked: there are very many files, or the drive responds slowly. There may be changed files and last copies among them.
+
+uk: Кошик може не прийняти цих файлів, тоді вони зникнуть назавжди.
+en: The Recycle Bin may not take these files, and then they will be gone for good.
+
+uk: Там є файли, яких порівняння не показує (приховані або поза фільтром), вони зникнуть теж: {}
+en: There are files in it that the comparison does not show (hidden or not passing the filter), they will go too: {}
+
+uk: Наявний файл щойно перенесено цією ж дією, іншого примірника немає. Щоб не втратити його, виберіть «Зберегти обидва».
+en: The existing file has just been moved here by this same action, there is no other copy. Choose “Keep both” so as not to lose it.

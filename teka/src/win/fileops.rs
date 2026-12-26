@@ -102,6 +102,18 @@ fn bin_room(p: &Path) -> Option<u64> {
     Some(read("MaxCapacity").map_or(size / 25, |mb| (mb as u64) << 20))
 }
 
+/// Whether the times of files here are exact and by the clock of this PC: a drive of its own with NTFS or ReFS.
+pub fn exact_times(p: &Path) -> bool {
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumeInformationW, GetVolumePathNameW};
+    let (mut root, mut fs) = ([0u16; 300], [0u16; 32]);
+    unsafe {
+        GetVolumePathNameW(wide(p).as_ptr(), root.as_mut_ptr(), 300) != 0
+            && matches!(GetDriveTypeW(root.as_ptr()), 2 | 3)
+            && GetVolumeInformationW(root.as_ptr(), null_mut(), 0, null_mut(), null_mut(), null_mut(), fs.as_mut_ptr(), 32) != 0
+            && matches!(String::from_utf16_lossy(&fs).trim_end_matches('\0'), "NTFS" | "ReFS")
+    }
+}
+
 /// Why a file could not be brought back once it has been replaced.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum NoWayBack {
@@ -114,11 +126,25 @@ pub enum NoWayBack {
 /// Whether an existing file would be gone for good after “Replace” (`None` — the bin takes it). A folder is not gone through:
 /// only whether there is a bin at all.
 pub fn no_way_back(p: &Path) -> Option<NoWayBack> {
+    no_way_back_by(p, &mut Default::default())
+}
+
+/// The same for many files: the drive is asked once for a folder (`rooms`), not for every file.
+pub fn no_way_back_by(p: &Path, rooms: &mut std::collections::HashMap<PathBuf, Option<u64>>) -> Option<NoWayBack> {
     if cfg!(test) {
         return None; // the answers of tests must not depend on the PC
     }
     let m = std::fs::symlink_metadata(p).ok()?;
-    let Some(room) = p.parent().and_then(bin_room) else { return Some(NoWayBack::NoBin) };
+    let dir = p.parent()?;
+    let room = match rooms.get(dir) {
+        Some(r) => *r,
+        None => {
+            let r = bin_room(dir);
+            rooms.insert(dir.to_path_buf(), r);
+            r
+        }
+    };
+    let Some(room) = room else { return Some(NoWayBack::NoBin) };
     (wide(p).len() > 240 || !m.is_dir() && m.len() >= room).then_some(NoWayBack::TooBig)
 }
 
@@ -132,14 +158,92 @@ pub fn bin_or_away(v: &[PathBuf]) -> Result<(), String> {
     if away.is_empty() { Ok(()) } else { file_op(FileOp::Delete, &away, None) }
 }
 
+/// Whether nothing is there for certain. “Cannot be asked” (a server that is gone, a stick pulled out) is not that.
+pub fn gone(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_err_and(|e| matches!(e.raw_os_error(), Some(2 | 3))) && p.ancestors().last().is_some_and(|r| r.exists())
+}
+
+/// Which folder or file this really is, whatever it is called: (drive, number on it). A folder may have two addresses: the
+/// letter of a network drive and `\\server\share`, a letter made by `subst`. `None` — not there, or the drive has no such numbers.
+pub fn file_id(p: &Path) -> Option<(u32, u64)> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
+    let f = std::fs::OpenOptions::new().access_mode(0x80).share_mode(7).custom_flags(0x0200_0000).open(p).ok()?;
+    let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
+    let ok = unsafe { GetFileInformationByHandle(f.as_raw_handle() as _, &mut i) } != 0;
+    let n = (i.nFileIndexHigh as u64) << 32 | i.nFileIndexLow as u64;
+    (ok && n != 0 && i.dwVolumeSerialNumber != 0).then_some((i.dwVolumeSerialNumber, n))
+}
+
 /// Deletes for good, whatever it is; of a link only the link.
 pub fn remove(p: &Path) -> std::io::Result<()> {
     match std::fs::symlink_metadata(p) {
-        Ok(m) if m.is_dir() => std::fs::remove_dir_all(p),
+        Ok(m) if m.is_dir() => std::fs::remove_dir_all(p).or_else(|e| {
+            // read-only files inside, on a server
+            if e.kind() != std::io::ErrorKind::PermissionDenied {
+                return Err(e);
+            }
+            writable(p);
+            std::fs::remove_dir_all(p)
+        }),
         // a link to a folder is a folder itself
         Ok(m) if std::os::windows::fs::MetadataExt::file_attributes(&m) & 0x10 != 0 => std::fs::remove_dir(p),
-        Ok(_) => std::fs::remove_file(p),
-        Err(_) => Ok(()),
+        Ok(_) => remove_file(p),
+        // the server has gone: nothing has been deleted
+        Err(e) => if gone(p) { Ok(()) } else { Err(e) },
+    }
+}
+
+/// Takes “read-only” off the files of a folder; links are not followed.
+fn writable(d: &Path) {
+    for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+        let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
+        let a = std::os::windows::fs::MetadataExt::file_attributes(&m);
+        if m.is_dir() {
+            writable(&e.path());
+        } else if a & 1 != 0 {
+            let _ = set_attrs(&e.path(), a & !1);
+        }
+    }
+}
+
+/// Deletes one file, a read-only one too: on a drive of this PC the standard library does that by itself, on a server it is
+/// “access denied”.
+pub fn remove_file(p: &Path) -> std::io::Result<()> {
+    let e = match std::fs::remove_file(p) {
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => e,
+        r => return r,
+    };
+    let a = std::os::windows::fs::MetadataExt::file_attributes(&std::fs::symlink_metadata(p)?);
+    if a & 1 == 0 || set_attrs(p, a & !1).is_err() {
+        return Err(e);
+    }
+    std::fs::remove_file(p).inspect_err(|_| {
+        let _ = set_attrs(p, a);
+    })
+}
+
+/// When anything about a file was changed last, by the clock of this PC (NTFS keeps it apart from the date that is shown, and
+/// programs do not set it).
+pub fn touched(p: &Path) -> Option<std::time::SystemTime> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::{FileBasicInfo, GetFileInformationByHandleEx, FILE_BASIC_INFO};
+    // FILE_READ_ATTRIBUTES; everything shared; a link by itself
+    let f = std::fs::OpenOptions::new().access_mode(0x80).share_mode(7).custom_flags(0x0220_0000).open(p).ok()?;
+    let mut b: FILE_BASIC_INFO = unsafe { zeroed() };
+    let ok = unsafe { GetFileInformationByHandleEx(f.as_raw_handle() as _, FileBasicInfo, &mut b as *mut _ as *mut _, size_of::<FILE_BASIC_INFO>() as u32) };
+    let since_1970 = u64::try_from(b.ChangeTime).ok()?.checked_sub(116_444_736_000_000_000)?;
+    (ok != 0).then(|| std::time::UNIX_EPOCH + std::time::Duration::new(since_1970 / 10_000_000, (since_1970 % 10_000_000) as u32 * 100))
+}
+
+/// Whether nothing can be deleted from the drive of this file (a disc, a stick with a lock): a move from there is a copy.
+pub fn read_only_drive(p: &Path) -> bool {
+    use windows_sys::Win32::Storage::FileSystem::{GetVolumeInformationW, GetVolumePathNameW};
+    let (mut root, mut flags) = ([0u16; 300], 0u32);
+    unsafe {
+        GetVolumePathNameW(wide(p).as_ptr(), root.as_mut_ptr(), 300) != 0
+            && GetVolumeInformationW(root.as_ptr(), null_mut(), 0, null_mut(), null_mut(), &mut flags, null_mut(), 0) != 0
+            && flags & 0x8_0000 != 0
     }
 }
 

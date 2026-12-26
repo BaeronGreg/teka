@@ -263,7 +263,7 @@ impl Conn {
     fn put_tree(&self, local: &Path, remote: &str) -> Result<(), String> {
         if local.is_dir() {
             self.mkcol(remote)?;
-            for e in std::fs::read_dir(local).map_err(|e| crate::model::io_err(&e))?.flatten() {
+            for e in crate::model::kids(local)? {
                 let name = e.file_name().to_string_lossy().into_owned();
                 self.put_tree(&e.path(), &format!("{}/{}", remote.trim_end_matches('/'), name))?;
             }

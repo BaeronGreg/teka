@@ -100,6 +100,11 @@ pub fn temp_dir(kind: &str) -> PathBuf {
     std::env::temp_dir().join(kind).join(std::process::id().to_string())
 }
 
+/// Whether this lies in a temporary folder of this Teka, whatever its kind.
+pub fn is_temp(p: &Path) -> bool {
+    p.strip_prefix(std::env::temp_dir()).is_ok_and(|r| r.components().nth(1).is_some_and(|c| c.as_os_str() == std::process::id().to_string().as_str()))
+}
+
 /// Whether a process with this number exists.
 pub fn is_running(pid: u32) -> bool {
     use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
@@ -296,7 +301,7 @@ fn read_fresh(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
         }
         let mut a = open(arc)?;
         let mut f = a.by_name(inner).map_err(|e| crate::tr!("«{}»: {}", inner, crate::model::any_err(&e)))?;
-        let mut v = Vec::with_capacity(f.size() as usize);
+        let mut v = Vec::with_capacity(f.size().min(64 << 20) as usize);
         f.read_to_end(&mut v).map_err(io)?;
         Ok(v)
     } else if seven::exe().is_some() {
@@ -503,6 +508,10 @@ fn children(all: &[crate::rarlist::Row], arc: &Path, inner: &str) -> Vec<Entry> 
 /// Extract the selected items (inner paths; an empty list — the whole archive) into `dest`. The structure is kept
 /// relative to the folder where they were selected.
 pub fn extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Option<Undo>, String> {
+    extract_to(arc, selected, dest).map(|u| u.map(|u| u.out_of(arc)))
+}
+
+fn extract_to(arc: &Path, selected: &[String], dest: &Path) -> Result<Option<Undo>, String> {
     let last = |s: &str| s.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_string();
     let tops: std::collections::HashSet<String> =
         if selected.is_empty() { items(arc)?.iter().map(|i| i.0.split('/').next().unwrap_or_default().to_string()).collect() } else { selected.iter().map(|s| last(s)).collect() };
@@ -711,7 +720,7 @@ pub fn create(files: &[PathBuf], out: &Path) -> Result<Option<Undo>, String> {
         let _ = std::fs::remove_file(out);
         return Err(e);
     }
-    Ok(Some(Undo::Recycle(vec![out.to_path_buf()])))
+    Ok(Undo::made(vec![out.to_path_buf()], files))
 }
 
 /// Files that are compressed already: they are put into a ZIP as they are — a second compression took seconds and gave
@@ -749,7 +758,7 @@ fn zip_create(files: &[PathBuf], out: &Path) -> Result<(), String> {
             }
             let rel = p.strip_prefix(base).map_err(io)?.to_string_lossy().replace('\\', "/");
             if p.is_dir() {
-                let mut kids: Vec<PathBuf> = std::fs::read_dir(&p).map_err(|e| crate::model::io_err(&e))?.flatten().map(|e| e.path()).collect();
+                let mut kids: Vec<PathBuf> = crate::model::kids(&p)?.into_iter().map(|e| e.path()).collect();
                 kids.sort();
                 items.push((p, format!("{rel}/"), true, false));
                 stack.extend(kids.into_iter().rev());
@@ -1136,7 +1145,7 @@ mod seven {
             let _ = std::fs::remove_file(out);
             return Err(e);
         }
-        Ok(Some(Undo::Recycle(vec![out.to_path_buf()])))
+        Ok(Undo::made(vec![out.to_path_buf()], files))
     }
 }
 

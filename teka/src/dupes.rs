@@ -327,13 +327,13 @@ struct Gone {
 }
 
 /// Opened so that nobody else can write to it or delete it meanwhile.
-fn hold(p: &Path) -> Option<std::fs::File> {
+pub(crate) fn hold(p: &Path) -> Option<std::fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
     std::fs::OpenOptions::new().read(true).share_mode(1).open(p).ok()
 }
 
 /// Byte by byte, both read anew: neither the list of the search nor the kept hashes are asked.
-fn same_bytes(a: &mut (impl Read + ?Sized), b: &mut (impl Read + ?Sized)) -> bool {
+pub(crate) fn same_bytes(a: &mut (impl Read + ?Sized), b: &mut (impl Read + ?Sized)) -> bool {
     let (mut x, mut y) = (vec![0u8; 1 << 20], vec![0u8; 1 << 20]);
     let fill = |r: &mut dyn FnMut(&mut [u8]) -> std::io::Result<usize>, v: &mut [u8]| -> Option<usize> {
         let mut n = 0;

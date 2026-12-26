@@ -5773,3 +5773,27 @@ pl: Porównano tylko nazwy: zawartość tych plików może się różnić.
 
 uk: Видалено назавжди, повернути не можна: {}
 pl: Usunięto trwale, nie można przywrócić: {}
+
+uk: скопійовано, але оригінал теж лишився, видалити його не вдалося: {}
+pl: skopiowano, ale oryginał też pozostał, nie udało się go usunąć: {}
+
+uk: Другу копію залишено, бо вона вже не така, як оригінал, або зайнята: {}
+pl: Druga kopia pozostała, bo różni się już od oryginału albo jest używana: {}
+
+uk: Це останній примірник, бо оригіналу вже немає або він тепер інший: {}
+pl: To ostatni egzemplarz, bo oryginału już nie ma albo jest teraz inny: {}
+
+uk: Бракує частини «{}»
+pl: Brakuje części „{}”
+
+uk: Перевірено не все: файлів дуже багато або диск відповідає повільно. Серед них можуть бути змінені файли й останні примірники.
+pl: Nie wszystko sprawdzono: plików jest bardzo dużo albo dysk odpowiada wolno. Mogą być wśród nich zmienione pliki i ostatnie egzemplarze.
+
+uk: Кошик може не прийняти цих файлів, тоді вони зникнуть назавжди.
+pl: Kosz może nie przyjąć tych plików, wtedy znikną na zawsze.
+
+uk: Там є файли, яких порівняння не показує (приховані або поза фільтром), вони зникнуть теж: {}
+pl: Są tam pliki, których porównanie nie pokazuje (ukryte lub poza filtrem), one też znikną: {}
+
+uk: Наявний файл щойно перенесено цією ж дією, іншого примірника немає. Щоб не втратити його, виберіть «Зберегти обидва».
+pl: Istniejący plik został przed chwilą przeniesiony tą samą operacją, innego egzemplarza nie ma. Aby go nie stracić, wybierz „Zachowaj oba”.

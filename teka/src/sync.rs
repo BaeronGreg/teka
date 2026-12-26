@@ -61,9 +61,21 @@ pub struct Item {
     pub left: Option<Meta>,
     pub right: Option<Meta>,
     pub action: SyncAction,
+    /// A folder that would be deleted as a whole holds files the comparison does not show: left alone in every mode, only the
+    /// user can choose that by hand.
+    pub keep: bool,
 }
 
 impl Item {
+    fn by_mode(&self, mode: Mode) -> SyncAction {
+        if self.keep { SyncAction::Skip } else { default_action(self.kind, mode) }
+    }
+
+    /// Files that are not shown would be deleted with it.
+    fn hides(&self) -> bool {
+        self.keep && (self.swaps() || matches!(self.action, SyncAction::DeleteRight | SyncAction::DeleteLeft))
+    }
+
     /// A folder gives way to a file of the same name, or the other way round: the old one is deleted, not only written over.
     fn swaps(&self) -> bool {
         matches!(self.action, SyncAction::ToRight | SyncAction::ToLeft) && matches!((&self.left, &self.right), (Some(l), Some(r)) if l.is_dir != r.is_dir)
@@ -227,19 +239,31 @@ fn same_content(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Whether a folder that is on one side only holds something the comparison leaves out (hidden, not passing the filter) or cannot
+/// read: then it must not go as a whole.
+fn holds_more(d: &Path, hidden: bool, flt: Option<&crate::filters::Compiled>, cancel: &AtomicBool) -> bool {
+    match list(d, hidden, flt) {
+        Err(_) => true,
+        Ok(l) => !l.left_out.is_empty() || l.items.values().any(|(n, m, a)| m.is_dir && a & 0x400 == 0 && !cancel.load(Ordering::Relaxed) && holds_more(&d.join(n), hidden, flt, cancel)),
+    }
+}
+
 /// Compare two folders.
 pub fn compare(left: &Path, right: &Path, o: Opts, mode: Mode, cancel: &AtomicBool, dirs: &AtomicU64, flt: Option<&crate::filters::Compiled>) -> Compared {
     const REPARSE: u32 = 0x400;
     let mut items = Vec::new();
     let mut same = 0usize;
     let mut unread = Vec::new();
-    let mut stack = vec![PathBuf::new()];
-    while let Some(rel) = stack.pop() {
+    // a folder, and which side it is on alone (`true` — the left one); one that vanishes meanwhile is not that
+    let mut stack: Vec<(PathBuf, Option<bool>)> = vec![(PathBuf::new(), None)];
+    while let Some((rel, alone)) = stack.pop() {
         if cancel.load(Ordering::Relaxed) {
             break;
         }
         dirs.fetch_add(1, Ordering::Relaxed);
-        let (Ok(ll), Ok(rl)) = (list(&left.join(&rel), o.hidden, flt), list(&right.join(&rel), o.hidden, flt)) else {
+        // a folder of one side only that is gone through (`holds_more`): the other side has nothing there
+        let side = |root: &Path, is_left: bool| if alone.is_some_and(|a| a != is_left) && crate::win::gone(&root.join(&rel)) { Ok(Listing { items: HashMap::new(), left_out: Default::default() }) } else { list(&root.join(&rel), o.hidden, flt) };
+        let (Ok(ll), Ok(rl)) = (side(left, true), side(right, false)) else {
             unread.push(rel);
             continue;
         };
@@ -259,7 +283,7 @@ pub fn compare(left: &Path, right: &Path, o: Opts, mode: Mode, cancel: &AtomicBo
                 (Some(a), Some(b)) => {
                     if a.1.is_dir && b.1.is_dir {
                         if o.recursive && a.2 & REPARSE == 0 && b.2 & REPARSE == 0 {
-                            subdirs.push(path);
+                            subdirs.push((path, None));
                         }
                         continue;
                     }
@@ -283,12 +307,28 @@ pub fn compare(left: &Path, right: &Path, o: Opts, mode: Mode, cancel: &AtomicBo
                 }
                 (None, None) => continue,
             };
+            // “Mirror” deleted such a folder as a whole, with the files that the filter had to spare (until 0.56.5)
+            let one = lm.or(rm).filter(|x| lm.is_none() != rm.is_none() && x.1.is_dir && x.2 & REPARSE == 0);
+            let mut keep = false;
+            if one.is_some() && (!o.hidden || flt.is_some()) && holds_more(&if lm.is_some() { left } else { right }.join(&path), o.hidden, flt, cancel) {
+                if o.recursive {
+                    subdirs.push((path, Some(lm.is_some())));
+                    continue;
+                }
+                keep = true;
+            }
+            // a file on one side, a folder on the other: it would be deleted as a whole too
+            let folder = [(lm, left), (rm, right)].into_iter().find(|(x, _)| kind == DiffKind::Conflict && x.is_some_and(|x| x.1.is_dir && x.2 & REPARSE == 0));
+            if folder.is_some_and(|(_, root)| lm.map(|x| x.1.is_dir) != rm.map(|x| x.1.is_dir) && (!o.hidden || flt.is_some()) && holds_more(&root.join(&path), o.hidden, flt, cancel)) {
+                keep = true;
+            }
             items.push(Item {
                 rel: path,
                 kind,
                 left: lm.map(|x| x.1.clone()),
                 right: rm.map(|x| x.1.clone()),
-                action: default_action(kind, mode),
+                action: if keep { SyncAction::Skip } else { default_action(kind, mode) },
+                keep,
             });
         }
         // in reverse order, so that the walk goes alphabetically
@@ -410,7 +450,8 @@ fn carry_out(p: &Plan) -> (Result<(), String>, Option<Undo>) {
     away.extend(conflicts.iter().chain(&replaced).filter(|d| d.exists() && back.contains(d)).cloned());
     let mut steps = Vec::new();
     if !away.is_empty() {
-        steps.push(Undo::Recycle(away));
+        let from = pairs().filter(|(_, d)| away.contains(d)).map(|(s, d)| crate::jobs::Source { made: d.clone(), src: s.clone(), same: true }).collect();
+        steps.push(Undo::Copies { made: away, from });
     }
     // where there is no bin the old ones are gone: said by “Undo”, which cannot bring them back
     let time = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
@@ -432,8 +473,8 @@ pub enum SyncOut {
     /// Carry it out (`SyncWin::job`).
     Run,
     /// The same, but these files will be deleted: ask first.
-    /// (what is deleted, what of all that disappears cannot be brought back)
-    Ask(Vec<PathBuf>, Vec<PathBuf>),
+    /// (what is deleted, what of all that disappears cannot be brought back, folders with files that are not shown)
+    Ask(Vec<PathBuf>, Vec<PathBuf>, Vec<PathBuf>),
     /// The synchronization is done: the text for the status bar.
     Done(Result<String, String>),
     /// Save the current options as a job.
@@ -565,6 +606,10 @@ impl SyncWin {
                 if let Some(c) = j.result.lock().unwrap().take() {
                     if !j.cancel.load(Ordering::Relaxed) {
                         (self.items, self.same, self.unread) = (c.items, c.same, c.unread);
+                        // the mode may have been changed while the folders were compared: “Update” carried out “Mirror”
+                        for it in &mut self.items {
+                            it.action = it.by_mode(self.mode);
+                        }
                         self.compared = true;
                     }
                 }
@@ -685,7 +730,7 @@ impl SyncWin {
                     crate::app::help_mark(ui, &all.join("\n"));
                     if before != self.mode {
                         for it in &mut self.items {
-                            it.action = default_action(it.kind, self.mode);
+                            it.action = it.by_mode(self.mode);
                         }
                     }
                 });
@@ -791,7 +836,7 @@ impl SyncWin {
                             .clicked()
                         {
                             let (gone, lost) = (self.to_delete(), self.lost());
-                            *out = Some(if gone.is_empty() && lost.is_empty() { SyncOut::Run } else { SyncOut::Ask(gone, lost) });
+                            *out = Some(if gone.is_empty() && lost.is_empty() { SyncOut::Run } else { SyncOut::Ask(gone, lost, self.items.iter().filter(|i| i.hides()).map(|i| i.rel.clone()).collect()) });
                         }
                     });
                 });
@@ -993,6 +1038,70 @@ mod tests {
             assert_eq!(c.unread, [PathBuf::new()]);
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_with_files_left_out_stays() {
+        let d = std::env::temp_dir().join(format!("teka-sync-more-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (l, r) = (d.join("l"), d.join("r"));
+        std::fs::create_dir_all(&l).unwrap();
+        for f in ["extra/a.jpg", "extra/deep/b.txt", "whole/c.jpg"] {
+            std::fs::create_dir_all(r.join(f).parent().unwrap()).unwrap();
+            std::fs::write(r.join(f), "x").unwrap();
+        }
+        assert!(std::process::Command::new("attrib").arg("+h").arg(r.join("extra/deep/b.txt")).status().unwrap().success());
+        let mut o = Opts { recursive: true, content: false, hidden: false, ignore_dst: false, ignore_secs: false, delete_first: false };
+        let (no, n) = (AtomicBool::new(false), AtomicU64::new(0));
+        let c = compare(&l, &r, o, Mode::Mirror, &no, &n, None);
+        let mut v: Vec<String> = c.items.iter().map(|i| i.rel.to_string_lossy().replace('\\', "/")).collect();
+        v.sort();
+        assert!(c.unread.is_empty() && c.items.iter().all(|i| i.action == SyncAction::DeleteRight), "{:?}", c.unread);
+        assert_eq!(v, ["extra/a.jpg", "whole"]);
+        o.recursive = false;
+        let c = compare(&l, &r, o, Mode::Mirror, &no, &n, None);
+        assert_eq!(c.items.iter().filter(|i| i.action == SyncAction::Skip).count(), 1);
+        // a file on the left, a folder on the right; compared in one mode and changed to another afterwards, as in the window
+        o.recursive = true;
+        std::fs::write(l.join("extra"), "a file").unwrap();
+        for first in [Mode::Update, Mode::Mirror, Mode::TwoWay] {
+            let mut c = compare(&l, &r, o, first, &no, &n, None);
+            let i = c.items.iter_mut().find(|i| i.rel == Path::new("extra")).unwrap();
+            assert!([Mode::Update, Mode::Mirror, Mode::TwoWay].iter().all(|m| i.by_mode(*m) == SyncAction::Skip) && !i.hides());
+            i.action = SyncAction::ToRight;
+            assert!(i.hides());
+        }
+        std::fs::remove_file(l.join("extra")).unwrap();
+        // everything counts: the folder goes as a whole
+        o = Opts { hidden: true, recursive: true, ..o };
+        assert_eq!(compare(&l, &r, o, Mode::Mirror, &no, &n, None).items.len(), 2);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// The mode changed while the folders were compared: the rows are of the mode that is shown.
+    #[test]
+    fn the_mode_shown_is_the_one_carried_out() {
+        let d = std::env::temp_dir().join(format!("teka-sync-mode-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (l, r) = (d.join("l"), d.join("r"));
+        for (p, age) in [(&l, 9000), (&r, 0)] {
+            std::fs::create_dir_all(p).unwrap();
+            std::fs::write(p.join("a.txt"), format!("{age}")).unwrap();
+            std::fs::File::options().write(true).open(p.join("a.txt")).unwrap().set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
+        }
+        let ctx = egui::Context::default();
+        let mut w = SyncWin::new(l, r, false, Vec::new(), &ctx);
+        w.mode = Mode::Mirror;
+        w.start_compare(&ctx);
+        w.mode = Mode::Update;
+        let t = std::time::Instant::now();
+        while !w.compared && t.elapsed().as_secs() < 20 {
+            w.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(w.items.len(), 1);
+        assert!(w.items[0].kind == DiffKind::RightNewer && w.items[0].action == SyncAction::Skip);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
