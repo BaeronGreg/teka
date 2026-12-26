@@ -116,7 +116,7 @@ Background work — separate threads (`sizes.rs`, `thumbs.rs`, search, synchroni
 | `teka/src/office/old/ppt.rs` | ~760 | Shows of PowerPoint 97–2003: `page`, `levels`, `Show::text`, `inherit` |
 | `teka/src/office/old/escher.rs` | ~620 | Shapes and pictures of the old Office: `Shape::read`, `blips`, `xml` |
 | `teka/src/errtext.rs` | ~270 | Texts of all errors in the language of the program: `any`, `io`, `com`, `os`, `ssh`, `script` (0.56) |
-| `teka/src/erase.rs` | ~940 | Erasing for good (`run`, `overwrite`) and the free space (`wipe_free`, `fill`), the window `EraseDlg` (0.56) |
+| `teka/src/erase.rs` | ~1370 | Erasing for good (`run`, `overwrite`) and the free space (`wipe_free`, `fill`), the window `EraseDlg` (0.56) |
 | `teka/src/dragout.rs` | ~100 | Dragging files out of the window: `start` → `SHDoDragDrop` (0.44.8) |
 | `teka/src/cjk.rs` | ~90 | Windows fonts for Japanese, Chinese and Korean names: `note`, `apply` (0.46.7) |
 | `teka/src/config.rs` | ~580 | `Config` ↔ `teka.json` (`data_dir`: next to the exe or `%APPDATA%\Teka`), `NavPrefs` (behavior options), deferred saving |
@@ -144,7 +144,7 @@ All `app/*.rs` files are `use super::*; impl App { … }`: the fields of `App` a
 | `app/input.rs` (~340) | `tool_window_has_keys` (synchronization and duplicates hold the keys until a click on the panes), `handle_keys`, `key` (first custom buttons and `keys::table` → `command(id)`; then arrows, Enter, Del, Tab, Esc, Shift+F10), `other_dir_quoted`, `command` (**command id → Action**, shared by keys, toolbars and scripts), `is_grid`, `grid_step`, `move_cursor`, `toggle_cursor`, `open_cursor`, `typeahead` |
 | `app/scripting.rs` (~330) | `run_script` (`script::Step` steps, expanding `@foreach`), `script_subst`, `run_rhai`, `run_rhai_with` (a snapshot for Rhai), `script_entry`, `script_cond` |
 | `app/events.rs` (~190) | Rhai events: `fire_events` (startup, entering a folder — 0.31; finished operations from `ev_ops` — 0.32), `select_event` (selection, 0.4 s pause), `tab_event`, `new_files_event` (0.33), `ev_guard` (5 firings / 2 s), `run_rhai_event` |
-| `app/ops.rs` (~780) | `sync_out`, `run_op` (servers, archives, the `jobs` queue), `submit_dialog` (confirming all `Dialog`s), `reload_all`, `select_new` |
+| `app/ops.rs` (~800) | `sync_out`, `run_op` (servers, archives, the `jobs` queue), `submit_dialog` (confirming all `Dialog`s), `reload_all`, `select_new` |
 | `app/dialogs.rs` (~1230) | `replace_dialog` (“file exists”), `dialogs` (rename, new folder, batch rename, selection pattern, server connection, help…), `confirm_dialog` |
 | `app/frame.rs` (~1150) | `tree_panel`, `pane_anim`, `central`, `panes` (the split), `viewer_panel`, `typeahead_hint`, `external_drop`, `drag_tooltip`, `window_body` (**the window body per frame**), `tool_windows`, `track_window`, `press_fx` |
 | `app/update.rs` | The update window `update_ui` |

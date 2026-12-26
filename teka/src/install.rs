@@ -362,7 +362,7 @@ pub fn unregister(key: &str) {
 }
 
 /// Files and folders with the user's settings and data (in the folder `config::data_dir`).
-pub const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-backup.key", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
+pub const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-wipe.txt", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-backup.key", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
 const DATA_DIRS: &[&str] = &[crate::settings::BACKUP_DIR, "Резервні копії налаштувань"];
 
 /// A command for `cmd /c` that deletes the program after a short pause (so that this process has time to end). Only

@@ -195,7 +195,7 @@ pub fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// A path for functions that take only 260 letters otherwise.
-fn long(p: &Path) -> Vec<u16> {
+pub fn long(p: &Path) -> Vec<u16> {
     let s = p.to_string_lossy();
     if s.chars().count() < 240 || s.starts_with("\\\\?\\") || !p.is_absolute() {
         return wide(p);

@@ -176,6 +176,30 @@ impl App {
         self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Файл уже існує").into(), text, danger: true, then });
     }
 
+    /// In background mode, too, this really closes Teka.
+    pub(super) fn quit(&mut self, ctx: &egui::Context) {
+        crate::background::request_quit();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// Closing Teka stops what it is doing, and until 0.57.1 nothing was said: half of the files to be erased stayed, and the
+    /// user thought them gone. `true` — the question stands on the screen.
+    pub(super) fn asks_before_quit(&mut self) -> bool {
+        if matches!(&self.dialog, Some(Dialog::Confirm { then: ConfirmThen::Quit, .. })) {
+            return true;
+        }
+        let now = crate::copier::current();
+        // a question of the copy is on the screen already and would cover this one
+        let asking = now.as_ref().is_some_and(|c| c.conflict.lock().unwrap().is_some() || c.failure.lock().unwrap().is_some());
+        if asking || now.is_none() && self.jobs.busy() == 0 {
+            return false;
+        }
+        let what = self.jobs.running_title().unwrap_or_else(|| now.map(|c| c.title().to_string()).unwrap_or_default());
+        let text = crate::tr!("Ще триває: {}.\nЯкщо закрити «Теку» зараз, робота зупиниться на півдорозі: файли, до яких не дійшла черга, лишаться як є.", what);
+        self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Закрити «Теку»").into(), text, danger: true, then: ConfirmThen::Quit });
+        true
+    }
+
     pub(super) fn join(&mut self, parts: Vec<PathBuf>, out: PathBuf) {
         let name = out.file_name().unwrap_or_default().to_string_lossy().into_owned();
         self.jobs.submit(crate::tr!("Об'єднання {} частин у «{name}»", parts.len(), name), move || crate::tools::join_files(&parts, &out));

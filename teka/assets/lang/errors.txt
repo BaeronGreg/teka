@@ -23,6 +23,7 @@ backups.rs: 4 × {e}
 cloud.rs: 4 × {e}
 copyfilter.rs: 2 × Err(e)
 decoders.rs: 1 × {e}
+erase.rs: 1 × Err(why)
 erase.rs: 1 × tr!("«{}»: {}", path.display(), e)
 erase.rs: 1 × tr!("Файли стерто, але старий вміст стиснених міг лишитися на диску ({}). Зітріть ще й вільне місце.", e)
 filters.rs: 1 × tr!("«{}»: {}", f.name, e)

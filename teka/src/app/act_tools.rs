@@ -16,8 +16,9 @@ impl App {
             }
             Action::ShowDialog(d) => self.dialog = Some(d),
             Action::Exit => {
-                crate::background::request_quit(); // in background mode “Exit” really closes Teka
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                if !self.asks_before_quit() {
+                    self.quit(ctx);
+                }
             }
             Action::PrintList => {
                 let t = self.tab(p);

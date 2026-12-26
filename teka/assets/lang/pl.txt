@@ -5252,8 +5252,8 @@ pl: 1 raz
 uk: 3 рази
 pl: 3 razy
 
-uk: «Тека» стирає лише те, що лежить тут. Копії в хмарі, резервних копіях, історії файлів Windows і на інших дисках лишаться. Назви стертих файлів вона витісняє з журналів диска, це триває кілька секунд; на повільному диску частина назв може ще якийсь час лишатися.
-pl: Teka wymazuje tylko to, co leży tutaj. Kopie w chmurze, w kopiach zapasowych, w Historii plików systemu Windows i na innych dyskach pozostaną. Nazwy wymazanych plików wypiera z dzienników dysku, co trwa kilka sekund; na wolnym dysku część nazw może jeszcze przez jakiś czas pozostać.
+uk: «Тека» стирає лише те, що лежить тут. Лишаться резервні копії, історія файлів і точки відновлення Windows, копії на інших дисках, мініатюри, індекс пошуку й автозбережені документи. Файл у теці, яку синхронізує хмара, зникне й у хмарі. Назви стертих файлів вона витісняє з журналів диска, це триває кілька секунд; на повільному диску частина назв може ще якийсь час лишатися.
+pl: Teka wymazuje tylko to, co leży tutaj. Zostaną kopie zapasowe, historia plików i punkty przywracania Windows, kopie na innych dyskach, miniatury, indeks wyszukiwania i dokumenty zapisane automatycznie. Plik w folderze synchronizowanym z chmurą zniknie też z chmury. Nazwy wymazanych plików Teka wypiera z dzienników dysku, trwa to kilka sekund; na wolnym dysku część nazw może jeszcze przez jakiś czas pozostać.
 
 uk: Вміст буде перезаписано випадковими даними, а файли видалено повз Кошик. Скасувати це не можна, і в Кошику їх не буде.
 pl: Zawartość zostanie nadpisana losowymi danymi, a pliki usunięte. Nie można tego cofnąć, a plików nie będzie w Koszu.
@@ -5285,8 +5285,8 @@ pl: Wymaż
 uk: Стерти {}?
 pl: Wymazać {}?
 
-uk: Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли вже не повернути програмами для відновлення. Ваші файли на диску не зміняться.
-pl: Całe wolne miejsce zostanie zapełnione losowymi danymi i od razu zwolnione. Potem programy do odzyskiwania nie przywrócą już wcześniej usuniętych plików. Twoje pliki na dysku się nie zmienią.
+uk: Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли зазвичай уже не повернути програмами для відновлення. Ваші файли на диску не зміняться.
+pl: Całe wolne miejsce zostanie wypełnione losowymi danymi i od razu zwolnione. Potem programy do odzyskiwania zwykle nie przywrócą już wcześniej usuniętych plików. Twoje pliki na dysku się nie zmienią.
 
 uk: Файлів, які лишаться недоторканими: {}. Вони мають інші назви (жорсткі посилання) або їхній вміст лише в хмарі.
 pl: Pliki, które pozostaną nietknięte: {}. Mają inne nazwy (twarde dowiązania) albo ich zawartość jest tylko w chmurze.
@@ -5294,8 +5294,8 @@ pl: Pliki, które pozostaną nietknięte: {}. Mają inne nazwy (twarde dowiązan
 uk: Файлів: {}, разом {}
 pl: Pliki: {}, razem {}
 
-uk: Це може тривати годинами. Наприкінці на диску кілька секунд не буде вільного місця, тож не зберігайте в цей час нічого важливого.
-pl: Może to potrwać godziny. Na koniec przez kilka sekund na dysku nie będzie wolnego miejsca, więc nie zapisuj wtedy niczego ważnego.
+uk: Це може тривати годинами. Наприкінці на диску до пів хвилини не буде вільного місця, тож не зберігайте в цей час нічого важливого.
+pl: Może to potrwać godziny. Na koniec nawet przez pół minuty na dysku nie będzie wolnego miejsca, więc nie zapisuj wtedy niczego ważnego.
 
 uk: вміст файлу лише в хмарі, стирати на диску нічого
 pl: zawartość pliku jest tylko w chmurze, na dysku nie ma czego wymazywać
@@ -5645,8 +5645,8 @@ pl: wiersze
 uk: рядків
 pl: wierszy
 
-uk: Спершу закінчіть або скасуйте копіювання, яке триває
-pl: Najpierw zakończ albo anuluj trwające kopiowanie
+uk: Спершу закінчіть або скасуйте те, що зараз триває
+pl: Najpierw zakończ albo anuluj to, co teraz trwa
 
 uk: Готово: {}
 pl: Gotowe: {}
@@ -5878,3 +5878,63 @@ pl: Folder trzyma program, który w nim pracuje, na przykład terminal lub edyto
 
 uk: Тека використовується іншою програмою
 pl: Folder jest używany przez inny program
+
+uk: файл з'явився після вашої згоди, тож його не чіпали
+pl: plik pojawił się po Twojej zgodzie, więc go nie ruszono
+
+uk: файл змінився після вашої згоди, тож його не чіпали
+pl: plik zmienił się po Twojej zgodzie, więc go nie ruszono
+
+uk: не вдалося дізнатися, де він лежав
+pl: nie udało się ustalić, gdzie leżała
+
+uk: частину місць перезаписати не вдалося
+pl: części miejsc nie udało się nadpisać
+
+uk: перезапис ще триває
+pl: nadpisywanie jeszcze trwa
+
+uk: щоб перезаписати стиснений файл, потрібно ще {} вільного місця; файл не чіпали
+pl: nadpisanie skompresowanego pliku wymaga jeszcze {} wolnego miejsca; pliku nie ruszono
+
+uk: Вільне місце перезаписано, але сліди дрібних видалених файлів могли лишитися ({}).
+pl: Wolne miejsce nadpisano, ale mogły zostać ślady małych usuniętych plików ({}).
+
+uk: Windows не каже розміру таблиці файлів
+pl: Windows nie podaje rozmiaru tabeli plików
+
+uk: дрібні видалені файли: {}
+pl: małe usunięte pliki: {}
+
+uk: Word та інші програми часто зберігають документ новим файлом, а старий видаляють. Щоб зникли й попередні версії, зітріть потім ще й вільне місце диска.
+pl: Word i inne programy często zapisują dokument jako nowy plik, a stary usuwają. Aby zniknęły też wcześniejsze wersje, wymaż potem także wolne miejsce dysku.
+
+uk: Файли лежать у теці OneDrive: вони зникнуть також у хмарі й на інших ваших пристроях, а в кошику OneDrive може лишитися копія.
+pl: Pliki leżą w folderze OneDrive: znikną też z chmury i z innych Twoich urządzeń, a w koszu OneDrive może zostać kopia.
+
+uk: На диску ReFS новий вміст записується в інше місце, тож старий може лишитися. Зітріть потім ще й вільне місце диска.
+pl: Na dysku ReFS nowa zawartość trafia w inne miejsce, więc stara może pozostać. Wymaż potem także wolne miejsce dysku.
+
+uk: Не вдалося прочитати: {}. Цього не буде стерто.
+pl: Nie udało się odczytać: {}. To nie zostanie wymazane.
+
+uk: частину місця Windows тримає для себе
+pl: część miejsca Windows zatrzymuje dla siebie
+
+uk: файл стерто, але за його кінцем могли лишитися старіші дані; зітріть ще й вільне місце
+pl: plik wymazano, ale za jego końcem mogły zostać starsze dane; wymaż też wolne miejsce
+
+uk: Дотираю поточний файл…
+pl: Kończę wymazywać bieżący plik…
+
+uk: Зупиняю…
+pl: Zatrzymuję…
+
+uk: Закрити «Теку»
+pl: Zamknij Tekę
+
+uk: Не закривати
+pl: Nie zamykaj
+
+uk: Ще триває: {}.\nЯкщо закрити «Теку» зараз, робота зупиниться на півдорозі: файли, до яких не дійшла черга, лишаться як є.
+pl: Jeszcze trwa: {}.\nJeśli teraz zamkniesz Tekę, praca zatrzyma się w połowie: pliki, na które nie przyszła kolej, zostaną bez zmian.

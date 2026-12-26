@@ -5252,8 +5252,8 @@ en: Once
 uk: 3 рази
 en: 3 times
 
-uk: «Тека» стирає лише те, що лежить тут. Копії в хмарі, резервних копіях, історії файлів Windows і на інших дисках лишаться. Назви стертих файлів вона витісняє з журналів диска, це триває кілька секунд; на повільному диску частина назв може ще якийсь час лишатися.
-en: Teka erases only what lies here. Copies in a cloud, in backups, in File History of Windows and on other drives stay. It pushes the names of the erased files out of the logs of the drive, which takes a few seconds; on a slow drive some names may stay for a while.
+uk: «Тека» стирає лише те, що лежить тут. Лишаться резервні копії, історія файлів і точки відновлення Windows, копії на інших дисках, мініатюри, індекс пошуку й автозбережені документи. Файл у теці, яку синхронізує хмара, зникне й у хмарі. Назви стертих файлів вона витісняє з журналів диска, це триває кілька секунд; на повільному диску частина назв може ще якийсь час лишатися.
+en: Teka erases only what lies here. Backups, the file history and restore points of Windows, copies on other drives, thumbnails, the search index and autosaved documents stay. A file in a folder that a cloud synchronizes disappears from the cloud, too. Teka pushes the names of the erased files out of the journals of the drive, which takes a few seconds; on a slow drive some names may stay for a while.
 
 uk: Вміст буде перезаписано випадковими даними, а файли видалено повз Кошик. Скасувати це не можна, і в Кошику їх не буде.
 en: The contents will be overwritten with random data, and the files deleted. This cannot be undone, and they will not be in the Recycle Bin.
@@ -5285,8 +5285,8 @@ en: Erase
 uk: Стерти {}?
 en: Erase {}?
 
-uk: Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли вже не повернути програмами для відновлення. Ваші файли на диску не зміняться.
-en: All the free space will be filled with random data and given back at once. After that, recovery programs cannot bring back files deleted earlier. Your files on the drive do not change.
+uk: Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли зазвичай уже не повернути програмами для відновлення. Ваші файли на диску не зміняться.
+en: All free space will be filled with random data and given back at once. After that, recovery programs usually cannot bring back files deleted earlier. Your files on the drive do not change.
 
 uk: Файлів, які лишаться недоторканими: {}. Вони мають інші назви (жорсткі посилання) або їхній вміст лише в хмарі.
 en: Files that will be left alone: {}. They have other names (hard links), or their contents are only in the cloud.
@@ -5294,8 +5294,8 @@ en: Files that will be left alone: {}. They have other names (hard links), or th
 uk: Файлів: {}, разом {}
 en: Files: {}, {} in total
 
-uk: Це може тривати годинами. Наприкінці на диску кілька секунд не буде вільного місця, тож не зберігайте в цей час нічого важливого.
-en: This may take hours. At the end the drive has no free space for a few seconds, so do not save anything important at that moment.
+uk: Це може тривати годинами. Наприкінці на диску до пів хвилини не буде вільного місця, тож не зберігайте в цей час нічого важливого.
+en: This may take hours. At the end the drive has no free space for up to half a minute, so do not save anything important at that moment.
 
 uk: вміст файлу лише в хмарі, стирати на диску нічого
 en: the contents of the file are only in the cloud, there is nothing to erase on the drive
@@ -5645,8 +5645,8 @@ en: lines
 uk: рядків
 en: lines
 
-uk: Спершу закінчіть або скасуйте копіювання, яке триває
-en: First finish or cancel the copying that is going on
+uk: Спершу закінчіть або скасуйте те, що зараз триває
+en: First finish or cancel what is going on now
 
 uk: Готово: {}
 en: Done: {}
@@ -5878,3 +5878,63 @@ en: A program working in this folder holds it, such as a terminal or an editor. 
 
 uk: Тека використовується іншою програмою
 en: The folder is used by another program
+
+uk: файл з'явився після вашої згоди, тож його не чіпали
+en: the file appeared after you had agreed, so it was left alone
+
+uk: файл змінився після вашої згоди, тож його не чіпали
+en: the file has changed since you agreed, so it was left alone
+
+uk: не вдалося дізнатися, де він лежав
+en: could not find out where it was
+
+uk: частину місць перезаписати не вдалося
+en: some of the places could not be written over
+
+uk: перезапис ще триває
+en: it is still being written over
+
+uk: щоб перезаписати стиснений файл, потрібно ще {} вільного місця; файл не чіпали
+en: writing over a compressed file needs {} more of free space; the file was left alone
+
+uk: Вільне місце перезаписано, але сліди дрібних видалених файлів могли лишитися ({}).
+en: The free space has been written over, but traces of tiny deleted files may remain ({}).
+
+uk: Windows не каже розміру таблиці файлів
+en: Windows does not tell the size of the file table
+
+uk: дрібні видалені файли: {}
+en: tiny deleted files: {}
+
+uk: Word та інші програми часто зберігають документ новим файлом, а старий видаляють. Щоб зникли й попередні версії, зітріть потім ще й вільне місце диска.
+en: Word and other programs often save a document as a new file and delete the old one. To get rid of earlier versions too, erase the free space of the drive afterwards.
+
+uk: Файли лежать у теці OneDrive: вони зникнуть також у хмарі й на інших ваших пристроях, а в кошику OneDrive може лишитися копія.
+en: The files are in the OneDrive folder: they will disappear from the cloud and from your other devices too, and a copy may stay in the recycle bin of OneDrive.
+
+uk: На диску ReFS новий вміст записується в інше місце, тож старий може лишитися. Зітріть потім ще й вільне місце диска.
+en: On a ReFS drive new content is written to another place, so the old one may stay. Erase the free space of the drive afterwards.
+
+uk: Не вдалося прочитати: {}. Цього не буде стерто.
+en: Could not be read: {}. This will not be erased.
+
+uk: частину місця Windows тримає для себе
+en: Windows keeps a part of the space for itself
+
+uk: файл стерто, але за його кінцем могли лишитися старіші дані; зітріть ще й вільне місце
+en: the file is erased, but older data may remain behind its end; erase the free space too
+
+uk: Дотираю поточний файл…
+en: Finishing the current file…
+
+uk: Зупиняю…
+en: Stopping…
+
+uk: Закрити «Теку»
+en: Close Teka
+
+uk: Не закривати
+en: Do not close
+
+uk: Ще триває: {}.\nЯкщо закрити «Теку» зараз, робота зупиниться на півдорозі: файли, до яких не дійшла черга, лишаться як є.
+en: Still going on: {}.\nIf you close Teka now, the work stops half-way: files whose turn has not come stay as they are.

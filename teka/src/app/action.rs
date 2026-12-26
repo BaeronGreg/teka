@@ -279,6 +279,8 @@ pub enum ConfirmThen {
     ReplaceAll(PathBuf, PathBuf),
     /// Join these parts into this file although something seems to be missing.
     Join(Vec<PathBuf>, PathBuf),
+    /// Close Teka although it is at work.
+    Quit,
 }
 
 pub enum Dialog {

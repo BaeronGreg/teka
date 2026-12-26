@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.57)
+## Features (version 0.57.1)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -113,6 +113,17 @@ Menu, button and setting names below are given as they appear in the English int
 
 ## Version history (what's new)
 
+### What's new in 0.57.1
+
+- **“Erase for good…” erases only what you agreed to.** If the job waited in the queue and a new file came into the folder meanwhile, or an old one changed, it is left alone and named.
+- **Files with holes** (disk images, unfinished downloads) can no longer fill the whole drive: only what really takes room is written over. For a compressed file Teka first checks that there is enough room.
+- **“Erase free space…” goes on to the end.** Tiny deleted files lie in the table of the drive itself; they used to be written over for 90 seconds at most, and nothing was said about the rest. Now Teka works until there are no places for them left, shows the progress, and says so if something remains.
+- **When the old place of a compressed file could not be written over, it is said.** It used to end with “done”.
+- **The window is more honest about the limits**: earlier versions of Word documents, OneDrive, ReFS drives, restore points, thumbnails and the search index.
+- On memory sticks the whole last cluster of a file is erased, not only the first 4 KB.
+- **The window of erasing names the files**, not only how many there are. After “Cancel” it shows that the current file is being finished and the rest is left alone.
+- **Teka asks before closing in the middle of its work.** Erasing or copying used to break off half-way without a word.
+
 ### What's new in 0.57
 
 - **Who has the file open.** When a file cannot be copied, replaced, deleted or renamed because another program has it open, Teka shows which one. There you can **close** that program (it asks about unsaved work itself) or **end** it at once: Teka asks first, because unsaved work is lost. Services and parts of Windows itself are left alone. When the file is free, the window says so; then press “Retry”.
@@ -189,7 +200,7 @@ Menu, button and setting names below are given as they appear in the English int
 
 ### What's new in 0.56
 - **Pictures, links and attachments straight from a browser or a mail program.** Drag them onto a pane, a folder or a tab, and Teka saves the file there. Until now it took only files that were already on a drive. A link from a page becomes a `.url` shortcut. “Paste” (Ctrl+V) works the same way for files copied in a mail program or a remote desktop. If the name is taken, Teka asks; “Undo” removes what was saved. It is always a copy, also with Shift: the letter stays in your mail. The files get the Windows mark “from the internet”, as after a download.
-- **“Erase for good…”** (the “Delete” menu of the toolbar, “Tools”, and right-click → “Tools”): the contents of the files are overwritten with random data, and only then the file is deleted, not to the Recycle Bin. Checked in the raw bytes of a disk: nothing of the erased contents is left there, while after an ordinary deletion they lie untouched. Teka pushes the names of the erased files out of the logs of the drive, so erasing takes a few seconds longer. For files compressed by Windows the places where their contents lay before are overwritten too: Windows asks for administrator rights for that. The window says how many files will be erased and what an SSD or a memory stick means, and asks for a check mark of its own; Enter does nothing in it. Left alone: what a link leads to, files with several names (hard links), files whose contents are only in the cloud, folders of Windows and of programs. The operation log keeps only the number, no names.
+- **“Erase for good…”** (the “Delete” menu of the toolbar, “Tools”, and right-click → “Tools”): the contents of the files are overwritten with random data, and only then the file is deleted, not to the Recycle Bin. Checked in the raw bytes of a disk: nothing of the erased contents is left there, while after an ordinary deletion they lie untouched. Teka pushes the names of the erased files out of the logs of the drive, so erasing takes a few seconds longer. For files compressed by Windows the places where their contents lay before are overwritten too: Windows asks for administrator rights for that. The window says how many files will be erased and what an SSD or a memory stick means, and asks for a check mark of its own; Enter does nothing in it. Left alone: what a link leads to, files with several names (hard links), files whose contents are only in the cloud, folders of Windows and of programs, and whatever appeared or changed after you agreed. Copies elsewhere are not erased: earlier versions of documents in the free space, backups, restore points, thumbnails. The operation log keeps only the number, no names.
 - **“Erase free space…”** (“Tools”, and right-click on a drive): fills the free space of the drive with random data and gives it back at once, so that what was deleted earlier cannot be brought back. There are progress, pause and cancel; the space comes back however it ends. On an SSD this is usually needless, and the window says so.
 - **The copying window opens only when there is something to look at**: not during the question “replace or skip”, and not for a copy that is over in a moment. It used to appear at once and flashed with small files.
 - **All errors are in the language of the program**, not in the words of Windows or of a library: files, archives, updating, installing, clouds, SFTP, scripts. A rare error Teka does not know has a number to look it up (“Windows error 1234”). What a server itself has answered stands in quotation marks. The message about refused administrator rights was still in Ukrainian in every language.

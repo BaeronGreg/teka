@@ -487,8 +487,14 @@ impl CopyWin {
                         pr.paused.store(!paused, Relaxed);
                     }
                     let red = crate::menuicons::tone_color(crate::menuicons::Tone::Red);
-                    let b = crate::menuicons::gbutton_c(ui, k!("✕ Скасувати"), Some(red));
-                    if ui.add(b.min_size(vec2(110.0, 26.0))).clicked() {
+                    // a file that has been begun is erased to its end: that may take half a minute
+                    let stops = pr.cancel.load(Relaxed);
+                    let b = match pr.kind {
+                        _ if !stops => crate::menuicons::gbutton_c(ui, k!("✕ Скасувати"), Some(red)),
+                        crate::copier::Kind::Erase => egui::Button::new(crate::i18n::t("Дотираю поточний файл…")),
+                        _ => egui::Button::new(crate::i18n::t("Зупиняю…")),
+                    };
+                    if ui.add_enabled(!stops, b.min_size(vec2(110.0, 26.0))).clicked() {
                         pr.cancel.store(true, Relaxed);
                         pr.answer(crate::copier::Answer::Cancel, false);
                     }

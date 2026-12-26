@@ -2,6 +2,17 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.57.1
+
+- **“Erase for good…” erases only what you agreed to.** If the job waited in the queue and a new file came into the folder meanwhile, or an old one changed, it is left alone and named.
+- **Files with holes** (disk images, unfinished downloads) can no longer fill the whole drive: only what really takes room is written over. For a compressed file Teka first checks that there is enough room.
+- **“Erase free space…” goes on to the end.** Tiny deleted files lie in the table of the drive itself; they used to be written over for 90 seconds at most, and nothing was said about the rest. Now Teka works until there are no places for them left, shows the progress, and says so if something remains.
+- **When the old place of a compressed file could not be written over, it is said.** It used to end with “done”.
+- **The window is more honest about the limits**: earlier versions of Word documents, OneDrive, ReFS drives, restore points, thumbnails and the search index.
+- On memory sticks the whole last cluster of a file is erased, not only the first 4 KB.
+- **The window of erasing names the files**, not only how many there are. After “Cancel” it shows that the current file is being finished and the rest is left alone.
+- **Teka asks before closing in the middle of its work.** Erasing or copying used to break off half-way without a word.
+
 ### What's new in 0.57
 
 - **Who has the file open.** When a file cannot be copied, replaced, deleted or renamed because another program has it open, Teka shows which one. There you can **close** that program (it asks about unsaved work itself) or **end** it at once: Teka asks first, because unsaved work is lost. Services and parts of Windows itself are left alone. When the file is free, the window says so; then press “Retry”.

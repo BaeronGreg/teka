@@ -352,6 +352,7 @@ impl App {
             ConfirmThen::Op(FileOp::Move, ..) => (k!("   Перемістити   "), k!("Скасувати")),
             ConfirmThen::Op(..) => (k!("Копіювати"), k!("Скасувати")),
             ConfirmThen::Replace(..) | ConfirmThen::ReplaceAll(..) => (k!("Замінити"), k!("Скасувати")),
+            ConfirmThen::Quit => (k!("Закрити «Теку»"), k!("Не закривати")),
             ConfirmThen::Join(..) => (k!("Об'єднати"), k!("Скасувати")),
             // the question is the author's own
             ConfirmThen::Script => (k!("Так"), k!("Ні")),
@@ -379,7 +380,7 @@ impl App {
         if answer.is_none() {
             // Del and Enter by habit, and there is no bin: a file must not vanish for good like that; and no work or last copy
             // by an undo, even into the bin
-            let habit = matches!(then, ConfirmThen::Undo(_) | ConfirmThen::UndoForGood(_)) || *danger && matches!(then, ConfirmThen::Recycle(_));
+            let habit = matches!(then, ConfirmThen::Undo(_) | ConfirmThen::UndoForGood(_) | ConfirmThen::Quit) || *danger && matches!(then, ConfirmThen::Recycle(_));
             answer = ctx.input(|i| if !habit && i.key_pressed(egui::Key::Enter) { Some(true) } else if i.key_pressed(egui::Key::Escape) { Some(false) } else { None });
         }
         let Some(yes) = answer else { return };
@@ -408,6 +409,7 @@ impl App {
                 self.run_op_sure(op, paths, Some(d));
             }
             (ConfirmThen::ReplaceAll(zip, d), true) => self.extract_all(zip, d, true),
+            (ConfirmThen::Quit, true) => self.quit(ctx),
             (ConfirmThen::Join(parts, out), true) => self.join(parts, out),
             (ConfirmThen::EmptyBin, true) => {
                 self.jobs.submit(crate::i18n::t("Очищення Кошика"), || crate::recycle::empty().map(|_| None));
@@ -963,11 +965,11 @@ impl App {
             None => {}
         }
         match erase_out {
-            Some(DlgOut::Apply(crate::erase::Job::Files(paths, passes, deep))) => {
+            Some(DlgOut::Apply(crate::erase::Job::Files(paths, agreed, passes, deep))) => {
                 self.dialog = None;
                 // the log keeps the number only: the names are to be forgotten too
                 let what = plural(paths.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
-                self.jobs.submit(crate::tr!("Стирання без відновлення: {}", what), move || crate::erase::run(&paths, passes, deep));
+                self.jobs.submit(crate::tr!("Стирання без відновлення: {}", what), move || crate::erase::run(&paths, &agreed, passes, deep));
                 return;
             }
             Some(DlgOut::Apply(crate::erase::Job::Free(root))) => {

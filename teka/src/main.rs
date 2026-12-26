@@ -145,7 +145,11 @@ fn main() -> eframe::Result<()> {
     // the old places of compressed files (erase.rs): moving clusters needs administrator rights
     if let Some(i) = args.iter().position(|a| a == "--cover-clusters") {
         let (Some(volume), Some(list)) = (args.get(i + 1), args.get(i + 2)) else { std::process::exit(2) };
-        std::process::exit(if erase::cover_from(volume, list.as_ref()).is_ok() { 0 } else { 1 });
+        std::process::exit(match erase::cover_from(volume, list.as_ref()) {
+            Ok(true) => 0,
+            Ok(false) => 2,
+            Err(_) => 1,
+        });
     }
     if args.iter().any(|a| a == "--uninstall") {
         let code = install::run_uninstall(install::is_silent(&args));

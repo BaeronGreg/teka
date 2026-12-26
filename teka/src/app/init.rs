@@ -10,12 +10,14 @@ fn dir_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context) -> Opt
             if matches!(ev.kind, notify::EventKind::Access(_)) {
                 return;
             }
+            // in its own folder erasing renames a file 70 000 times: the window woke up for each (until 0.57.1)
+            let ours = |d: &Path| d.file_name().is_some_and(|n| n.to_string_lossy().starts_with(crate::erase::WIPE));
+            let dirs: Vec<PathBuf> = ev.paths.iter().filter_map(|p| p.parent()).filter(|d| !ours(d)).map(Path::to_path_buf).collect();
+            if dirs.is_empty() {
+                return;
+            }
             if let Ok(mut s) = changed.lock() {
-                for p in ev.paths {
-                    if let Some(par) = p.parent() {
-                        s.insert(par.to_path_buf());
-                    }
-                }
+                s.extend(dirs);
             }
             ctx.request_repaint_after(Duration::from_millis(50));
         }

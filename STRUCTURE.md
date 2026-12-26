@@ -105,7 +105,7 @@ poll_ops (готові завдання черги → журнал, перез�
 | `teka/src/office/old/ppt.rs` | ~760 | Презентації PowerPoint 97–2003: `page`, `levels`, `Show::text`, `inherit` |
 | `teka/src/office/old/escher.rs` | ~620 | Фігури й малюнки старого Office: `Shape::read`, `blips`, `xml` |
 | `teka/src/errtext.rs` | ~270 | Тексти всіх помилок мовою програми: `any`, `io`, `com`, `os`, `ssh`, `script` (0.56) |
-| `teka/src/erase.rs` | ~940 | Стирання без відновлення (`run`, `overwrite`) і вільного місця (`wipe_free`, `fill`), вікно `EraseDlg` (0.56) |
+| `teka/src/erase.rs` | ~1370 | Стирання без відновлення (`run`, `overwrite`) і вільного місця (`wipe_free`, `fill`), вікно `EraseDlg` (0.56) |
 | `teka/src/dragout.rs` | ~100 | Перетягування файлів за межі вікна: `start` → `SHDoDragDrop` (0.44.8) |
 | `teka/src/cjk.rs` | ~90 | Шрифти Windows для японських, китайських і корейських назв: `note`, `apply` (0.46.7) |
 | `teka/src/shellwin.rs` | ~800 | «Показати в теці» (0.42): теки «Теки» зареєстровано в IShellWindows |
@@ -143,7 +143,7 @@ poll_ops (готові завдання черги → журнал, перез�
 | `app/input.rs` (~340) | `tool_window_has_keys` (синхронізація й дублікати тримають клавіші до кліку по панелях), `handle_keys`, `key` (спершу власні кнопки й `keys::table` → `command(id)`; далі стрілки, Enter, Del, Tab, Esc, Shift+F10), `other_dir_quoted`, `command` (**id команди → Action**, спільне для клавіш, панелей і сценаріїв), `is_grid`, `grid_step`, `move_cursor`, `toggle_cursor`, `open_cursor`, `typeahead` |
 | `app/scripting.rs` (~330) | `run_script` (кроки `script::Step`, розгортання `@foreach`), `script_subst`, `run_rhai`, `run_rhai_with` (знімок для Rhai), `script_entry`, `script_cond` |
 | `app/events.rs` (~190) | Події Rhai: `fire_events` (запуск, вхід у теку — 0.31; завершення операції з `ev_ops` — 0.32), `select_event` (виділення, пауза 0,4 с), `tab_event`, `new_files_event` (0.33), `ev_guard` (5 спрацювань / 2 с), `run_rhai_event` |
-| `app/ops.rs` (~780) | `sync_out`, `run_op` (FTP, архіви, черга `jobs`), `submit_dialog` (підтвердження всіх `Dialog`), `reload_all`, `select_new` |
+| `app/ops.rs` (~800) | `sync_out`, `run_op` (FTP, архіви, черга `jobs`), `submit_dialog` (підтвердження всіх `Dialog`), `reload_all`, `select_new` |
 | `app/dialogs.rs` (~1230) | `replace_dialog` («файл існує»), `dialogs` (перейменувати, нова тека, пакетне перейменування, шаблон виділення, FTP, довідка…) |
 | `app/frame.rs` (~1150) | `tree_panel`, `pane_anim`, `central`, `viewer_panel`, `typeahead_hint`, `external_drop`, `drag_tooltip`, `window_body` (**тіло вікна за кадр**), `tool_windows`, `track_window` |
 | `app/update.rs` | Вікна оновлення (`update_ui`) і журналу збоїв (`crash_ui`) |

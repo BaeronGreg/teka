@@ -280,7 +280,7 @@ impl App {
                 }
             }
             // the question of a copy that is not finished is open, or the copy runs: “Undo” took back the one before it
-            Action::UndoRename if crate::copier::current().is_some() => self.status(crate::i18n::t("Спершу закінчіть або скасуйте копіювання, яке триває")),
+            Action::UndoRename if crate::copier::current().is_some() => self.status(crate::i18n::t("Спершу закінчіть або скасуйте те, що зараз триває")),
             Action::UndoRename => match self.jobs.last_undoable() {
                 Some(i) => self.undo_entry(i, false),
                 None => self.status(crate::i18n::t("Немає операції, яку можна скасувати")),

@@ -435,6 +435,8 @@ impl eframe::App for App {
                 // background mode: the window only hides, Teka stays in the tray
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            } else if !crate::background::quitting() && self.asks_before_quit() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             } else {
                 self.tray = None; // remove the icon before the process exits
                 self.desk = None;

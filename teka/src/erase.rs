@@ -7,6 +7,7 @@
 //! Never touched: what a link leads to, a file that has other names (hard links: they would lose their content too),
 //! a file whose content is only in the cloud, folders of Windows and of programs, whole drives.
 
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::io::{Seek, SeekFrom, Write};
 use std::os::windows::ffi::OsStrExt;
@@ -36,7 +37,7 @@ const ATTR_MOVED: u32 = 0x800 | 0x4000 | 0x200;
 /// The content is in the cloud: offline, recall on open, recall on data access.
 const ATTR_CLOUD: u32 = 0x1000 | 0x4_0000 | 0x40_0000;
 /// Folder with the filling of the free space.
-const WIPE: &str = "teka-wipe-";
+pub const WIPE: &str = "teka-wipe-";
 
 /// Random bytes: a drive that compresses would not write zeros at all.
 fn random(b: &mut [u8]) {
@@ -65,55 +66,123 @@ pub struct Plan {
     pub moved: u64,
     /// Files that will be left alone: other names or content in the cloud.
     pub kept: u64,
+    /// Folders and files that could not be looked at.
+    pub unread: u64,
+    pub agreed: Arc<Agreed>,
+}
+
+/// What the user has agreed to: these files as they were then. The job may wait in the queue for hours, and what a program
+/// puts into the folder meanwhile is not meant (until 0.57.1 it was erased, too).
+pub type Agreed = HashMap<PathBuf, Facts>;
+
+/// A file as its handle tells: which one it is, not only what it is called.
+#[derive(Clone, Copy, Debug)]
+pub struct Facts {
+    id: (u32, u64),
+    links: u32,
+    attrs: u32,
+    len: u64,
+    time: u64,
+    /// The last change of anything about the file (NTFS): an encrypted container or an editor of tags puts the time back.
+    touched: i64,
+}
+
+impl Facts {
+    fn of(f: &std::fs::File) -> std::io::Result<Facts> {
+        use windows_sys::Win32::Storage::FileSystem::{FileBasicInfo, GetFileInformationByHandle, GetFileInformationByHandleEx, BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO};
+        let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        let mut more: FILE_BASIC_INFO = unsafe { std::mem::zeroed() };
+        // a drive that does not know it gives 0
+        unsafe { GetFileInformationByHandleEx(f.as_raw_handle() as _, FileBasicInfo, &mut more as *mut _ as *mut c_void, std::mem::size_of::<FILE_BASIC_INFO>() as u32) };
+        if unsafe { GetFileInformationByHandle(f.as_raw_handle() as _, &mut i) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let two = |h: u32, l: u32| (h as u64) << 32 | l as u64;
+        Ok(Facts {
+            id: (i.dwVolumeSerialNumber, two(i.nFileIndexHigh, i.nFileIndexLow)),
+            links: i.nNumberOfLinks,
+            attrs: i.dwFileAttributes,
+            len: two(i.nFileSizeHigh, i.nFileSizeLow),
+            time: two(i.ftLastWriteTime.dwHighDateTime, i.ftLastWriteTime.dwLowDateTime),
+            touched: more.ChangeTime,
+        })
+    }
+
+    /// What stands under this name; of a link the link itself.
+    fn at(p: &Path) -> std::io::Result<Facts> {
+        // FILE_READ_ATTRIBUTES; FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+        Facts::of(&std::fs::OpenOptions::new().access_mode(0x80).share_mode(7).custom_flags(0x0220_0000).open(p)?)
+    }
+
+    fn same(&self, o: &Facts) -> bool {
+        self.like(o) && self.touched == o.touched
+    }
+
+    /// Without the last change: Teka itself has taken the mark “read only” away.
+    fn like(&self, o: &Facts) -> bool {
+        (self.id, self.len, self.time) == (o.id, o.len, o.time)
+    }
 }
 
 /// Why a file is left alone.
-fn refuse(p: &Path, m: &std::fs::Metadata) -> Option<&'static str> {
-    if m.file_attributes() & ATTR_CLOUD != 0 {
+fn refuse(f: &Facts) -> Option<&'static str> {
+    if f.attrs & ATTR_CLOUD != 0 {
         return Some(crate::i18n::t("вміст файлу лише в хмарі, стирати на диску нічого"));
     }
-    (links(p) > 1).then(|| crate::i18n::t("файл має інші назви (жорсткі посилання), і вони теж утратили б вміст"))
+    (f.links > 1).then(|| crate::i18n::t("файл має інші назви (жорсткі посилання), і вони теж утратили б вміст"))
 }
 
-fn links(p: &Path) -> u32 {
-    use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
-    let Ok(f) = std::fs::OpenOptions::new().access_mode(0).open(p) else { return 1 };
-    let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
-    if unsafe { GetFileInformationByHandle(f.as_raw_handle() as _, &mut i) } == 0 { 1 } else { i.nNumberOfLinks }
-}
-
-/// Files and folders under `p`, folders after what is in them; links are not entered.
-fn walk(p: &Path, stop: &dyn Fn() -> bool, out: &mut Vec<(PathBuf, std::fs::Metadata)>) -> std::io::Result<()> {
-    let m = std::fs::symlink_metadata(p)?;
+/// Files and folders under `p`, folders after what is in them; links are not entered. What cannot be read is named in `bad`.
+fn walk(p: &Path, stop: &dyn Fn() -> bool, out: &mut Vec<(PathBuf, std::fs::Metadata)>, bad: &mut Vec<String>) {
+    let mut say = |e: std::io::Error| bad.push(crate::tr!("«{}»: {}", p.display(), io_err(&e)));
+    let m = match std::fs::symlink_metadata(p) {
+        Ok(m) => m,
+        Err(e) => return say(e),
+    };
     if m.is_dir() && !m.is_symlink() {
-        for e in std::fs::read_dir(p)? {
+        let mut inside = Vec::new();
+        match std::fs::read_dir(p) {
+            Ok(d) => d.for_each(|e| match e {
+                Ok(e) => inside.push(e.path()),
+                Err(e) => say(e),
+            }),
+            Err(e) => say(e),
+        }
+        for q in inside {
             if stop() {
-                return Ok(());
+                return;
             }
-            walk(&e?.path(), stop, out)?;
+            walk(&q, stop, out, bad);
         }
     }
     out.push((p.to_path_buf(), m));
-    Ok(())
 }
 
 fn look(paths: &[PathBuf], stop: &dyn Fn() -> bool) -> Plan {
-    let (mut plan, mut all) = (Plan::default(), Vec::new());
+    let (mut plan, mut all, mut bad) = (Plan::default(), Vec::new(), Vec::new());
     for p in paths {
-        let _ = walk(p, stop, &mut all);
+        walk(p, stop, &mut all, &mut bad);
     }
-    for (p, m) in all.iter().filter(|(_, m)| m.is_file()) {
+    plan.unread = bad.len() as u64;
+    let mut agreed = Agreed::new();
+    for (p, _) in all.iter().filter(|(_, m)| m.is_file()) {
         if stop() {
             break;
         }
-        if refuse(p, m).is_some() {
+        let Ok(f) = Facts::at(p) else {
+            plan.unread += 1;
+            continue;
+        };
+        agreed.insert(p.clone(), f);
+        if refuse(&f).is_some() {
             plan.kept += 1;
             continue;
         }
         plan.files += 1;
-        plan.bytes += m.len();
-        plan.moved += u64::from(m.file_attributes() & ATTR_MOVED != 0);
+        plan.bytes += f.len;
+        plan.moved += u64::from(f.attrs & ATTR_MOVED != 0);
     }
+    plan.agreed = Arc::new(agreed);
     plan
 }
 
@@ -121,15 +190,15 @@ fn look(paths: &[PathBuf], stop: &dyn Fn() -> bool) -> Plan {
 
 /// Erase files and folders. There is no undo, and the log gets no names. `deep` — also the old places of files compressed by
 /// Windows (needs administrator rights).
-pub fn run(paths: &[PathBuf], passes: u8, deep: bool) -> Result<Option<Undo>, String> {
+pub fn run(paths: &[PathBuf], agreed: &Agreed, passes: u8, deep: bool) -> Result<Option<Undo>, String> {
     let from = paths.first().and_then(|p| p.parent()).map(|d| d.display().to_string()).unwrap_or_default();
     let p = Progress::begin(Kind::Erase, from, String::new());
-    let r = run_with(&p, paths, passes, deep);
+    let r = run_with(&p, paths, agreed, passes, deep);
     p.end();
     r
 }
 
-fn run_with(p: &Arc<Progress>, paths: &[PathBuf], passes: u8, deep: bool) -> Result<Option<Undo>, String> {
+fn run_with(p: &Arc<Progress>, paths: &[PathBuf], agreed: &Agreed, passes: u8, deep: bool) -> Result<Option<Undo>, String> {
     let passes = passes.max(1);
     let mut errors: Vec<String> = Vec::new();
     let mut all = Vec::new();
@@ -139,15 +208,15 @@ fn run_with(p: &Arc<Progress>, paths: &[PathBuf], passes: u8, deep: bool) -> Res
             errors.push(crate::tr!("«{}»: {}", path.display(), crate::i18n::t("це місце належить Windows або програмам")));
             continue;
         }
-        if let Err(e) = walk(path, &stopped, &mut all) {
-            errors.push(crate::tr!("«{}»: {}", path.display(), io_err(&e)));
-        }
+        walk(path, &stopped, &mut all, &mut errors);
     }
     let (n, bytes) = all.iter().filter(|(_, m)| m.is_file()).fold((0, 0), |(n, b), (_, m)| (n + 1, b + m.len()));
     p.files_total.store(n, Ordering::Relaxed);
     p.total.store(bytes * passes as u64, Ordering::Relaxed);
     // where the contents of compressed files lie before they are written over: (volume, clusters)
     let mut old: Vec<(String, Vec<(i64, i64)>)> = Vec::new();
+    let mut unknown = false;
+    let mut cluster = (PathBuf::new(), CLUSTER);
     for (path, m) in &all {
         p.wait_if_paused();
         if stopped() {
@@ -161,18 +230,28 @@ fn run_with(p: &Arc<Progress>, paths: &[PathBuf], passes: u8, deep: bool) -> Res
         } else if m.is_dir() {
             remove_folder(path)
         } else {
-            let r = match refuse(path, m) {
-                Some(why) => Err(why.to_string()),
-                None => {
-                    let places = if deep && m.file_attributes() & ATTR_MOVED != 0 { places(path) } else { None };
-                    erase_file(p, path, m, passes).map(|_| match places {
-                        Some((v, mut c)) => match old.iter_mut().find(|o| o.0 == v) {
-                            Some(o) => o.1.append(&mut c),
-                            None => old.push((v, c)),
-                        },
-                        None => {}
-                    })
-                }
+            let r = match (Facts::at(path), agreed.get(path)) {
+                (Err(e), _) => Err(io_err(&e)),
+                (_, None) => Err(crate::i18n::t("файл з'явився після вашої згоди, тож його не чіпали").to_string()),
+                (Ok(f), Some(a)) if !f.same(a) => Err(crate::i18n::t("файл змінився після вашої згоди, тож його не чіпали").to_string()),
+                (Ok(f), _) => match refuse(&f) {
+                    Some(why) => Err(why.to_string()),
+                    None => {
+                        let moved = deep && f.attrs & ATTR_MOVED != 0;
+                        let was = if moved { all_places(path) } else { None };
+                        if path.parent() != Some(cluster.0.as_path()) {
+                            let d = path.parent().unwrap_or(path);
+                            cluster = (d.to_path_buf(), cluster_at(d));
+                        }
+                        erase_file(p, path, &f, passes, cluster.1).map(|_| match was {
+                            Some((v, mut c)) => match old.iter_mut().find(|o| o.0 == v) {
+                                Some(o) => o.1.append(&mut c),
+                                None => old.push((v, c)),
+                            },
+                            None => unknown |= moved,
+                        })
+                    }
+                },
             };
             p.files_done.fetch_add(1, Ordering::Relaxed);
             r
@@ -181,10 +260,14 @@ fn run_with(p: &Arc<Progress>, paths: &[PathBuf], passes: u8, deep: bool) -> Res
             errors.push(crate::tr!("«{}»: {}", path.display(), e));
         }
     }
+    let stayed = |e: String| crate::tr!("Файли стерто, але старий вміст стиснених міг лишитися на диску ({}). Зітріть ще й вільне місце.", e);
+    if unknown {
+        errors.push(stayed(crate::i18n::t("не вдалося дізнатися, де він лежав").into()));
+    }
     for (volume, clusters) in old {
         *p.current.lock().unwrap() = crate::i18n::t("старі місця стиснених файлів").into();
         if let Err(e) = cover(&volume, &clusters) {
-            errors.push(crate::tr!("Файли стерто, але старий вміст стиснених міг лишитися на диску ({}). Зітріть ще й вільне місце.", e));
+            errors.push(stayed(e));
         }
     }
     let mut dirs: Vec<&Path> = paths.iter().filter(|q| !q.exists()).filter_map(|q| q.parent()).collect();
@@ -263,13 +346,20 @@ fn rename_often(p: &Progress, dir: &Path) {
 const RENAMES: u32 = 70_000;
 
 fn file_system_at(p: &Path) -> String {
+    volume_at(p).0
+}
+
+const FILE_NAMED_STREAMS: u32 = 0x0004_0000;
+
+/// The file system a folder is on, and what it can (`FILE_NAMED_STREAMS`…).
+fn volume_at(p: &Path) -> (String, u32) {
     use windows_sys::Win32::Storage::FileSystem::GetVolumeInformationByHandleW;
     // a folder is opened only with this flag (FILE_FLAG_BACKUP_SEMANTICS)
-    let Ok(f) = std::fs::OpenOptions::new().access_mode(0).custom_flags(0x0200_0000).open(p) else { return String::new() };
-    let mut b = [0u16; 32];
+    let Ok(f) = std::fs::OpenOptions::new().access_mode(0).custom_flags(0x0200_0000).open(p) else { return Default::default() };
+    let (mut b, mut can) = ([0u16; 32], 0u32);
     let null = std::ptr::null_mut();
-    let ok = unsafe { GetVolumeInformationByHandleW(f.as_raw_handle() as _, std::ptr::null_mut(), 0, null, null, null, b.as_mut_ptr(), b.len() as u32) };
-    if ok == 0 { String::new() } else { String::from_utf16_lossy(&b).trim_end_matches('\0').to_string() }
+    let ok = unsafe { GetVolumeInformationByHandleW(f.as_raw_handle() as _, std::ptr::null_mut(), 0, null, null, &mut can, b.as_mut_ptr(), b.len() as u32) };
+    if ok == 0 { Default::default() } else { (String::from_utf16_lossy(&b).trim_end_matches('\0').to_string(), can) }
 }
 
 // ---------------------------------------------------------------- the old places of compressed files
@@ -297,8 +387,9 @@ fn places(p: &Path) -> Option<(String, Vec<(i64, i64)>)> {
         let more = match control(h, FSCTL_GET_RETRIEVAL_POINTERS, &from.to_le_bytes(), &mut b) {
             Ok(_) => false,
             Err(e) if e.raw_os_error() == Some(234) => true,
-            // nothing outside of the table of the drive
-            Err(_) => break,
+            // nothing outside of the table of the drive (ERROR_HANDLE_EOF)
+            Err(e) if e.raw_os_error() == Some(38) => break,
+            Err(_) => return None,
         };
         let i64_at = |at: usize| i64::from_le_bytes(b[at..at + 8].try_into().unwrap());
         let count = u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
@@ -324,8 +415,13 @@ fn cover(volume: &str, clusters: &[(i64, i64)]) -> Result<(), String> {
     if clusters.is_empty() {
         return Ok(());
     }
+    let part = || crate::i18n::t("частину місць перезаписати не вдалося").to_string();
     if crate::system::is_admin() {
-        return cover_now(volume, clusters).map_err(|e| io_err(&e));
+        return match cover_now(volume, clusters) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(part()),
+            Err(e) => Err(io_err(&e)),
+        };
     }
     let list = std::env::temp_dir().join(format!("teka-clusters-{}.txt", std::process::id()));
     let text: String = clusters.iter().map(|(l, n)| format!("{l} {n}\n")).collect();
@@ -335,20 +431,24 @@ fn cover(volume: &str, clusters: &[(i64, i64)]) -> Result<(), String> {
     let _ = std::fs::remove_file(&list);
     match r? {
         0 => Ok(()),
+        2 => Err(part()),
+        // STILL_ACTIVE
+        259 => Err(crate::i18n::t("перезапис ще триває").into()),
         c => Err(crate::tr!("код {}", c)),
     }
 }
 
 /// The elevated part: `--cover-clusters <volume> <file with the list>`.
-pub fn cover_from(volume: &str, list: &Path) -> std::io::Result<()> {
+pub fn cover_from(volume: &str, list: &Path) -> std::io::Result<bool> {
     let text = std::fs::read_to_string(list)?;
     let clusters: Vec<(i64, i64)> = text.lines().filter_map(|l| l.split_once(' ').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))).filter(|(l, n)| *l >= 0 && *n > 0).collect();
     cover_now(volume, &clusters)
 }
 
 /// A file with random data is moved from one place to the next by Windows itself, as when a drive is defragmented: Windows
-/// checks that the clusters are free, so nobody's data can be touched. Never write to the volume past it.
-fn cover_now(volume: &str, clusters: &[(i64, i64)]) -> std::io::Result<()> {
+/// checks that the clusters are free, so nobody's data can be touched. Never write to the volume past it. `false` — some of
+/// the places are free and still have their old content.
+fn cover_now(volume: &str, clusters: &[(i64, i64)]) -> std::io::Result<bool> {
     const FSCTL_MOVE_FILE: u32 = 0x0009_0074;
     const FSCTL_SET_COMPRESSION: u32 = 0x0009_C040;
     const FSCTL_GET_NTFS_VOLUME_DATA: u32 = 0x0009_0064;
@@ -405,8 +505,24 @@ fn cover_now(volume: &str, clusters: &[(i64, i64)]) -> std::io::Result<()> {
         }
         std::thread::sleep(std::time::Duration::from_millis(700));
     }
-    // clusters still busy belong to other files by now: they have been written over
-    f.sync_all()
+    f.sync_all()?;
+    // those that are taken belong to other files by now and were written by them; a free one has kept what was in it
+    Ok(left.iter().all(|(lcn, _)| is_taken(v, *lcn)))
+}
+
+/// Whether a cluster belongs to a file, by the bitmap of the drive. No answer: `false`.
+fn is_taken(volume: isize, lcn: i64) -> bool {
+    const FSCTL_GET_VOLUME_BITMAP: u32 = 0x0009_006F;
+    let mut b = [0u8; 32];
+    match control(volume, FSCTL_GET_VOLUME_BITMAP, &lcn.to_le_bytes(), &mut b) {
+        Ok(_) => {}
+        // more follows, as nearly always
+        Err(e) if e.raw_os_error() == Some(234) => {}
+        Err(_) => return false,
+    }
+    // it begins at a cluster of its own choice, not later than the one asked for
+    let at = lcn - i64::from_le_bytes(b[..8].try_into().unwrap());
+    (0..128).contains(&at) && b[16 + at as usize / 8] >> (at % 8) & 1 == 1
 }
 
 /// An empty folder; one that keeps a file which could not be erased stays as it is.
@@ -415,7 +531,7 @@ fn remove_folder(p: &Path) -> Result<(), String> {
         return Err(io_err(&std::io::Error::from_raw_os_error(145)));
     }
     let q = hide_name(p);
-    std::fs::remove_dir(&q).map_err(|e| io_err(&e))
+    std::fs::remove_dir(&q).map_err(|e| under_its_name(&q, p, e))
 }
 
 /// The name goes from the table of the drive: a random one of the same length stays there. The old one is still in the
@@ -431,15 +547,26 @@ fn hide_name(p: &Path) -> PathBuf {
     p.to_path_buf()
 }
 
+/// It could not be deleted: back to the name the user knows it by, the error tells about that one.
+fn under_its_name(q: &Path, p: &Path, e: std::io::Error) -> String {
+    if q != p {
+        let _ = win::rename_new(q, p);
+    }
+    io_err(&e)
+}
+
 /// Named streams of a file besides its content (`:name`).
-fn streams(p: &Path) -> Vec<String> {
+fn streams(p: &Path) -> std::io::Result<Vec<String>> {
     use windows_sys::Win32::Storage::FileSystem::{FindClose, FindFirstStreamW, FindNextStreamW, WIN32_FIND_STREAM_DATA};
     let mut out = Vec::new();
     unsafe {
         let mut d: WIN32_FIND_STREAM_DATA = std::mem::zeroed();
-        let h = FindFirstStreamW(win::wide(p).as_ptr(), 0, &mut d as *mut _ as *mut c_void, 0);
+        let h = FindFirstStreamW(win::long(p).as_ptr(), 0, &mut d as *mut _ as *mut c_void, 0);
         if h == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
-            return out;
+            let e = std::io::Error::last_os_error();
+            // none at all, or a drive that knows no streams (FAT, some servers)
+            let none = e.raw_os_error() == Some(38) || p.parent().is_none_or(|d| volume_at(d).1 & FILE_NAMED_STREAMS == 0);
+            return if none { Ok(out) } else { Err(e) };
         }
         loop {
             // “:name:$DATA”; the content itself is “::$DATA”
@@ -448,81 +575,193 @@ fn streams(p: &Path) -> Vec<String> {
                 out.push(n.to_string());
             }
             if FindNextStreamW(h, &mut d as *mut _ as *mut c_void) == 0 {
+                let e = std::io::Error::last_os_error();
+                if e.raw_os_error() != Some(38) {
+                    FindClose(h);
+                    return Err(e);
+                }
                 break;
             }
         }
         FindClose(h);
     }
-    out
+    Ok(out)
 }
 
-fn erase_file(pr: &Progress, p: &Path, m: &std::fs::Metadata, passes: u8) -> Result<(), String> {
+/// The places of a file and of its streams.
+fn all_places(p: &Path) -> Option<(String, Vec<(i64, i64)>)> {
+    let (volume, mut out) = places(p)?;
+    for s in streams(p).ok()? {
+        let mut name = p.as_os_str().to_os_string();
+        name.push(&s);
+        out.append(&mut places(Path::new(&name))?.1);
+    }
+    Some((volume, out))
+}
+
+/// Random data needs more room than the compressed content: how much more than there is on the drive.
+fn lacks_room(p: &Path, f: &Facts) -> Option<u64> {
+    use windows_sys::Win32::Storage::FileSystem::GetCompressedFileSizeW;
+    // compressed; a file with holes is written only where it has something
+    if f.attrs & 0x800 == 0 {
+        return None;
+    }
+    let mut high = 0u32;
+    let low = unsafe { GetCompressedFileSizeW(win::long(p).as_ptr(), &mut high) };
+    let need = f.len.saturating_sub((high as u64) << 32 | low as u64) + (16 << 20);
+    (win::free_bytes(p.parent()?)? < need).then_some(need)
+}
+
+fn erase_file(pr: &Progress, p: &Path, was: &Facts, passes: u8, cluster: u64) -> Result<(), String> {
     let io = |e: std::io::Error| io_err(&e);
-    let attrs = m.file_attributes();
+    if let Some(n) = lacks_room(p, was) {
+        return Err(crate::tr!("щоб перезаписати стиснений файл, потрібно ще {} вільного місця; файл не чіпали", fmt_size(n)));
+    }
+    let more = streams(p).map_err(io)?;
+    let attrs = was.attrs;
     if attrs & ATTR_READONLY != 0 {
         win::set_attrs(p, attrs & !ATTR_READONLY)?;
     }
     // nobody else may have it open: then nothing has been touched yet
-    let open = |q: &Path| std::fs::OpenOptions::new().write(true).share_mode(0).custom_flags(FILE_FLAG_WRITE_THROUGH).open(q);
-    let mut main = match open(p) {
+    // reading: Windows tells about the holes of a file only then
+    let open = |q: &Path| std::fs::OpenOptions::new().read(true).write(true).share_mode(0).custom_flags(FILE_FLAG_WRITE_THROUGH).open(q);
+    // … and it is the very file that was looked at: a link put in its place meanwhile leads to another one
+    let ours = |f: &std::fs::File| Facts::of(f).is_ok_and(|n| n.links <= 1 && if attrs & ATTR_READONLY != 0 { n.like(was) } else { n.same(was) });
+    let mut main = match open(p).map_err(io).and_then(|f| if ours(&f) { Ok(f) } else { Err(crate::i18n::t("файл змінився після вашої згоди, тож його не чіпали").into()) }) {
         Ok(f) => f,
+        Err(why) => {
+            if attrs & ATTR_READONLY != 0 {
+                let _ = win::set_attrs(p, attrs);
+            }
+            return Err(why);
+        }
+    };
+    let mut work = || -> std::io::Result<bool> {
+        let mut whole = overwrite(Some(pr), &mut main, passes, cluster)?;
+        for s in &more {
+            let mut name = p.as_os_str().to_os_string();
+            name.push(s);
+            whole &= overwrite(None, &mut open(Path::new(&name))?, passes, cluster)?;
+        }
+        Ok(whole)
+    };
+    let whole = match work() {
+        Ok(w) => w,
         Err(e) => {
+            drop(main);
             if attrs & ATTR_READONLY != 0 {
                 let _ = win::set_attrs(p, attrs);
             }
             return Err(io(e));
         }
     };
-    overwrite(Some(pr), &mut main, passes).map_err(io)?;
-    for s in streams(p) {
-        let mut name = p.as_os_str().to_os_string();
-        name.push(&s);
-        overwrite(None, &mut open(Path::new(&name)).map_err(io)?, passes).map_err(io)?;
-    }
     drop(main);
     // the time of the file says something about it, too
     let _ = win::set_times(p, Some(std::time::SystemTime::UNIX_EPOCH), Some(std::time::SystemTime::UNIX_EPOCH));
-    std::fs::remove_file(hide_name(p)).map_err(io)
+    let q = hide_name(p);
+    std::fs::remove_file(&q).map_err(|e| under_its_name(&q, p, e))?;
+    if whole { Ok(()) } else { Err(crate::i18n::t("файл стерто, але за його кінцем могли лишитися старіші дані; зітріть ще й вільне місце").into()) }
+}
+
+/// The parts of a file that take room on the drive: (from, how long). The holes of a sparse file are nothing to erase, and
+/// filled in, a disk image of 2 TB with 10 GB in it filled the whole drive (until 0.57.1).
+fn written(f: &std::fs::File, len: u64) -> std::io::Result<Vec<(u64, u64)>> {
+    const FSCTL_QUERY_ALLOCATED_RANGES: u32 = 0x0009_40CF;
+    if len == 0 {
+        return Ok(Vec::new());
+    }
+    if Facts::of(f)?.attrs & 0x200 == 0 {
+        return Ok(vec![(0, len)]);
+    }
+    let (mut out, mut from) = (Vec::new(), 0u64);
+    let mut b = vec![0u8; 64 << 10];
+    while from < len {
+        let mut ask = [0u8; 16];
+        ask[..8].copy_from_slice(&from.to_le_bytes());
+        ask[8..].copy_from_slice(&(len - from).to_le_bytes());
+        let mut n = 0u32;
+        let ok = unsafe { windows_sys::Win32::System::IO::DeviceIoControl(f.as_raw_handle() as _, FSCTL_QUERY_ALLOCATED_RANGES, ask.as_ptr() as *const c_void, 16, b.as_mut_ptr() as *mut c_void, b.len() as u32, &mut n, std::ptr::null_mut()) } != 0;
+        let e = std::io::Error::last_os_error();
+        // ERROR_MORE_DATA: the rest in the next round
+        if !ok && e.raw_os_error() != Some(234) {
+            return Err(e);
+        }
+        for r in b[..n as usize].chunks_exact(16) {
+            let (at, size) = (u64::from_le_bytes(r[..8].try_into().unwrap()), u64::from_le_bytes(r[8..].try_into().unwrap()));
+            out.push((at, size.min(len.saturating_sub(at))));
+            from = at + size;
+        }
+        if ok || n < 16 {
+            break;
+        }
+    }
+    Ok(out)
 }
 
 /// Random data over the content, then over the rest of its last cluster, and cut the file to nothing. A file that has
-/// been begun is finished also after “Cancel”: half of it is gone anyway.
-fn overwrite(pr: Option<&Progress>, f: &mut std::fs::File, passes: u8) -> std::io::Result<()> {
+/// been begun is finished also after “Cancel”: half of it is gone anyway. `false` — the rest of the last cluster has stayed.
+fn overwrite(pr: Option<&Progress>, f: &mut std::fs::File, passes: u8, cluster: u64) -> std::io::Result<bool> {
     let len = f.metadata()?.len();
+    let parts = written(f, len)?;
+    let holes = len - parts.iter().map(|r| r.1).sum::<u64>().min(len);
     let mut buf = vec![0u8; BLOCK.min(len.max(4096) as usize)];
     for _ in 0..passes {
-        f.seek(SeekFrom::Start(0))?;
-        let mut left = len;
-        while left > 0 {
-            if let Some(p) = pr {
-                p.wait_if_paused();
+        for (at, size) in &parts {
+            f.seek(SeekFrom::Start(*at))?;
+            let mut left = *size;
+            while left > 0 {
+                if let Some(p) = pr {
+                    p.wait_if_paused();
+                }
+                let n = left.min(buf.len() as u64) as usize;
+                random(&mut buf[..n]);
+                f.write_all(&buf[..n])?;
+                left -= n as u64;
+                if let Some(p) = pr {
+                    p.done.fetch_add(n as u64, Ordering::Relaxed);
+                }
             }
-            let n = left.min(buf.len() as u64) as usize;
-            random(&mut buf[..n]);
-            f.write_all(&buf[..n])?;
-            left -= n as u64;
-            if let Some(p) = pr {
-                p.done.fetch_add(n as u64, Ordering::Relaxed);
-            }
+        }
+        if let Some(p) = pr {
+            p.done.fetch_add(holes, Ordering::Relaxed);
         }
         // each pass has to reach the drive, or only the last one would
         f.sync_all()?;
     }
     // what an earlier, longer content has left behind the end. After the passes: a tiny file lives inside the table of
     // the drive, and growing it at once would move it out of there with the old bytes left in place
-    let rest = (len.next_multiple_of(CLUSTER) - len) as usize;
+    let mut rest = (len.next_multiple_of(cluster) - len) as usize;
+    // the biggest file of FAT32 is a byte short of 4 GB
+    if rest > 0 && len + rest as u64 == 1 << 32 {
+        rest -= 1;
+    }
+    let mut whole = true;
     if len > 0 && rest > 0 {
         let mut tail = vec![0u8; rest];
         random(&mut tail);
-        // a full drive has no room for a longer file: then its last cluster stays
-        let _ = f.seek(SeekFrom::Start(len)).and_then(|_| f.write_all(&tail)).and_then(|_| f.sync_all());
+        match f.seek(SeekFrom::Start(len)).and_then(|_| f.write_all(&tail)).and_then(|_| f.sync_all()) {
+            // a full drive has no cluster for a tiny file out of the table: there is no rest of a cluster then
+            Err(e) => whole = e.raw_os_error() == Some(112) && len < 4096,
+            Ok(_) => {}
+        }
     }
     f.set_len(0)?;
-    f.sync_all()
+    f.sync_all()?;
+    Ok(whole)
 }
 
 /// The usual size of a cluster.
 const CLUSTER: u64 = 4096;
+
+/// The size of a cluster of the drive a folder is on: 32 to 128 KB on a memory stick.
+fn cluster_at(p: &Path) -> u64 {
+    use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceW, GetVolumePathNameW};
+    let mut root = [0u16; 1024];
+    let (mut a, mut b, mut c, mut d) = (0u32, 0u32, 0u32, 0u32);
+    let ok = unsafe { GetVolumePathNameW(win::long(p).as_ptr(), root.as_mut_ptr(), 1024) != 0 && GetDiskFreeSpaceW(root.as_ptr(), &mut a, &mut b, &mut c, &mut d) != 0 };
+    let n = a as u64 * b as u64;
+    if ok && n.is_power_of_two() && (512..=2 << 20).contains(&n) { n } else { CLUSTER }
+}
 
 // ---------------------------------------------------------------- free space
 
@@ -540,17 +779,21 @@ pub fn wipe_free(root: &Path) -> Result<Option<Undo>, String> {
     r.map(|_| None)
 }
 
-/// Where the folder of an unfinished filling is written down (the computer was switched off meanwhile).
+/// Where the folder of an unfinished filling is written down (the computer was switched off meanwhile). Not in TEMP: when that is
+/// cleaned, nobody finds hundreds of gigabytes again (until 0.57.1).
 fn marker() -> PathBuf {
-    std::env::temp_dir().join("teka-wipe.txt")
+    crate::config::data_dir().join("teka-wipe.txt")
 }
 
 /// At the start: remove what an interrupted filling has left.
 pub fn clean() {
-    let Some(d) = std::fs::read_to_string(marker()).ok().map(|s| PathBuf::from(s.trim())) else { return };
-    let ours = d.is_absolute() && d.file_name().is_some_and(|n| n.to_string_lossy().strip_prefix(WIPE).is_some_and(|id| id.parse::<u32>().is_ok_and(|id| !crate::archive::is_running(id))));
-    if ours && std::fs::remove_dir_all(&d).is_ok() || ours && !d.exists() {
-        let _ = std::fs::remove_file(marker());
+    // until 0.57 it was written down in TEMP
+    for note in [marker(), std::env::temp_dir().join("teka-wipe.txt")] {
+        let Some(d) = std::fs::read_to_string(&note).ok().map(|s| PathBuf::from(s.trim())) else { continue };
+        let ours = d.is_absolute() && d.file_name().is_some_and(|n| n.to_string_lossy().strip_prefix(WIPE).is_some_and(|id| id.parse::<u32>().is_ok_and(|id| !crate::archive::is_running(id))));
+        if ours && std::fs::remove_dir_all(&d).is_ok() || ours && !d.exists() {
+            let _ = std::fs::remove_file(&note);
+        }
     }
 }
 
@@ -591,10 +834,19 @@ fn fill(p: &Progress, root: &Path, dir: &Path) -> Result<(), String> {
     std::fs::create_dir(dir).map_err(io)?;
     let _ = win::set_attrs(dir, 2);
     *p.current.lock().unwrap() = crate::i18n::t("вільне місце").into();
-    // room for the table of small files at the end
+    let mut why = None;
+    // first, while there is still room: it may take long, and a drive without any room stops other programs
+    if fs == "NTFS" {
+        why = small_files(p, root, dir, false).err();
+        if p.cancel.load(Ordering::Relaxed) {
+            return Err(crate::i18n::t("Скасовано").into());
+        }
+        *p.current.lock().unwrap() = crate::i18n::t("вільне місце").into();
+    }
+    // given back at the end: the folder of the last tiny files needs room for its list
     let spare = dir.join("spare");
-    if fs == "NTFS" && free > 64 << 20 {
-        let mut b = vec![0u8; 8 << 20];
+    if fs == "NTFS" && free > 4 << 20 {
+        let mut b = vec![0u8; (free / 8).min(8 << 20) as usize / 4096 * 4096];
         random(&mut b);
         write_through(&spare, &b).map_err(io)?;
         p.done.fetch_add(b.len() as u64, Ordering::Relaxed);
@@ -655,10 +907,18 @@ fn fill(p: &Progress, root: &Path, dir: &Path) -> Result<(), String> {
         }
         files.push(f);
     }
+    // beside its table NTFS keeps a reserve that ordinary files do not get even on a full drive: only the table grows into it
+    let _ = std::fs::remove_file(&spare);
     if fs == "NTFS" {
-        small_files(p, dir, &spare);
+        why = small_files(p, root, dir, true).err().or(why);
     }
     drop(files);
+    if p.cancel.load(Ordering::Relaxed) {
+        return Err(crate::i18n::t("Скасовано").into());
+    }
+    if let Some(e) = why {
+        return Err(crate::tr!("Вільне місце перезаписано, але сліди дрібних видалених файлів могли лишитися ({}).", e));
+    }
     p.files_done.store(1, Ordering::Relaxed);
     Ok(())
 }
@@ -671,25 +931,84 @@ fn write_through(p: &Path, b: &[u8]) -> std::io::Result<()> {
     f.sync_all()
 }
 
+/// The table of NTFS: (how many records it has, the size of one). Asked at the folder of the root: no rights are needed.
+fn table(root: &Path) -> Option<(u64, usize)> {
+    const FSCTL_GET_NTFS_VOLUME_DATA: u32 = 0x0009_0064;
+    let f = std::fs::OpenOptions::new().access_mode(0x80).share_mode(7).custom_flags(0x0200_0000).open(root).ok()?;
+    let mut b = [0u8; 128];
+    control(f.as_raw_handle() as isize, FSCTL_GET_NTFS_VOLUME_DATA, &[], &mut b).ok()?;
+    let one = u32::from_le_bytes(b[48..52].try_into().unwrap()) as u64;
+    let all = u64::from_le_bytes(b[56..64].try_into().unwrap());
+    (one >= 1024 && one <= 4096).then(|| (all / one, one as usize))
+}
+
 /// NTFS keeps tiny files inside its own table, and the free places of that table are not free space of the drive: new
-/// tiny files take them.
-fn small_files(p: &Progress, dir: &Path, spare: &Path) {
-    let _ = std::fs::remove_file(spare);
-    let sub = dir.join("s");
-    if std::fs::create_dir(&sub).is_err() {
-        return;
+/// tiny files take them. When there is no free place left, the table grows: that is the end, however many there were. Until
+/// 0.57.1 it stopped after 90 seconds or 300 000 files without a word.
+/// `last` — the drive is full: until not even the table can grow. The error is only the reason why traces may be left.
+fn small_files(p: &Progress, root: &Path, dir: &Path, last: bool) -> Result<(), String> {
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+    let sub = dir.join(if last { "t" } else { "s" });
+    let (made, full) = (AtomicU64::new(0), AtomicBool::new(false));
+    // before the filling a full drive is no reason to stop: the second round goes on where this one ended
+    let no_room = |e: &std::io::Error| e.raw_os_error() == Some(112);
+    match std::fs::create_dir(&sub) {
+        Err(e) if no_room(&e) => return Ok(()),
+        r => r.map_err(|e| io_err(&e))?,
     }
     let t0 = std::time::Instant::now();
-    let most = if limit() == u64::MAX { 300_000 } else { 200 };
-    let mut b = [0u8; 640];
-    for i in 0..most {
-        if p.cancel.load(Ordering::Relaxed) || t0.elapsed().as_secs() > 90 {
-            break;
+    let slow = AtomicBool::new(false);
+    let Some((records, one)) = table(root) else { return Err(crate::i18n::t("Windows не каже розміру таблиці файлів").into()) };
+    let most = if limit() == u64::MAX { u64::MAX } else { 200 };
+    // besides the content a record has its header, the times, the name and the end
+    let size = one - 330;
+    let bad: Mutex<Option<std::io::Error>> = Mutex::new(None);
+    // each file waits until it has reached the drive, so several at once
+    std::thread::scope(|s| {
+        for k in 0..8 {
+            let (sub, made, full, bad, slow) = (&sub, &made, &full, &bad, &slow);
+            s.spawn(move || {
+                let mut b = vec![0u8; size];
+                for i in 0u64.. {
+                    // a pause must not keep the drive full
+                    if !last {
+                        p.wait_if_paused();
+                    }
+                    if p.cancel.load(Ordering::Relaxed) || full.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    random(&mut b);
+                    if let Err(e) = write_through(&sub.join(format!("{k}{i:07}")), &b) {
+                        bad.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(e);
+                        full.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                    let n = made.fetch_add(1, Ordering::Relaxed) + 1;
+                    if n % 64 == 0 {
+                        *p.current.lock().unwrap() = crate::tr!("дрібні видалені файли: {}", n);
+                        if !last && table(root).is_none_or(|t| t.0 > records) {
+                            full.store(true, Ordering::Relaxed);
+                        }
+                        // other programs wait for room
+                        if last && t0.elapsed().as_secs() >= 30 {
+                            slow.store(true, Ordering::Relaxed);
+                            full.store(true, Ordering::Relaxed);
+                        }
+                    }
+                    if n >= most {
+                        full.store(true, Ordering::Relaxed);
+                    }
+                }
+            });
         }
-        random(&mut b);
-        if write_through(&sub.join(i.to_string()), &b).is_err() {
-            break;
-        }
+    });
+    if slow.into_inner() {
+        return Err(crate::i18n::t("частину місця Windows тримає для себе").into());
+    }
+    match bad.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        Some(e) if no_room(&e) => Ok(()),
+        Some(e) => Err(io_err(&e)),
+        None => Ok(()),
     }
 }
 
@@ -705,6 +1024,10 @@ pub struct EraseDlg {
     deep: bool,
     sure: bool,
     medium: win::Medium,
+    /// In the folder of OneDrive.
+    cloud: bool,
+    /// A drive that never writes over old content.
+    refs: bool,
     plan: Arc<Mutex<Option<Plan>>>,
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -717,14 +1040,18 @@ impl Drop for EraseDlg {
 
 /// What to do after the window: files with the number of passes, or a drive.
 pub enum Job {
-    Files(Vec<PathBuf>, u8, bool),
+    Files(Vec<PathBuf>, Arc<Agreed>, u8, bool),
     Free(PathBuf),
 }
 
 impl EraseDlg {
     pub fn files(paths: Vec<PathBuf>, ctx: &egui::Context) -> Self {
         let medium = paths.first().map_or(win::Medium::Unknown, |p| win::medium(p));
-        let d = EraseDlg { paths, drive: None, passes: 1, deep: true, sure: false, medium, plan: Arc::default(), stop: Arc::default() };
+        let clouds: Vec<PathBuf> = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"].iter().filter_map(std::env::var_os).map(PathBuf::from).filter(|p| p.is_absolute()).collect();
+        let low = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
+        let cloud = paths.iter().any(|p| clouds.iter().any(|c| low(p).starts_with(low(c))));
+        let refs = medium != win::Medium::Network && paths.first().and_then(|p| p.parent()).is_some_and(|d| file_system_at(d) == "ReFS");
+        let d = EraseDlg { paths, drive: None, passes: 1, deep: true, sure: false, medium, cloud, refs, plan: Arc::default(), stop: Arc::default() };
         let (paths, plan, stop, ctx) = (d.paths.clone(), d.plan.clone(), d.stop.clone(), ctx.clone());
         std::thread::spawn(move || {
             let r = look(&paths, &|| stop.load(Ordering::Relaxed));
@@ -736,7 +1063,7 @@ impl EraseDlg {
 
     pub fn drive(root: PathBuf) -> Self {
         let (medium, free) = (win::medium(&root), win::free_bytes(&root).unwrap_or(0));
-        EraseDlg { paths: Vec::new(), drive: Some((root, free)), passes: 1, deep: true, sure: false, medium, plan: Arc::default(), stop: Arc::default() }
+        EraseDlg { paths: Vec::new(), drive: Some((root, free)), passes: 1, deep: true, sure: false, medium, cloud: false, refs: false, plan: Arc::default(), stop: Arc::default() }
     }
 
     pub fn title(&self) -> &'static str {
@@ -760,8 +1087,8 @@ impl EraseDlg {
         };
         if let Some((root, free)) = &self.drive {
             ui.add(egui::Label::new(RichText::new(crate::tr!("Диск {} · вільно {}", root.display().to_string().trim_end_matches('\\'), fmt_size(*free))).strong()).wrap());
-            text(ui, t("Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли вже не повернути програмами для відновлення. Ваші файли на диску не зміняться."));
-            warn(ui, t("Це може тривати годинами. Наприкінці на диску кілька секунд не буде вільного місця, тож не зберігайте в цей час нічого важливого."));
+            text(ui, t("Усе вільне місце буде заповнено випадковими даними й одразу звільнено. Після цього видалені раніше файли зазвичай уже не повернути програмами для відновлення. Ваші файли на диску не зміняться."));
+            warn(ui, t("Це може тривати годинами. Наприкінці на диску до пів хвилини не буде вільного місця, тож не зберігайте в цей час нічого важливого."));
             if self.medium == win::Medium::Ssd {
                 warn(ui, t("На SSD це зазвичай зайве й зношує диск: місце видалених файлів він очищає сам."));
             }
@@ -773,6 +1100,17 @@ impl EraseDlg {
         }
         let plan = self.plan.lock().unwrap().clone();
         ui.add(egui::Label::new(RichText::new(crate::tr!("Стерти {}?", crate::app::what_of(&self.paths))).strong()).wrap());
+        if self.paths.len() > 1 {
+            // nothing comes back from here: what goes is named
+            const SHOWN: usize = 6;
+            for p in self.paths.iter().take(SHOWN) {
+                let n = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
+                ui.add(egui::Label::new(format!("• {n}")).truncate()).on_hover_text(p.display().to_string());
+            }
+            if self.paths.len() > SHOWN {
+                ui.label(RichText::new(crate::tr!("… і ще {}", self.paths.len() - SHOWN)).color(crate::theme::pal().dim));
+            }
+        }
         ui.horizontal(|ui| match &plan {
             Some(p) => {
                 ui.label(RichText::new(crate::tr!("Файлів: {}, разом {}", p.files, fmt_size(p.bytes))).color(crate::theme::pal().dim));
@@ -801,7 +1139,19 @@ impl EraseDlg {
             win::Medium::Unknown => warn(ui, t("Невідомо, на чому лежать ці файли: Windows не каже. Програми для відновлення нічого не знайдуть, але якщо це SSD або флешка, рештки даних можуть лишитися в самій мікросхемі.")),
             win::Medium::Stick => warn(ui, t("Схоже, це флешка або карта пам'яті. Програми для відновлення нічого не знайдуть, але рештки даних можуть лишитися в самій мікросхемі: дістати їх можна лише в лабораторії.")),
         }
+        if matches!(self.medium, win::Medium::Hdd | win::Medium::Unknown | win::Medium::Stick) {
+            warn(ui, t("Word та інші програми часто зберігають документ новим файлом, а старий видаляють. Щоб зникли й попередні версії, зітріть потім ще й вільне місце диска."));
+        }
+        if self.cloud {
+            warn(ui, t("Файли лежать у теці OneDrive: вони зникнуть також у хмарі й на інших ваших пристроях, а в кошику OneDrive може лишитися копія."));
+        }
+        if self.refs {
+            warn(ui, t("На диску ReFS новий вміст записується в інше місце, тож старий може лишитися. Зітріть потім ще й вільне місце диска."));
+        }
         if let Some(p) = &plan {
+            if p.unread > 0 {
+                warn(ui, &crate::tr!("Не вдалося прочитати: {}. Цього не буде стерто.", p.unread));
+            }
             if p.moved > 0 {
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut self.deep, crate::tr!("Стерти й старі місця стиснених файлів: {}", p.moved));
@@ -814,12 +1164,13 @@ impl EraseDlg {
         }
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.sure, t("Розумію, що відновити файли буде неможливо"));
-            crate::app::help_mark(ui, t("«Тека» стирає лише те, що лежить тут. Копії в хмарі, резервних копіях, історії файлів Windows і на інших дисках лишаться. Назви стертих файлів вона витісняє з журналів диска, це триває кілька секунд; на повільному диску частина назв може ще якийсь час лишатися."));
+            crate::app::help_mark(ui, t("«Тека» стирає лише те, що лежить тут. Лишаться резервні копії, історія файлів і точки відновлення Windows, копії на інших дисках, мініатюри, індекс пошуку й автозбережені документи. Файл у теці, яку синхронізує хмара, зникне й у хмарі. Назви стертих файлів вона витісняє з журналів диска, це триває кілька секунд; на повільному диску частина назв може ще якийсь час лишатися."));
         });
+        let agreed = plan.as_ref().map(|p| p.agreed.clone()).unwrap_or_default();
         let ready = self.sure && plan.is_some_and(|p| p.files > 0 || p.kept == 0);
         // no Enter here: it may be pressed for something else
         match crate::app::dialog_row(ui, Some((t("Стерти"), ready)), true, t("Скасувати"), |_| {}) {
-            Some(true) => Some(DlgOut::Apply(Job::Files(std::mem::take(&mut self.paths), self.passes, self.deep))),
+            Some(true) => Some(DlgOut::Apply(Job::Files(std::mem::take(&mut self.paths), agreed, self.passes, self.deep))),
             Some(false) => Some(DlgOut::Cancel),
             None => None,
         }
@@ -857,6 +1208,78 @@ mod tests {
         d
     }
 
+    /// As in the window: looked at, agreed to, erased.
+    fn go(paths: &[PathBuf], passes: u8) -> Result<Option<Undo>, String> {
+        run(paths, &look(paths, &|| false).agreed, passes, true)
+    }
+
+    /// The job waits in the queue: what comes into the folder meanwhile, or is written anew, was not agreed to.
+    #[test]
+    fn only_what_was_agreed_to() {
+        let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let d = dir("agreed");
+        let t = d.join("t");
+        std::fs::create_dir_all(&t).unwrap();
+        for n in ["old", "changed", "swapped", "hidden"] {
+            std::fs::write(t.join(n), n).unwrap();
+        }
+        let v = std::slice::from_ref(&t);
+        let agreed = look(v, &|| false).agreed;
+        std::fs::write(t.join("new"), "new").unwrap();
+        std::fs::write(t.join("changed"), "another one").unwrap();
+        // changed with the same length, and the time put back
+        let time = std::fs::metadata(t.join("hidden")).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::write(t.join("hidden"), "HIDDEN").unwrap();
+        std::fs::File::options().write(true).open(t.join("hidden")).unwrap().set_modified(time).unwrap();
+        // another file with the same name, length and time
+        let time = std::fs::metadata(t.join("swapped")).unwrap().modified().unwrap();
+        std::fs::write(d.join("x"), "SWAPPED").unwrap();
+        std::fs::File::options().write(true).open(d.join("x")).unwrap().set_modified(time).unwrap();
+        std::fs::remove_file(t.join("swapped")).unwrap();
+        std::fs::rename(d.join("x"), t.join("swapped")).unwrap();
+        assert!(run(v, &agreed, 1, true).is_err());
+        let text = |n: &str| std::fs::read_to_string(t.join(n)).unwrap();
+        assert!(!t.join("old").exists());
+        if win::exact_times(&t) {
+            assert_eq!(text("hidden"), "HIDDEN");
+        }
+        assert_eq!((text("new"), text("changed"), text("swapped")), ("new".into(), "another one".into(), "SWAPPED".into()));
+        // the very file is asked for by its handle at the last moment
+        let was = Facts::at(&t.join("old").with_file_name("new")).unwrap();
+        let p = Progress::begin(Kind::Erase, String::new(), String::new());
+        assert!(erase_file(&p, &t.join("changed"), &was, 1, CLUSTER).is_err());
+        p.end();
+        assert_eq!(text("changed"), "another one");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The holes of a sparse file are not filled: this one would need a terabyte.
+    #[test]
+    fn a_sparse_file_stays_small() {
+        let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let d = dir("sparse");
+        let f = d.join("disk.img");
+        let mut o = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&f).unwrap();
+        // FSCTL_SET_SPARSE; without it nothing may be made longer here
+        control(o.as_raw_handle() as isize, 0x0009_00C4, &[], &mut []).unwrap();
+        assert!(Facts::of(&o).unwrap().attrs & 0x200 != 0);
+        o.set_len(1 << 40).unwrap();
+        for at in [0u64, 1 << 30, (1 << 40) - 65536] {
+            o.seek(SeekFrom::Start(at)).unwrap();
+            o.write_all(&[b'S'; 65536]).unwrap();
+        }
+        o.sync_all().unwrap();
+        let parts = written(&o, 1 << 40).unwrap();
+        assert_eq!(parts.iter().map(|r| r.1).sum::<u64>(), 3 * 65536, "{parts:?}");
+        drop(o);
+        let free = win::free_bytes(&d).unwrap();
+        let v = std::slice::from_ref(&f);
+        assert!(run(v, &look(v, &|| false).agreed, 1, false).unwrap().is_none());
+        assert!(!f.exists() && win::free_bytes(&d).unwrap() + (4 << 30) > free);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn files_go_and_the_rest_stays() {
         let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -870,10 +1293,10 @@ mod tests {
         std::fs::write(t.join("ro.txt"), "read only").unwrap();
         win::set_attrs(&t.join("ro.txt"), 1).unwrap();
         std::fs::write(format!("{}:note", t.join("empty").display()), "in a stream").unwrap();
-        assert_eq!(streams(&t.join("empty")), [":note"]);
+        assert_eq!(streams(&t.join("empty")).unwrap(), [":note"]);
         // a junction to another folder: only the junction goes
         crate::tools::make_links(crate::tools::LinkKind::Junction, vec![keep.clone()], t.clone()).unwrap();
-        assert!(run(std::slice::from_ref(&t), 3, true).unwrap().is_none());
+        assert!(go(std::slice::from_ref(&t), 3).unwrap().is_none());
         assert!(!marker().exists());
         assert!(!t.exists());
         assert_eq!(std::fs::read(keep.join("safe.txt")).unwrap(), b"safe");
@@ -898,7 +1321,7 @@ mod tests {
             f.sync_all().unwrap();
             assert_eq!(extents(&a), before, "the file has not moved");
             assert!(!std::fs::read(&b).unwrap().windows(16).any(|w| w == [b'S'; 16]));
-            overwrite(None, &mut f, 1).unwrap();
+            overwrite(None, &mut f, 1, CLUSTER).unwrap();
             assert_eq!(std::fs::metadata(&b).unwrap().len(), 0);
             drop(f);
             std::fs::remove_file(&a).unwrap();
@@ -923,18 +1346,18 @@ mod tests {
         // two names of one file
         std::fs::write(d.join("one"), "both").unwrap();
         std::fs::hard_link(d.join("one"), d.join("two")).unwrap();
-        assert!(run(&[d.join("one")], 1, true).is_err());
+        assert!(go(&[d.join("one")], 1).is_err());
         assert_eq!(std::fs::read(d.join("one")).unwrap(), b"both");
         // open in another program
         std::fs::write(d.join("busy"), "busy").unwrap();
         let f = std::fs::File::open(d.join("busy")).unwrap();
-        assert!(run(&[d.join("busy")], 1, true).is_err());
+        assert!(go(&[d.join("busy")], 1).is_err());
         drop(f);
         assert_eq!(std::fs::read(d.join("busy")).unwrap(), b"busy");
         let plan = look(std::slice::from_ref(&d), &|| false);
         assert_eq!((plan.files, plan.bytes, plan.kept), (1, 4, 2));
         // a folder with such a file stays, the other files in it go
-        assert!(run(std::slice::from_ref(&d), 1, true).is_err());
+        assert!(go(std::slice::from_ref(&d), 1).is_err());
         assert!(d.join("one").exists() && d.join("two").exists() && !d.join("busy").exists());
         for p in [r"C:\", r"C:\Windows", r"C:\Windows\notepad.exe", r"C:\Program Files", r"C:\Users"] {
             assert!(closed(Path::new(p)), "{p}");

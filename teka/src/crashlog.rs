@@ -248,7 +248,8 @@ impl RepaintWatch {
         let input = ctx.input(|i| !i.events.is_empty() || i.pointer.any_down() || i.pointer.is_moving());
         let gap = self.last.map_or(f32::MAX, |t| now.duration_since(t).as_secs_f32());
         self.last = Some(now);
-        if input || gap > 0.5 {
+        // a long job shows its progress all the time: nothing is wrong
+        if input || gap > 0.5 || crate::copier::current().is_some() {
             self.since = None;
             self.frames = 0;
             self.causes.clear();
