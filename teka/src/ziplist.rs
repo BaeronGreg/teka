@@ -2,8 +2,8 @@
 //! whole directory in its own way before any action: 21 thousand items take 80 ms to open and 140 ms to list, and so
 //! every time a file is taken from the archive for viewing. Here the directory is read in one piece, and the parsed
 //! contents of the last archives stay in memory: a listing takes milliseconds, a file for viewing comes straight
-//! from its place in the archive. Names are the same as `zip` sees them (it does the extracting), otherwise the
-//! selected items would not be found. What is missing here (encryption, rare compression methods) is done by `zip`.
+//! from its place in the archive. Names are the same as in the extracting (`zipnames`), otherwise the selected items would
+//! not be found. What is missing here (encryption, rare compression methods) is done by `zip`.
 //! The format — https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
 
 use std::collections::HashMap;
@@ -14,6 +14,8 @@ use std::time::SystemTime;
 
 pub struct Item {
     pub name: String,
+    /// The name as the `zip` library has it, where that is another one than ours.
+    pub plain: Option<Box<str>>,
     pub dir: bool,
     pub size: u64,
     pub time: Option<SystemTime>,
@@ -106,6 +108,8 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
     }
     let cd = read_at(r, base + cd_off, cd_size as usize)?;
     let mut items = Vec::with_capacity(count.min(1 << 20) as usize);
+    // names whose encoding is not known: (number of the item, bytes) — see `zipnames`
+    let mut unsure: Vec<(usize, &[u8])> = Vec::new();
     let mut i = 0usize;
     while i + 46 <= cd.len() {
         if u32_at(&cd, i)? != 0x0201_4b50 {
@@ -122,6 +126,7 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
         let raw = cd.get(i + 46..i + 46 + n)?;
         let extra = cd.get(i + 46 + n..i + 46 + n + m)?;
         let mut name = if flags & (1 << 11) != 0 { String::from_utf8_lossy(raw).into_owned() } else { cp437(raw) };
+        let mut guess = crate::zipnames::unsure(raw, flags & (1 << 11) != 0);
         let mut j = 0;
         while j + 4 <= extra.len() {
             let (id, l) = (u16_at(extra, j)?, u16_at(extra, j + 2)? as usize);
@@ -141,21 +146,39 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
                     // Info-ZIP Unicode Path: a UTF-8 name if the checksum matches the “plain” one
                     if u32_at(f, 1)? == crc32(raw) {
                         name = String::from_utf8(f[5..].to_vec()).ok()?;
+                        guess = false;
                     }
                 }
                 _ => {}
             }
             j += 4 + l;
         }
-        let name = name.replace('\\', "/");
-        let dir = name.ends_with('/');
-        items.push(Item { name: name.trim_end_matches('/').to_string(), dir, size, time: dos_time(dt, tm), csize, method, flags, crc, offset: base + offset });
+        if guess {
+            unsure.push((items.len(), raw));
+        }
+        items.push(Item { name, plain: None, dir: false, size, time: dos_time(dt, tm), csize, method, flags, crc, offset: base + offset });
         i += 46 + n + m + k;
     }
     // the number of items did not match — the directory is unusual
     if items.len() as u64 != count && count != 0xFFFF {
         return None;
     }
+    if !unsure.is_empty() {
+        let how = crate::zipnames::choose(unsure.iter().map(|x| x.1), crate::zipnames::Pages::here());
+        for (n, raw) in unsure {
+            let name = crate::zipnames::name(how, raw, &items[n].name);
+            items[n].plain = Some(std::mem::replace(&mut items[n].name, name).into());
+        }
+    }
+    for x in &mut items {
+        x.dir = x.name.ends_with(['/', '\\']);
+        let name = crate::archive::clean_name(&x.name);
+        if x.plain.is_none() && x.name.trim_end_matches('/') != name {
+            x.plain = Some(x.name.as_str().into());
+        }
+        x.name = name;
+    }
+    items.retain(|x| !x.name.is_empty()); // “./” itself
     let by_name = items.iter().enumerate().filter(|(_, x)| !x.dir).map(|(n, x)| (x.name.clone(), n)).collect();
     Some(Index { items, by_name })
 }
@@ -173,7 +196,35 @@ fn dos_time(d: u16, t: u16) -> Option<SystemTime> {
 pub fn read(p: &Path, inner: &str) -> Result<Option<Vec<u8>>, String> {
     let Some(ix) = index(p) else { return Ok(None) };
     let Some(&n) = ix.by_name.get(inner) else { return Ok(None) };
-    let it = &ix.items[n];
+    read_item(p, &ix.items[n])
+}
+
+/// Files that `zip` does not see, because a later one has exactly the same name: (number, name). Copies with the same
+/// contents are left out.
+pub fn doubles(p: &Path) -> Vec<(usize, String)> {
+    let Some(ix) = index(p) else { return Vec::new() };
+    let mut last: HashMap<&str, usize> = HashMap::new();
+    let mut out = Vec::new();
+    for (n, x) in ix.items.iter().enumerate().filter(|x| !x.1.dir).rev() {
+        let key = x.plain.as_deref().unwrap_or(&x.name);
+        match last.get(key) {
+            None => {
+                last.insert(key, n);
+            }
+            Some(&m) if ix.items[m].name == x.name && (ix.items[m].crc, ix.items[m].size) == (x.crc, x.size) => {}
+            Some(_) => out.push((n, x.name.clone())),
+        }
+    }
+    out.reverse();
+    out
+}
+
+/// One file by its number (`doubles`).
+pub fn read_number(p: &Path, n: usize) -> Result<Option<Vec<u8>>, String> {
+    index(p).map_or(Ok(None), |ix| ix.items.get(n).map_or(Ok(None), |it| read_item(p, it)))
+}
+
+fn read_item(p: &Path, it: &Item) -> Result<Option<Vec<u8>>, String> {
     if it.flags & 1 != 0 || !matches!(it.method, 0 | 8) {
         return Ok(None);
     }
@@ -203,9 +254,11 @@ fn crc32(b: &[u8]) -> u32 {
     h.finalize()
 }
 
-/// Names without the UTF-8 mark are in the IBM 437 encoding, as `zip` reads them.
+/// The upper half of the IBM 437 encoding.
+const HI: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}";
+
+/// Names without the UTF-8 mark as `zip` reads them; what they really are is found out by `zipnames`.
 fn cp437(b: &[u8]) -> String {
-    const HI: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}";
     let hi: Vec<char> = HI.chars().collect();
     b.iter().map(|&c| if c < 0x80 { c as char } else { hi[c as usize - 0x80] }).collect()
 }

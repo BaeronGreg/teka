@@ -15,7 +15,20 @@ struct State {
     queue: VecDeque<PathBuf>,
     wanted: HashSet<PathBuf>,
     cache: HashMap<PathBuf, (u64, Instant)>,
+    /// Folders left half-way (the user went to the other pane): counted on from there, not from the start.
+    paused: HashMap<PathBuf, Part>,
 }
+
+/// What is counted of a folder so far, and its subfolders not looked into yet.
+struct Part {
+    total: u64,
+    stack: Vec<PathBuf>,
+    /// When the count began.
+    since: Instant,
+}
+
+/// A count begun longer ago than this is not gone on with: the files may be others by now.
+const KEEP_PART: Duration = Duration::from_secs(900);
 
 pub struct DirSizes {
     st: Arc<(Mutex<State>, Condvar)>,
@@ -50,6 +63,7 @@ impl DirSizes {
         if let Ok(mut s) = self.st.0.lock() {
             for d in dirs {
                 s.cache.remove(d);
+                s.paused.remove(d);
             }
         }
     }
@@ -58,6 +72,7 @@ impl DirSizes {
     pub fn retain(&self, keep: impl Fn(&Path) -> bool) {
         if let Ok(mut s) = self.st.0.lock() {
             s.cache.retain(|d, _| keep(d));
+            s.paused.retain(|d, _| keep(d));
         }
     }
 
@@ -87,6 +102,7 @@ impl DirSizes {
     pub fn invalidate(&self, changed: &HashSet<PathBuf>) {
         if let Ok(mut s) = self.st.0.lock() {
             s.cache.retain(|k, _| !changed.iter().any(|c| c.starts_with(k)));
+            s.paused.retain(|k, _| !changed.iter().any(|c| c.starts_with(k)));
         }
     }
 
@@ -94,6 +110,7 @@ impl DirSizes {
     pub fn clear_under(&self, dir: &Path) {
         if let Ok(mut s) = self.st.0.lock() {
             s.cache.retain(|k, _| !k.starts_with(dir) && !dir.starts_with(k));
+            s.paused.retain(|k, _| !k.starts_with(dir) && !dir.starts_with(k));
         }
     }
 }
@@ -101,43 +118,53 @@ impl DirSizes {
 fn worker(st: Arc<(Mutex<State>, Condvar)>, version: Arc<AtomicU64>, ctx: egui::Context) {
     let (m, cv) = &*st;
     loop {
-        let job = {
+        let (job, part) = {
             let mut s = m.lock().unwrap();
             loop {
                 if let Some(j) = s.queue.pop_front() {
                     if s.cache.contains_key(&j) {
                         continue; // already counted while the set was being given again
                     }
-                    break j;
+                    let part = s.paused.remove(&j).filter(|p| p.since.elapsed() < KEEP_PART);
+                    let part = part.unwrap_or_else(|| Part { total: 0, stack: vec![j.clone()], since: Instant::now() });
+                    break (j, part);
                 }
                 s = cv.wait(s).unwrap();
             }
         };
         let still_wanted = || m.lock().map(|s| s.wanted.contains(&job)).unwrap_or(false);
-        if let Some(total) = dir_size(&job, &still_wanted) {
-            let mut s = m.lock().unwrap();
-            s.wanted.remove(&job);
-            s.cache.insert(job, (total, Instant::now()));
-            drop(s);
-            version.fetch_add(1, Ordering::Relaxed);
-            ctx.request_repaint();
+        match dir_size(part, &still_wanted) {
+            Ok(total) => {
+                let mut s = m.lock().unwrap();
+                s.wanted.remove(&job);
+                s.cache.insert(job, (total, Instant::now()));
+                drop(s);
+                version.fetch_add(1, Ordering::Relaxed);
+                ctx.request_repaint();
+            }
+            Err(part) => {
+                m.lock().unwrap().paused.insert(job, part);
+            }
         }
     }
 }
 
-/// Total size of the files in a folder (recursively, without following links/junctions). None — if the work was
-/// cancelled.
-fn dir_size(root: &Path, still_wanted: &dyn Fn() -> bool) -> Option<u64> {
+/// Total size of the files in a folder (recursively, without following links/junctions). `Err` — the work was
+/// interrupted: what is left of it. The folder being read at that moment is read anew as a whole.
+fn dir_size(part: Part, still_wanted: &dyn Fn() -> bool) -> Result<u64, Part> {
     const REPARSE: u32 = 0x400;
-    let mut total = 0u64;
-    let mut stack = vec![root.to_path_buf()];
+    const STEP: u32 = if cfg!(test) { 4 } else { 2048 };
+    let Part { mut total, mut stack, since } = part;
     let mut n = 0u32;
     while let Some(d) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        let before = (total, stack.len());
         for e in rd.flatten() {
             n += 1;
-            if n % 2048 == 0 && !still_wanted() {
-                return None;
+            if n % STEP == 0 && !still_wanted() {
+                stack.truncate(before.1);
+                stack.push(d);
+                return Err(Part { total: before.0, stack, since });
             }
             let Ok(md) = e.metadata() else { continue };
             let a = md.file_attributes();
@@ -150,5 +177,49 @@ fn dir_size(root: &Path, still_wanted: &dyn Fn() -> bool) -> Option<u64> {
             }
         }
     }
-    Some(total)
+    Ok(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    /// A count that is interrupted again and again comes to the same sum and does not start anew.
+    #[test]
+    fn counted_on_after_a_break() {
+        let root = std::env::temp_dir().join(format!("teka-sizes-{}", std::process::id()));
+        for d in 0..10 {
+            let p = root.join(format!("d{d}")).join("in");
+            std::fs::create_dir_all(&p).unwrap();
+            for f in 0..3 {
+                std::fs::write(p.join(f.to_string()), vec![0u8; 100 + d]).unwrap();
+            }
+        }
+        let whole = (0..10).map(|d| 3 * (100 + d as u64)).sum::<u64>();
+        let new = || Part { total: 0, stack: vec![root.clone()], since: Instant::now() };
+        assert_eq!(dir_size(new(), &|| true).ok(), Some(whole));
+        let (mut part, mut breaks, mut last) = (new(), 0, 0);
+        let sum = loop {
+            // every fourth question is answered with “no longer needed”
+            let asked = Cell::new(0);
+            let wanted = || {
+                asked.set(asked.get() + 1);
+                asked.get() < 4
+            };
+            match dir_size(part, &wanted) {
+                Ok(t) => break t,
+                Err(p) => {
+                    assert!(p.total >= last, "started anew");
+                    last = p.total;
+                    part = p;
+                }
+            }
+            breaks += 1;
+            assert!(breaks < 50, "never comes to the end");
+        };
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(sum, whole);
+        assert!(breaks > 1 && last > 0);
+    }
 }

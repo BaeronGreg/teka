@@ -355,6 +355,7 @@ pub(super) fn setup_style(ctx: &egui::Context) {
     fonts.families.insert(FontFamily::Name(crate::docview::BOLD.into()), bold);
     crate::docview::HAS_BOLD.store(true, std::sync::atomic::Ordering::Relaxed);
     ctx.set_fonts(fonts);
+    crate::cjk::ask_for_missing(ctx);
 
     ctx.all_styles_mut(|style| {
     style.text_styles = [

@@ -356,7 +356,7 @@ impl App {
                             // inside — the icon of the action (copying / moving), for a question — a file with a
                             // question mark; when paused the icon is the same but yellow (a pause icon would read as
                             // a “pause” button)
-                            let icon = if failing { "triangle-alert" } else if asking { "file-question" } else { match pr.kind { crate::copier::Kind::Copy => "copy", crate::copier::Kind::Move => "move", _ => "eraser" } };
+                            let icon = if failing { "triangle-alert" } else if asking { "file-question" } else { match pr.kind { crate::copier::Kind::Copy => "copy", crate::copier::Kind::Move => "move", crate::copier::Kind::Extract => "archive", _ => "eraser" } };
                             if let Some(t) = crate::menuicons::icon_color(ui.ctx(), icon, if stopped { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.text }) {
                                 p.image(t, egui::Rect::from_center_size(c, vec2(12.0, 12.0)), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
                             }

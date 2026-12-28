@@ -1038,6 +1038,7 @@ pub fn restart() -> ! {
 /// the window thread (the `shellwin` registrations are thread_local).
 pub fn quit_now() -> ! {
     crate::win::hide_windows();
+    crate::archive::stop_extracting();
     crate::preview::close_all();
     crate::background::remove_tray();
     crate::archive::clean_temp(true);

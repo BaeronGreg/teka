@@ -1201,6 +1201,8 @@ uk: Виберіть архів
 fr: Sélectionnez une archive
 uk: архів
 fr: archive
+uk: Розпакування
+fr: Extraction
 uk: Розпакування «{name}»
 fr: Extraction de « {name} »
 uk: Стискати можна файли зі звичайної теки
@@ -3017,8 +3019,8 @@ uk: Порожня назва — типова. Мітки зберігають�
 fr: Un nom vide signifie la valeur par défaut. Les étiquettes sont stockées par numéro : les renommer ne fait pas perdre les fichiers déjà étiquetés.
 uk: Типова назва й колір
 fr: Nom et couleur par défaut
-uk: Обчислювати розміри тек автоматично (у фоні, для видимих панелей)
-fr: Calculer automatiquement la taille des dossiers (en arrière-plan, pour les volets visibles)
+uk: Обчислювати розміри тек автоматично (у фоні, лише в активній панелі)
+fr: Calculer automatiquement la taille des dossiers (en arrière-plan, uniquement dans le volet actif)
 uk: Лише на локальних дисках (не мережа, не флешки й картки)
 fr: Uniquement sur les lecteurs locaux (pas réseau, clés USB ou cartes)
 uk: Те саме, що кнопка 📏 «Розміри тек». Для однієї теки — пробіл або правий клік → «Обчислити розмір», працює завжди.
@@ -5938,5 +5940,9 @@ fr: Fermer Teka
 uk: Не закривати
 fr: Ne pas fermer
 
+uk: Ще триває: {}.\nЯкщо закрити «Теку» зараз, уже розпаковане буде прибрано, а ваші файли лишаться як є.
+fr: Toujours en cours : {}.\nSi vous fermez Teka maintenant, ce qui est déjà extrait sera supprimé et vos fichiers resteront tels quels.
+uk: Роботу тим часом закінчено, «Теку» можна закривати.
+fr: Le travail est terminé entre-temps, vous pouvez fermer Teka.
 uk: Ще триває: {}.\nЯкщо закрити «Теку» зараз, робота зупиниться на півдорозі: файли, до яких не дійшла черга, лишаться як є.
 fr: Toujours en cours : {}.\nSi vous fermez Teka maintenant, le travail s'arrêtera à mi-chemin : les fichiers dont le tour n'est pas venu resteront tels quels.

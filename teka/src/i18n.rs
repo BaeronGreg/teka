@@ -146,6 +146,10 @@ pub fn set(code: &str) {
     #[cfg(debug_assertions)]
     let code = if code == "qps" { "en" } else { code };
     let code = if code.is_empty() { system_lang() } else { code };
+    // the texts of the program need the font too, not only the names of files
+    if code.starts_with("zh") {
+        crate::cjk::note("中");
+    }
     let own = crate::langfiles::load(code);
     // without a file of its own an unknown language is that of Windows; behind a file — English
     let known = LANGS.iter().position(|l| l.0 == code);

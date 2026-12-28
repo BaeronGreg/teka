@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.57.1)
+## Features (version 0.58)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -40,7 +40,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **Choosable columns** (right-click a header or View ▾ → Columns): ordinary ones (name, extension, size, type, dates, attributes, label, path…), dozens of Windows properties (photos, music, video, documents, programs), checksums and custom columns with a formula.
 - **Grouping** (right-click a header → Group by): folders/files, type, date modified (Today, Yesterday, This week…), size (Empty, Small…), first letter, label or any column. Click a group to collapse it.
 - **View modes**: Details (Ctrl+1), Thumbnails (Ctrl+2), List (Ctrl+3), Tiles (Ctrl+4) — with thumbnails of images, videos and documents; size — menu or Ctrl+mouse wheel; the arrow keys move through the grid.
-- **Folder sizes**: rest the pointer on a folder or press Space; for all of them — the ruler button “Folder sizes” (computed in the background, shown in blue). The status bar includes folder sizes.
+- **Folder sizes**: rest the pointer on a folder or press Space; for all of them — the ruler button “Folder sizes” (computed in the background, only in the active pane, shown in blue). The status bar includes folder sizes.
 - **Folder format** (the “Folder ▾” menu): remember sorting, columns, groups and view for a folder or a folder with its subfolders; make it the default; reset. Without a saved format a tab keeps its own.
 - **Select by pattern**: “+” — select (e.g. `*.jpg;*.png`), “−” — deselect; “Select all *.ext” in the context menu.
 - **Type-ahead find**: start typing a name — the cursor jumps to it, and the typed text is shown at the bottom of the pane.
@@ -112,6 +112,20 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.58
+
+- **The interface in Chinese** (Simplified, 简体中文): Settings → Interface → Language and scale; on a Chinese Windows it is chosen by itself. Translated by novalli1993.
+- **Chinese, Japanese and Korean letters are seen everywhere**: in documents, messages and fields you type into. The font used to be loaded only for names of files, and other texts showed empty boxes. The letters now stand on one line with the Latin ones (novalli1993).
+- **A double click on an empty spot of the list goes up one level** (optional: Settings → File list → Display). Added by novalli1993.
+- **Names in old ZIP archives are read correctly.** When an archive does not say in what encoding its names are, Teka finds it out: Ukrainian, Polish, German, Chinese, Japanese and others.
+- **Extracting has a progress window with “Cancel”**, for ZIP with a pause too. Files are put in place only when they are whole: after “Cancel”, an error or closing Teka nothing half-written stays.
+- **Equal names in an archive are not lost**: README.txt and readme.txt are both extracted, the second one under a new name. A file of yours with that name is not touched.
+- **Archives made by the tar of Windows** show their files at once, not a folder “.”.
+- **The preview pane (F3) shows files from archives**, and when a chosen item is not found in the archive, it is said.
+- **Files from Linux and macOS with a colon in the name** no longer vanish while extracting: “:” becomes “_”.
+- **“Folder sizes” are counted only in the active pane**, the left or the right one: the drive used to be read for both at once. Go to the other pane, and it is the one that counts. What is already counted in the first one stays on the screen, and a folder left half-way is counted on from the same place. If Teka has noticed a change in the inactive pane, the size is counted again when you go there; after changes deep in the subfolders press F5.
+- **The progress window no longer covers questions** such as the one about closing Teka.
 
 ### What's new in 0.57.1
 

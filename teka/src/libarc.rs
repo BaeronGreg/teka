@@ -180,15 +180,19 @@ pub fn warm() {
 /// separated by “\n” (divided by a zero); the response — a success byte, the length (u64) and the data. Byte 2 is an
 /// intermediate part (`part`), another response follows it.
 fn exchange(h: &mut Helper, req: &[u8], part: &mut dyn FnMut(&[u8])) -> std::io::Result<(u8, Vec<u8>)> {
+    talk(&mut h.tx, &mut h.rx, req, part)
+}
+
+fn talk(tx: &mut std::process::ChildStdin, rx: &mut std::io::BufReader<std::process::ChildStdout>, req: &[u8], part: &mut dyn FnMut(&[u8])) -> std::io::Result<(u8, Vec<u8>)> {
     use std::io::{Read, Write};
-    h.tx.write_all(&(req.len() as u32).to_le_bytes())?;
-    h.tx.write_all(req)?;
-    h.tx.flush()?;
+    tx.write_all(&(req.len() as u32).to_le_bytes())?;
+    tx.write_all(req)?;
+    tx.flush()?;
     loop {
         let mut head = [0u8; 9];
-        h.rx.read_exact(&mut head)?;
+        rx.read_exact(&mut head)?;
         let mut data = vec![0u8; u64::from_le_bytes(head[1..].try_into().unwrap()) as usize];
-        h.rx.read_exact(&mut data)?;
+        rx.read_exact(&mut data)?;
         if head[0] != 2 {
             return Ok((head[0], data));
         }
@@ -198,10 +202,32 @@ fn exchange(h: &mut Helper, req: &[u8], part: &mut dyn FnMut(&[u8])) -> std::io:
 
 /// Response of a reader process: data or the error text.
 fn ask(op: &str, arc: &Path, dest: &Path, names: &[String]) -> Result<Vec<u8>, String> {
-    ask_with(op, arc, dest, names, &mut |_| {})
+    ask_with(op, arc, dest, names, &mut |_| {}, None)
 }
 
-fn ask_with(op: &str, arc: &Path, dest: &Path, names: &[String], part: &mut dyn FnMut(&[u8])) -> Result<Vec<u8>, String> {
+/// `exchange`; when `stop` is set, the process is ended, wherever it is.
+fn watched(h: &mut Helper, req: &[u8], part: &mut dyn FnMut(&[u8]), stop: Option<&std::sync::atomic::AtomicBool>) -> std::io::Result<(u8, Vec<u8>)> {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    let Some(stop) = stop else { return exchange(h, req, part) };
+    let Helper { child, tx, rx } = h;
+    let over = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            while !over.load(Relaxed) {
+                if stop.load(Relaxed) {
+                    let _ = child.kill();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let r = talk(tx, rx, req, part);
+        over.store(true, Relaxed);
+        r
+    })
+}
+
+fn ask_with(op: &str, arc: &Path, dest: &Path, names: &[String], part: &mut dyn FnMut(&[u8]), stop: Option<&std::sync::atomic::AtomicBool>) -> Result<Vec<u8>, String> {
     let err = |e: std::io::Error| crate::tr!("Не вдалося прочитати архів: {e}", crate::model::io_err(&e));
     let req = [op, crate::i18n::code(), &arc.to_string_lossy(), &dest.to_string_lossy(), &names.join("\n")].join("\0");
     // a free process could have ended by itself (long without work) — then once more with a fresh one
@@ -211,10 +237,10 @@ fn ask_with(op: &str, arc: &Path, dest: &Path, names: &[String], part: &mut dyn 
         Some(h) => h,
         None => spawn().map_err(err)?,
     };
-    let res = match exchange(&mut h, req.as_bytes(), part) {
-        Err(_) if reused => {
+    let res = match watched(&mut h, req.as_bytes(), part, stop) {
+        Err(_) if reused && !stop.is_some_and(|s| s.load(std::sync::atomic::Ordering::Relaxed)) => {
             h = spawn().map_err(err)?;
-            exchange(&mut h, req.as_bytes(), part)
+            watched(&mut h, req.as_bytes(), part, stop)
         }
         r => r,
     };
@@ -289,8 +315,11 @@ pub fn serve(args: &[String]) -> i32 {
                 };
                 many_here(arc, &names, &mut on).map(|_| Vec::new())
             }
-            "read" => read_here(arc, names.first().map(String::as_str).unwrap_or("")),
-            "extract" => extract_here(arc, &names, dest).and_then(|v| serde_json::to_vec(&v).map_err(|e| crate::model::any_err(&e))),
+            "read" => read_here(arc, names.first().map(String::as_str).unwrap_or(""), names.get(1).and_then(|n| n.parse().ok()).unwrap_or(1)),
+            // how far it is: the bytes written, the name of the file
+            "extract" => extract_here(arc, &names, dest, &mut |n, name| {
+                let _ = o.write_all(&[2]).and_then(|_| o.write_all(&(8 + name.len() as u64).to_le_bytes())).and_then(|_| o.write_all(&n.to_le_bytes())).and_then(|_| o.write_all(name.as_bytes())).and_then(|_| o.flush());
+            }).and_then(|v| serde_json::to_vec(&v).map_err(|e| crate::model::any_err(&e))),
             _ => return 2,
         };
         let (ok, data) = match res {
@@ -325,15 +354,17 @@ pub fn items_with(arc: &Path, part: &mut dyn FnMut(Vec<Row>)) -> Result<Vec<Row>
             part(r)
         }
     };
-    serde_json::from_slice(&ask_with("list", arc, Path::new("."), &[], &mut on)?).map_err(|e| crate::model::any_err(&e))
+    serde_json::from_slice(&ask_with("list", arc, Path::new("."), &[], &mut on, None)?).map_err(|e| crate::model::any_err(&e))
 }
 
 /// One file of an archive into memory.
 pub fn read(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
+    // a file added to a .tar again stands there several times, the last one is the file
+    let times = super::archive::times(arc, inner);
     if cfg!(test) {
-        return read_here(arc, inner);
+        return read_here(arc, inner, times);
     }
-    ask("read", arc, Path::new("."), &[inner.to_string()])
+    ask("read", arc, Path::new("."), &[inner.to_string(), times.to_string()])
 }
 
 /// Several files in one pass (`archive::ahead`); false — not everything was read.
@@ -348,15 +379,33 @@ pub fn read_many(arc: &Path, files: &[(String, u64)], on: &mut dyn FnMut(&str, V
             on(n, d[z + 1..].to_vec());
         }
     };
-    ask_with("many", arc, Path::new("."), &names, &mut part).is_ok()
+    ask_with("many", arc, Path::new("."), &names, &mut part, None).is_ok()
 }
 
 /// Extract the selected items (an empty list — everything) into `dest`; returns the created top-level items.
-pub fn extract(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<PathBuf>, String> {
+pub fn extract(arc: &Path, selected: &[String], dest: &Path, p: Option<&crate::copier::Progress>) -> Result<Vec<PathBuf>, String> {
+    use std::sync::atomic::Ordering::Relaxed;
     if cfg!(test) {
-        return extract_here(arc, selected, dest);
+        return extract_here(arc, selected, dest, &mut |n, _| {
+            if let Some(p) = p {
+                p.done.store(n, Relaxed);
+            }
+        });
     }
-    serde_json::from_slice(&ask("extract", arc, dest, selected)?).map_err(|e| crate::model::any_err(&e))
+    let mut part = |d: &[u8]| {
+        let Some((n, name)) = p.and(d.split_first_chunk::<8>()) else { return };
+        let p = p.unwrap();
+        p.done_by_others(u64::from_le_bytes(*n));
+        *p.current.lock().unwrap() = String::from_utf8_lossy(name).into_owned();
+    };
+    if let Some(p) = p {
+        p.no_pause.store(true, Relaxed);
+    }
+    let r = ask_with("extract", arc, dest, selected, &mut part, p.map(|p| &p.cancel));
+    if p.is_some_and(|p| p.cancel.load(Relaxed)) {
+        return Err(crate::i18n::t("Скасовано").into());
+    }
+    serde_json::from_slice(&r?).map_err(|e| crate::model::any_err(&e))
 }
 
 /// An open archive; the items go in turn.
@@ -462,16 +511,17 @@ impl Reader {
             if (self.a.format)(self.h) & 0xFF_0000 == 0x9_0000 {
                 name = self.stem.clone();
             }
-            let name = name.replace('\\', "/").trim_start_matches("./").to_string();
+            let slash = name.ends_with(['/', '\\']);
+            let name = crate::archive::clean_name(&name);
             let kind = (self.a.kind)(e) & 0o170000;
             let t = (self.a.mtime)(e);
             Ok(Some(Item {
-                is_dir: kind == 0o040000 || name.ends_with('/'),
+                is_dir: kind == 0o040000 || slash,
                 link: kind == 0o120000,
                 size: ((self.a.has_size)(e) != 0).then(|| (self.a.size)(e).max(0) as u64),
                 time: (t > 0).then(|| UNIX_EPOCH + Duration::from_secs(t as u64)),
                 locked: (self.a.locked)(e) > 0,
-                name: name.trim_end_matches('/').to_string(),
+                name,
             }))
         }
     }
@@ -528,10 +578,15 @@ fn items_here_with(arc: &Path, part: &mut dyn FnMut(&[Row])) -> Result<Vec<Row>,
     Ok(v)
 }
 
-fn read_here(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
+fn read_here(arc: &Path, inner: &str, times: usize) -> Result<Vec<u8>, String> {
     let mut r = Reader::open(arc)?;
+    let mut left = times.max(1);
     while let Some(it) = r.next()? {
         if it.name == inner && !it.is_dir {
+            left -= 1;
+            if left > 0 {
+                continue;
+            }
             if it.locked {
                 return Err(locked());
             }
@@ -568,16 +623,37 @@ fn many_here(arc: &Path, names: &[String], on: &mut dyn FnMut(usize, Vec<u8>)) -
     Ok(())
 }
 
-fn extract_here(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<PathBuf>, String> {
+fn extract_here(arc: &Path, selected: &[String], dest: &Path, far: &mut dyn FnMut(u64, &str)) -> Result<Vec<PathBuf>, String> {
+    let (mut bytes, mut told) = (0u64, std::time::Instant::now());
     use std::io::Write;
     let picked = super::archive::Picked::new(selected);
     let mut r = Reader::open(arc)?;
     let mut tops: Vec<PathBuf> = Vec::new();
+    // names that differ only in case are one file for Windows: both are kept. Exactly the same name again means a newer
+    // version of the file (tar), the last one stays
+    let mut taken: std::collections::HashMap<String, String> = Default::default();
+    let mut found: std::collections::HashSet<String> = Default::default();
     while let Some(it) = r.next()? {
         if it.link {
             continue;
         }
-        let Some(rel) = picked.rel(&it.name).filter(|r| safe(r)) else { continue };
+        let Some(rel) = picked.rel(&it.name) else { continue };
+        if !selected.is_empty() {
+            found.insert(it.name[..it.name.len() - rel.len() + rel.find('/').unwrap_or(rel.len())].to_string());
+        }
+        let rel = super::archive::for_windows(&rel);
+        if !safe(&rel) {
+            continue;
+        }
+        // (what this extracting has written itself may be replaced by a newer version of the same item)
+        let again = !it.is_dir && taken.get(&rel.to_lowercase()).is_some_and(|old| *old == it.name);
+        let rel = match taken.get(&rel.to_lowercase()) {
+            Some(old) if *old != it.name && !it.is_dir => super::archive::free_name(&rel, &taken.keys().cloned().collect()),
+            _ => rel,
+        };
+        if !it.is_dir {
+            taken.insert(rel.to_lowercase(), it.name.clone());
+        }
         if it.locked {
             return Err(locked());
         }
@@ -594,8 +670,16 @@ fn extract_here(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<Path
         if let Some(p) = out.parent() {
             std::fs::create_dir_all(p).map_err(io)?;
         }
-        let mut f = std::fs::File::create(&out).map_err(io)?;
-        let res = r.read(|b| f.write_all(b).map_err(io));
+        // never over a file of the user: what stands in the way was moved aside before (`archive::extract_to`)
+        let mut f = if again { std::fs::File::create(&out) } else { std::fs::File::create_new(&out) }.map_err(io)?;
+        let res = r.read(|b| {
+            bytes += b.len() as u64;
+            if told.elapsed().as_millis() >= 100 {
+                told = std::time::Instant::now();
+                far(bytes, &rel);
+            }
+            f.write_all(b).map_err(io)
+        });
         drop(f);
         if let Err(e) = res {
             // a file read only partly would look like the real one
@@ -604,7 +688,10 @@ fn extract_here(arc: &Path, selected: &[String], dest: &Path) -> Result<Vec<Path
         }
         let _ = crate::win::set_times(&out, it.time, None);
     }
-    Ok(tops)
+    match selected.iter().map(|s| s.trim_end_matches('/')).find(|s| !found.contains(*s)) {
+        Some(s) => Err(crate::tr!("«{}»: {}", s, crate::model::io_err(&std::io::ErrorKind::NotFound.into()))),
+        None => Ok(tops),
+    }
 }
 
 /// A path from an archive does not lead outside the destination folder (“../”, “C:…”, NTFS streams).
@@ -642,7 +729,7 @@ mod tests {
             assert_eq!(read(&arc, "Тека/глибше/б.txt").unwrap(), "другий".as_bytes(), "{name}");
             assert!(read(&arc, "немає.txt").is_err());
             let out = base.join(format!("{name}-out"));
-            let tops = extract(&arc, &["Тека/глибше".into()], &out).unwrap();
+            let tops = extract(&arc, &["Тека/глибше".into()], &out, None).unwrap();
             assert_eq!(tops, vec![out.join("глибше")]);
             assert_eq!(std::fs::read_to_string(out.join("глибше").join("б.txt")).unwrap(), "другий");
             assert!(!out.join("а.txt").exists());

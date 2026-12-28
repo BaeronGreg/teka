@@ -17,7 +17,7 @@ app/scripting.rs: 1 × tr!("«{}»: {}", label, e)
 app/scripting.rs: 1 × tr!("Сценарій, @selectwhere: {e}", e)
 app/scripting.rs: 1 × {e}
 archive.rs: 1 × {e}
-archive.rs: 4 × Err(e)
+archive.rs: 5 × Err(e)
 backups.rs: 1 × Err(e)
 backups.rs: 4 × {e}
 cloud.rs: 4 × {e}
@@ -25,7 +25,6 @@ copyfilter.rs: 2 × Err(e)
 decoders.rs: 1 × {e}
 erase.rs: 1 × Err(why)
 erase.rs: 1 × tr!("«{}»: {}", path.display(), e)
-erase.rs: 1 × tr!("Файли стерто, але старий вміст стиснених міг лишитися на диску ({}). Зітріть ще й вільне місце.", e)
 filters.rs: 1 × tr!("«{}»: {}", f.name, e)
 imaging.rs: 1 × Err(e)
 imaging.rs: 1 × tr!("«{}»: {}", src.display(), e)
@@ -61,4 +60,5 @@ update.rs: 1 × Failed(e)
 update.rs: 1 × tr!("Не вдалося завантажити оновлення: {e}", e)
 update.rs: 1 × tr!("Не вдалося оновити: {e}", e)
 update.rs: 6 × {e}
+viewer.rs: 1 × Failed(e)
 win/fileops.rs: 2 × Err(e)

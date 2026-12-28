@@ -483,7 +483,7 @@ impl CopyWin {
                 // ── buttons ──
                 ui.allocate_ui_with_layout(vec2(W, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let b = crate::menuicons::gbutton(ui, if paused { k!("▶ Продовжити") } else { k!("⏸ Пауза") });
-                    if ui.add(b.min_size(vec2(118.0, 26.0))).clicked() {
+                    if ui.add_enabled(!pr.no_pause.load(Relaxed), b.min_size(vec2(118.0, 26.0))).clicked() {
                         pr.paused.store(!paused, Relaxed);
                     }
                     let red = crate::menuicons::tone_color(crate::menuicons::Tone::Red);

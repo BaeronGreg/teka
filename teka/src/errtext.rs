@@ -156,6 +156,7 @@ fn of_windows(code: u32) -> Option<String> {
         "pl" => 0x0415,
         "es" => 0x0C0A,
         "fr" => 0x040C,
+        "zh-CN" => 0x0804,
         _ => return None,
     };
     let s = message(code, lang)?;

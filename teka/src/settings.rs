@@ -1249,6 +1249,7 @@ impl SettingsWin {
                 egui::ComboBox::from_id_salt("ui-lang").selected_text(shown(&n.lang)).width(220.0).height(420.0).show_ui(ui, |ui| {
                     ui.selectable_value(&mut n.lang, String::new(), shown(""));
                     for l in crate::i18n::LANGS {
+                        crate::cjk::note(l.1);
                         ui.selectable_value(&mut n.lang, l.0.to_string(), l.1);
                     }
                     for f in files.iter().filter(|f| crate::i18n::LANGS.iter().all(|l| l.0 != f.code)) {
@@ -1476,7 +1477,7 @@ impl SettingsWin {
             }
             15 => {
                 head(ui, crate::i18n::t("Розміри тек"));
-                check(ui, &mut self.s.folder_sizes, crate::i18n::t("Обчислювати розміри тек автоматично (у фоні, для видимих панелей)"));
+                check(ui, &mut self.s.folder_sizes, crate::i18n::t("Обчислювати розміри тек автоматично (у фоні, лише в активній панелі)"));
                 let n = &mut self.s.nav;
                 ui.add_enabled_ui(self.s.folder_sizes, |ui| {
                     check(ui, &mut n.sizes_local, crate::i18n::t("Лише на локальних дисках (не мережа, не флешки й картки)"));

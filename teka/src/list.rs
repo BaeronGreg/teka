@@ -30,6 +30,8 @@ struct Ev {
     manual: bool,
     /// Start of a rubber-band selection (the screen point of the press) — this frame.
     lasso_press: Option<egui::Pos2>,
+    /// The heights of the titles of the columns and of the groups: the room beside them is not an empty spot.
+    heads: Vec<egui::Rangef>,
 }
 
 // ---------------------------------------------------------------- rubber-band selection
@@ -279,7 +281,10 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                 h.col(|_| {});
             }
             for k in &cols {
-                h.col(|ui| header_cell(ui, pi, *k, &fmt, cx, &mut resize, &mut autofit, header_menu));
+                h.col(|ui| {
+                    ev.heads.push(ui.max_rect().y_range());
+                    header_cell(ui, pi, *k, &fmt, cx, &mut resize, &mut autofit, header_menu)
+                });
             }
         })
         .body(|mut body| {
@@ -305,6 +310,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                         }
                         // painted by hand: a name for screen readers and for the checks
                         row.response().widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.as_str()));
+                        ev.heads.push(row.response().rect.y_range());
                         if row.response().clicked() {
                             cx.actions.push(Action::ToggleGroup(pi, label.clone()));
                         }
@@ -1386,8 +1392,15 @@ fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev
             }
         }
     }
-    if bg.double_clicked() && cx.empty_dbl_up {
-        cx.actions.push(Action::Up(pi));
+    if bg.clicked() && cx.empty_dbl_up {
+        // egui counts clicks by time and place alone: the first of the two may have closed a menu over the list, or
+        // opened a folder. Both have to be on an empty spot of this list
+        let (id, now) = (bg.id.with(("empty-click", ctx.viewport_id())), ctx.input(|i| i.time));
+        let empty = bg.interact_pointer_pos().is_some_and(|p| !ev.heads.iter().any(|h| h.contains(p.y)));
+        let before = ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or(id, f64::MIN), if empty { now } else { f64::MIN }));
+        if bg.double_clicked() && empty && now - before < 0.6 {
+            cx.actions.push(Action::Up(pi));
+        }
     }
     if bg.clicked() {
         tab.selected.clear();

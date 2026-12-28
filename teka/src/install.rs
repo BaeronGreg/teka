@@ -362,7 +362,7 @@ pub fn unregister(key: &str) {
 }
 
 /// Files and folders with the user's settings and data (in the folder `config::data_dir`).
-pub const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-wipe.txt", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-backup.key", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
+pub const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-wipe.txt", "teka-stage.txt", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-backup.key", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
 const DATA_DIRS: &[&str] = &[crate::settings::BACKUP_DIR, "Резервні копії налаштувань"];
 
 /// A command for `cmd /c` that deletes the program after a short pause (so that this process has time to end). Only
@@ -635,6 +635,7 @@ impl eframe::App for Setup {
         use egui::RichText;
         let pl = crate::theme::pal();
         let ctx = root.ctx().clone();
+        crate::cjk::apply(&ctx);
         let dim = pl.dim;
         // Windows shows a new window white until its first frame is on the screen: cloaked for the first ones, as the main
         // window of Teka
@@ -766,6 +767,7 @@ impl eframe::App for Setup {
                 }
             }
         });
+        crate::cjk::frame_end(&ctx);
     }
 }
 
@@ -778,6 +780,7 @@ fn language_combo(ui: &mut egui::Ui, lang: &mut String) -> bool {
     egui::ComboBox::from_id_salt("setup-lang").selected_text(shown).width(190.0).show_ui(ui, |ui| {
         ui.selectable_value(lang, String::new(), auto);
         for l in crate::i18n::LANGS {
+            crate::cjk::note(l.1);
             ui.selectable_value(lang, l.0.to_string(), l.1);
         }
     });
@@ -999,7 +1002,8 @@ mod tests {
         unregister(&key);
         assert!(t.lnks.iter().all(|l| !l.exists()));
         assert_eq!(reg_get(&key, Some("DisplayVersion")), None);
-        reg_delete_tree(r"Software\TekaTest");
+        // only its own: other tests keep theirs in the same branch
+        reg_delete_tree(&key);
         let _ = std::fs::remove_dir_all(&base);
     }
 }

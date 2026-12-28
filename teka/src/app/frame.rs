@@ -785,13 +785,23 @@ impl App {
                 self.sync_out(o);
             }
         }
+        // “still going on” would no longer be true
+        if crate::copier::current().is_none() && self.jobs.busy() == 0 {
+            if let Some(Dialog::Confirm { text, then: ConfirmThen::Quit, danger, .. }) = &mut self.dialog {
+                *text = crate::i18n::t("Роботу тим часом закінчено, «Теку» можна закривати.").into();
+                *danger = false;
+            }
+        }
         // the copy progress window (or the progress on the toolbar — “Settings → Copying”)
         if let Some(pr) = crate::copier::current() {
             if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("copywin-reopen"))).is_some() {
                 self.copy_win.reopen();
             }
             self.copy_win.notice_conflict(&pr);
+            // in a small window it covered the buttons of a question, such as “Do not close”
+            let covers = self.dialog.is_some();
             match self.copy_win.place(&pr, self.nav.copy_progress == 0) {
+                crate::copywin::Place::Window if covers => {}
                 crate::copywin::Place::Window => {
                     let q = self.jobs.queued_titles();
                     self.copy_win.ui(ctx, &pr, &q);

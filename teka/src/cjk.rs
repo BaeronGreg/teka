@@ -41,6 +41,24 @@ pub fn note(s: &str) {
     }
 }
 
+/// egui asks here about a character that no font has, whatever text it stands in: a document, a message, a field being
+/// typed into (until 0.58 only names of files asked for their font). The font itself is added by `apply` in the next frame.
+/// Nothing of egui may be called in here, not even `request_repaint` (`win::wake`): its lock is held, and the window hung.
+pub fn ask_for_missing(ctx: &egui::Context) {
+    let ask = |r: &egui::epaint::text::FallbackRequest<'_>| -> Option<egui::epaint::text::FontInsert> {
+        SEEN.fetch_or(r.cluster.chars().fold(0, |k, c| k | kind(c)), Relaxed);
+        None
+    };
+    ctx.set_font_providers(vec![std::sync::Arc::new(ask)]);
+}
+
+/// The end of a frame: a character without a font has turned up in it, so one more frame, with the font.
+pub fn frame_end(ctx: &egui::Context) {
+    if SEEN.load(Relaxed) & !LOADED.load(Relaxed) != 0 {
+        ctx.request_repaint();
+    }
+}
+
 /// Font files for the characters (the first one found): (name, file).
 fn files(k: u8) -> &'static [(&'static str, &'static str)] {
     match k {
@@ -69,7 +87,7 @@ fn metrics(b: &[u8]) -> Option<(f32, f32, f32)> {
             _ => {}
         }
     }
-    let upem = u16_at(head? + 18)? as f32;
+    let upem = u16_at(head? + 18).filter(|u| *u > 0)? as f32;
     let typo = |o: usize| -> Option<(f32, f32, f32)> { Some((i16_at(o + 68)? as f32, i16_at(o + 70)? as f32, i16_at(o + 72)? as f32)) };
     let hhea_m = |o: usize| -> Option<(f32, f32, f32)> { Some((i16_at(o + 4)? as f32, i16_at(o + 6)? as f32, i16_at(o + 8)? as f32)) };
     let mut m = None;
@@ -110,7 +128,10 @@ pub fn apply(ctx: &egui::Context) {
     let segoe = std::fs::read(format!("{windir}\\Fonts\\{segoe_file}")).ok();
     let prop_main = segoe.as_deref().and_then(metrics).unwrap_or((0.9320, -0.1890, 0.0280)); // Ubuntu-Light
     let mono_main = (0.9282, -0.2358, 0.0); // Hack
-    for k in [KANA, HAN, HANGUL] {
+    // the first font that has a character draws it: Chinese texts want the Chinese one before the Japanese, which has only
+    // a part of the simplified characters, and the words looked patched
+    let order = if crate::i18n::code().starts_with("zh") { [HAN, KANA, HANGUL] } else { [KANA, HAN, HANGUL] };
+    for k in order {
         if want & k == 0 {
             continue;
         }
@@ -122,6 +143,8 @@ pub fn apply(ctx: &egui::Context) {
             for (font_name, family, main) in [
                 (name.to_string(), egui::FontFamily::Proportional, prop_main),
                 (format!("{name}-mono"), egui::FontFamily::Monospace, mono_main),
+                // bold text of documents: the usual characters, but not boxes
+                (format!("{name}-bold"), egui::FontFamily::Name(crate::docview::BOLD.into()), prop_main),
             ] {
                 let families = vec![egui::epaint::text::InsertFontFamily { family, priority: egui::epaint::text::FontPriority::Lowest }];
                 let data = data.clone().tweak(egui::FontTweak { y_offset_factor: offset_factor(main, face), ..Default::default() });
@@ -144,6 +167,28 @@ mod tests {
         assert_eq!(kind('ї'), 0);
         note("写真_2024.jpg");
         assert_ne!(SEEN.load(Relaxed) & HAN, 0);
+    }
+
+    #[test]
+    fn damaged_fonts() {
+        use super::*;
+        // a font with nothing but the tables asked for; `upem` is at 60 + 18
+        let mut f = vec![0u8; 200];
+        f[5] = 2;
+        for (i, (tag, at)) in [(b"head", 60u8), (b"hhea", 120)].iter().enumerate() {
+            f[12 + i * 16..16 + i * 16].copy_from_slice(*tag);
+            f[12 + i * 16 + 11] = *at;
+        }
+        f[78..80].copy_from_slice(&1000u16.to_be_bytes());
+        f[124..126].copy_from_slice(&900i16.to_be_bytes());
+        assert_eq!(metrics(&f), Some((0.9, 0.0, 0.0)));
+        for n in 0..f.len() {
+            metrics(&f[..n]);
+        }
+        f[78..80].fill(0);
+        assert_eq!(metrics(&f), None, "a division by nothing");
+        f.fill(255);
+        metrics(&f);
     }
 
     #[test]

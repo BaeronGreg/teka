@@ -39,6 +39,8 @@ pub struct Viewer {
     /// Reads the window did not wait for: the drive is waking up or the file is big (0.44.19).
     text_rx: Option<Reading<Text>>,
     props_rx: Option<Reading<Vec<(String, String)>>>,
+    /// A file and whether it is inside of an archive.
+    arc: Option<(PathBuf, bool)>,
     /// Whether a file really is on disk (not in an archive or on a server).
     real: Option<(PathBuf, bool)>,
     /// Whether a file needs a handler (a cache of the registry lookup).
@@ -125,7 +127,9 @@ impl Viewer {
             if self.ours.as_ref().is_none_or(|(p, _)| p != &e.path) {
                 self.ours = Some((e.path.clone(), crate::docview::draws_document(&e.path)));
             }
-            let own = !e.is_dir && real && self.ours.as_ref().is_some_and(|o| o.1);
+            // in an archive too: `docview::open` reads it from there
+            let packed = !real && !e.is_dir && self.packed(&e.path);
+            let own = !e.is_dir && (real || packed) && self.ours.as_ref().is_some_and(|o| o.1);
             if !own {
                 self.own = None;
             }
@@ -201,7 +205,8 @@ impl Viewer {
                     }
                 }
                 ui.add_space(6.0);
-            } else if !is_text {
+            } else if !is_text && !(packed && !crate::imaging::is_image(&e.path)) {
+                // (no picture for other files in an archive: the wheel turned without end)
                 let px = (w * ui.ctx().pixels_per_point()).clamp(64.0, 768.0) as u32;
                 let px = px.next_power_of_two().min(1024);
                 match thumbs.get(&e.path, px, mtime_key(e.modified)) {
@@ -317,6 +322,14 @@ impl Viewer {
         save
     }
 
+    /// Whether the file is inside of an archive (asked once per file: it looks at the drive).
+    fn packed(&mut self, p: &Path) -> bool {
+        if self.arc.as_ref().is_none_or(|a| a.0 != p) {
+            self.arc = Some((p.to_path_buf(), crate::archive::virtual_parts(p).is_some()));
+        }
+        self.arc.as_ref().is_some_and(|a| a.1)
+    }
+
     /// At the end of a frame: remove the handler's window if it was not shown (the pane is hidden, another file).
     pub fn end_frame(&mut self) {
         if !std::mem::take(&mut self.used) {
@@ -401,13 +414,22 @@ fn group_digits(n: u64) -> String {
 }
 
 fn load_text(p: &Path) -> Text {
-    let mut f = match std::fs::File::open(p) {
-        Ok(f) => f,
-        Err(e) => return Text::Failed(crate::model::io_err(&e)),
-    };
     let mut buf = Vec::new();
-    if let Err(e) = f.by_ref().take(MAX_TEXT + 1).read_to_end(&mut buf) {
-        return Text::Failed(crate::model::io_err(&e));
+    // a file in an archive has no place on the drive: “path not found” until 0.58
+    if let Some((arc, inner)) = crate::archive::virtual_parts(p) {
+        // it is unpacked into memory as a whole
+        if crate::archive::size_of(&arc, &inner).is_some_and(|n| n > 64 << 20) {
+            return Text::Failed(crate::i18n::t("Файл завеликий для перегляду.").into());
+        }
+        match crate::archive::read_bytes(&arc, &inner) {
+            Ok(b) => buf = b,
+            Err(e) => return Text::Failed(e),
+        }
+    } else {
+        let read = std::fs::File::open(p).and_then(|f| f.take(MAX_TEXT + 1).read_to_end(&mut buf));
+        if let Err(e) = read {
+            return Text::Failed(crate::model::io_err(&e));
+        }
     }
     let cut = buf.len() as u64 > MAX_TEXT;
     buf.truncate(MAX_TEXT as usize);

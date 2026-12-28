@@ -194,8 +194,13 @@ impl App {
         if asking || now.is_none() && self.jobs.busy() == 0 {
             return false;
         }
+        let now_kind = now.as_ref().map(|c| c.kind);
         let what = self.jobs.running_title().unwrap_or_else(|| now.map(|c| c.title().to_string()).unwrap_or_default());
-        let text = crate::tr!("Ще триває: {}.\nЯкщо закрити «Теку» зараз, робота зупиниться на півдорозі: файли, до яких не дійшла черга, лишаться як є.", what);
+        let text = if now_kind == Some(crate::copier::Kind::Extract) {
+            crate::tr!("Ще триває: {}.\nЯкщо закрити «Теку» зараз, уже розпаковане буде прибрано, а ваші файли лишаться як є.", what)
+        } else {
+            crate::tr!("Ще триває: {}.\nЯкщо закрити «Теку» зараз, робота зупиниться на півдорозі: файли, до яких не дійшла черга, лишаться як є.", what)
+        };
         self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Закрити «Теку»").into(), text, danger: true, then: ConfirmThen::Quit });
         true
     }
@@ -334,7 +339,11 @@ impl App {
         self.jobs.submit(crate::tr!("Розпакування «{name}»", name), move || {
             std::fs::create_dir_all(&dest).map_err(|e| io_err(&e))?;
             let created_dir = dest.read_dir().map(|mut r| r.next().is_none()).unwrap_or(false);
-            let u = crate::archive::extract(&zip, &[], &dest)?;
+            let u = crate::archive::extract(&zip, &[], &dest).inspect_err(|_| {
+                if created_dir && !to_other {
+                    let _ = std::fs::remove_dir(&dest); // made for this archive, only an empty one goes
+                }
+            })?;
             Ok(if created_dir && !to_other { crate::jobs::Undo::made(vec![dest], &[zip]) } else { u })
         });
     }

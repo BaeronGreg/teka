@@ -95,6 +95,8 @@ pub enum Kind {
     Delete,
     /// The free space of a drive is written over.
     Wipe,
+    /// Files are taken out of an archive (`archive`).
+    Extract,
 }
 
 pub struct Progress {
@@ -106,6 +108,8 @@ pub struct Progress {
     pub files_done: AtomicU64,
     pub paused: AtomicBool,
     pub cancel: AtomicBool,
+    /// Another program does the work (7-Zip): it can be stopped, but not paused.
+    pub no_pause: AtomicBool,
     pub current: Mutex<String>,
     /// Files being copied now (several with several threads).
     pub active: Mutex<Vec<String>>,
@@ -211,6 +215,7 @@ impl Progress {
             files_done: AtomicU64::new(0),
             paused: AtomicBool::new(false),
             cancel: AtomicBool::new(false),
+            no_pause: AtomicBool::new(false),
             current: Mutex::new(crate::i18n::t("підрахунок…").into()),
             active: Mutex::new(Vec::new()),
             threads: AtomicU64::new(1),
@@ -253,6 +258,7 @@ impl Progress {
             Kind::Delete => crate::i18n::t("Видалення"),
             Kind::Erase => crate::i18n::t("Стирання"),
             Kind::Wipe => crate::i18n::t("Стирання вільного місця"),
+            Kind::Extract => crate::i18n::t("Розпакування"),
         }
     }
 
@@ -312,6 +318,13 @@ impl Progress {
     pub fn eta(&self) -> Option<u64> {
         let s = self.speed();
         (s > 1.0).then(|| ((self.total.load(Ordering::Relaxed).saturating_sub(self.done.load(Ordering::Relaxed))) as f64 / s) as u64)
+    }
+
+    /// Another program tells only how many bytes are done: the number of files goes with them.
+    pub fn done_by_others(&self, bytes: u64) {
+        let total = self.total.load(Ordering::Relaxed).max(1);
+        self.done.fetch_max(bytes.min(total), Ordering::Relaxed);
+        self.files_done.fetch_max((bytes.min(total) as f64 / total as f64 * self.files_total.load(Ordering::Relaxed) as f64) as u64, Ordering::Relaxed);
     }
 
     pub fn wait_if_paused(&self) {

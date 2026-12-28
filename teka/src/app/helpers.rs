@@ -4,6 +4,21 @@
 use super::*;
 
 impl App {
+    /// The pane in use: the window that had the focus last (`ui_win`), its active pane and the tab open there. Between
+    /// the windows only: while a second window is drawn, its state lies in the fields of `App`.
+    fn used_pane(&self) -> (u32, usize, &Tab) {
+        match self.wins.iter().find(|w| w.id == self.ui_win) {
+            Some(w) => (w.id, w.active, w.panes[w.active].tab()),
+            None => (0, self.active, self.tab(self.active)),
+        }
+    }
+
+    /// Whether the user has moved since `drop_hover_sizes`: the pane they are in now needs its sizes.
+    pub(super) fn has_moved(&self) -> bool {
+        let (w, p, t) = self.used_pane();
+        self.place.as_ref().is_some_and(|x| (x.1, x.2) != (w, p) || x.3 != t.loc)
+    }
+
     /// Give the background thread the folders whose sizes are needed.
     pub(super) fn request_sizes(&mut self) {
         if !self.sizes_dirty {
@@ -15,20 +30,15 @@ impl App {
         if self.folder_sizes {
             let local = self.nav.sizes_local;
             let mut fixed: std::collections::HashMap<String, bool> = Default::default();
-            let mut vis: Vec<&Tab> = self.visible_panes().into_iter().map(|p| self.tab(p)).collect();
-            for w in self.wins.iter().chain(self.parked.iter()) {
-                vis.extend(w.visible().into_iter().map(|p| w.panes[p].tab()));
-            }
-            for t in vis {
-                for e in t.entries.iter().filter(|e| e.is_dir && e.dir_size.is_none()) {
-                    if local {
-                        let root = e.path.components().next().map(|c| c.as_os_str().to_string_lossy().to_uppercase()).unwrap_or_default();
-                        if !*fixed.entry(root).or_insert_with(|| crate::win::is_fixed_drive(&e.path)) {
-                            continue;
-                        }
+            // only the pane in use (0.57.2): the other one waits for its turn and keeps what is counted already
+            for e in self.used_pane().2.entries.iter().filter(|e| e.is_dir && e.dir_size.is_none()) {
+                if local {
+                    let root = e.path.components().next().map(|c| c.as_os_str().to_string_lossy().to_uppercase()).unwrap_or_default();
+                    if !*fixed.entry(root).or_insert_with(|| crate::win::is_fixed_drive(&e.path)) {
+                        continue;
                     }
-                    want.push(e.path.clone());
                 }
+                want.push(e.path.clone());
             }
         }
         self.sizes.set_wanted(want);
@@ -61,7 +71,8 @@ impl App {
     /// The user went to another window, pane, tab or folder — remove the sizes counted under the pointer: while the
     /// user was elsewhere, the folder may have got more files, and the number would stay old.
     pub(super) fn drop_hover_sizes(&mut self, ctx: &egui::Context) {
-        let here = (ctx.input(|i| i.focused), self.cur_win(), self.active, self.tab(self.active).loc.clone());
+        let (w, p, t) = self.used_pane();
+        let here = (ctx.input(|i| i.focused), w, p, t.loc.clone());
         if self.place.as_ref() == Some(&here) {
             return;
         }

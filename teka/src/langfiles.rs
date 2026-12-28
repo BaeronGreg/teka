@@ -22,7 +22,7 @@ pub const OFFERED: &[(&str, &str)] = &[
     ("bg", "Български"), ("ca", "Català"), ("cs", "Čeština"), ("da", "Dansk"), ("el", "Ελληνικά"), ("et", "Eesti"), ("fi", "Suomi"), ("hr", "Hrvatski"),
     ("hu", "Magyar"), ("id", "Bahasa Indonesia"), ("it", "Italiano"), ("ja", "日本語"), ("ko", "한국어"), ("lt", "Lietuvių"), ("lv", "Latviešu"), ("nb", "Norsk"),
     ("nl", "Nederlands"), ("pt", "Português"), ("pt-BR", "Português (Brasil)"), ("ro", "Română"), ("sk", "Slovenčina"), ("sl", "Slovenščina"), ("sv", "Svenska"),
-    ("tr", "Türkçe"), ("vi", "Tiếng Việt"), ("zh-CN", "简体中文"), ("zh-TW", "繁體中文"),
+    ("tr", "Türkçe"), ("vi", "Tiếng Việt"), ("zh-TW", "繁體中文"),
 ];
 
 const MAX_FILE: u64 = 8 << 20;

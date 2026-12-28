@@ -31,6 +31,7 @@ mod netmap;
 mod network;
 mod rarlist;
 mod ziplist;
+mod zipnames;
 mod change;
 mod cjk;
 mod recycle;

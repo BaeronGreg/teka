@@ -129,6 +129,7 @@ impl App {
         std::thread::spawn(|| {
             crate::archive::clean_temp(false);
             crate::erase::clean();
+            crate::archive::clean_stages();
         });
         crate::update::set_waker(cc.egui_ctx.clone());
         if cfg.nav.update_check {

@@ -608,6 +608,10 @@ impl eframe::App for App {
             }
         }
         self.secondary_windows(ctx);
+        // the sizes of the pane just entered are asked for at the start of a frame: do not wait for the mouse
+        if self.folder_sizes && self.has_moved() {
+            ctx.request_repaint();
+        }
         self.track_window(ctx);
         crate::shellmenu::warm_ui(ctx);
         let shown = crate::system::take_shown();
@@ -647,6 +651,7 @@ impl eframe::App for App {
             v
         };
         crate::shellwin::sync(ctx, &self.inbox, folders);
+        crate::cjk::frame_end(ctx);
     }
 }
 
