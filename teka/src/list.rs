@@ -1386,6 +1386,9 @@ fn finish(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, dir: &Path, ev: Ev
             }
         }
     }
+    if bg.double_clicked() && cx.empty_dbl_up {
+        cx.actions.push(Action::Up(pi));
+    }
     if bg.clicked() {
         tab.selected.clear();
         // the cursor too: otherwise an invisible “current” item stayed the target of Del, F2 and the toolbar buttons

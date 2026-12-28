@@ -48,6 +48,8 @@ pub struct Cx<'a> {
     /// How to show labels (see NavPrefs::label_style).
     pub label_style: u8,
     pub slow_rename: bool,
+    /// A double click on an empty spot of the file list goes up one level (`NavPrefs::empty_dbl_up`).
+    pub empty_dbl_up: bool,
     /// A click on an icon: expand a folder in place, open a file (`NavPrefs::list_icon_click`).
     pub icon_click: bool,
     /// List font: size (%) and monospaced.

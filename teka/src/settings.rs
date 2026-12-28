@@ -362,6 +362,7 @@ impl SettingsWin {
                 n.checkboxes = dn.checkboxes;
                 n.info_tips = dn.info_tips;
                 n.slow_rename = dn.slow_rename;
+                n.empty_dbl_up = dn.empty_dbl_up;
                 n.list_icon_click = dn.list_icon_click;
                 n.pc_expand = dn.pc_expand;
                 n.bar_percent = dn.bar_percent;
@@ -1262,6 +1263,7 @@ impl SettingsWin {
                 check(ui, &mut n.checkboxes, crate::i18n::t("Режим прапорців (галочка біля кожного файлу)"));
                 check(ui, &mut n.info_tips, crate::i18n::t("Підказки при наведенні на файл (тип, розмір, дати, мініатюра фото)"));
                 check(ui, &mut n.slow_rename, crate::i18n::t("Повільний подвійний клік по назві — перейменувати"));
+                check(ui, &mut n.empty_dbl_up, crate::i18n::t("Подвійний клік по порожньому місцю списку — на рівень вище"));
                 check(ui, &mut n.list_icon_click, crate::i18n::t("Клік по значку в таблиці: теку розгорнути на місці, файл відкрити"));
                 let r = check(ui, &mut n.power_select, crate::i18n::t("Режим Power: клік і стрілки не скидають виділення (виділяють клік, пробіл, Insert)"));
                 crate::app::help_after(ui, &r, crate::i18n::t("Кожен клік додає файл до вибраних або прибирає з них, ніби затиснуто Ctrl. Зняти все — клік по порожньому місцю списку."));
