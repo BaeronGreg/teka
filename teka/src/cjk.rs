@@ -106,7 +106,8 @@ pub fn apply(ctx: &egui::Context) {
     }
     let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
     // the main fonts of the two families (see `setup_style` and egui's defaults): Segoe UI and Hack
-    let segoe = std::fs::read(format!("{windir}\\Fonts\\segoeui.ttf")).ok();
+    let segoe_file = "segoeui.ttf";
+    let segoe = std::fs::read(format!("{windir}\\Fonts\\{segoe_file}")).ok();
     let prop_main = segoe.as_deref().and_then(metrics).unwrap_or((0.9320, -0.1890, 0.0280)); // Ubuntu-Light
     let mono_main = (0.9282, -0.2358, 0.0); // Hack
     for k in [KANA, HAN, HANGUL] {
