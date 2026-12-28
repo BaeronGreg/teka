@@ -50,6 +50,54 @@ fn files(k: u8) -> &'static [(&'static str, &'static str)] {
     }
 }
 
+/// Vertical metrics of a font face in em: ascent, descent (negative), leading. Chosen as `skrifa` does it in
+/// epaint: the typo metrics when `USE_TYPO_METRICS` is set, otherwise hhea, and the typo or win metrics when hhea
+/// is empty.
+fn metrics(b: &[u8]) -> Option<(f32, f32, f32)> {
+    let u16_at = |at: usize| b.get(at..at + 2).map(|s| u16::from_be_bytes([s[0], s[1]]));
+    let i16_at = |at: usize| u16_at(at).map(|v| v as i16);
+    let u32_at = |at: usize| b.get(at..at + 4).map(|s| u32::from_be_bytes([s[0], s[1], s[2], s[3]]));
+    // a collection (.ttc): the first face (index 0, as `FontData::from_owned` asks)
+    let base = if b.starts_with(b"ttcf") { u32_at(12)? as usize } else { 0 };
+    let (mut head, mut hhea, mut os2) = (None, None, None);
+    for i in 0..u16_at(base + 4)? as usize {
+        let rec = base + 12 + i * 16;
+        match b.get(rec..rec + 4)? {
+            b"head" => head = Some(u32_at(rec + 8)? as usize),
+            b"hhea" => hhea = Some(u32_at(rec + 8)? as usize),
+            b"OS/2" => os2 = Some(u32_at(rec + 8)? as usize),
+            _ => {}
+        }
+    }
+    let upem = u16_at(head? + 18)? as f32;
+    let typo = |o: usize| -> Option<(f32, f32, f32)> { Some((i16_at(o + 68)? as f32, i16_at(o + 70)? as f32, i16_at(o + 72)? as f32)) };
+    let hhea_m = |o: usize| -> Option<(f32, f32, f32)> { Some((i16_at(o + 4)? as f32, i16_at(o + 6)? as f32, i16_at(o + 8)? as f32)) };
+    let mut m = None;
+    if os2.is_some_and(|o| u16_at(o + 62).is_some_and(|f| f & 0x80 != 0)) {
+        m = os2.and_then(typo);
+    }
+    if m.is_none() {
+        m = hhea.and_then(hhea_m);
+        if m.is_none_or(|(a, d, _)| a == 0.0 && d == 0.0) {
+            m = os2.and_then(|o| typo(o).filter(|(a, d, _)| *a != 0.0 || *d != 0.0));
+            if m.is_none() {
+                m = os2.and_then(|o| Some((u16_at(o + 74)? as f32, -(u16_at(o + 76)? as f32), 0.0)));
+            }
+        }
+    }
+    let (a, d, g) = m?;
+    Some((a / upem, d / upem, g / upem))
+}
+
+/// The shift (fraction of the font size) that puts the glyphs of a fallback face on the baseline of the main
+/// font. epaint centres the line box of each face in the row (`0.5 * (font_height - font_face_height)`), so the
+/// difference of the ascents and of the half row heights is what has to be added. One constant cannot fit all:
+/// Microsoft YaHei needs ≈ 0.016 by Segoe UI, Yu Gothic ≈ 0.335, and by the monospace Hack their signs differ.
+fn offset_factor(main: (f32, f32, f32), face: (f32, f32, f32)) -> f32 {
+    let row = |(a, d, g): (f32, f32, f32)| a - d + g;
+    main.0 - face.0 - 0.5 * (row(main) - row(face))
+}
+
 /// Every frame: add fonts for the characters that have appeared (in the window thread, once per font).
 pub fn apply(ctx: &egui::Context) {
     let want = SEEN.load(Relaxed) & !LOADED.load(Relaxed);
@@ -57,6 +105,10 @@ pub fn apply(ctx: &egui::Context) {
         return;
     }
     let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+    // the main fonts of the two families (see `setup_style` and egui's defaults): Segoe UI and Hack
+    let segoe = std::fs::read(format!("{windir}\\Fonts\\segoeui.ttf")).ok();
+    let prop_main = segoe.as_deref().and_then(metrics).unwrap_or((0.9320, -0.1890, 0.0280)); // Ubuntu-Light
+    let mono_main = (0.9282, -0.2358, 0.0); // Hack
     for k in [KANA, HAN, HANGUL] {
         if want & k == 0 {
             continue;
@@ -64,14 +116,16 @@ pub fn apply(ctx: &egui::Context) {
         LOADED.fetch_or(k, Relaxed);
         for (name, file) in files(k) {
             let Ok(b) = std::fs::read(format!("{windir}\\Fonts\\{file}")) else { continue };
-            let families = [egui::FontFamily::Proportional, egui::FontFamily::Monospace]
-                .into_iter()
-                .map(|family| egui::epaint::text::InsertFontFamily { family, priority: egui::epaint::text::FontPriority::Lowest })
-                .collect();
-            // these fonts have a taller ascent: without a shift the characters stand higher than the Latin ones next
-            // to them
-            let data = egui::FontData::from_owned(b).tweak(egui::FontTweak { y_offset_factor: 0.22, ..Default::default() });
-            ctx.add_font(egui::epaint::text::FontInsert::new(name, data, families));
+            let data = egui::FontData::from_owned(b);
+            let face = metrics(data.bytes()).unwrap_or((1.0, -0.25, 0.0));
+            for (font_name, family, main) in [
+                (name.to_string(), egui::FontFamily::Proportional, prop_main),
+                (format!("{name}-mono"), egui::FontFamily::Monospace, mono_main),
+            ] {
+                let families = vec![egui::epaint::text::InsertFontFamily { family, priority: egui::epaint::text::FontPriority::Lowest }];
+                let data = data.clone().tweak(egui::FontTweak { y_offset_factor: offset_factor(main, face), ..Default::default() });
+                ctx.add_font(egui::epaint::text::FontInsert::new(&font_name, data, families));
+            }
             break;
         }
     }
@@ -89,5 +143,15 @@ mod tests {
         assert_eq!(kind('ї'), 0);
         note("写真_2024.jpg");
         assert_ne!(SEEN.load(Relaxed) & HAN, 0);
+    }
+
+    #[test]
+    fn offset_factor_math() {
+        use super::*;
+        // Segoe UI and Microsoft YaHei metrics in em: the shift that puts them on one baseline is ≈ 0.016, not 0.22
+        let segoe = (1.0791, -0.2510, 0.0);
+        let yahei = (1.0581, -0.2617, 0.0);
+        let f = offset_factor(segoe, yahei);
+        assert!((f - 0.01585).abs() < 0.0005, "{f}");
     }
 }
