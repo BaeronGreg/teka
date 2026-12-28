@@ -27,7 +27,7 @@ A native app written in Rust. One file, free and open source, no account.
 
 </div>
 
-The interface is available in **English, Ukrainian, Polish, German, Spanish and French**. By default it follows the Windows display language (any other language falls back to English); it can be changed in Settings → Interface → Language and scale.
+The interface is available in **English, Ukrainian, Polish, German, Spanish, French and Simplified Chinese**. By default it follows the Windows display language (any other language falls back to English); it can be changed in Settings → Interface → Language and scale.
 
 The portable `Teka.exe` keeps its settings in `teka.json` next to it; the installer is `TekaSetup.exe`. The interface is built with [egui](https://github.com/emilk/egui).
 
@@ -110,7 +110,7 @@ The source text in the code is Ukrainian and doubles as the translation key. Tra
 uk: Копіювати
 en: Copy
 ```
-Available: `en`, `pl`, `de`, `es`, `fr` (Ukrainian is the source). To add a language, copy `en.txt`, replace `en:` with the language code, translate those lines, add the language to `LANGS` and its Windows language ID to `system_lang` in `teka/src/i18n.rs`. The test `languages_match_english` checks that every language has all lines and the same `{}` placeholders. Corrections of the translations are welcome.
+Available: `en`, `pl`, `de`, `es`, `fr`, `zh-CN` (Ukrainian is the source). To add a language, copy `en.txt`, replace `en:` with the language code, translate those lines, add the language to `LANGS` and its Windows language ID to `system_lang` in `teka/src/i18n.rs`. The test `languages_match_english` checks that every language has all lines and the same `{}` placeholders. Corrections of the translations are welcome.
 
 ## Code signing policy
 Once approved: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).

@@ -33,6 +33,7 @@ pub const LANGS: &[(&str, &str, &[u8])] = &[
     ("de", "Deutsch", packed!("de")),
     ("es", "Español", packed!("es")),
     ("fr", "Français", packed!("fr")),
+    ("zh-CN", "简体中文", packed!("zh-CN")),
 ];
 
 /// Number in `LANGS` (0 — Ukrainian).
@@ -220,6 +221,8 @@ pub fn system_lang() -> &'static str {
         0x07 => "de",
         0x0a => "es",
         0x0c => "fr",
+        // Simplified Chinese only: Traditional Chinese falls back to English for now
+        0x04 if matches!(id, 0x0804 | 0x1004) => "zh-CN",
         _ => "en",
     }
 }

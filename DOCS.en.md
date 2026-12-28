@@ -2,7 +2,7 @@
 
 **English** · [Українська](DOCS.md)
 
-A two-pane file manager for Windows, written in Rust (egui). The interface is available in English, Ukrainian, Polish, German, Spanish and French.
+A two-pane file manager for Windows, written in Rust (egui). The interface is available in English, Ukrainian, Polish, German, Spanish, French and Simplified Chinese.
 Portable: a single file `Teka.exe`, settings in `teka.json` next to it (or install it with `TekaSetup.exe`).
 
 **Looking for something quickly?** [GUIDE.en.md](GUIDE.en.md) — what you want to do → where to click, and a map of the settings.
