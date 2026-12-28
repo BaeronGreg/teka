@@ -2915,6 +2915,8 @@ uk: Підказки при наведенні на файл (тип, розмі
 en: Tooltips when hovering a file (type, size, dates, photo thumbnail)
 uk: Повільний подвійний клік по назві — перейменувати
 en: Slow double-click on a name — rename
+uk: Подвійний клік по порожньому місцю списку — на рівень вище
+en: Double click on an empty spot of the list — go up one level
 uk: Клік по значку в таблиці: теку розгорнути на місці, файл відкрити
 en: Click on an icon in the table: expand a folder in place, open a file
 uk: Режим Power: клік і стрілки не скидають виділення (виділяють клік, пробіл, Insert)

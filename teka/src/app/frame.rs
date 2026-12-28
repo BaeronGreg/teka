@@ -247,6 +247,7 @@ impl App {
             list_mono: self.nav.list_mono,
             list_bright: self.nav.list_bright,
             slow_rename: self.nav.slow_rename,
+            empty_dbl_up: self.nav.empty_dbl_up,
             icon_click: self.nav.list_icon_click,
             power: self.nav.power_select,
             drive_buttons: self.nav.drive_buttons,

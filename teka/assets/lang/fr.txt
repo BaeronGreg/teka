@@ -2915,6 +2915,8 @@ uk: Підказки при наведенні на файл (тип, розмі
 fr: Info-bulles au survol d’un fichier (type, taille, dates, miniature de la photo)
 uk: Повільний подвійний клік по назві — перейменувати
 fr: Double-clic lent sur un nom — renommer
+uk: Подвійний клік по порожньому місцю списку — на рівень вище
+fr: Double-clic sur un espace vide de la liste — remonter d’un niveau
 uk: Клік по значку в таблиці: теку розгорнути на місці, файл відкрити
 fr: Clic sur une icône du tableau : déplier le dossier sur place, ouvrir le fichier
 uk: Режим Power: клік і стрілки не скидають виділення (виділяють клік, пробіл, Insert)
