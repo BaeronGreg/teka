@@ -26,7 +26,7 @@ fn run<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Slot<T> {
     std::thread::spawn(move || {
         win::com_init();
         let r = f();
-        *s.lock().unwrap() = Some(r);
+        *s.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
         win::wake();
     });
     slot
@@ -34,7 +34,7 @@ fn run<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Slot<T> {
 
 /// Take the ready result (and remove the work).
 fn take<T>(job: &mut Option<Slot<T>>) -> Option<T> {
-    let r = job.as_ref()?.lock().unwrap().take();
+    let r = job.as_ref()?.lock().unwrap_or_else(|e| e.into_inner()).take();
     if r.is_some() {
         *job = None;
     }

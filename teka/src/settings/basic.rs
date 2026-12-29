@@ -183,8 +183,15 @@ impl SettingsWin {
             ui.horizontal(|ui| {
                 open = ui.button(if self.lock_on { crate::i18n::t("Змінити пароль…") } else { crate::i18n::t("Задати пароль…") }).clicked();
                 if self.lock_on && ui.button(crate::i18n::t("Вимкнути шифрування")).clicked() {
-                    self.lock_msg = crate::seal::keep(None).err().map(|e| (e, false));
-                    self.lock_on = crate::seal::is_on();
+                    let old = locked();
+                    if old > 0 && !self.lock_off {
+                        self.lock_off = true;
+                        self.lock_msg = Some((crate::tr!("«Тека» забуде пароль, а вже зашифровані копії ({}) відкриються лише ним. Якщо пароль записано, натисніть «Вимкнути шифрування» ще раз.", old), false));
+                    } else {
+                        self.lock_off = false;
+                        self.lock_msg = crate::seal::keep(None).err().map(|e| (e, false));
+                        self.lock_on = crate::seal::is_on();
+                    }
                 }
             });
             if open {
@@ -195,7 +202,9 @@ impl SettingsWin {
         if let Some(pass) = done {
             self.lock = None;
             if let Some(p) = pass {
+                let old = if self.lock_on { locked() } else { 0 };
                 self.lock_msg = Some(match crate::seal::keep(Some(&p)) {
+                    Ok(()) if old > 0 => (crate::tr!("Пароль задано. Копії, зашифровані раніше ({}), відкриваються попереднім паролем: не загубіть його.", old), true),
                     Ok(()) => (crate::i18n::t("Пароль задано.").into(), true),
                     Err(e) => (e, false),
                 });
@@ -205,7 +214,7 @@ impl SettingsWin {
         }
         // what lies open beside them makes the new backups with a password useless
         if let Some(job) = &self.lock_job {
-            let ready = job.lock().unwrap().take();
+            let ready = job.lock().unwrap_or_else(|e| e.into_inner()).take();
             if let Some((n, error)) = ready {
                 self.lock_job = None;
                 self.lock_open = crate::backups::open_ones(&backup_dir());
@@ -240,7 +249,7 @@ impl SettingsWin {
                         Ok(None) => {}
                         Err(e) => error = Some(e),
                     }
-                    *j.lock().unwrap() = Some((n, error));
+                    *j.lock().unwrap_or_else(|e| e.into_inner()) = Some((n, error));
                     ctx.request_repaint();
                 });
                 self.lock_msg = None;
@@ -253,4 +262,9 @@ impl SettingsWin {
         }
         out
     }
+}
+
+/// How many backups open only with a password.
+fn locked() -> usize {
+    crate::backups::list(&backup_dir()).iter().filter(|b| b.locked).count()
 }

@@ -162,12 +162,12 @@ pub fn maybe(ext: &str) -> bool {
 /// Start a reader process ahead of time — the folder has an archive that may be opened now.
 pub fn warm() {
     static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if cfg!(test) || !IDLE.lock().unwrap().is_empty() || BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    if cfg!(test) || !IDLE.lock().unwrap_or_else(|e| e.into_inner()).is_empty() || BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
     std::thread::spawn(|| {
         if let Ok(h) = spawn() {
-            let mut idle = IDLE.lock().unwrap();
+            let mut idle = IDLE.lock().unwrap_or_else(|e| e.into_inner());
             if idle.is_empty() {
                 idle.push(h);
             }
@@ -231,7 +231,7 @@ fn ask_with(op: &str, arc: &Path, dest: &Path, names: &[String], part: &mut dyn 
     let err = |e: std::io::Error| crate::tr!("Не вдалося прочитати архів: {e}", crate::model::io_err(&e));
     let req = [op, crate::i18n::code(), &arc.to_string_lossy(), &dest.to_string_lossy(), &names.join("\n")].join("\0");
     // a free process could have ended by itself (long without work) — then once more with a fresh one
-    let pooled = IDLE.lock().unwrap().pop();
+    let pooled = IDLE.lock().unwrap_or_else(|e| e.into_inner()).pop();
     let reused = pooled.is_some();
     let mut h = match pooled {
         Some(h) => h,
@@ -246,7 +246,7 @@ fn ask_with(op: &str, arc: &Path, dest: &Path, names: &[String], part: &mut dyn 
     };
     match res {
         Ok((ok, data)) => {
-            let mut idle = IDLE.lock().unwrap();
+            let mut idle = IDLE.lock().unwrap_or_else(|e| e.into_inner());
             if idle.len() < 2 {
                 idle.push(h);
             }
@@ -396,7 +396,7 @@ pub fn extract(arc: &Path, selected: &[String], dest: &Path, p: Option<&crate::c
         let Some((n, name)) = p.and(d.split_first_chunk::<8>()) else { return };
         let p = p.unwrap();
         p.done_by_others(u64::from_le_bytes(*n));
-        *p.current.lock().unwrap() = String::from_utf8_lossy(name).into_owned();
+        *p.current.lock().unwrap_or_else(|e| e.into_inner()) = String::from_utf8_lossy(name).into_owned();
     };
     if let Some(p) = p {
         p.no_pause.store(true, Relaxed);

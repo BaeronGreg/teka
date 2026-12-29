@@ -258,11 +258,11 @@ pub enum ConfirmThen {
     /// Open the backups of the settings.
     Backups,
     /// Undo of a log entry whose files have been changed since.
-    Undo(usize),
+    Undo(u64),
     /// A new name with another extension.
     Rename(PathBuf, String),
     /// The same where there is no Recycle Bin.
-    UndoForGood(usize),
+    UndoForGood(u64),
     /// Synchronization that deletes.
     Sync,
     /// Shift+Del: past the Recycle Bin.

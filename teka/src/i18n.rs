@@ -128,7 +128,7 @@ static WANT: Mutex<String> = Mutex::new(String::new());
 /// A text for the rest of the run. Each one is kept once: a translator saves the file again and again.
 fn forever(s: &str) -> &'static str {
     static ALL: Mutex<Option<std::collections::HashSet<&'static str>>> = Mutex::new(None);
-    let mut g = ALL.lock().unwrap();
+    let mut g = ALL.lock().unwrap_or_else(|e| e.into_inner());
     let all = g.get_or_insert_with(Default::default);
     if let Some(x) = all.get(s) {
         return x;
@@ -140,7 +140,7 @@ fn forever(s: &str) -> &'static str {
 
 /// The language code from the settings: empty — by the Windows language.
 pub fn set(code: &str) {
-    *WANT.lock().unwrap() = code.to_string();
+    *WANT.lock().unwrap_or_else(|e| e.into_inner()) = code.to_string();
     #[cfg(debug_assertions)]
     PSEUDO.store(code == "qps", Relaxed);
     #[cfg(debug_assertions)]
@@ -159,13 +159,13 @@ pub fn set(code: &str) {
         Own { code: forever(code), map: p.map.iter().map(|(k, v)| (k.clone(), forever(v))).collect() }
     });
     HAS_OWN.store(own.is_some(), Relaxed);
-    *OWN.write().unwrap() = own;
+    *OWN.write().unwrap_or_else(|e| e.into_inner()) = own;
     CUR.store(i as u8, Relaxed);
 }
 
 /// Read the user's file again. false — it is not in use.
 pub fn reload() -> bool {
-    let code = WANT.lock().unwrap().clone();
+    let code = WANT.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let had = HAS_OWN.load(Relaxed);
     set(&code);
     had || HAS_OWN.load(Relaxed)
@@ -187,7 +187,7 @@ fn own_code() -> Option<&'static str> {
     if !HAS_OWN.load(Relaxed) || fixed_by_test() {
         return None;
     }
-    OWN.read().unwrap().as_ref().map(|o| o.code)
+    OWN.read().unwrap_or_else(|e| e.into_inner()).as_ref().map(|o| o.code)
 }
 
 /// Name of the program. Not `t("Тека")`: the ordinary word «тека» is translated (“Folder”, “Ordner”…).
@@ -254,7 +254,7 @@ pub fn t(s: &str) -> &str {
         return table(i).get(s).map_or(s, |v| forever(&bracketed(v)));
     }
     if HAS_OWN.load(Relaxed) && !fixed_by_test() {
-        if let Some(v) = OWN.read().unwrap().as_ref().and_then(|o| o.map.get(s).or_else(|| o.map.get(crate::menuicons::split(s).1)).copied()) {
+        if let Some(v) = OWN.read().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|o| o.map.get(s).or_else(|| o.map.get(crate::menuicons::split(s).1)).copied()) {
             // a file made before 0.55.1 has some labels of buttons without the symbol
             return v;
         }

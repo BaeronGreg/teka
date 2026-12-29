@@ -97,16 +97,18 @@ impl Scale {
 }
 
 /// Values of `numRef`, `strRef`, `numLit`… by their numbers.
-fn cache(n: &Node) -> Option<(&Node, usize)> {
+fn cache<'n>(n: &'n Node, room: &mut usize) -> Option<(&'n Node, usize)> {
     let c = ["numRef", "strRef", "multiLvlStrRef"].iter().find_map(|k| n.kid(k)).map_or(Some(n), |r| r.kids.iter().find(|k| k.name.ends_with("Cache")));
     let c = c.map(|c| c.kid("numLit").or_else(|| c.kid("strLit")).unwrap_or(c))?;
     let last = c.all("pt").filter_map(|p| p.num("idx")).fold(-1.0, f64::max) as i64 + 1;
-    let n = c.val("ptCount").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0).max(last).clamp(0, MAX_POINTS as i64);
-    Some((c, n as usize))
+    let n = c.val("ptCount").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0).max(last).clamp(0, MAX_POINTS as i64) as usize;
+    // the number of points is only a promise of the file: all the series of a chart together have this much room
+    *room = room.checked_sub(n)?;
+    Some((c, n))
 }
 
-fn numbers(n: Option<&Node>) -> (Vec<Option<f64>>, String) {
-    let Some((c, len)) = n.and_then(cache) else { return Default::default() };
+fn numbers(n: Option<&Node>, room: &mut usize) -> (Vec<Option<f64>>, String) {
+    let Some((c, len)) = n.and_then(|n| cache(n, room)) else { return Default::default() };
     let mut out = vec![None; len];
     for p in c.all("pt") {
         if let (Some(i), Some(v)) = (p.num("idx"), p.kid("v").and_then(|v| v.text.trim().parse::<f64>().ok())) {
@@ -118,8 +120,8 @@ fn numbers(n: Option<&Node>) -> (Vec<Option<f64>>, String) {
     (out, c.kid("formatCode").map(|f| f.text.clone()).unwrap_or_default())
 }
 
-fn words(n: Option<&Node>) -> Vec<String> {
-    let Some((c, len)) = n.and_then(cache) else { return Vec::new() };
+fn words(n: Option<&Node>, room: &mut usize) -> Vec<String> {
+    let Some((c, len)) = n.and_then(|n| cache(n, room)) else { return Vec::new() };
     let mut out = vec![String::new(); len];
     let format = c.kid("formatCode").map(|f| f.text.as_str()).unwrap_or("General");
     // categories of several levels: the nearest one
@@ -138,21 +140,21 @@ fn words(n: Option<&Node>) -> Vec<String> {
     out
 }
 
-fn series<'a>(g: &'a Node) -> Vec<Series<'a>> {
+fn series<'a>(g: &'a Node, room: &mut usize) -> Vec<Series<'a>> {
     g.all("ser")
         .take(MAX_SERIES)
         .enumerate()
         .map(|(i, n)| {
-            let (y, format) = numbers(n.kid("val").or_else(|| n.kid("yVal")));
+            let (y, format) = numbers(n.kid("val").or_else(|| n.kid("yVal")), room);
             let tx = n.kid("tx");
-            let name = words(tx).into_iter().next().filter(|s| !s.is_empty()).or_else(|| tx?.kid("v").map(|v| v.text.clone()));
+            let name = words(tx, room).into_iter().next().filter(|s| !s.is_empty()).or_else(|| tx?.kid("v").map(|v| v.text.clone()));
             Series {
                 n,
                 idx: n.val("idx").and_then(|v| v.parse().ok()).unwrap_or(i),
                 name: name.unwrap_or_default(),
-                cats: words(n.kid("cat").or_else(|| n.kid("xVal"))),
-                x: numbers(n.kid("xVal")).0,
-                size: numbers(n.kid("bubbleSize")).0,
+                cats: words(n.kid("cat").or_else(|| n.kid("xVal")), room),
+                x: numbers(n.kid("xVal"), room).0,
+                size: numbers(n.kid("bubbleSize"), room).0,
                 y,
                 format,
             }
@@ -173,6 +175,7 @@ pub fn draw(s: &Show, c: &Canvas, part: &Part, b: &Place) {
     } else if (33..=40).contains(&d.number()) {
         d.boxed(full, &Fill::None, &Line::solid(d.dim().mix(Rgba::WHITE, 0.4), 0.75));
     }
+    let mut room = MAX_POINTS * 16;
     let mut groups: Vec<Group> = plot
         .kids
         .iter()
@@ -195,7 +198,7 @@ pub fn draw(s: &Show, c: &Canvas, part: &Part, b: &Place) {
                 Some("percentStacked") => 2,
                 _ => 0,
             };
-            Some(Group { n, kind, series: series(n), stack, axes: n.all("axId").filter_map(|a| a.get("val").map(str::to_owned)).collect() })
+            Some(Group { n, kind, series: series(n, &mut room), stack, axes: n.all("axId").filter_map(|a| a.get("val").map(str::to_owned)).collect() })
         })
         .collect();
     let count: usize = groups.iter().flat_map(|g| &g.series).map(|s| s.y.len()).sum();
@@ -339,7 +342,7 @@ impl Draw<'_, '_> {
             r.size *= k;
             r.bold = true;
         }
-        let linked = words(n.and_then(|n| n.kid("tx"))).concat();
+        let linked = words(n.and_then(|n| n.kid("tx")), &mut MAX_POINTS.clone()).concat();
         let t = if linked.is_empty() { auto } else { &linked };
         self.text(t, &Rc::new(r), 1e6, Align::Left)
     }
@@ -1061,7 +1064,7 @@ impl Draw<'_, '_> {
             (false, true) => r[2],
         };
         let zero = other.filter(|o| o.value && a.n.val("crosses") != Some("max") && a.n.val("crosses") != Some("min")).map_or(edge, |o| {
-            let v = a.n.val("crossesAt").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0).clamp(o.scale.min, o.scale.max);
+            let v = a.n.val("crossesAt").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0).max(o.scale.min).min(o.scale.max);
             xy(o, if o.scale.log.is_some() { o.scale.at(o.scale.min) } else { o.scale.at(v) })
         });
         let sp = a.n.path(&["spPr", "ln"]);
@@ -1135,7 +1138,7 @@ impl Draw<'_, '_> {
             return;
         }
         let totals: Vec<f64> = (0..n).map(|i| g.series.iter().filter_map(|s| s.y.get(i).copied().flatten()).map(f64::abs).sum::<f64>().max(1e-300)).collect();
-        let floor = if val.scale.log.is_some() { val.scale.min } else { 0f64.clamp(val.scale.min, val.scale.max) };
+        let floor = if val.scale.log.is_some() { val.scale.min } else { 0f64.max(val.scale.min).min(val.scale.max) };
         // of a value: where its piece begins and ends on the axis
         let mut up = vec![0.0; n];
         let mut down = vec![0.0; n];
@@ -1361,7 +1364,7 @@ fn scale_of(ax: Option<&Node>, v: &[f64], most: f64, zero: bool) -> Scale {
             let e = v.max(1e-12).ln() / b.ln();
             b.powf(if up { (e - 1e-9).ceil() } else { (e + 1e-9).floor() })
         };
-        let min = get("min").unwrap_or_else(|| p(lo, false));
+        let min = get("min").filter(|m| *m > 0.0).unwrap_or_else(|| p(lo, false));
         return Scale { min, max: get("max").unwrap_or_else(|| p(hi, true)).max(min * b), step: 1.0, log: Some(b), flip };
     }
     // zero is shown unless the values lie close together far from it

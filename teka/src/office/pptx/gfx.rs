@@ -842,6 +842,10 @@ impl Layer {
         let pad = blur.ceil() as usize + 2;
         let (sw, sh) = (s.scale.0.abs().clamp(0.01, 10.0), s.scale.1.abs().clamp(0.01, 10.0));
         let (w, h) = (((self.w as f64 * sw).ceil() as usize).clamp(1, 20_000) + 2 * pad, ((self.h as f64 * sh).ceil() as usize).clamp(1, 20_000) + 2 * pad);
+        // a shadow many times bigger than the slide: none rather than gigabytes
+        if w * h > 64 << 20 {
+            return Layer { x: self.x, y: self.y, w: 1, h: 1, px: vec![0; 4] };
+        }
         let mut a = vec![0u8; w * h];
         for y in pad..h - pad {
             let v = ((((y - pad) as f64 + 0.5) / sh) as usize).min(self.h - 1);

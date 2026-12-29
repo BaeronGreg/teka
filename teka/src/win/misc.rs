@@ -235,10 +235,9 @@ pub fn symlink(target: &Path, link: &Path, dir: bool) -> Result<(), String> {
 /// A junction for a folder (through `mklink /J`, no administrator rights needed).
 pub fn junction(target: &Path, link: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let out = std::process::Command::new("cmd")
-        .args(["/c", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
+    let out = std::process::Command::new(crate::win::system_program("cmd.exe"))
+        // in quotation marks always: “a&b” without a space would be two commands
+        .raw_arg(format!("/c mklink /J \"{}\" \"{}\"", link.display(), target.display()))
         .creation_flags(0x0800_0000)
         .output()
         .map_err(|e| crate::model::any_err(&e))?;
@@ -259,7 +258,7 @@ pub fn cred_read(target: &str) -> Option<String> {
             return None;
         }
         let n = (*c).CredentialBlobSize as usize / 2;
-        let s = String::from_utf16_lossy(std::slice::from_raw_parts((*c).CredentialBlob as *const u16, n));
+        let s = if n == 0 || (*c).CredentialBlob.is_null() { String::new() } else { String::from_utf16_lossy(std::slice::from_raw_parts((*c).CredentialBlob as *const u16, n)) };
         CredFree(c as *const c_void);
         Some(s)
     }
@@ -487,25 +486,6 @@ impl Drop for Hasher {
     }
 }
 
-/// The version written into an exe: “0.56.0”.
-pub fn file_version(p: &Path) -> Option<String> {
-    use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO};
-    let w = wide(p);
-    unsafe {
-        let n = GetFileVersionInfoSizeW(w.as_ptr(), null_mut());
-        let mut b = vec![0u8; n as usize];
-        if n == 0 || GetFileVersionInfoW(w.as_ptr(), 0, n, b.as_mut_ptr() as _) == 0 {
-            return None;
-        }
-        let (mut at, mut len) = (null_mut(), 0);
-        if VerQueryValueW(b.as_ptr() as _, wide("\\").as_ptr(), &mut at, &mut len) == 0 || (len as usize) < std::mem::size_of::<VS_FIXEDFILEINFO>() {
-            return None;
-        }
-        let i = (at as *const VS_FIXEDFILEINFO).read_unaligned();
-        Some(format!("{}.{}.{}", i.dwFileVersionMS >> 16, i.dwFileVersionMS & 0xFFFF, i.dwFileVersionLS >> 16))
-    }
-}
-
 /// Size of a file on disk: the compressed/sparse size rounded up to the volume's cluster.
 pub fn size_on_disk(p: &Path) -> Option<u64> {
     use std::collections::HashMap;
@@ -515,6 +495,7 @@ pub fn size_on_disk(p: &Path) -> Option<u64> {
     let w = wide(p);
     unsafe {
         let mut hi = 0u32;
+        windows_sys::Win32::Foundation::SetLastError(0);
         let lo = GetCompressedFileSizeW(w.as_ptr(), &mut hi);
         if lo == u32::MAX && windows_sys::Win32::Foundation::GetLastError() != 0 {
             return None;
@@ -526,7 +507,7 @@ pub fn size_on_disk(p: &Path) -> Option<u64> {
         } else {
             String::new()
         };
-        let mut g = CLUSTER.lock().unwrap();
+        let mut g = CLUSTER.lock().unwrap_or_else(|e| e.into_inner());
         let map = g.get_or_insert_with(HashMap::new);
         let cl = *map.entry(root.clone()).or_insert_with(|| {
             let (mut spc, mut bps, mut free, mut total) = (0u32, 0u32, 0u32, 0u32);

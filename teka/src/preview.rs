@@ -1208,6 +1208,42 @@ impl Curtain {
     }
 }
 
+/// Files from the internet that the user has agreed to show.
+static ALLOWED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Whether the user has to be asked before another program opens this file only because it is selected: it is from the internet, and
+/// a fault in that program would be enough. File Explorer does not show such files either.
+pub fn needs_yes(p: &Path) -> bool {
+    static SEEN: Mutex<Option<(PathBuf, bool, std::time::Instant)>> = Mutex::new(None);
+    if ALLOWED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|a| a == p) {
+        return false;
+    }
+    let mut s = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    match &*s {
+        Some((q, yes, at)) if q == p && at.elapsed().as_secs() < 2 => *yes,
+        _ => {
+            let yes = crate::propwin::is_blocked(p);
+            *s = Some((p.to_path_buf(), yes, std::time::Instant::now()));
+            yes
+        }
+    }
+}
+
+/// The question instead of the document.
+pub fn ask_yes(ui: &mut eframe::egui::Ui, rect: eframe::egui::Rect, p: &Path) {
+    use eframe::egui;
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink(16.0)).id_salt("from-internet"), |ui| {
+        ui.vertical_centered(|ui| {
+            ui.add_space((rect.height() / 2.0 - 60.0).max(0.0));
+            ui.add(egui::Label::new(crate::i18n::t("Цей файл з інтернету. Перегляд відкриє його в іншій програмі, тож показуйте лише те, чому довіряєте.")).wrap());
+            ui.add_space(8.0);
+            if ui.button(crate::i18n::t("Показати")).clicked() {
+                ALLOWED.lock().unwrap_or_else(|e| e.into_inner()).push(p.to_path_buf());
+            }
+        });
+    });
+}
+
 unsafe fn load(ctl: &Control, parent: HWND, path: &Path) -> Result<(HWND, IPreviewHandler), String> {
     let _dpi = crate::win::dpi_guard();
     let clsid = handler_clsid(path).ok_or(crate::i18n::t("Немає обробника перегляду"))?;
@@ -1293,7 +1329,7 @@ mod tests {
         for i in 0..20 {
             keep(make(Path::new(&format!("no-such-{i}")), 2000, 1000));
         }
-        let all = SHOTS.lock().unwrap();
+        let all = SHOTS.lock().unwrap_or_else(|e| e.into_inner());
         assert!(all.iter().map(|s| s.px.len() * 4).sum::<usize>() <= SHOTS_MAX && all.last().unwrap().path == Path::new("no-such-19"));
         drop(all);
         let _ = std::fs::remove_file(&p);

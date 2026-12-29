@@ -7,7 +7,7 @@ impl App {
     /// Paths from other launches (Teka <path>, Explorer replacement) — open them in the tabs of the Teka window that
     /// was used last (0.44.8): the main one at once, a second one in its own frame (`take_ext_paths`).
     pub(super) fn poll_inbox(&mut self) {
-        let items = std::mem::take(&mut *self.inbox.lock().unwrap());
+        let items = std::mem::take(&mut *self.inbox.lock().unwrap_or_else(|e| e.into_inner()));
         let second = self.ui_win != 0 && self.wins.iter().any(|w| w.id == self.ui_win);
         for msg in items {
             for line in msg.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -325,7 +325,7 @@ impl App {
             ctx.request_repaint_after(Duration::from_millis(300));
             return;
         }
-        let ch = std::mem::take(&mut *self.changed.lock().unwrap());
+        let ch = std::mem::take(&mut *self.changed.lock().unwrap_or_else(|e| e.into_inner()));
         self.last_reload = Instant::now();
         // the “new files” event (0.33): remember the content of the folders before reading them again
         let watch_new = self.nav.events_on && !self.nav.ev_new.trim().is_empty();
@@ -378,6 +378,7 @@ impl App {
         let d = d.clone();
         let loc = tab.loc.clone();
         tab.loaded = true;
+        tab.reading = false;
         tab.quiet = false;
         // an older list that is still being read must not replace the one just read
         let old = self.net_lists.iter().position(|x| x.0 == loc);
@@ -435,7 +436,7 @@ impl App {
             }
             // changed while being read — once more (not after a failure: that would be another timeout)
             if let (true, true, Loc::Dir(d)) = (again, res.is_ok(), &loc) {
-                self.changed.lock().unwrap().insert(d.clone());
+                self.changed.lock().unwrap_or_else(|e| e.into_inner()).insert(d.clone());
             }
         }
     }
@@ -509,11 +510,12 @@ impl App {
                     tab.error = Some(crate::ftp::LOADING.t().into());
                     let (tx, rx) = std::sync::mpsc::channel();
                     std::thread::spawn(move || {
-                        let r = crate::ftp::parse(&url).ok_or_else(|| crate::i18n::t("Невірна адреса FTP").to_string()).and_then(|(site, dir, _)| crate::ftp::list(&site, &dir));
+                        let r = crate::ftp::split(std::path::Path::new(&url)).ok_or_else(|| crate::i18n::t("Невірна адреса FTP").to_string()).and_then(|(site, dir)| crate::ftp::list(&site, &dir));
                         let _ = tx.send(r);
                         win::wake();
                     });
-                    self.ftp_lists.retain(|x| x.0 != p);
+                    // an older answer must not come after the new one
+                    self.ftp_lists.retain(|x| x.1 != loc);
                     self.ftp_lists.push((p, loc, rx, false));
                 }
                 // the Recycle Bin and Network — in the background (the network may take seconds to answer), the
@@ -539,14 +541,14 @@ impl App {
                         let _ = tx.send(r);
                         win::wake();
                     });
-                    self.ftp_lists.retain(|x| x.0 != p);
                     // usually ready within milliseconds — show it in this very frame, without “Reading…” (0.45.1)
                     match rx.recv_timeout(win::DISK_WAIT) {
-                        Ok(r) => self.remote_ready(loc, r),
+                        Ok(r) => self.remote_ready(loc, r, false),
                         Err(_) => {
                             let tab = self.panes[p].tab_mut();
                             tab.entries.clear();
                             tab.resort();
+                            self.ftp_lists.retain(|x| x.1 != loc);
                             self.ftp_lists.push((p, loc, rx, false));
                         }
                     }
@@ -572,26 +574,18 @@ impl App {
                     });
                     let res = rx.recv_timeout(win::LIST_WAIT);
                     let loc = self.tab(p).loc.clone();
-                    self.ftp_lists.retain(|x| x.0 != p);
-                    let res = res.unwrap_or_else(|_| {
-                        self.ftp_lists.push((p, loc, rx, false));
-                        Err(crate::pane::READING.t().into())
-                    });
-                    let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
+                    self.ftp_lists.retain(|x| x.1 != loc);
+                    // what has come may be only the first part, and other tabs may wait for the same archive: everything goes one way
+                    self.ftp_lists.push((p, loc.clone(), rx, res.is_ok()));
+                    let tab = self.panes[p].tab_mut();
+                    tab.error = Some(crate::pane::READING.t().into());
                     match res {
-                        Ok(mut v) => {
-                            for e in &mut v {
-                                e.type_name = self.types.of(e);
-                            }
-                            tab.entries = v;
-                            tab.error = None;
-                        }
-                        Err(e) => {
+                        Ok(r) => self.remote_ready(loc, r, true),
+                        Err(_) => {
                             tab.entries.clear();
-                            tab.error = Some(e);
+                            tab.resort();
                         }
                     }
-                    tab.resort();
                 }
                 let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
                 if let Loc::Collection(name) = &tab.loc {
@@ -677,57 +671,68 @@ impl App {
                 }
             }
             if let Some(res) = last {
-                self.remote_ready(loc, res);
+                self.remote_ready(loc, res, open);
+            } else if !open {
+                // the last part has been shown already
+                for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc) {
+                    t.reading = false;
+                }
             }
         }
     }
 
-    /// The listing of a server, a cloud, the Recycle Bin or “Network” is ready — show it in the tab.
-    fn remote_ready(&mut self, loc: Loc, res: Result<Vec<crate::model::Entry>, String>) {
-        // the tab with this folder — in any window; first the one still waiting (two panes can show one place, and
-        // each reads it itself)
-        let waiting = |t: &Tab| matches!(t.error.as_deref(), Some(e) if e == crate::ftp::LOADING.t() || e == crate::pane::READING.t());
-        let has_waiting = all_panes!(self).map(|pn| pn.tab()).any(|t| t.loc == loc && waiting(t));
-        let Some(tab) = all_panes!(self).map(|pn| pn.tab_mut()).find(|t| t.loc == loc && (!has_waiting || waiting(t))) else { return };
-        match res {
-            Ok(mut v) => {
-                for e in &mut v {
-                    // devices of “Network” come with their own type
-                    if e.type_name.is_empty() {
-                        e.type_name = self.types.of(e);
-                    }
-                }
-                tab.entries = v;
-                tab.error = None;
-                tab.resort();
-            }
-            Err(e) => {
-                tab.entries.clear();
-                tab.resort();
-                if e == crate::ftp::NEED_PASSWORD.t() {
-                    if let Loc::Ftp(b, _) = &loc {
-                        if let Some((site, _, _)) = crate::ftp::parse(b).filter(|x| x.0.cloud > 0) {
-                            tab.error = Some(crate::tr!("Потрібен вхід у {} («{}»)", crate::ftp::kind_label(b), site.host));
-                            if self.dialog.is_none() {
-                                self.dialog = Some(Dialog::CloudLogin { base: b.clone() });
-                            }
-                            return;
-                        }
-                        tab.error = Some(crate::tr!("{e} для {b}", crate::ftp::NEED_PASSWORD.t(), b));
-                        if self.dialog.is_none() {
-                            self.dialog = Some(Dialog::FtpPassword { base: b.clone(), text: String::new(), save: false, first: true });
-                        }
-                    }
-                } else if let Some(rest) = e.strip_prefix(crate::sftp::HOSTKEY) {
-                    let (base, fp) = rest.split_once('|').unwrap_or((rest, ""));
-                    tab.error = Some(crate::tr!("Невідомий сервер {base} — потрібне підтвердження ключа", base));
-                    if self.dialog.is_none() {
-                        self.dialog = Some(Dialog::HostKey { base: base.to_string(), fp: fp.to_string() });
-                    }
-                } else {
-                    tab.error = Some(e);
+    /// The listing of a server, a cloud, the Recycle Bin or “Network” is ready — show it. `more` — only a part of it, the rest is still being read.
+    fn remote_ready(&mut self, loc: Loc, res: Result<Vec<crate::model::Entry>, String>, more: bool) {
+        // every tab with this folder, in any window and also out of view, that waits for this reading: one reading serves them all.
+        // When none waits it is news for a tab that has its list already
+        let waiting = |t: &Tab| t.reading || matches!(t.error.as_deref(), Some(e) if e == crate::ftp::LOADING.t() || e == crate::pane::READING.t());
+        let mut to: Vec<u64> = all_panes!(self).flat_map(|pn| pn.tabs.iter()).filter(|t| t.loc == loc && waiting(t)).map(|t| t.uid).collect();
+        if to.is_empty() {
+            to.extend(all_panes!(self).flat_map(|pn| pn.tabs.iter()).find(|t| t.loc == loc).map(|t| t.uid));
+        }
+        if to.is_empty() {
+            return;
+        }
+        let mut asks = None;
+        let res = res.map(|mut v| {
+            for e in &mut v {
+                // devices of “Network” come with their own type
+                if e.type_name.is_empty() {
+                    e.type_name = self.types.of(e);
                 }
             }
+            v
+        });
+        let res = res.map_err(|e| {
+            if e == crate::ftp::NEED_PASSWORD.t() {
+                let Loc::Ftp(b, _) = &loc else { return e };
+                if let Some((site, _, _)) = crate::ftp::parse(b).filter(|x| x.0.cloud > 0) {
+                    asks = Some(Dialog::CloudLogin { base: b.clone() });
+                    return crate::tr!("Потрібен вхід у {} («{}»)", crate::ftp::kind_label(b), site.host);
+                }
+                asks = Some(Dialog::FtpPassword { base: b.clone(), text: String::new(), save: false, first: true });
+                return crate::tr!("{e} для {b}", crate::ftp::NEED_PASSWORD.t(), b);
+            }
+            if let Some(rest) = e.strip_prefix(crate::sftp::HOSTKEY) {
+                let (base, fp) = rest.split_once('|').unwrap_or((rest, ""));
+                asks = Some(Dialog::HostKey { base: base.to_string(), fp: fp.to_string() });
+                return crate::tr!("Невідомий сервер {base} — потрібне підтвердження ключа", base);
+            }
+            e
+        });
+        for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| to.contains(&t.uid)) {
+            match &res {
+                Ok(v) => (t.entries, t.error) = (v.clone(), None),
+                Err(e) => {
+                    t.entries.clear();
+                    t.error = Some(e.clone());
+                }
+            }
+            t.reading = more;
+            t.resort();
+        }
+        if self.dialog.is_none() {
+            self.dialog = asks;
         }
     }
 
@@ -816,14 +821,14 @@ impl App {
                 for k in std::iter::once(t.fmt.sort).chain(group) {
                     if crate::columns::is_lazy(k) && !t.loc.is_virtual() {
                         for e in t.entries.iter().filter(|e| e.extra_val(k).is_none() && crate::columns::applies(k, e.is_dir)) {
-                            self.col_req.push((e.path.clone(), k));
+                            self.col_req.push((e.path.clone(), k, (e.size, e.modified)));
                         }
                     }
                 }
             }
         }
-        for (p, k) in std::mem::take(&mut self.col_req) {
-            self.cols.request(p, k);
+        for (p, k, now) in std::mem::take(&mut self.col_req) {
+            self.cols.request(p, k, now);
         }
         let done = self.cols.poll();
         if done.is_empty() {

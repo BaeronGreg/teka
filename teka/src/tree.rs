@@ -335,7 +335,7 @@ impl Tree {
 
     /// Take the subfolders read again in the background (once per frame).
     fn poll_fresh(&mut self) {
-        for (p, v) in std::mem::take(&mut *self.fresh.lock().unwrap()) {
+        for (p, v) in std::mem::take(&mut *self.fresh.lock().unwrap_or_else(|e| e.into_inner())) {
             if self.reading.remove(&p) || self.cache.contains_key(&p) {
                 self.cache.insert(p, std::sync::Arc::new(v));
             }
@@ -356,7 +356,7 @@ impl Tree {
             std::thread::spawn(move || {
                 crate::win::com_init();
                 let v = list_subdirs(&dir, hidden);
-                fresh.lock().unwrap().push((dir, v));
+                fresh.lock().unwrap_or_else(|e| e.into_inner()).push((dir, v));
                 crate::win::wake();
             });
             if first {

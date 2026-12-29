@@ -3177,8 +3177,8 @@ uk: Лівіше
 es: Izquierda
 uk: Правіше
 es: Derecha
-uk: Власних кнопок ще немає
-es: Aún no hay botones propios
+uk: Власних кнопок ще немає. Створіть їх тут: Додатково → Власні кнопки й сценарії
+es: Aún no hay botones propios. Créelos aquí: Avanzado → Botones propios y scripts
 uk: + Нова панель
 es: + Nueva barra
 uk: Готові набори ▾
@@ -5948,3 +5948,66 @@ uk: Ще триває: {}.\nЯкщо закрити «Теку» зараз, р�
 es: Aún en curso: {}.\nSi cierra Teka ahora, el trabajo se detendrá a medias: los archivos a los que no llegó el turno quedarán como están.
 uk: Робота триває. Вікно повернеться, якщо клацнути кільце з відсотками вгорі, поруч із «Довідкою»
 es: El trabajo continúa. Para recuperar la ventana, haz clic en el anillo con el porcentaje, arriba, junto a «Ayuda»
+uk: Кодування
+es: Codificación
+uk: Кирилиця
+es: Cirílico
+uk: Західна Європа
+es: Europeo occidental
+uk: Центральна Європа
+es: Europeo central
+uk: Грецька
+es: Griego
+uk: Турецька
+es: Turco
+uk: Китайська спрощена
+es: Chino simplificado
+uk: Китайська традиційна
+es: Chino tradicional
+uk: Японська
+es: Japonés
+uk: Корейська
+es: Coreano
+uk: Кодування: {}
+es: Codificación: {}
+uk: Текст нечитабельний? Виберіть інше кодування
+es: ¿No se puede leer el texto? Elija otra codificación
+
+uk: заміна ще триває: перезапустіть «Теку» за хвилину
+es: el reemplazo sigue en curso: reinicie Teka dentro de un minuto
+
+uk: Не вдалося перейменувати «{}»: {}
+es: No se pudo cambiar el nombre de «{}»: {}
+
+uk: Збій під час роботи: подробиці — у журналі збоїв
+es: Fallo durante el trabajo: los detalles están en el registro de fallos
+
+uk: Одна тека лежить усередині іншої: так їх не синхронізувати
+es: Una carpeta está dentro de la otra: así no se pueden sincronizar
+
+uk: Оновлення завантажено. «Тека» перезапуститься, щойно закінчить те, що зараз триває.
+es: La actualización está descargada. Teka se reiniciará en cuanto termine lo que está en curso.
+
+uk: Команди Windows — лише для файлів з однієї теки
+es: Comandos de Windows: solo para archivos de una misma carpeta
+
+uk: Налаштування відновлено. Сценарії подій, зовнішні декодери й доступ інших програм із копії вимкнено: перегляньте їх і ввімкніть самі, якщо довіряєте.
+es: Configuración restaurada. Los scripts de eventos, los decodificadores externos y el acceso de otros programas de la copia están desactivados: revíselos y actívelos usted si confía en ellos.
+
+uk: Вираз задовгий або має забагато вкладених частин
+es: La expresión es demasiado larga o tiene demasiadas partes anidadas
+
+uk: Цей файл з інтернету. Перегляд відкриє його в іншій програмі, тож показуйте лише те, чому довіряєте.
+es: Este archivo proviene de Internet. La vista previa lo abre en otro programa, así que muestre solo aquello en lo que confíe.
+
+uk: «Тека» забуде пароль, а вже зашифровані копії ({}) відкриються лише ним. Якщо пароль записано, натисніть «Вимкнути шифрування» ще раз.
+es: Teka olvidará la contraseña y las copias ya cifradas ({}) solo se abren con ella. Si la tiene anotada, pulse «Desactivar el cifrado» otra vez.
+
+uk: Пароль задано. Копії, зашифровані раніше ({}), відкриваються попереднім паролем: не загубіть його.
+es: Contraseña establecida. Las copias cifradas antes ({}) se abren con la contraseña anterior: no la pierda.
+
+uk: «{}»: посилання на теку пропущено
+es: «{}»: enlace a una carpeta, omitido
+
+uk: Не вдалося прочитати теку
+es: No se pudo leer la carpeta

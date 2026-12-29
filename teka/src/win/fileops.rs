@@ -355,7 +355,9 @@ pub fn file_op(op: FileOp, from: &[PathBuf], to: Option<&Path>) -> Result<(), St
         } as _;
         let r = SHFileOperationW(&mut s);
         CoUninitialize();
-        if r == 0 || s.fAnyOperationsAborted != 0 {
+        if s.fAnyOperationsAborted != 0 {
+            Err(crate::i18n::t("Скасовано").into())
+        } else if r == 0 {
             Ok(())
         } else {
             Err(crate::tr!("Операцію не виконано (код 0x{r:X})", format!("{:X}", r)))
@@ -409,7 +411,7 @@ pub fn clipboard_set_image(w: u32, h: u32, rgba: &[u8]) -> bool {
     data.extend(1u16.to_le_bytes());
     data.extend(32u16.to_le_bytes());
     data.extend(0u32.to_le_bytes()); // BI_RGB
-    data.extend(((w * h * 4) as u32).to_le_bytes());
+    data.extend(0u32.to_le_bytes()); // (the size may be left out)
     data.extend([0u8; 16]);
     for y in (0..h as usize).rev() {
         for px in rgba[y * w as usize * 4..(y + 1) * w as usize * 4].chunks_exact(4) {
@@ -422,12 +424,15 @@ pub fn clipboard_set_image(w: u32, h: u32, rgba: &[u8]) -> bool {
         }
         EmptyClipboard();
         let hm = GlobalAlloc(GMEM_MOVEABLE, data.len());
-        let ok = !hm.is_null();
+        let mut ok = !hm.is_null();
         if ok {
             let p = GlobalLock(hm) as *mut u8;
             std::ptr::copy_nonoverlapping(data.as_ptr(), p, data.len());
             GlobalUnlock(hm);
-            SetClipboardData(CF_DIB, hm as _);
+            if SetClipboardData(CF_DIB, hm as _).is_null() {
+                windows_sys::Win32::Foundation::GlobalFree(hm);
+                ok = false;
+            }
         }
         CloseClipboard();
         ok

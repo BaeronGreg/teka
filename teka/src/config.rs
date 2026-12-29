@@ -510,7 +510,7 @@ impl Config {
                 let (mut c, lost) = salvage(&s);
                 // somebody has worked with Teka here: no greeting as at the first start
                 c.welcomed = true;
-                *LOST.lock().unwrap() = Some(lost);
+                *LOST.lock().unwrap_or_else(|e| e.into_inner()) = Some(lost);
                 // do not lose a damaged file: on exit the default settings would be written in its place
                 let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 let _ = std::fs::copy(path(), path().with_file_name(format!("teka-broken-{secs}.json")));
@@ -527,7 +527,7 @@ impl Config {
     /// the Windows session). This way tabs survive a reboot without a write on every click.
     pub fn save_later(&self) {
         if let Ok(s) = serde_json::to_string_pretty(self) {
-            *PENDING.lock().unwrap() = Some(s);
+            *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(s);
         }
     }
 }
@@ -535,32 +535,113 @@ impl Config {
 static PENDING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static LAST_WRITE: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
+/// Write a file of settings: beside it first, and in its place only when it is whole on the drive. `std::fs::write` empties the old one
+/// before it begins, and a power cut in that moment left nothing of the settings (until 0.59).
+pub fn write_whole(p: &std::path::Path, s: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    // (a link of the user stays a link)
+    let p = &std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let mut name = p.file_name().unwrap_or_default().to_os_string();
+    name.push(".tmp");
+    let tmp = p.with_file_name(name);
+    let made = std::fs::File::create(&tmp);
+    // nothing may be made in the folder, but the file itself may be written
+    if made.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied) {
+        return std::fs::write(p, s);
+    }
+    // no room for the new one: the old one stays
+    if let Err(e) = made.and_then(|mut f| f.write_all(s).and_then(|_| f.sync_all())) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if std::fs::rename(&tmp, p).is_err() {
+        // somebody holds the file without letting it be replaced
+        let r = std::fs::write(p, s);
+        if r.is_ok() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        return r;
+    }
+    Ok(())
+}
+
+/// Writes of `teka.json` in their order: the number of the last one that is on the drive.
+static WRITTEN: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
+static ASKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn put(s: &str, number: u64) {
+    let mut last = WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
+    if number > *last {
+        let _ = write_whole(&path(), s.as_bytes());
+        *last = number;
+    }
+}
+
+fn number() -> u64 {
+    ASKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+}
+
 fn write_now(s: String) {
     // a fresher state replaces the postponed one
-    PENDING.lock().unwrap().take();
-    let _ = std::fs::write(path(), s);
-    *LAST_WRITE.lock().unwrap() = Some(std::time::Instant::now());
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
+    put(&s, number());
+    *LAST_WRITE.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
 }
 
 /// Write what was postponed if a second has passed since the previous write.
 pub fn flush_due() {
-    let due = LAST_WRITE.lock().unwrap().is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(1));
-    if due {
-        flush();
+    let due = LAST_WRITE.lock().unwrap_or_else(|e| e.into_inner()).is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(1));
+    if !due {
+        return;
+    }
+    let Some(s) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+    *LAST_WRITE.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+    // beside the window: a busy hard disk may take long to say that it is written
+    let n = number();
+    let copy = std::sync::Arc::new(s);
+    let mine = copy.clone();
+    if std::thread::Builder::new().name("settings".into()).spawn(move || put(&mine, n)).is_err() {
+        put(&copy, n);
     }
 }
 
 /// Write what was postponed immediately.
 pub fn flush() {
-    let s = PENDING.lock().unwrap().take();
+    let s = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(s) = s {
         write_now(s);
+    }
+    // what is being written now has to be whole before Teka ends
+    let last = ASKED.load(std::sync::atomic::Ordering::SeqCst);
+    for _ in 0..300 {
+        if *WRITTEN.lock().unwrap_or_else(|e| e.into_inner()) >= last {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_are_whole_or_old() {
+        let d = std::env::temp_dir().join(format!("teka-whole-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("teka.json");
+        write_whole(&p, b"one").unwrap();
+        write_whole(&p, b"two").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"two");
+        // a program that reads it and does not let it be replaced
+        let held = std::fs::File::open(&p).unwrap();
+        write_whole(&p, b"three").unwrap();
+        drop(held);
+        assert_eq!((std::fs::read(&p).unwrap(), std::fs::read_dir(&d).unwrap().count()), (b"three".to_vec(), 1));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     /// One value that cannot be read costs only itself; the rest of the settings stays.
     #[test]

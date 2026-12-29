@@ -61,7 +61,7 @@ const fn default_labels() -> [(&'static str, Color32); 7] {
 
 /// The current labels: name and colour (the defaults unless changed in the settings).
 pub fn labels() -> [(&'static str, Color32); 7] {
-    *CUR_LABELS.read().unwrap()
+    *CUR_LABELS.read().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Apply own definitions (an empty name — the default). The strings are “leaked” on purpose: they change rarely, and
@@ -72,7 +72,7 @@ pub fn set_labels(defs: &[(String, [u8; 3])]) {
         let name: &'static str = if n.trim().is_empty() { LABELS[i].0.id() } else { Box::leak(n.trim().to_string().into_boxed_str()) };
         v[i] = (name, Color32::from_rgb(c[0], c[1], c[2]));
     }
-    *CUR_LABELS.write().unwrap() = v;
+    *CUR_LABELS.write().unwrap_or_else(|e| e.into_inner()) = v;
 }
 
 /// Number of a label by its name (the current or the default one — so that old filters do not break after a
@@ -625,6 +625,7 @@ pub fn export_rows(entries: &[&Entry]) -> Vec<[String; 7]> {
 /// CSV for Excel (UTF-8 with a BOM, the separator is “;”).
 pub fn write_csv(path: &Path, rows: &[[String; 7]]) -> Result<(), String> {
     let esc = |s: &str| {
+        let s = &*crate::jobs::no_formula(s);
         if s.contains([';', '"', '\n']) {
             format!("\"{}\"", s.replace('"', "\"\""))
         } else {
@@ -640,7 +641,7 @@ pub fn write_csv(path: &Path, rows: &[[String; 7]]) -> Result<(), String> {
 }
 
 pub fn to_tsv(rows: &[[String; 7]]) -> String {
-    rows.iter().map(|r| r.join("\t")).collect::<Vec<_>>().join("\r\n")
+    rows.iter().map(|r| r.iter().map(|c| crate::jobs::no_formula(c)).collect::<Vec<_>>().join("\t")).collect::<Vec<_>>().join("\r\n")
 }
 
 #[cfg(test)]

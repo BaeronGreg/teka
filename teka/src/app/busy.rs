@@ -28,7 +28,7 @@ impl Busy {
     }
 
     fn look(&mut self, ctx: &egui::Context) {
-        if let Some(l) = self.found.lock().unwrap().take() {
+        if let Some(l) = self.found.lock().unwrap_or_else(|e| e.into_inner()).take() {
             self.looking = false;
             self.next = Instant::now() + Duration::from_secs(1);
             // the one that was asked about has gone by itself
@@ -43,7 +43,7 @@ impl Busy {
             self.looking = true;
             let (file, found, ctx) = (self.file.clone(), self.found.clone(), ctx.clone());
             let r = std::thread::Builder::new().name("holders".into()).spawn(move || {
-                *found.lock().unwrap() = Some(crate::win::holders(&file));
+                *found.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::win::holders(&file));
                 ctx.request_repaint();
             });
             if r.is_err() {

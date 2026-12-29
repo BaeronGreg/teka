@@ -228,22 +228,23 @@ fn child(dir: &str, name: &str) -> String {
     format!("{}/{}", dir.trim_end_matches('/'), name)
 }
 
-fn get_tree(sftp: &Sftp, cut: &Cut, remote: &str, is_dir: bool, local: &Path) -> Result<(), String> {
+fn get_tree(site: &Site, sftp: &Sftp, cut: &Cut, remote: &str, is_dir: bool, local: &Path) -> Result<(), String> {
     if is_dir {
         std::fs::create_dir_all(local).map_err(|x| crate::model::io_err(&x))?;
-        for (name, d, _, _) in list_raw(sftp, remote)? {
-            get_tree(sftp, cut, &child(remote, &name), d, &local.join(&name))?;
+        let v = list_raw(sftp, remote)?;
+        let here = crate::ftp::local_names(&v.iter().map(|x| &x.0[..]).collect::<Vec<_>>());
+        for ((name, d, _, _), here) in v.into_iter().zip(here) {
+            get_tree(site, sftp, cut, &child(remote, &name), d, &local.join(here))?;
         }
         return Ok(());
     }
-    // resuming: into “name.part”, continuing from its end (see ftp::part_path)
+    // resuming: into a part, continuing from its end (see ftp::part_name)
     use std::io::Seek;
     let mut f = sftp.open(Path::new(remote)).map_err(|x| e(&crate::tr!("«{}»", remote), x))?;
     let st = f.stat().ok();
     let mtime = st.as_ref().and_then(|s| to_time(s.mtime));
     let size = st.and_then(|s| s.size);
-    let part = crate::ftp::part_path(local);
-    let off = crate::ftp::resume_offset(std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0), size);
+    let (part, off) = crate::ftp::part_of(local, crate::ftp::part_id(&site.base, remote, size, mtime), size);
     if off > 0 {
         f.seek(std::io::SeekFrom::Start(off)).map_err(|x| format!("SFTP: {}", crate::tr!("«{}»: {}", remote, crate::errtext::io(&x))))?;
     }
@@ -260,7 +261,7 @@ fn get_tree(sftp: &Sftp, cut: &Cut, remote: &str, is_dir: bool, local: &Path) ->
     if size.is_some_and(|s| s != got) {
         return Err(crate::tr!("SFTP: завантаження «{remote}» неповне — повторіть, продовжиться", remote));
     }
-    crate::ftp::finish_part(&part, local)?;
+    crate::ftp::finish_part(site, &part, local)?;
     let _ = crate::win::set_times(local, mtime, None);
     Ok(())
 }
@@ -268,13 +269,13 @@ fn get_tree(sftp: &Sftp, cut: &Cut, remote: &str, is_dir: bool, local: &Path) ->
 pub fn download(site: &Site, items: &[(String, bool)], dest: &Path) -> Result<Vec<PathBuf>, String> {
     let (_s, sftp, cut) = connect(site)?;
     let mut created = Vec::new();
-    for (remote, is_dir) in items {
-        let name = remote.rsplit('/').next().unwrap_or(crate::i18n::t("файл"));
+    let names = crate::ftp::local_tops(&items.iter().map(|x| &x.0[..]).collect::<Vec<_>>());
+    for ((remote, is_dir), name) in items.iter().zip(names) {
         let local = dest.join(name);
         if !local.exists() {
             created.push(local.clone());
         }
-        get_tree(&sftp, &cut, remote, *is_dir, &local)?;
+        get_tree(site, &sftp, &cut, remote, *is_dir, &local)?;
     }
     Ok(created)
 }
@@ -287,11 +288,10 @@ fn put_tree(sftp: &Sftp, cut: &Cut, local: &Path, remote: &str) -> Result<(), St
         }
         return Ok(());
     }
-    // resuming: into “name.part” on the server, continuing from its end, then renaming
+    // resuming: into a part on the server, continuing from its end, then renaming
     use std::io::Seek;
     let mut r = std::fs::File::open(local).map_err(|x| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&x)))?;
-    let total = r.metadata().map(|m| m.len()).unwrap_or(0);
-    let part = crate::ftp::part_name(remote);
+    let (part, total) = crate::ftp::part_there(local, remote)?;
     let have = sftp.stat(Path::new(&part)).ok().and_then(|s| s.size).unwrap_or(0);
     let off = crate::ftp::resume_offset(have, Some(total));
     let mut w = if off > 0 {
@@ -415,21 +415,24 @@ mod tests {
             std::fs::create_dir_all(&back).unwrap();
             download(&site, &[("/box/up".into(), true)], &back).unwrap();
             assert_eq!(std::fs::read_to_string(back.join("up").join("тека").join("новий.txt")).unwrap(), "привіт");
-            // resuming: a broken download (the first part is in “.part”) and upload
+            // resuming: a broken download (the first part is there) and upload
             let big: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
             let half = tmp.join("half");
             std::fs::create_dir_all(&half).unwrap();
-            std::fs::write(half.join("big.bin.part"), &big[..100_000]).unwrap();
-            upload(&site, &[half.join("big.bin.part")], "/box").unwrap(); // the server has “big.bin.part” (100,000)
             std::fs::write(half.join("big.bin"), &big).unwrap();
+            let there = half.join(crate::ftp::part_there(&half.join("big.bin"), "big.bin").unwrap().0);
+            std::fs::write(&there, &big[..100_000]).unwrap();
+            upload(&site, &[there], "/box").unwrap(); // the server has the first part (100,000)
             upload(&site, &[half.join("big.bin")], "/box").unwrap(); // continues from 100,000
             let dl = tmp.join("dl");
             std::fs::create_dir_all(&dl).unwrap();
-            std::fs::write(dl.join("big.bin.part"), &big[..120_000]).unwrap();
+            let on = list(&site, "/box").unwrap().into_iter().find(|x| x.0 == "big.bin").unwrap();
+            let (part, _) = crate::ftp::part_of(&dl.join("big.bin"), crate::ftp::part_id(&site.base, "/box/big.bin", Some(on.2), on.3), None);
+            std::fs::write(&part, &big[..120_000]).unwrap();
             download(&site, &[("/box/big.bin".into(), false)], &dl).unwrap();
             assert_eq!(std::fs::read(dl.join("big.bin")).unwrap(), big);
-            assert!(!dl.join("big.bin.part").exists());
-            assert!(!list(&site, "/box").unwrap().iter().any(|x| x.0.ends_with(".part")));
+            assert!(!part.exists());
+            assert!(!list(&site, "/box").unwrap().iter().any(|x| x.0.ends_with(".teka-part")));
             delete(&site, &[("/box".into(), true)]).unwrap();
             assert!(!list(&site, "/").unwrap().iter().any(|x| x.0 == "box"));
         }

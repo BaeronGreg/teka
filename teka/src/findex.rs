@@ -433,7 +433,7 @@ pub struct Status {
 }
 
 pub fn status() -> Status {
-    let st = STATE.read().unwrap();
+    let st = STATE.read().unwrap_or_else(|e| e.into_inner());
     Status {
         on: st.tx.is_some(),
         vols: st.vols.iter().map(|v| (v.root.display().to_string(), v.live, v.built)).collect(),
@@ -443,19 +443,19 @@ pub fn status() -> Status {
 }
 
 pub fn enabled() -> bool {
-    STATE.read().unwrap().tx.is_some()
+    STATE.read().unwrap_or_else(|e| e.into_inner()).tx.is_some()
 }
 
 /// Candidates from the index; None — the folder is not in the index (not built yet or another drive): search by
 /// walking.
 pub fn candidates(root: &Path, recursive: bool, hidden: bool, cancel: &AtomicBool, pred: &mut dyn FnMut(&str, bool) -> bool) -> Option<Vec<PathBuf>> {
-    let st = STATE.read().unwrap();
+    let st = STATE.read().unwrap_or_else(|e| e.into_inner());
     candidates_in(&st.vols, root, recursive, hidden, cancel, pred)
 }
 
 /// Build the index anew (the button in the settings).
 pub fn rebuild() {
-    if let Some(tx) = &STATE.read().unwrap().tx {
+    if let Some(tx) = &STATE.read().unwrap_or_else(|e| e.into_inner()).tx {
         let _ = tx.send(Msg::Rescan);
     }
 }
@@ -481,7 +481,7 @@ pub fn apply_prefs(on: bool, chosen: &[String], refresh: bool) {
 /// Turn the index on/off. When off: the memory is freed, the index file is deleted.
 pub fn configure(on: bool, roots: Vec<PathBuf>, refresh: bool, file: Option<PathBuf>) {
     let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    let mut st = STATE.write().unwrap();
+    let mut st = STATE.write().unwrap_or_else(|e| e.into_inner());
     if let Some(tx) = st.tx.take() {
         let _ = tx.send(Msg::Stop);
     }
@@ -506,7 +506,7 @@ fn same_root(a: &Path, b: &Path) -> bool {
 
 fn save(file: &Option<PathBuf>) {
     let Some(f) = file else { return };
-    let bytes = encode(&STATE.read().unwrap().vols);
+    let bytes = encode(&STATE.read().unwrap_or_else(|e| e.into_inner()).vols);
     let tmp = f.with_extension("tmp");
     if std::fs::write(&tmp, bytes).is_ok() {
         let _ = std::fs::rename(&tmp, f);
@@ -515,9 +515,9 @@ fn save(file: &Option<PathBuf>) {
 
 fn rescan(gen: u64, root: &Path) {
     SCANNED.store(0, Ordering::Relaxed);
-    STATE.write().unwrap().scanning = Some(root.display().to_string());
+    STATE.write().unwrap_or_else(|e| e.into_inner()).scanning = Some(root.display().to_string());
     let built = build(root, &|| GEN.load(Ordering::Relaxed) != gen);
-    let mut st = STATE.write().unwrap();
+    let mut st = STATE.write().unwrap_or_else(|e| e.into_inner());
     if GEN.load(Ordering::Relaxed) != gen {
         return;
     }
@@ -536,7 +536,7 @@ fn worker(gen: u64, roots: Vec<PathBuf>, refresh: bool, file: Option<PathBuf>, t
     loaded.retain(|v| roots.iter().any(|r| same_root(r, &v.root)));
     let have: Vec<PathBuf> = loaded.iter().map(|v| v.root.clone()).collect();
     {
-        let mut st = STATE.write().unwrap();
+        let mut st = STATE.write().unwrap_or_else(|e| e.into_inner());
         if !alive() {
             return;
         }
@@ -594,7 +594,7 @@ fn worker(gen: u64, roots: Vec<PathBuf>, refresh: bool, file: Option<PathBuf>, t
                     overflow |= ev.need_rescan() || ops_of(ev, &mut ops);
                 }
                 if !ops.is_empty() && alive() {
-                    apply_ops(&mut STATE.write().unwrap().vols, &ops);
+                    apply_ops(&mut STATE.write().unwrap_or_else(|e| e.into_inner()).vols, &ops);
                     dirty = true;
                 }
             }

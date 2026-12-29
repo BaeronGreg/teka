@@ -77,6 +77,7 @@ mod sync;
 mod system;
 mod sizes;
 mod theme;
+mod textenc;
 mod thumbs;
 mod tools;
 mod trace;
@@ -140,7 +141,9 @@ fn main() -> eframe::Result<()> {
     }
     if let Some(i) = args.iter().position(|a| a == "--install-files" || a == "--apply-update") {
         let (Some(a), Some(b)) = (args.get(i + 1), args.get(i + 2)) else { std::process::exit(2) };
-        let r = if args[i] == "--install-files" { install::copy_files(a.as_ref(), b.as_ref()) } else { update::apply_elevated(a.as_ref(), b.as_ref()) };
+        // (only this very program is ever put into a protected folder)
+        let mine = || std::env::current_exe().is_ok_and(|e| install::same_file(&e, a.as_ref()));
+        let r = if args[i] == "--install-files" { if mine() { install::copy_files(a.as_ref(), b.as_ref()) } else { std::process::exit(2) } } else { update::apply_elevated(a.as_ref(), b.as_ref()) };
         std::process::exit(if r.is_ok() { 0 } else { 1 });
     }
     // the old places of compressed files (erase.rs): moving clusters needs administrator rights

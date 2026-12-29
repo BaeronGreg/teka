@@ -194,7 +194,7 @@ fn look(u: &Undo, done: SystemTime, stop: &AtomicBool, out: &Mutex<Checked>) {
         return;
     }
     {
-        let mut o = out.lock().unwrap();
+        let mut o = out.lock().unwrap_or_else(|e| e.into_inner());
         (o.away, o.bin) = (away, true);
     }
     // what came into a copied folder by this same entry has an original of its own
@@ -218,7 +218,7 @@ fn look(u: &Undo, done: SystemTime, stop: &AtomicBool, out: &Mutex<Checked>) {
         last_ones_in(s, done, &own, exact, stop, &mut last);
     }
     last.dedup();
-    out.lock().unwrap().last = last;
+    out.lock().unwrap_or_else(|e| e.into_inner()).last = last;
     let mut changed = Vec::new();
     for (p, strange) in &v {
         // the clock of a memory stick counts by two seconds, that of a server may be another one
@@ -240,9 +240,9 @@ fn look(u: &Undo, done: SystemTime, stop: &AtomicBool, out: &Mutex<Checked>) {
             })
     };
     // (a copy of the list: the window may read it at any moment)
-    let last = out.lock().unwrap().last.clone();
+    let last = out.lock().unwrap_or_else(|e| e.into_inner()).last.clone();
     let last = last.into_iter().filter(|p| stop.load(Ordering::Relaxed) || !kept(p)).collect();
-    let mut o = out.lock().unwrap();
+    let mut o = out.lock().unwrap_or_else(|e| e.into_inner());
     o.last = last;
     o.changed = changed;
     o.all = !stop.load(Ordering::Relaxed);
@@ -307,11 +307,13 @@ impl Undo {
                 // what only says something says it at the end; the rest goes back all the same
                 let mut said: Vec<String> = Vec::new();
                 for u in v {
-                    let word = matches!(u, Undo::Twice(_) | Undo::Lost(_) | Undo::MoveBack(_) | Undo::MoveTo(_));
                     crate::copier::go_on();
-                    match u.run() {
-                        Err(e) if word && !crate::copier::stopped() => said.push(e),
-                        r => r?,
+                    // (until 0.59 a step that failed kept the files after it in the Recycle Bin, and the undo could not be repeated)
+                    if let Err(e) = u.run() {
+                        said.push(e);
+                        if crate::copier::stopped() {
+                            break;
+                        }
                     }
                 }
                 if said.is_empty() { Ok(()) } else { Err(said.join("; ")) }
@@ -369,7 +371,7 @@ impl Undo {
                 }
                 if errs.is_empty() { Ok(()) } else { Err(errs.join("; ")) }
             }
-            Undo::Rename(v) => crate::rename::execute(&v).map(|_| ()),
+            Undo::Rename(v) => crate::rename::execute(&v).1.map_or(Ok(()), Err),
             Undo::Attrs(v) => {
                 for (p, a, m, c) in v {
                     win::set_attrs(&p, a)?;
@@ -387,6 +389,8 @@ impl Undo {
     }
 }
 
+/// Number, title, details, work.
+type Job = (u64, String, String, Work);
 type Work = Box<dyn FnOnce() -> Result<Option<Undo>, String> + Send>;
 
 #[derive(Clone, PartialEq)]
@@ -399,17 +403,19 @@ pub enum JobState {
 
 #[derive(Default)]
 struct State {
-    queue: VecDeque<(u64, String, String, Work)>,
+    queue: VecDeque<Job>,
     /// Operations with servers (FTP, SFTP, WebDAV, clouds) have their own queue and thread (0.44.11): a server that
     /// has gone silent (the computer fell asleep) holds a job until the timeout, and local operations must not wait
     /// for it.
-    net_queue: VecDeque<(u64, String, String, Work)>,
+    net_queue: VecDeque<Job>,
     list: Vec<(u64, String, JobState)>,
     /// (name, details, duration in s, result).
     finished: Vec<(String, String, f32, Result<Option<Undo>, String>, Option<Undo>, SystemTime)>,
 }
 
 pub struct JournalEntry {
+    /// The places in the log move when old entries go: a question on the screen keeps this number.
+    id: u64,
     /// Date “yyyy-mm-dd”.
     pub date: String,
     /// Finish time “hh:mm:ss”.
@@ -429,7 +435,7 @@ pub struct JournalEntry {
 impl JournalEntry {
     fn new(title: String, detail: String, secs: f32, ok: Result<(), String>, undo: Option<Undo>) -> Self {
         let (date, time) = now();
-        JournalEntry { date, time, title, detail, secs, ok, undo, undone: false, done: SystemTime::now() }
+        JournalEntry { id: 0, date, time, title, detail, secs, ok, undo, undone: false, done: SystemTime::now() }
     }
 
     /// A CSV line (the separator is “;”, as Excel with Ukrainian settings expects).
@@ -443,8 +449,15 @@ impl JournalEntry {
     }
 }
 
+/// Excel takes a cell that begins with “=” for a formula, and a file may be called so by anybody: with an apostrophe it stays a text.
+pub fn no_formula(s: &str) -> std::borrow::Cow<'_, str> {
+    let odd = s.starts_with(['=', '@']) || s.starts_with(['+', '-']) && s.contains(['(', '|', '!']);
+    if odd { format!("'{s}").into() } else { s.into() }
+}
+
 /// A CSV field: in quotes if it contains the separator, quotes or a line break.
 pub fn csv_field(s: &str) -> String {
+    let s = &*no_formula(s);
     if s.contains([';', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
@@ -458,11 +471,11 @@ pub const CSV_HEADER: crate::i18n::TextKey = k!("Дата;Час;Тривалі�
 static LOG: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub fn set_log(p: Option<PathBuf>) {
-    *LOG.lock().unwrap() = p;
+    *LOG.lock().unwrap_or_else(|e| e.into_inner()) = p;
 }
 
 pub fn log_path() -> Option<PathBuf> {
-    LOG.lock().unwrap().clone()
+    LOG.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Append lines to the CSV (with a BOM and a header if the file is new).
@@ -482,6 +495,8 @@ pub fn append_csv(path: &std::path::Path, lines: &[String]) -> std::io::Result<(
 
 pub struct Jobs {
     st: Arc<(Mutex<State>, Condvar)>,
+    /// Undos that wait in the queue: the job, the entry, what it will do. Taken out of the queue they are possible again.
+    undoing: Vec<(u64, u64, Arc<Mutex<Option<Undo>>>)>,
     next: AtomicU64,
     pub journal: Vec<JournalEntry>,
     /// Filter of the log (text in the name or details).
@@ -502,7 +517,7 @@ impl Jobs {
             let (s2, ctx) = (st.clone(), ctx.clone());
             std::thread::Builder::new().name(if net { "jobs-net" } else { "jobs" }.into()).spawn(move || worker(s2, ctx, net)).expect("thread");
         }
-        Jobs { st, next: AtomicU64::new(1), journal: Vec::new(), filter: String::new(), errors_only: false }
+        Jobs { st, undoing: Vec::new(), next: AtomicU64::new(1), journal: Vec::new(), filter: String::new(), errors_only: false }
     }
 }
 
@@ -511,28 +526,29 @@ fn worker(s2: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context, net: bool) {
     let (m, cv) = &*s2;
     loop {
         let (id, title, detail, work) = {
-            let mut s = m.lock().unwrap();
+            let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 let q = if net { &mut s.net_queue } else { &mut s.queue };
                 if let Some(j) = q.pop_front() {
                     break j;
                 }
-                s = cv.wait(s).unwrap();
+                s = cv.wait(s).unwrap_or_else(|e| e.into_inner());
             }
         };
         set_state(&s2, id, JobState::Running);
         ctx.request_repaint();
         let t0 = Instant::now();
-        crate::copier::PART.lock().unwrap().take();
-        let r = work();
+        crate::copier::PART.lock().unwrap_or_else(|e| e.into_inner()).take();
+        // a fault in one job must not stop all that come after it
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err(crate::i18n::t("Збій під час роботи: подробиці — у журналі збоїв").into()));
         // what a stopped copy has made can be taken back too
-        let part = crate::copier::PART.lock().unwrap().take();
+        let part = crate::copier::PART.lock().unwrap_or_else(|e| e.into_inner()).take();
         let secs = t0.elapsed().as_secs_f32();
         set_state(&s2, id, match &r {
             Ok(_) => JobState::Done,
             Err(e) => JobState::Failed(e.clone()),
         });
-        m.lock().unwrap().finished.push((title, detail, secs, r, part, SystemTime::now()));
+        m.lock().unwrap_or_else(|e| e.into_inner()).finished.push((title, detail, secs, r, part, SystemTime::now()));
         ctx.request_repaint();
     }
 }
@@ -555,10 +571,10 @@ impl Jobs {
         self.enqueue(true, title.into(), String::new(), Box::new(work));
     }
 
-    fn enqueue(&self, net: bool, title: String, detail: String, work: Work) {
+    fn enqueue(&self, net: bool, title: String, detail: String, work: Work) -> u64 {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (m, cv) = &*self.st;
-        let mut s = m.lock().unwrap();
+        let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
         s.list.push((id, title.clone(), JobState::Queued));
         if s.list.len() > 30 {
             let done = s.list.iter().position(|j| matches!(j.2, JobState::Done | JobState::Failed(_)));
@@ -569,6 +585,7 @@ impl Jobs {
         if net { &mut s.net_queue } else { &mut s.queue }.push_back((id, title, detail, work));
         // two threads wait for the same variable — wake both, otherwise the wrong one may wake up
         cv.notify_all();
+        id
     }
 
     /// Log an operation done without the queue (e.g. a rename).
@@ -577,7 +594,8 @@ impl Jobs {
     }
 
     /// Add an entry to the session log and to the permanent CSV.
-    fn push(&mut self, e: JournalEntry) {
+    fn push(&mut self, mut e: JournalEntry) {
+        e.id = self.next.fetch_add(1, Ordering::Relaxed);
         if let Some(p) = log_path() {
             let _ = append_csv(&p, &[e.csv()]);
         }
@@ -590,7 +608,7 @@ impl Jobs {
     /// Finished jobs → into the log. Returns errors (for the status bar) and whether anything has finished. Finished
     /// jobs: errors for the status bar and (name, error or empty, seconds) for events.
     pub fn poll(&mut self) -> (Vec<String>, Vec<(String, String, f32)>) {
-        let done = std::mem::take(&mut self.st.0.lock().unwrap().finished);
+        let done = std::mem::take(&mut self.st.0.lock().unwrap_or_else(|e| e.into_inner()).finished);
         let mut fin = Vec::new();
         let mut errs = Vec::new();
         for (title, detail, secs, r, part, at) in done {
@@ -610,23 +628,52 @@ impl Jobs {
 
     /// How many jobs are in the queue or running.
     pub fn busy(&self) -> usize {
-        self.st.0.lock().unwrap().list.iter().filter(|j| matches!(j.2, JobState::Queued | JobState::Running)).count()
+        self.st.0.lock().unwrap_or_else(|e| e.into_inner()).list.iter().filter(|j| matches!(j.2, JobState::Queued | JobState::Running)).count()
     }
 
     /// Names of the jobs waiting in the queue (for the copy progress window).
     pub fn queued_titles(&self) -> Vec<String> {
-        self.st.0.lock().unwrap().list.iter().filter(|j| j.2 == JobState::Queued).map(|j| j.1.clone()).collect()
+        self.st.0.lock().unwrap_or_else(|e| e.into_inner()).list.iter().filter(|j| j.2 == JobState::Queued).map(|j| j.1.clone()).collect()
     }
 
     pub fn running_title(&self) -> Option<String> {
-        self.st.0.lock().unwrap().list.iter().find(|j| j.2 == JobState::Running).map(|j| j.1.clone())
+        self.st.0.lock().unwrap_or_else(|e| e.into_inner()).list.iter().find(|j| j.2 == JobState::Running).map(|j| j.1.clone())
     }
 
-    fn cancel(&self, id: u64) {
-        let mut s = self.st.0.lock().unwrap();
-        s.queue.retain(|j| j.0 != id);
-        s.net_queue.retain(|j| j.0 != id);
-        s.list.retain(|j| j.0 != id);
+    fn cancel(&mut self, id: u64) {
+        let gone: Vec<Job> = {
+            let mut s = self.st.0.lock().unwrap_or_else(|e| e.into_inner());
+            let mut gone = Vec::new();
+            let s = &mut *s;
+            for q in [&mut s.queue, &mut s.net_queue] {
+                while let Some(i) = q.iter().position(|j| j.0 == id) {
+                    gone.extend(q.remove(i));
+                }
+            }
+            if gone.is_empty() {
+                return; // it has just begun
+            }
+            s.list.retain(|j| j.0 != id);
+            gone
+        };
+        // (what a job tells when it is thrown away is told without the lock)
+        drop(gone);
+        if let Some(i) = self.undoing.iter().position(|u| u.0 == id) {
+            let (_, entry, undo) = self.undoing.remove(i);
+            let undo = undo.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let (Some(e), Some(u)) = (self.journal.iter_mut().find(|e| e.id == entry), undo) {
+                (e.undo, e.undone) = (Some(u), false);
+            }
+        }
+    }
+
+    /// The number of an entry of the log, and where the entry with a number stands now.
+    pub fn id(&self, i: usize) -> u64 {
+        self.journal.get(i).map_or(0, |e| e.id)
+    }
+
+    pub fn place(&self, id: u64) -> Option<usize> {
+        self.journal.iter().position(|e| e.id == id)
     }
 
     /// The last operation that can be undone.
@@ -654,10 +701,13 @@ impl Jobs {
             look(&u, done, &s, &o);
             let _ = tx.send(());
         });
-        let limit = std::env::var("TEKA_TEST_SLOW").ok().filter(|_| cfg!(debug_assertions)).and_then(|v| v.parse().ok()).unwrap_or(1500);
+        #[cfg(not(debug_assertions))]
+        let limit = 1500;
+        #[cfg(debug_assertions)]
+        let limit = std::env::var("TEKA_TEST_SLOW").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
         let ready = work.is_ok() && rx.recv_timeout(std::time::Duration::from_millis(limit)).is_ok();
         stop.store(true, Ordering::Relaxed);
-        let mut c = out.lock().unwrap().clone();
+        let mut c = out.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if !ready {
             c.all = false;
         }
@@ -667,11 +717,17 @@ impl Jobs {
     /// Put undoing a log entry into the queue; the title of that job and what it takes back.
     pub fn undo(&mut self, i: usize) -> Option<(String, String)> {
         let e = self.journal.get_mut(i)?;
-        let u = e.undo.take()?;
+        let u = Arc::new(Mutex::new(Some(e.undo.take()?)));
         e.undone = true;
-        let what = e.title.clone();
+        let (what, entry) = (e.title.clone(), e.id);
         let title = crate::tr!("Скасування: {}", what);
-        self.submit(title.clone(), move || u.run().map(|_| None));
+        self.undoing.retain(|u| u.2.lock().unwrap_or_else(|e| e.into_inner()).is_some());
+        let mine = u.clone();
+        let job = self.enqueue(false, title.clone(), String::new(), Box::new(move || {
+            let u = mine.lock().unwrap_or_else(|e| e.into_inner()).take();
+            u.map_or(Ok(()), Undo::run).map(|_| None)
+        }));
+        self.undoing.push((job, entry, u));
         Some((title, what))
     }
 
@@ -679,7 +735,7 @@ impl Jobs {
     pub fn body(&mut self, ui: &mut egui::Ui, text_focus: &mut bool) -> Option<JobsOut> {
         let mut out = None;
         let pal = crate::theme::pal();
-        let list = self.st.0.lock().unwrap().list.clone();
+        let list = self.st.0.lock().unwrap_or_else(|e| e.into_inner()).list.clone();
         let active: Vec<_> = list.iter().filter(|j| matches!(j.2, JobState::Queued | JobState::Running)).collect();
         ui.horizontal(|ui| {
             let r = ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(200.0).hint_text(crate::i18n::t("фільтр журналу")));
@@ -770,7 +826,7 @@ impl Jobs {
 }
 
 fn set_state(st: &Arc<(Mutex<State>, Condvar)>, id: u64, s: JobState) {
-    if let Some(j) = st.0.lock().unwrap().list.iter_mut().find(|j| j.0 == id) {
+    if let Some(j) = st.0.lock().unwrap_or_else(|e| e.into_inner()).list.iter_mut().find(|j| j.0 == id) {
         j.2 = s;
     }
 }
@@ -820,6 +876,36 @@ pub fn move_job(paths: Vec<PathBuf>, dest: PathBuf) -> impl FnOnce() -> Result<O
 
 #[cfg(test)]
 mod tests {
+
+    /// A fault in a job does not stop the queue; an undo taken out of the queue can be asked for again.
+    #[test]
+    fn the_queue_goes_on() {
+        let mut j = super::Jobs::new(eframe::egui::Context::default());
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        j.submit("bad", || panic!("on purpose"));
+        j.submit("waits", move || {
+            let _ = rx.recv_timeout(std::time::Duration::from_secs(20));
+            Ok(None)
+        });
+        j.record("first", Some(super::Undo::Rename(Vec::new())));
+        let id = j.id(0);
+        j.undo(0).unwrap();
+        assert!(j.last_undoable().is_none());
+        let queued = j.undoing[0].0;
+        j.cancel(queued);
+        assert_eq!((j.last_undoable(), j.place(id)), (Some(0), Some(0)));
+        tx.send(()).unwrap();
+        let t = std::time::Instant::now();
+        while j.busy() > 0 && t.elapsed().as_secs() < 20 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let (errs, fin) = j.poll();
+        assert_eq!((errs.len(), fin.len()), (1, 2));
+        for k in 0..600 {
+            j.record(k.to_string(), None);
+        }
+        assert_eq!(j.place(id), None, "a question about an entry that is gone does nothing");
+    }
 
     /// Moved into a folder that Teka has made: the undo would take it along.
     #[test]

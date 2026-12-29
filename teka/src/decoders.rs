@@ -146,6 +146,9 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let w = r.u32()?;
     let depth = r.u16()?;
     let mode = r.u16()?;
+    if !(1..=56).contains(&channels) {
+        return Err(crate::i18n::t("PSD: неправильний розмір").into());
+    }
     if w == 0 || h == 0 || w > 300_000 || h > 300_000 || (w as u64 * h as u64) > 400_000_000 {
         return Err(crate::i18n::t("PSD: неправильний розмір").into());
     }
@@ -186,6 +189,12 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let base = base.min(channels);
     let use_alpha = channels > base && alpha_first;
     let need = if use_alpha { base + 1 } else { base };
+    // the header may promise anything: memory is taken only for what the file can hold (one byte of PackBits gives 64 at most)
+    let left = data.len() - r.p;
+    let rows = channels * h as usize;
+    if plane.saturating_mul(need) > if comp == 1 { left.saturating_mul(64) } else { left } || comp == 1 && rows * if big { 4 } else { 2 } > left {
+        return Err(crate::i18n::t("файл обрізаний").into());
+    }
     let mut planes: Vec<Vec<u8>> = Vec::with_capacity(need);
     match comp {
         0 => {
@@ -194,13 +203,12 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
             }
         }
         1 => {
-            let rows = channels * h as usize;
             let mut counts = Vec::with_capacity(rows);
             for _ in 0..rows {
                 counts.push(if big { r.u32()? as usize } else { r.u16()? as usize });
             }
             for c in 0..need {
-                let mut pl = Vec::with_capacity(plane);
+                let mut pl = crate::formats::buf(plane)?;
                 for y in 0..h as usize {
                     let src = r.take(counts[c * h as usize + y])?;
                     packbits(src, &mut pl, row_bytes);
@@ -232,7 +240,8 @@ pub fn psd(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
         }
     };
     let n = w as usize * h as usize;
-    let mut out = vec![255u8; n * 4];
+    let mut out = crate::formats::buf(n * 4)?;
+    out.resize(n * 4, 255u8);
     for i in 0..n {
         let o = i * 4;
         match mode {
@@ -306,6 +315,9 @@ pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     if w == 0 || h == 0 || !matches!(bpp, 8 | 15 | 16 | 24 | 32) {
         return Err(crate::i18n::t("TGA: неправильний заголовок").into());
     }
+    if cmtype == 1 && !matches!(cm_bits, 15 | 16 | 24 | 32) {
+        return Err(crate::i18n::t("TGA: неправильний заголовок").into());
+    }
     let mut p = 18 + idlen;
     let px = |b: &[u8], bits: usize| -> [u8; 4] {
         match bits {
@@ -330,8 +342,12 @@ pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     }
     let pb = bpp.div_ceil(8);
     let n = w * h;
+    // the header may promise anything: one packet of RLE gives 128 pixels at most
+    if n > 400_000_000 || n > d.len().saturating_sub(p).saturating_mul(if kind >= 9 { 128 } else { 1 }) {
+        return Err(crate::i18n::t("TGA: файл обрізаний").into());
+    }
     // raw pixels (unpacking RLE)
-    let mut raw = Vec::with_capacity(n * pb);
+    let mut raw = crate::formats::buf((n + 128) * pb)?;
     if kind >= 9 {
         while raw.len() < n * pb {
             let Some(&hd) = d.get(p) else { break };
@@ -349,14 +365,15 @@ pub fn tga(d: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
                 p += cnt * pb;
             }
         }
-        raw.resize(n * pb, 0);
+        raw.resize(raw.len().max(n * pb), 0);
     } else {
         raw.extend_from_slice(d.get(p..p + n * pb).ok_or(crate::i18n::t("TGA: файл обрізаний"))?);
     }
     let alpha_bits = desc & 15;
     let top = desc & 0x20 != 0;
     let rtl = desc & 0x10 != 0;
-    let mut out = vec![0u8; n * 4];
+    let mut out = crate::formats::buf(n * 4)?;
+    out.resize(n * 4, 0u8);
     let mut any_alpha = false;
     for y in 0..h {
         for x in 0..w {
@@ -407,7 +424,7 @@ impl ExtDecoder {
 static EXT_DEC: std::sync::RwLock<Vec<ExtDecoder>> = std::sync::RwLock::new(Vec::new());
 
 pub fn set_ext(v: &[ExtDecoder]) {
-    *EXT_DEC.write().unwrap() = v.to_vec();
+    *EXT_DEC.write().unwrap_or_else(|e| e.into_inner()) = v.to_vec();
 }
 
 /// The external decoder for a file (our own PSD/TGA ones take precedence).
@@ -415,7 +432,7 @@ pub fn ext_for(p: &Path) -> Option<ExtDecoder> {
     if handles(p) {
         return None;
     }
-    EXT_DEC.read().unwrap().iter().find(|d| d.matches(p)).cloned()
+    EXT_DEC.read().unwrap_or_else(|e| e.into_inner()).iter().find(|d| d.matches(p)).filter(|d| crate::system::may_start(Path::new(&crate::win::expand_env(d.program.trim().trim_matches('"'))))).cloned()
 }
 
 /// A ready set: one check box in the settings. The program is looked for by Teka.
@@ -432,6 +449,12 @@ pub struct Preset {
     args: &'static str,
 }
 
+/// Arguments of the ready sets before 0.59.
+const OLD_ARGS: [&str; 2] = [
+    r#"-v error -y -ss 3 -i "{in}" -frames:v 1 -vf "scale='min({size},iw)':-2" "{out}""#,
+    r#""{in}[0]" -thumbnail {size}x{size} "{out}""#,
+];
+
 const VIDEO: &str = "mp4, m4v, mkv, avi, mov, webm, wmv, flv, mpg, mpeg, ts, m2ts, 3gp";
 
 pub const PRESETS: [Preset; 3] = [
@@ -443,7 +466,7 @@ pub const PRESETS: [Preset; 3] = [
         exe: "ffmpeg.exe",
         dirs: &[("ffmpeg", "bin")],
         site: "https://ffmpeg.org/download.html",
-        args: r#"-v error -y -ss 3 -i "{in}" -frames:v 1 -vf "scale='min({size},iw)':-2" "{out}""#,
+        args: r#"-v error -y -protocol_whitelist file -ss 3 -i "{in}" -frames:v 1 -vf "scale='min({size},iw)':-2" "{out}""#,
     },
     Preset {
         id: "images",
@@ -453,7 +476,7 @@ pub const PRESETS: [Preset; 3] = [
         exe: "magick.exe",
         dirs: &[("ImageMagick", "")],
         site: "https://imagemagick.org/script/download.php#windows",
-        args: r#""{in}[0]" -thumbnail {size}x{size} "{out}""#,
+        args: r#"-limit memory 1GiB -limit map 2GiB "{format}:{in}[0]" -thumbnail {size}x{size} "{out}""#,
     },
     Preset {
         id: "vector",
@@ -501,7 +524,7 @@ pub fn found() -> Option<Vec<Option<std::path::PathBuf>>> {
         asked: Option<std::time::Instant>,
     }
     static SEARCH: std::sync::Mutex<Search> = std::sync::Mutex::new(Search { done: None, busy: false, asked: None });
-    let mut s = SEARCH.lock().unwrap();
+    let mut s = SEARCH.lock().unwrap_or_else(|e| e.into_inner());
     // the page was away for a while: the user may have installed the program meanwhile
     let again = s.asked.is_none_or(|t| t.elapsed().as_secs() >= 3);
     s.asked = Some(std::time::Instant::now());
@@ -509,7 +532,7 @@ pub fn found() -> Option<Vec<Option<std::path::PathBuf>>> {
         s.busy = true;
         std::thread::spawn(|| {
             let v = PRESETS.iter().map(Preset::find).collect();
-            let mut s = SEARCH.lock().unwrap();
+            let mut s = SEARCH.lock().unwrap_or_else(|e| e.into_inner());
             (s.done, s.busy) = (Some(v), false);
         });
     }
@@ -538,9 +561,14 @@ pub fn run_ext(d: &ExtDecoder, path: &Path, max: Option<u32>) -> Result<Image, S
     use std::os::windows::process::CommandExt;
     let out = tmp_dir().join(format!("{}.png", uniq()));
     let size = max.unwrap_or(2048).to_string();
-    let args = d.args.replace("{in}", &path.to_string_lossy()).replace("{out}", &out.to_string_lossy()).replace("{size}", &size);
+    // rules of a ready set saved by an older Teka get what the set has now
+    let args = PRESETS.iter().find(|p| p.id == d.id && OLD_ARGS.contains(&d.args.as_str())).map_or(d.args.as_str(), |p| p.args);
+    // the format is told: ImageMagick would look into the file, and a “picture” may be a script for another program
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let args = args.replace("{format}", if ext == "jpf" { "jp2" } else { &ext }).replace("{in}", &path.to_string_lossy()).replace("{out}", &out.to_string_lossy()).replace("{size}", &size);
     let prog = crate::win::expand_env(d.program.trim().trim_matches('"'));
-    let mut child = std::process::Command::new(&prog)
+    let full = crate::win::find_program(&prog).ok_or_else(|| crate::tr!("не вдалося запустити «{prog}»: {e}", prog, crate::errtext::io(&std::io::ErrorKind::NotFound.into())))?;
+    let mut child = std::process::Command::new(full)
         .raw_arg(&args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -582,6 +610,39 @@ pub fn run_ext_bytes(d: &ExtDecoder, path: &Path, data: &[u8], max: Option<u32>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A header that promises a huge picture in a file of a few bytes: an error at once, and no memory is taken.
+    #[test]
+    fn promises_of_headers() {
+        let t = std::time::Instant::now();
+        for (kind, bits, map) in [(2u8, 32u8, 0u8), (10, 32, 0), (1, 8, 0), (1, 8, 8), (9, 8, 24)] {
+            let mut d = vec![0u8; 60];
+            (d[1], d[2], d[5], d[7], d[16]) = ((kind % 8 == 1) as u8, kind, 1, map, bits);
+            d[12..16].fill(0xFF);
+            assert!(tga(&d).is_err(), "{kind} {bits} {map}");
+        }
+        for (channels, comp) in [(3u16, 0u16), (3, 1), (0, 0), (0, 1), (65535, 1)] {
+            let mut v = b"8BPS\0\x01".to_vec();
+            v.extend([0; 6]);
+            v.extend(channels.to_be_bytes());
+            v.extend(20_000u32.to_be_bytes());
+            v.extend(20_000u32.to_be_bytes());
+            v.extend([0, 8, 0, 3]);
+            v.extend([0; 12]);
+            v.extend(comp.to_be_bytes());
+            v.extend([0; 40]);
+            assert!(psd(&v).is_err(), "{channels} {comp}");
+        }
+        let mut dds = b"DDS ".to_vec();
+        dds.resize(148, 0);
+        dds[12..20].copy_from_slice(&[0, 0x40, 0, 0, 0, 0x40, 0, 0]);
+        dds[80] = 0x40;
+        dds[88] = 32;
+        assert!(crate::formats::dds(&dds).unwrap().is_err());
+        assert!(crate::formats::qoi(&[&b"qoif"[..], &[0, 0, 0x40, 0, 0, 0, 0x40, 0, 4, 0]].concat()).is_err());
+        assert!(crate::formats::pnm(b"P6 20000 20000 255 x").is_err());
+        assert!(t.elapsed().as_secs() < 2, "{:?}", t.elapsed());
+    }
 
     fn psd_file(rle: bool, alpha: bool) -> Vec<u8> {
         // 2×2 RGB(+A), 8 bits

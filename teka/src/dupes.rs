@@ -76,7 +76,7 @@ fn parse_cache(text: &str) -> HashMap<CacheKey, Vec<u8>> {
 }
 
 fn with_cache<R>(f: impl FnOnce(&mut HashMap<CacheKey, Vec<u8>>, &mut bool) -> R) -> R {
-    let mut g = CACHE.lock().unwrap();
+    let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let c = g.get_or_insert_with(|| (std::fs::read_to_string(cache_path()).map(|t| parse_cache(&t)).unwrap_or_default(), false));
     f(&mut c.0, &mut c.1)
 }
@@ -474,7 +474,7 @@ impl DupWin {
         std::thread::spawn(move || {
             let g = scan(&o, &s2);
             save_cache();
-            *s2.result.lock().unwrap() = Some(g);
+            *s2.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(g);
             s2.done.store(true, Ordering::Relaxed);
             c.request_repaint();
         });
@@ -487,7 +487,7 @@ impl DupWin {
     fn poll(&mut self) -> Option<DupOut> {
         if let Some(j) = &self.job {
             if j.done.load(Ordering::Relaxed) {
-                if let Some(g) = j.result.lock().unwrap().take() {
+                if let Some(g) = j.result.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     if !j.cancel.load(Ordering::Relaxed) {
                         self.groups = g;
                         self.scanned = true;
@@ -496,7 +496,7 @@ impl DupWin {
                 self.job = None;
             }
         }
-        let finished = self.exec.as_ref().and_then(|e| e.lock().unwrap().take());
+        let finished = self.exec.as_ref().and_then(|e| e.lock().unwrap_or_else(|e| e.into_inner()).take());
         if let Some(r) = finished {
             self.exec = None;
             // remove from the list what is no longer on disk
@@ -720,7 +720,7 @@ impl DupWin {
         let content = self.opts.method == Method::Content;
         std::thread::spawn(move || {
             crate::win::com_init();
-            *s2.lock().unwrap() = Some(remove(groups, content));
+            *s2.lock().unwrap_or_else(|e| e.into_inner()) = Some(remove(groups, content));
             c.request_repaint();
         });
         self.exec = Some(slot);

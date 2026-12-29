@@ -17,7 +17,8 @@ const TEXT_EXT: &[&str] = &[
 const MAX_TEXT: u64 = 256 * 1024;
 
 enum Text {
-    Shown(String, bool),
+    /// The text, whether it is cut, its encoding, the bytes if it was only guessed, whether it was chosen by hand.
+    Shown { text: String, cut: bool, page: u32, raw: Vec<u8>, by_hand: bool },
     Binary,
     Failed(String),
 }
@@ -169,7 +170,11 @@ impl Viewer {
                 let vis = rect.intersect(ui.clip_rect());
                 let ppp = ui.ctx().pixels_per_point();
                 let r = [(vis.min.x * ppp) as i32, (vis.min.y * ppp) as i32, (vis.max.x * ppp) as i32, (vis.max.y * ppp) as i32];
-                if self.host.as_ref().is_none_or(|hst| hst.path != e.path) {
+                let ask = self.host.as_ref().is_none_or(|hst| hst.path != e.path) && crate::preview::needs_yes(&e.path);
+                if ask {
+                    self.host = None;
+                    crate::preview::ask_yes(ui, rect, &e.path);
+                } else if self.host.as_ref().is_none_or(|hst| hst.path != e.path) {
                     self.before.take(self.host.take());
                     let main = crate::system::main_window();
                     if !main.is_null() {
@@ -300,12 +305,22 @@ impl Viewer {
                 if !fresh {
                     self.cache = read_bg(&mut self.text_rx, e, load_text).map(|t| (e.path.clone(), e.modified, t));
                 }
-                match self.cache.as_ref().map(|c| &c.2) {
+                match self.cache.as_mut().map(|c| &mut c.2) {
                     None => {
                         ui.weak(crate::pane::READING.t());
                     }
-                    Some(Text::Shown(s, cut)) => {
-                        ui.add(egui::Label::new(RichText::new(s.as_str()).monospace().size(12.5)).wrap());
+                    Some(Text::Shown { text, cut, page, raw, by_hand }) => {
+                        if !raw.is_empty() {
+                            if let Some(to) = crate::textenc::button(ui, *page, *by_hand) {
+                                let auto = crate::textenc::decode(raw, crate::textenc::of_console(&e.path)).filter(|_| to.is_none());
+                                (*text, *page) = match (auto, to) {
+                                    (Some(d), _) => (d.text, d.page),
+                                    (_, p) => (crate::textenc::read(raw, p.unwrap_or(*page)), p.unwrap_or(*page)),
+                                };
+                                *by_hand = to.is_some();
+                            }
+                        }
+                        ui.add(egui::Label::new(RichText::new(text.as_str()).monospace().size(12.5)).wrap());
                         if *cut {
                             ui.weak(crate::tr!("… показано перші {}", fmt_size(MAX_TEXT)));
                         }
@@ -433,23 +448,14 @@ fn load_text(p: &Path) -> Text {
     }
     let cut = buf.len() as u64 > MAX_TEXT;
     buf.truncate(MAX_TEXT as usize);
-    // UTF-16 with a BOM
-    if buf.starts_with(&[0xFF, 0xFE]) {
-        let u: Vec<u16> = buf[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-        return Text::Shown(String::from_utf16_lossy(&u), cut);
+    // cut in the middle of a letter it would not be UTF-8 any more
+    if let Err(e) = std::str::from_utf8(&buf) {
+        if cut && e.error_len().is_none() {
+            buf.truncate(e.valid_up_to());
+        }
     }
-    if buf.starts_with(&[0xFE, 0xFF]) {
-        let u: Vec<u16> = buf[2..].chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
-        return Text::Shown(String::from_utf16_lossy(&u), cut);
-    }
-    let body = buf.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&buf);
-    if body.iter().take(8192).filter(|&&b| b == 0).count() > 0 {
-        return Text::Binary;
-    }
-    match std::str::from_utf8(body) {
-        Ok(s) => Text::Shown(s.to_string(), cut),
-        // UTF-8 cut in the middle of a character is still UTF-8
-        Err(e) if cut && e.valid_up_to() + 4 >= body.len() => Text::Shown(String::from_utf8_lossy(body).into_owned(), cut),
-        Err(_) => Text::Shown(crate::win::decode_ansi(body), cut),
+    match crate::textenc::decode(&buf, crate::textenc::of_console(p)) {
+        Some(d) => Text::Shown { text: d.text, cut, page: d.page, raw: if d.guessed { buf } else { Vec::new() }, by_hand: false },
+        None => Text::Binary,
     }
 }

@@ -316,7 +316,7 @@ impl SettingsWin {
                                 });
                                 ui.menu_button(crate::i18n::t("Власна кнопка"), |ui| {
                                     if customs.is_empty() {
-                                        ui.label(crate::i18n::t("Власних кнопок ще немає"));
+                                        ui.label(crate::i18n::t("Власних кнопок ще немає. Створіть їх тут: Додатково → Власні кнопки й сценарії"));
                                     }
                                     for c in &customs {
                                         if ui.button(c).clicked() {

@@ -612,7 +612,7 @@ impl App {
         self.sync_linked();
         self.ensure_loaded();
         // the window in use — dialogs go there (while a dialog is open, it does not “jump” over)
-        let modal = self.dialog.is_some() || self.replace_name.is_some() || crate::copier::current().is_some_and(|c| c.conflict.lock().unwrap().is_some() || c.failure.lock().unwrap().is_some());
+        let modal = self.dialog.is_some() || self.replace_name.is_some() || crate::copier::current().is_some_and(|c| c.conflict.lock().unwrap_or_else(|e| e.into_inner()).is_some() || c.failure.lock().unwrap_or_else(|e| e.into_inner()).is_some());
         if !modal && ctx.input(|i| i.viewport().focused == Some(true)) {
             self.ui_win = self.cur_win();
         }
@@ -623,7 +623,7 @@ impl App {
 
         self.menu_bar(root);
         self.actions.extend(menubar::take_menu_clicks());
-        if let Some(k) = menubar::missed_item() {
+        if let Some(k) = menubar::missed_item(ctx.viewport_id()) {
             self.status(crate::tr!("Пункту меню «{}» зараз немає", crate::i18n::saved(&k)));
         }
         if let Some((g, order)) = menubar::take_menu_reorder() {
@@ -721,7 +721,11 @@ impl App {
             Some(BackupOut::Restore { path, groups, replace, pass }) => {
                 self.save_config();
                 let r = crate::backups::restore(&path, &groups, replace, &pass);
-                self.after_restore(r, crate::i18n::t("Налаштування відновлено з копії"));
+                let held = r == Ok(true);
+                self.after_restore(r.map(drop), if held { crate::i18n::t("Налаштування відновлено. Сценарії подій, зовнішні декодери й доступ інших програм із копії вимкнено: перегляньте їх і ввімкніть самі, якщо довіряєте.") } else { crate::i18n::t("Налаштування відновлено з копії") });
+                if let (true, Some(w)) = (held, &mut self.backup_win) {
+                    w.msg = Some((crate::i18n::t("Налаштування відновлено. Сценарії подій, зовнішні декодери й доступ інших програм із копії вимкнено: перегляньте їх і ввімкніть самі, якщо довіряєте.").into(), true));
+                }
             }
             Some(BackupOut::Reset(keep)) => {
                 self.save_config();
@@ -857,7 +861,14 @@ impl App {
             }
             match o {
                 Some(crate::settings::SettingsOut::Close) => self.settings = None,
-                Some(crate::settings::SettingsOut::Changed(s)) => {
+                Some(crate::settings::SettingsOut::Changed(b)) => {
+                    // only what the window has changed: the rest may have been changed beside it
+                    let (mut s, before) = *b;
+                    macro_rules! keep {
+                        ($($f:ident = $now:expr),*) => { $(if s.$f == before.$f { s.$f = $now.clone(); })* };
+                    }
+                    keep!(theme = self.theme, toolbar_hidden = self.toolbar_hidden, toolbar_order = self.toolbar_order, custom = self.custom, hotkey = self.hotkey_on, keys = self.keymap, image_viewer = self.image_viewer, toolbar_size = self.toolbar_size, folder_sizes = self.folder_sizes, saved_formats = self.formats.saved);
+                    s.nav = crate::settings::over(&self.nav, s.nav, &before.nav);
                     if s.theme != self.theme {
                         crate::theme::apply(ctx, &s.theme);
                     }

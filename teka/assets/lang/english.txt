@@ -22,6 +22,8 @@ app/load.rs: no such command
 app/load.rs: no such dialog
 app/scripting.rs: {} (Rhai): {e}
 app/util.rs: /K pushd "\\srv\x"
+app/util.rs: C:\\x’; calc; ’
+app/util.rs: Set-Location -LiteralPath 'C:\\x’’; calc; ’’'
 archive.rs: Can not
 archive.rs: Wrong password
 archive.rs: access is denied
@@ -55,6 +57,8 @@ crashlog.rs: The window responds again, the hang lasted {:.1} s\n\n
 crashlog.rs: {}The window has not responded for over 2 s\nLast action: {}\nStack of the window thread (module + offset):\n{}\n
 darkdoc.rs: dark frame, age {}
 darkdoc.rs: ⏎cbuffer P : register(b0) { float2 off; float2 n; float2 size; float2 pad; float4 back; float4 holes[8]; };⏎Texture2D<float4> t : register(t0);⏎Texture2D<uint> kind : register(t1); // `find_kinds`: 0 
+decoders.rs: -limit memory 1GiB -limit map 2GiB "{format}:{in}[0]" -thumbnail {size}x{size} "{out}"
+decoders.rs: -v error -y -protocol_whitelist file -ss 3 -i "{in}" -frames:v 1 -vf "scale='min({size},iw)':-2" "{out}"
 decoders.rs: ai, cdr
 decoders.rs: mp4, m4v, mkv, avi, mov, webm, wmv, flv, mpg, mpeg, ts, m2ts, 3gp
 decoders.rs: xcf, exr, jp2, j2k, jpf, dpx, sgi, fits

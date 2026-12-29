@@ -7,7 +7,7 @@ impl App {
     /// The “File already exists” dialog for the current copying. The question “could not copy” (or “not enough
     /// space” before the start) — 0.46.16.
     pub(super) fn error_dialog(&mut self, ctx: &egui::Context) {
-        let f = crate::copier::current().and_then(|p| Some((p.failure.lock().unwrap().clone()?, p.clone())));
+        let f = crate::copier::current().and_then(|p| Some((p.failure.lock().unwrap_or_else(|e| e.into_inner()).clone()?, p.clone())));
         let Some((f, p)) = f else {
             self.holders = None;
             return;
@@ -153,7 +153,7 @@ impl App {
 
     pub(super) fn replace_dialog(&mut self, ctx: &egui::Context) {
         let Some(p) = crate::copier::current() else { return };
-        let Some(c) = p.conflict.lock().unwrap().clone() else { return };
+        let Some(c) = p.conflict.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
         use crate::copier::Answer;
         let mut pick: Option<(Answer, bool)> = None;
         let when = |x: Option<std::time::SystemTime>| crate::model::fmt_time(x);
@@ -380,7 +380,7 @@ impl App {
         if answer.is_none() {
             // Del and Enter by habit, and there is no bin: a file must not vanish for good like that; and no work or last copy
             // by an undo, even into the bin
-            let habit = matches!(then, ConfirmThen::Undo(_) | ConfirmThen::UndoForGood(_) | ConfirmThen::Quit) || *danger && matches!(then, ConfirmThen::Recycle(_));
+            let habit = matches!(then, ConfirmThen::Undo(_) | ConfirmThen::UndoForGood(_) | ConfirmThen::Quit | ConfirmThen::Sync) || *danger && matches!(then, ConfirmThen::Recycle(_));
             answer = ctx.input(|i| if !habit && i.key_pressed(egui::Key::Enter) { Some(true) } else if i.key_pressed(egui::Key::Escape) { Some(false) } else { None });
         }
         let Some(yes) = answer else { return };
@@ -389,7 +389,11 @@ impl App {
             (ConfirmThen::Recycle(paths), true) => self.run_op(FileOp::Recycle, paths, None),
             (ConfirmThen::Backups, true) => self.actions.push(Action::OpenBackups),
             (ConfirmThen::Rename(p, name), true) => drop(self.rename_typed(p, name)),
-            (ConfirmThen::Undo(i) | ConfirmThen::UndoForGood(i), true) => self.undo_entry(i, true),
+            (ConfirmThen::Undo(i) | ConfirmThen::UndoForGood(i), true) => {
+                if let Some(i) = self.jobs.place(i) {
+                    self.undo_entry(i, true);
+                }
+            },
             (ConfirmThen::Sync, true) => self.sync_out(SyncOut::Run),
             (ConfirmThen::ForGood(paths), true) => self.submit_op(FileOp::Delete, paths, None),
             (ConfirmThen::RecyclePurge(paths), true) => {
@@ -757,7 +761,7 @@ impl App {
                     });
                     if let Some(i) = del {
                         let s = self.ftp_sites.remove(i);
-                        if let Some((site, _, _)) = crate::ftp::parse(&s.url).filter(|x| x.0.cloud > 0) {
+                        if let Some((site, _, _)) = crate::ftp::parse(&s.url).filter(|x| x.0.cloud > 0 && !self.ftp_sites.iter().any(|o| crate::ftp::parse(&o.url).is_some_and(|y| y.0.base == x.0.base))) {
                             crate::cloud::logout(&site.base);
                         }
                         cfg_dirty = true;
@@ -1006,8 +1010,9 @@ impl App {
                     self.rename_last = Some(last);
                     self.save_config();
                 }
-                match crate::rename::execute(&plan) {
-                    Ok(undo) => {
+                let (undo, wrong) = crate::rename::execute(&plan);
+                {
+                    if !undo.is_empty() {
                         let what = plural(undo.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
                         self.status(crate::tr!("Перейменовано: {what} (Ctrl+Z — скасувати)", what));
                         self.jobs.record(crate::tr!("Пакетне перейменування: {what}", what), Some(Undo::Rename(undo.clone())));
@@ -1016,7 +1021,7 @@ impl App {
                             _ => self.dialog = None,
                         }
                     }
-                    Err(e) => {
+                    if let Some(e) = wrong {
                         self.status(e);
                         if close {
                             self.dialog = None;
@@ -1027,16 +1032,19 @@ impl App {
                 return;
             }
             Some(Outcome::Undo(list)) => {
-                match crate::rename::execute(&list) {
-                    Ok(redo) => {
+                let (redo, wrong) = crate::rename::execute(&list);
+                {
+                    if !redo.is_empty() {
                         let what = plural(redo.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
                         // in the log — as a separate action: Ctrl+Z brings the new names back
-                        self.jobs.record(crate::tr!("Відміна пакетного перейменування: {what}", what), Some(Undo::Rename(redo)));
+                        self.jobs.record(crate::tr!("Відміна пакетного перейменування: {what}", what), Some(Undo::Rename(redo.clone())));
                         if let Some(Dialog::BatchRename(br)) = &mut self.dialog {
-                            br.undone();
+                            br.undone(&redo);
                         }
                     }
-                    Err(e) => self.status(e),
+                    if let Some(e) = wrong {
+                        self.status(e);
+                    }
                 }
                 self.reload_all();
                 return;

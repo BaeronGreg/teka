@@ -154,7 +154,7 @@ pub struct App {
     coll_jobs: std::collections::HashMap<u64, (SearchJob, String)>,
     /// Values of the additional columns (Windows properties, checksums).
     cols: crate::columns::ColLoader,
-    col_req: Vec<(PathBuf, SortKey)>,
+    col_req: Vec<(PathBuf, SortKey, (u64, Option<std::time::SystemTime>))>,
     /// The library of saved filters and its window.
     filters: Vec<crate::filters::Filter>,
     filter_win: Option<crate::filters::FilterWin>,
@@ -617,6 +617,8 @@ impl eframe::App for App {
         let shown = crate::system::take_shown();
         if shown {
             self.hide_frames = 0; // already shown from the tray
+            self.cloak_frames = 4; // covered until it has a picture (`system::show_hidden`)
+            ctx.request_repaint();
         } else if self.hide_frames > 0 {
             self.hide_frames -= 1;
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
@@ -676,7 +678,7 @@ impl Drop for FrameLog {
         let Some(file) = std::env::var_os("TEKA_FRAMES") else { return };
         let ms = self.0.elapsed().as_secs_f64() * 1000.0;
         self.1.request_repaint();
-        let mut a = ACC.lock().unwrap();
+        let mut a = ACC.lock().unwrap_or_else(|e| e.into_inner());
         a.0 += 1;
         a.1 += ms;
         a.2 = a.2.max(ms);

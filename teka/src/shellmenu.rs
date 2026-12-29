@@ -68,6 +68,8 @@ impl Drop for Pidl {
     }
 }
 
+const FAR_APART: crate::i18n::TextKey = k!("Команди Windows — лише для файлів з однієї теки");
+
 /// IContextMenu for files (one parent folder) or for the background of a folder.
 unsafe fn context_menu(hwnd: HWND, files: &[PathBuf], background: Option<&Path>) -> Result<IContextMenu, String> {
     if let Some(dir) = background {
@@ -77,8 +79,12 @@ unsafe fn context_menu(hwnd: HWND, files: &[PathBuf], background: Option<&Path>)
     }
     // the items must be from one parent folder (drives have no parent — that is “This PC”)
     let parent = files.first().ok_or(crate::i18n::t("Нічого не вибрано"))?.parent();
+    // (until 0.59 the others were left out without a word)
+    if files.iter().any(|f| f.parent() != parent) {
+        return Err(FAR_APART.t().into());
+    }
     let mut full = Vec::new();
-    for f in files.iter().filter(|f| f.parent() == parent) {
+    for f in files {
         full.push(Pidl::new(f).ok_or_else(|| crate::tr!("«{}» недоступний для оболонки", f.display()))?);
     }
     let mut folder: Option<IShellFolder> = None;
@@ -184,7 +190,7 @@ fn icon_bitmap(name: &'static str, rgb: [u8; 3]) -> *mut c_void {
     use std::sync::Mutex;
     use windows_sys::Win32::Graphics::Gdi::{CreateDIBSection, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS};
     static CACHE: Mutex<Option<HashMap<(&'static str, [u8; 3]), isize>>> = Mutex::new(None);
-    let mut g = CACHE.lock().unwrap();
+    let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let map = g.get_or_insert_with(HashMap::new);
     if let Some(h) = map.get(&(name, rgb)) {
         return *h as *mut c_void;
@@ -218,7 +224,7 @@ fn dot_bitmap(rgb: [u8; 3]) -> *mut c_void {
     use std::sync::Mutex;
     use windows_sys::Win32::Graphics::Gdi::{CreateDIBSection, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS};
     static CACHE: Mutex<Option<HashMap<[u8; 3], isize>>> = Mutex::new(None);
-    let mut g = CACHE.lock().unwrap();
+    let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let map = g.get_or_insert_with(HashMap::new);
     if let Some(h) = map.get(&rgb) {
         return *h as *mut c_void;
@@ -341,7 +347,7 @@ fn rgba_bitmap(px: &(usize, usize, Vec<u8>)) -> *mut c_void {
         (w, h, rgba).hash(&mut s);
         s.finish()
     };
-    let mut g = CACHE.lock().unwrap();
+    let mut g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let map = g.get_or_insert_with(HashMap::new);
     if let Some(b) = map.get(&key) {
         return *b as *mut c_void;
@@ -426,6 +432,10 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, new_in: Option<&Path>,
         // the Windows menu (if the shell gives it)
         let mut cm: Option<IContextMenu> = None;
         if !files.is_empty() || background.is_some() {
+            if files.iter().any(|f| f.parent() != files[0].parent()) {
+                use windows_sys::Win32::UI::WindowsAndMessaging::{AppendMenuW, MF_GRAYED};
+                AppendMenuW(menu, MF_GRAYED, 0, wide(FAR_APART.t()).as_ptr());
+            }
             if let Ok(c) = context_menu(hwnd, files, background) {
                 let flags = CMF_EXPLORE | CMF_CANRENAME | if extended { CMF_EXTENDEDVERBS } else { 0 };
                 if c.QueryContextMenu(HMENU(menu as _), 0, FIRST_ID, LAST_ID, flags).is_ok() {
@@ -504,6 +514,7 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, new_in: Option<&Path>,
             let id = (cmd - if cmd >= NEW_ID { NEW_ID } else { FIRST_ID }) as usize;
             // the folder a new file may appear in
             let made_in = if cmd >= NEW_ID { new_in } else { background };
+            let pasted = |v: &str| ["paste", "pastelink", "undo", "redo"].contains(&v);
             let mut buf = [0u16; 128];
             let verb = if cm.GetCommandString(id, GCS_VERBW, None, PSTR(buf.as_mut_ptr() as *mut u8), buf.len() as u32).is_ok() {
                 let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
@@ -537,6 +548,8 @@ pub fn show(files: &[PathBuf], background: Option<&Path>, new_in: Option<&Path>,
                         ptInvoke: POINT { x: pt.x, y: pt.y },
                         ..Default::default()
                     };
+                    // (what was pasted is not made by the menu: the undo would throw away the only copy of a file that was cut)
+                    let made_in = made_in.filter(|_| !pasted(&verb));
                     let before = made_in.and_then(names_in);
                     match cm.InvokeCommand(&info as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO) {
                         // 0x800704C7 — cancelled by the user
@@ -702,7 +715,7 @@ pub fn drop_menu(files: &[PathBuf], dest: Option<&Path>, items: Vec<MI>) -> Resu
 pub fn warm_up(ctx: eframe::egui::Context) {
     // the queue of file types accepts at once: folders opened during start-up wait in it
     let (tx, rx) = std::sync::mpsc::channel::<PathBuf>();
-    *TYPES.lock().unwrap() = Some(tx);
+    *TYPES.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(300));
         crate::win::com_init();
@@ -735,9 +748,9 @@ static SEEN: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::
 /// .png and so on), but once per process. So after a folder is opened, one file of every new type is given to the
 /// background warm-up thread. `items` — (path, is it a folder).
 pub fn warm_types<'a>(items: impl Iterator<Item = (&'a Path, bool)>) {
-    let tx = TYPES.lock().unwrap();
+    let tx = TYPES.lock().unwrap_or_else(|e| e.into_inner());
     let Some(tx) = tx.as_ref() else { return };
-    let mut seen = SEEN.lock().unwrap();
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     let seen = seen.get_or_insert_with(Default::default);
     let mut left = 24; // no more at a time
     for (p, dir) in items {

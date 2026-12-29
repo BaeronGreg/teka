@@ -168,7 +168,7 @@ pub fn take_drives_changed() -> bool {
 /// A drive: at once — what is already known, while fresh information is collected by a separate thread (no more than
 /// one per drive and no more than once per `every`). The second value — whether this call started a poll.
 pub(super) fn poll_drive(letter: char, net: bool, every: std::time::Duration) -> (DriveData, bool) {
-    let mut m = NET_DRIVES.lock().unwrap();
+    let mut m = NET_DRIVES.lock().unwrap_or_else(|e| e.into_inner());
     let d = m.entry(letter).or_default();
     let mut started = false;
     if !d.busy && d.checked.is_none_or(|t| t.elapsed() > every) {
@@ -180,7 +180,7 @@ pub(super) fn poll_drive(letter: char, net: bool, every: std::time::Duration) ->
                 if !net {
                     new.seek = seek_penalty(letter);
                 }
-                let mut m = NET_DRIVES.lock().unwrap();
+                let mut m = NET_DRIVES.lock().unwrap_or_else(|e| e.into_inner());
                 let d = m.entry(letter).or_default();
                 let changed = d.data != new;
                 *d = NetDrive { data: new, busy: false, checked: Some(std::time::Instant::now()) };
@@ -222,7 +222,7 @@ pub(super) fn disk_of(p: &Path) -> PathBuf {
 /// still busy with the previous request); when it answers, the window is repainted.
 pub fn quick<T: Send + 'static>(p: &Path, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let disk = disk_of(p);
-    if STUCK.lock().unwrap().contains_key(&disk) {
+    if STUCK.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&disk) {
         return None;
     }
     let (tx, rx) = std::sync::mpsc::channel();
@@ -233,10 +233,10 @@ pub fn quick<T: Send + 'static>(p: &Path, work: impl FnOnce() -> T + Send + 'sta
         .spawn(move || {
             com_init();
             let _ = tx.send(work());
-            let mut s = st.lock().unwrap();
+            let mut s = st.lock().unwrap_or_else(|e| e.into_inner());
             s.0 = true;
             if s.1 {
-                let mut m = STUCK.lock().unwrap();
+                let mut m = STUCK.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(n) = m.get_mut(&d) {
                     *n -= 1;
                     if *n == 0 {
@@ -251,12 +251,12 @@ pub fn quick<T: Send + 'static>(p: &Path, work: impl FnOnce() -> T + Send + 'sta
     if let Ok(v) = rx.recv_timeout(DISK_WAIT) {
         return Some(v);
     }
-    let mut s = stuck.lock().unwrap();
+    let mut s = stuck.lock().unwrap_or_else(|e| e.into_inner());
     if s.0 {
         return rx.try_recv().ok();
     }
     s.1 = true;
-    *STUCK.lock().unwrap().entry(disk).or_default() += 1;
+    *STUCK.lock().unwrap_or_else(|e| e.into_inner()).entry(disk).or_default() += 1;
     None
 }
 
@@ -268,7 +268,7 @@ pub fn is_slow_path(p: &Path) -> bool {
     match pre.kind() {
         Prefix::Disk(l) | Prefix::VerbatimDisk(l) => {
             let l = l.to_ascii_uppercase() as char;
-            NET_DRIVES.lock().unwrap().get(&l).is_none_or(|d| d.data.seek != Some(false))
+            NET_DRIVES.lock().unwrap_or_else(|e| e.into_inner()).get(&l).is_none_or(|d| d.data.seek != Some(false))
         }
         _ => true,
     }
@@ -289,7 +289,7 @@ pub fn is_dir_quick(p: &Path) -> Option<bool> {
 /// Check network drives in the background once every 30 s: the computer may have woken up or fallen asleep.
 pub fn poll_net_drives(drives: &[DriveInfo]) {
     for l in drives.iter().filter(|d| d.kind == DriveKind::Network).filter_map(|d| d.root.to_string_lossy().chars().next()) {
-        let old = NET_DRIVES.lock().unwrap().get(&l).is_some_and(|d| d.checked.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(30)));
+        let old = NET_DRIVES.lock().unwrap_or_else(|e| e.into_inner()).get(&l).is_some_and(|d| d.checked.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(30)));
         if old {
             poll_drive(l, true, NET_EVERY);
         }
@@ -299,7 +299,7 @@ pub fn poll_net_drives(drives: &[DriveInfo]) {
 /// Whether a network drive did not answer the last check (the computer is off or asleep).
 pub fn net_drive_offline(root: &Path) -> bool {
     let Some(l) = root.to_string_lossy().chars().next() else { return false };
-    NET_DRIVES.lock().unwrap().get(&l).is_some_and(|d| d.checked.is_some() && d.data.total == 0)
+    NET_DRIVES.lock().unwrap_or_else(|e| e.into_inner()).get(&l).is_some_and(|d| d.checked.is_some() && d.data.total == 0)
 }
 
 /// Saved network drives that are not in this session (0.47.1): the server did not answer when signing in to Windows,
@@ -325,7 +325,7 @@ pub fn net_address(p: &Path) -> PathBuf {
     let (Some(l), Some(':')) = (c.next().filter(char::is_ascii_alphabetic), c.next()) else { return p.to_path_buf() };
     let (mut buf, mut len) = ([0u16; 1024], 1024u32);
     let r = unsafe { WNetGetConnectionW(wide(&format!("{l}:")).as_ptr(), buf.as_mut_ptr(), &mut len) };
-    let to = if r == 0 { from_wide(&buf) } else { UNCONNECTED.lock().unwrap().get(&l.to_ascii_uppercase()).cloned().unwrap_or_default() };
+    let to = if r == 0 { from_wide(&buf) } else { UNCONNECTED.lock().unwrap_or_else(|e| e.into_inner()).get(&l.to_ascii_uppercase()).cloned().unwrap_or_default() };
     if to.is_empty() { p.to_path_buf() } else { PathBuf::from(format!("{}{}", to.trim_end_matches('\\'), c.as_str())) }
 }
 
@@ -333,7 +333,7 @@ pub fn net_address(p: &Path) -> PathBuf {
 fn is_net_letter(letter: char) -> bool {
     match unsafe { GetDriveTypeW(wide(&format!("{letter}:\\")).as_ptr()) } {
         4 => true,
-        1 => UNCONNECTED.lock().unwrap().contains_key(&letter.to_ascii_uppercase()),
+        1 => UNCONNECTED.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&letter.to_ascii_uppercase()),
         _ => false,
     }
 }
@@ -341,7 +341,7 @@ fn is_net_letter(letter: char) -> bool {
 /// Why a network drive is unavailable — for showing next to the name; `None` — it is all right.
 pub fn net_drive_state(root: &Path) -> Option<&'static str> {
     let l = root.to_string_lossy().chars().next()?;
-    if UNCONNECTED.lock().unwrap().contains_key(&l) {
+    if UNCONNECTED.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&l) {
         return Some(crate::i18n::t("не підключено"));
     }
     net_drive_offline(root).then(|| crate::i18n::t("не в мережі"))
@@ -356,10 +356,10 @@ pub fn connect_net_drive(p: &Path) -> std::io::Result<()> {
     let Some(Component::Prefix(pre)) = p.components().next() else { return Ok(()) };
     let Prefix::Disk(l) = pre.kind() else { return Ok(()) };
     let l = l.to_ascii_uppercase() as char;
-    if net_root(p).is_some_and(|r| SIGNING_IN.lock().unwrap().contains(&r)) {
+    if net_root(p).is_some_and(|r| SIGNING_IN.lock().unwrap_or_else(|e| e.into_inner()).contains(&r)) {
         return Ok(()); // the sign-in window is open — do not connect with the old password meanwhile
     }
-    let Some(remote) = UNCONNECTED.lock().unwrap().get(&l).cloned() else { return Ok(()) };
+    let Some(remote) = UNCONNECTED.lock().unwrap_or_else(|e| e.into_inner()).get(&l).cloned() else { return Ok(()) };
     let (mut local, mut remote) = (wide(&format!("{l}:")), wide(&remote));
     let mut nr: NETRESOURCEW = unsafe { std::mem::zeroed() };
     nr.dwType = RESOURCETYPE_DISK;
@@ -376,8 +376,8 @@ pub fn connect_net_drive(p: &Path) -> std::io::Result<()> {
 
 /// The drive `l` has just been connected: read the name and size anew.
 fn connected(l: char) {
-    UNCONNECTED.lock().unwrap().remove(&l);
-    if let Some(d) = NET_DRIVES.lock().unwrap().get_mut(&l) {
+    UNCONNECTED.lock().unwrap_or_else(|e| e.into_inner()).remove(&l);
+    if let Some(d) = NET_DRIVES.lock().unwrap_or_else(|e| e.into_inner()).get_mut(&l) {
         d.checked = None;
     }
     net_changed();
@@ -400,7 +400,7 @@ static SIGNING_IN: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> = std::
 /// Remember whether credentials are the reason of a failure with a network folder (`None` — the folder was read).
 pub fn note_net_error(p: &Path, e: Option<&std::io::Error>) {
     let Some(root) = net_root(p) else { return };
-    if SIGNING_IN.lock().unwrap().contains(&root) {
+    if SIGNING_IN.lock().unwrap_or_else(|e| e.into_inner()).contains(&root) {
         return;
     }
     let login = match e.and_then(|e| e.raw_os_error()) {
@@ -410,7 +410,7 @@ pub fn note_net_error(p: &Path, e: Option<&std::io::Error>) {
         Some(5) => p.components().count() <= root.components().count(),
         _ => false,
     };
-    let mut m = NEED_LOGIN.lock().unwrap();
+    let mut m = NEED_LOGIN.lock().unwrap_or_else(|e| e.into_inner());
     if login {
         m.insert(root);
     } else {
@@ -419,18 +419,18 @@ pub fn note_net_error(p: &Path, e: Option<&std::io::Error>) {
 }
 
 pub fn net_login_needed(p: &Path) -> bool {
-    net_root(p).is_some_and(|r| NEED_LOGIN.lock().unwrap().contains(&r))
+    net_root(p).is_some_and(|r| NEED_LOGIN.lock().unwrap_or_else(|e| e.into_inner()).contains(&r))
 }
 
 /// Sign in to a server through the Windows window (Teka does not see the password; Windows itself offers to remember
 /// it). Waits for the user — only in the background. Error 1223 — the user changed their mind.
 pub fn net_login(p: &Path, owner: isize) -> std::io::Result<()> {
     let Some(root) = net_root(p) else { return Ok(()) };
-    if !SIGNING_IN.lock().unwrap().insert(root.clone()) {
+    if !SIGNING_IN.lock().unwrap_or_else(|e| e.into_inner()).insert(root.clone()) {
         return Ok(()); // the sign-in window is already open
     }
     let r = sign_in(&root, owner);
-    SIGNING_IN.lock().unwrap().remove(&root);
+    SIGNING_IN.lock().unwrap_or_else(|e| e.into_inner()).remove(&root);
     r
 }
 
@@ -439,7 +439,7 @@ fn sign_in(root: &Path, owner: isize) -> std::io::Result<()> {
     let text = root.to_string_lossy().trim_end_matches('\\').to_string();
     let letter = text.strip_suffix(':').and_then(|s| s.chars().next()).map(|c| c.to_ascii_uppercase());
     let mut local = letter.map(|l| wide(&format!("{l}:")));
-    let saved = letter.and_then(|l| UNCONNECTED.lock().unwrap().get(&l).cloned());
+    let saved = letter.and_then(|l| UNCONNECTED.lock().unwrap_or_else(|e| e.into_inner()).get(&l).cloned());
     // the drive is connected, but under a name the server does not allow to read
     let was = local.is_some() && saved.is_none();
     let remote = match (&local, saved) {
@@ -473,13 +473,13 @@ fn sign_in(root: &Path, owner: isize) -> std::io::Result<()> {
         // not signed in — bring back the connection there was
         unsafe { WNetAddConnection3W(null_mut(), &nr, null(), null(), 0) };
         // and read the folder again: the reason of the failure will be found anew
-        NEED_LOGIN.lock().unwrap().remove(root);
+        NEED_LOGIN.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
         net_changed();
     }
     if r != 0 && !matches!(r, 85 | 1202) {
         return Err(std::io::Error::from_raw_os_error(r as i32));
     }
-    NEED_LOGIN.lock().unwrap().remove(root);
+    NEED_LOGIN.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
     if let Some(l) = letter {
         connected(l);
     }
@@ -489,7 +489,7 @@ fn sign_in(root: &Path, owner: isize) -> std::io::Result<()> {
 /// Free drive letters, from Z: backwards; A: and B: at the end. Letters of saved drives are taken too.
 pub fn free_letters() -> Vec<char> {
     let mask = unsafe { GetLogicalDrives() };
-    let saved = UNCONNECTED.lock().unwrap();
+    let saved = UNCONNECTED.lock().unwrap_or_else(|e| e.into_inner());
     ('A'..='Z').rev().filter(|l| mask & (1 << (*l as u8 - b'A')) == 0 && !saved.contains_key(l)).collect()
 }
 
@@ -538,7 +538,7 @@ pub fn drive_in_use(e: &std::io::Error) -> bool {
 
 /// Whether it is a saved network drive not connected in this session.
 pub fn is_unconnected(root: &Path) -> bool {
-    root.to_string_lossy().chars().next().is_some_and(|l| UNCONNECTED.lock().unwrap().contains_key(&l.to_ascii_uppercase()))
+    root.to_string_lossy().chars().next().is_some_and(|l| UNCONNECTED.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&l.to_ascii_uppercase()))
 }
 
 /// Name of a drive that is not connected yet, as in Explorer: “share (\\server) (Z:)”.
@@ -592,22 +592,22 @@ pub fn dir_available(p: &Path) -> bool {
         return p.is_dir();
     }
     if net_root(p).is_none() {
-        let known = NET_DIRS.lock().unwrap().known.get(p).copied();
+        let known = NET_DIRS.lock().unwrap_or_else(|e| e.into_inner()).known.get(p).copied();
         let Some((ok, at)) = known else {
             let r = is_dir_quick(p);
             let now = std::time::Instant::now();
             // no answer — check once more in the next frames
             if let Some(ok) = r {
-                NET_DIRS.lock().unwrap().known.insert(p.to_path_buf(), (ok, Some(now)));
+                NET_DIRS.lock().unwrap_or_else(|e| e.into_inner()).known.insert(p.to_path_buf(), (ok, Some(now)));
             }
             return r.unwrap_or(true);
         };
         if at.is_some_and(|t| t.elapsed() > std::time::Duration::from_secs(5)) {
             let q = p.to_path_buf();
-            NET_DIRS.lock().unwrap().known.insert(q.clone(), (ok, None));
+            NET_DIRS.lock().unwrap_or_else(|e| e.into_inner()).known.insert(q.clone(), (ok, None));
             std::thread::spawn(move || {
                 let new = q.is_dir();
-                NET_DIRS.lock().unwrap().known.insert(q, (new, Some(std::time::Instant::now())));
+                NET_DIRS.lock().unwrap_or_else(|e| e.into_inner()).known.insert(q, (new, Some(std::time::Instant::now())));
                 if new != ok {
                     wake();
                 }
@@ -615,7 +615,7 @@ pub fn dir_available(p: &Path) -> bool {
         }
         return ok;
     }
-    let mut m = NET_DIRS.lock().unwrap();
+    let mut m = NET_DIRS.lock().unwrap_or_else(|e| e.into_inner());
     let (ok, fresh) = match m.known.get(p) {
         Some((ok, at)) => (*ok, at.is_none_or(|t| t.elapsed() < std::time::Duration::from_secs(30))),
         None => (false, false),
@@ -635,7 +635,7 @@ pub(super) fn check_net_dirs() {
     let mut dead: Vec<PathBuf> = Vec::new();
     loop {
         let p = {
-            let mut m = NET_DIRS.lock().unwrap();
+            let mut m = NET_DIRS.lock().unwrap_or_else(|e| e.into_inner());
             match m.queue.pop() {
                 Some(p) => p,
                 None => {
@@ -649,7 +649,7 @@ pub(super) fn check_net_dirs() {
         if !ok && !dead.contains(&root) && !root.is_dir() {
             dead.push(root);
         }
-        let old = NET_DIRS.lock().unwrap().known.insert(p, (ok, Some(std::time::Instant::now())));
+        let old = NET_DIRS.lock().unwrap_or_else(|e| e.into_inner()).known.insert(p, (ok, Some(std::time::Instant::now())));
         if old.is_none_or(|(o, _)| o != ok) {
             if let Some(c) = NET_WAKER.get() {
                 c.request_repaint();
@@ -687,7 +687,7 @@ pub(super) fn drives_with(every: Option<std::time::Duration>) -> Vec<DriveInfo> 
     // show the saved network drives that are not in the session too (Explorer shows them with a cross)
     let gone: std::collections::BTreeMap<char, String> =
         (0..26u32).filter(|i| mask & (1 << i) == 0).map(|i| (b'A' + i as u8) as char).filter_map(|l| remembered(l).map(|r| (l, r))).collect();
-    *UNCONNECTED.lock().unwrap() = gone.clone();
+    *UNCONNECTED.lock().unwrap_or_else(|e| e.into_inner()) = gone.clone();
     let found: Vec<(char, String, u32)> = (0..26u32)
         .map(|i| (i, (b'A' + i as u8) as char))
         .filter(|(i, l)| mask & (1 << i) != 0 || gone.contains_key(l))
@@ -708,7 +708,7 @@ pub(super) fn drives_with(every: Option<std::time::Duration>) -> Vec<DriveInfo> 
             wait.push(*l);
         }
     }
-    let known = NET_DRIVES.lock().unwrap();
+    let known = NET_DRIVES.lock().unwrap_or_else(|e| e.into_inner());
     let (known, _) = DRIVE_READY.wait_timeout_while(known, DISK_WAIT, |m| wait.iter().any(|l| m.get(l).is_some_and(|d| d.busy))).unwrap();
     let mut v = Vec::new();
     for (letter, root, dt) in found {

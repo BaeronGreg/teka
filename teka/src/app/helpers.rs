@@ -143,12 +143,15 @@ impl App {
     pub(super) fn rename_typed(&mut self, path: PathBuf, text: String) -> bool {
         let local = !crate::ftp::is_ftp_path(&path);
         let before = self.status.take();
-        let name = text.trim().to_string();
+        let (name, from) = (text.trim().to_string(), path.clone());
         let ok = self.rename_one(path.clone(), text);
         let bad = name.is_empty() || name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']);
-        if !ok && local && !bad && !path.with_file_name(&name).exists() && self.ask_busy(path, name) {
+        if !ok && local && !bad && !path.with_file_name(&name).exists() && self.ask_busy(path, name.clone()) {
             self.status = before; // the window says it
             return true;
+        }
+        if let Some(w) = self.props.as_mut().filter(|_| local) {
+            w.renamed(&from, &from.with_file_name(&name));
         }
         ok
     }
@@ -184,6 +187,9 @@ impl App {
             Ok(()) => {
                 self.jobs.record(crate::tr!("Перейменування «{old_name}» → «{t}»", old_name, t), Some(Undo::Rename(vec![(new.clone(), path)])));
                 self.follow_rename(&path_was, &new);
+                if let Some(w) = &mut self.props {
+                    w.renamed(&path_was, &new);
+                }
                 self.select_new(new);
                 true
             }

@@ -95,7 +95,7 @@ pub fn list() -> Result<Vec<Entry>, String> {
     let mut left = 0;
     let mut v = Vec::new();
     for b in bins() {
-        if let Some(ready) = LATE.lock().unwrap().remove(&b).filter(|x| x.1.elapsed() < Duration::from_secs(5)) {
+        if let Some(ready) = LATE.lock().unwrap_or_else(|e| e.into_inner()).remove(&b).filter(|x| x.1.elapsed() < Duration::from_secs(5)) {
             v.extend(ready.0);
             continue;
         }
@@ -104,7 +104,7 @@ pub fn list() -> Result<Vec<Entry>, String> {
         std::thread::spawn(move || {
             let part = entries(list_bin(&b));
             if let Err(std::sync::mpsc::SendError(part)) = tx.send(part) {
-                LATE.lock().unwrap().insert(b, (part, Instant::now()));
+                LATE.lock().unwrap_or_else(|e| e.into_inner()).insert(b, (part, Instant::now()));
                 LATE_READY.store(true, Ordering::Relaxed);
                 crate::win::wake();
             }

@@ -10,6 +10,8 @@ use super::{cut, esc, hex, i16_at, i32_at, u16_at, u32_at, utf16, Cfb, Fault, Pa
 /// EMU in a unit of the file: there are 576 of them in an inch.
 const UNIT: f64 = 1587.5;
 const MAX_SLIDES: usize = 5000;
+/// Of the text of one shape: every field puts in a copy of the footer.
+const MAX_XML: usize = 64 << 20;
 
 type Scheme = [[u8; 3]; 8];
 
@@ -415,7 +417,7 @@ impl Show {
             x += "<a:p>";
             x += &self.para(&base, &look, scheme, level, list);
             let mut at = from;
-            while at < to {
+            while at < to && x.len() < MAX_XML {
                 let r = runs.iter().find(|r| r.0 > at);
                 let field = t.fields.iter().find(|f| f.0 == at);
                 let mut end = r.map_or(to, |r| r.0).min(to);
@@ -644,7 +646,8 @@ pub fn convert(c: &Cfb) -> Result<Vec<u8>, Fault> {
                     }
                     at = next;
                 }
-                for (id, number, from, to) in list.into_iter().take(MAX_SLIDES) {
+                let mut seen = std::collections::HashSet::new();
+                for (id, number, from, to) in list.into_iter().filter(|l| seen.insert(l.0)).take(MAX_SLIDES) {
                     let Some(p) = part(id) else { continue };
                     let mut p = page(p.body);
                     p.id = number;

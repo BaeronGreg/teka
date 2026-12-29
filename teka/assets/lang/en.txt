@@ -3177,8 +3177,8 @@ uk: Лівіше
 en: Left
 uk: Правіше
 en: Right
-uk: Власних кнопок ще немає
-en: No custom buttons yet
+uk: Власних кнопок ще немає. Створіть їх тут: Додатково → Власні кнопки й сценарії
+en: No custom buttons yet. Create them here: Advanced → Custom buttons and scripts
 uk: + Нова панель
 en: + New bar
 uk: Готові набори ▾
@@ -5948,3 +5948,66 @@ uk: Ще триває: {}.\nЯкщо закрити «Теку» зараз, р�
 en: Still going on: {}.\nIf you close Teka now, the work stops half-way: files whose turn has not come stay as they are.
 uk: Робота триває. Вікно повернеться, якщо клацнути кільце з відсотками вгорі, поруч із «Довідкою»
 en: Still working. To bring the window back, click the ring with the percentage at the top, next to “Help”
+uk: Кодування
+en: Encoding
+uk: Кирилиця
+en: Cyrillic
+uk: Західна Європа
+en: Western European
+uk: Центральна Європа
+en: Central European
+uk: Грецька
+en: Greek
+uk: Турецька
+en: Turkish
+uk: Китайська спрощена
+en: Chinese Simplified
+uk: Китайська традиційна
+en: Chinese Traditional
+uk: Японська
+en: Japanese
+uk: Корейська
+en: Korean
+uk: Кодування: {}
+en: Encoding: {}
+uk: Текст нечитабельний? Виберіть інше кодування
+en: Is the text unreadable? Choose another encoding
+
+uk: заміна ще триває: перезапустіть «Теку» за хвилину
+en: the replacement is still going on: restart Teka in a minute
+
+uk: Не вдалося перейменувати «{}»: {}
+en: Could not rename “{}”: {}
+
+uk: Збій під час роботи: подробиці — у журналі збоїв
+en: A fault during the work: see the crash log for details
+
+uk: Одна тека лежить усередині іншої: так їх не синхронізувати
+en: One folder lies inside the other: they cannot be synchronized this way
+
+uk: Оновлення завантажено. «Тека» перезапуститься, щойно закінчить те, що зараз триває.
+en: The update is downloaded. Teka will restart as soon as it has finished what is going on now.
+
+uk: Команди Windows — лише для файлів з однієї теки
+en: Windows commands: only for files from one folder
+
+uk: Налаштування відновлено. Сценарії подій, зовнішні декодери й доступ інших програм із копії вимкнено: перегляньте їх і ввімкніть самі, якщо довіряєте.
+en: Settings restored. Event scripts, external decoders and access of other programs from the backup are switched off: look at them and switch them on yourself if you trust them.
+
+uk: Вираз задовгий або має забагато вкладених частин
+en: The expression is too long or has too many nested parts
+
+uk: Цей файл з інтернету. Перегляд відкриє його в іншій програмі, тож показуйте лише те, чому довіряєте.
+en: This file is from the internet. The preview opens it in another program, so show only what you trust.
+
+uk: «Тека» забуде пароль, а вже зашифровані копії ({}) відкриються лише ним. Якщо пароль записано, натисніть «Вимкнути шифрування» ще раз.
+en: Teka will forget the password, and the backups encrypted already ({}) open only with it. If you have written the password down, press “Turn encryption off” once more.
+
+uk: Пароль задано. Копії, зашифровані раніше ({}), відкриваються попереднім паролем: не загубіть його.
+en: The password is set. Backups encrypted earlier ({}) open with the previous password: do not lose it.
+
+uk: «{}»: посилання на теку пропущено
+en: “{}”: a link to a folder, left out
+
+uk: Не вдалося прочитати теку
+en: Could not read the folder

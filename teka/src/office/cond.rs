@@ -60,7 +60,7 @@ pub struct Rules {
 }
 
 struct Rule {
-    on: Vec<[u32; 4]>,
+    on: std::sync::Arc<[[u32; 4]]>,
     first: (u32, u32),
     order: f64,
     stop: bool,
@@ -179,9 +179,12 @@ impl Rules {
             None => *unknown = true,
         };
         let mut used = std::collections::HashSet::new();
+        let mut count = 0;
+        // (the first ones of a file with more of them than Excel would write; the ranges are shared, not copied into every rule)
         for b in blocks {
-            let on = ranges(b.get("sqref").unwrap_or(""));
-            for r in b.all("cfRule") {
+            let on: std::sync::Arc<[_]> = ranges(b.get("sqref").unwrap_or("")).into();
+            for r in b.all("cfRule").take(MAX_RULES.saturating_sub(count)) {
+                count += 1;
                 let id = r.find("id").map(|n| n.text.trim().to_owned());
                 let x = id.as_deref().and_then(|i| more.get(i)).copied();
                 if x.is_some() {
@@ -192,8 +195,9 @@ impl Rules {
             }
         }
         for b in ext {
-            let on = ranges(b.kid("sqref").map_or("", |n| n.text.as_str()));
-            for r in b.all("cfRule").filter(|r| r.get("id").is_none_or(|i| !used.contains(i))) {
+            let on: std::sync::Arc<[_]> = ranges(b.kid("sqref").map_or("", |n| n.text.as_str())).into();
+            for r in b.all("cfRule").filter(|r| r.get("id").is_none_or(|i| !used.contains(i))).take(MAX_RULES.saturating_sub(count)) {
+                count += 1;
                 let dxf = r.kid("dxf").map(|d| Dxf::read(d, paint));
                 add(Rule::read(r, None, on.clone(), dxf, paint), &mut unknown);
             }
@@ -250,7 +254,7 @@ impl Rule {
         self.on.iter().any(|a| (a[0]..=a[2]).contains(&row) && (a[1]..=a[3]).contains(&col))
     }
 
-    fn read(r: &Node, x: Option<&Node>, on: Vec<[u32; 4]>, dxf: Option<Dxf>, paint: &dyn Fn(&Node) -> Option<Rgb>) -> Option<Rule> {
+    fn read(r: &Node, x: Option<&Node>, on: std::sync::Arc<[[u32; 4]]>, dxf: Option<Dxf>, paint: &dyn Fn(&Node) -> Option<Rgb>) -> Option<Rule> {
         let first = (on.iter().map(|a| a[0]).min()?, on.iter().map(|a| a[1]).min()?);
         let formulas: Vec<&str> = r.kids.iter().filter(|k| k.is("formula") || k.is("f")).map(|k| k.text.as_str()).collect();
         let expr = |i: usize| formulas.get(i).and_then(|f| Expr::parse(f, first));
@@ -349,7 +353,7 @@ impl Rule {
                 return out;
             }
             let mut left = MAX_CELLS;
-            for a in &self.on {
+            for a in self.on.iter() {
                 for (row, col) in s.places(*a).take(left) {
                     left -= 1;
                     let v = v(row, col);
@@ -438,6 +442,9 @@ impl Rule {
             Kind::Top { rank, percent, bottom } => {
                 let n = n?;
                 let len = st.all.len();
+                if len == 0 {
+                    return None;
+                }
                 let k = if *percent { (len as f64 * rank / 100.0).floor().max(1.0) } else { *rank }.clamp(1.0, len as f64) as usize;
                 if *bottom { n <= st.all[k - 1] } else { n >= st.all[len - k] }
             }
@@ -488,8 +495,8 @@ fn icon(set: &str, i: usize, n: usize) -> Option<Icon> {
         "3ArrowsGray" | "4ArrowsGray" | "5ArrowsGray" => Icon::Arrow(turn, GRAY),
         "3TrafficLights1" => Icon::Light(color),
         "3TrafficLights2" => Icon::Lamp(color),
-        "4TrafficLights" => Icon::Light([BLACK, RED, YELLOW, GREEN][i]),
-        "4RedToBlack" => Icon::Light([BLACK, [177; 3], PINK, RED][i]),
+        "4TrafficLights" => Icon::Light([BLACK, RED, YELLOW, GREEN][i.min(3)]),
+        "4RedToBlack" => Icon::Light([BLACK, [177; 3], PINK, RED][i.min(3)]),
         "3Flags" => Icon::Flag(color),
         "3Signs" => [Icon::Diamond(RED), Icon::Triangle(YELLOW), Icon::Light(GREEN)][i.min(2)],
         "3Symbols" => Icon::Sign(2 - i.min(2) as u8, color, true),
@@ -580,6 +587,8 @@ struct Parser<'a> {
     s: &'a [u8],
     at: usize,
     deep: u8,
+    /// Signs so far: “1+1+1…” is a tree as deep as it is long, and it is counted by functions that call themselves.
+    ops: u16,
 }
 
 impl Expr {
@@ -587,7 +596,7 @@ impl Expr {
         if s.len() > 4000 {
             return None;
         }
-        let mut p = Parser { s: s.trim().trim_start_matches('=').as_bytes(), at: 0, deep: 0 };
+        let mut p = Parser { s: s.trim().trim_start_matches('=').as_bytes(), at: 0, deep: 0, ops: 0 };
         let e = p.compare()?;
         p.space();
         (p.at == p.s.len()).then_some(e)
@@ -782,6 +791,7 @@ fn call(name: &str, args: &[Expr], cx: &Cx, place: &dyn Fn(&Ref) -> Option<(u32,
             n.sort_by(f64::total_cmp);
             of(n.get(n.len() / 2).map(|b| if n.len() % 2 == 1 { *b } else { (n[n.len() / 2 - 1] + b) / 2.0 }))
         }
+        "LARGE" | "SMALL" if args.len() != 2 => None,
         "LARGE" | "SMALL" => {
             let k = num(1)??;
             let mut n = call("COUNT", &args[..1], cx, place).and(Some(()))
@@ -876,10 +886,16 @@ impl Parser<'_> {
         }
         let mut a = next(self)?;
         while let Some(o) = ops.iter().find(|o| self.eat(o.0)) {
+            self.one_more()?;
             a = Expr::Two(o.1, Box::new(a), Box::new(next(self)?));
         }
         self.deep -= 1;
         Some(a)
+    }
+
+    fn one_more(&mut self) -> Option<()> {
+        self.ops += 1;
+        (self.ops <= 400).then_some(())
     }
 
     fn compare(&mut self) -> Option<Expr> {
@@ -910,6 +926,7 @@ impl Parser<'_> {
         self.eat("+");
         let mut e = self.atom()?;
         while self.eat("%") {
+            self.one_more()?;
             e = Expr::Percent(Box::new(e));
         }
         Some(e)
@@ -1020,6 +1037,25 @@ mod tests {
             _ => Value::Num((r * 10 + c) as f64),
         };
         Expr::parse(f, (0, 0))?.eval(&Cx { row: at.0, col: at.1, first: (0, 0), v: &v, sheet: &s })
+    }
+
+    /// What a file of anybody may say: no arguments, chains without end.
+    #[test]
+    fn formulas_of_strangers() {
+        for f in ["LARGE()", "SMALL()", "LARGE(1)", "LARGE(A1:A3)", "LARGE(A1:A3,0)", "SMALL(A1:A3,-1)", "MEDIAN()", "AVERAGE()", "COUNTIF()", "MAX()", "MOD()", "LEFT()", "SEARCH()", "WEEKDAY()", "YEAR()", "ROUND()", "IF()", "NOT()"] {
+            let _ = eval(f, (0, 0)); // whatever it is, no panic
+        }
+        assert!(eval(&vec!["1"; 1500].join("+"), (0, 0)).is_none() && eval(&format!("1{}", "%".repeat(3000)), (0, 0)).is_none());
+        assert_eq!(eval(&vec!["1"; 100].join("+"), (0, 0)), Some(Value::Num(100.0)));
+        for set in ["3Arrows", "4RedToBlack", "4TrafficLights", "5Boxes", "3Signs", "4Rating"] {
+            for n in 0..6 {
+                for i in 0..6 {
+                    icon(set, i, n);
+                }
+            }
+        }
+        let area = Rule { on: vec![[0, 0, 9, 9]].into(), first: (0, 0), order: 0.0, stop: false, kind: Kind::Top { rank: 10.0, percent: false, bottom: false }, dxf: None, stats: OnceLock::new() };
+        assert!(area.look(&Sheet::default(), 1, 1, &|_, _| Value::Num(1.0)).is_none(), "the best ten of nothing");
     }
 
     #[test]

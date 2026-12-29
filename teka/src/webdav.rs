@@ -3,7 +3,7 @@
 //! dependencies. Paths are encoded in UTF-8 with percent signs, so Cyrillic names are not distorted (unlike FTP
 //! through WinINet). Signing in (0.36) — WinINet itself answers the server's challenge: Basic, Digest, NTLM or
 //! Negotiate (Kerberos); the name and password are passed to `InternetConnectW`. Basic in dav:// mode goes over the
-//! network in the clear — use davs:// for servers that are not yours. A download continues from “.part” (the Range
+//! network in the clear — use davs:// for servers that are not yours. A download continues from its part (the Range
 //! header), an upload is a PUT of the whole file (WebDAV has no appending), the size goes in our own Content-Length
 //! header, so files over 4 GB work too (0.36).
 
@@ -205,14 +205,14 @@ impl Conn {
         }
     }
 
-    fn get_file(&self, remote: &str, local: &Path, size: Option<u64>) -> Result<(), String> {
+    fn get_file(&self, remote: &str, local: &Path, known: Option<(u64, Option<SystemTime>)>) -> Result<(), String> {
         use std::io::Write;
-        let size = match size {
+        let known = match known {
             Some(s) => Some(s),
-            None => self.stat(remote)?.map(|x| x.2),
+            None => self.stat(remote)?.map(|x| (x.2, x.3)),
         };
-        let part = crate::ftp::part_path(local);
-        let off = crate::ftp::resume_offset(std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0), size);
+        let size = known.map(|k| k.0);
+        let (part, off) = crate::ftp::part_of(local, crate::ftp::part_id(&self.site.base, remote, size, known.and_then(|k| k.1)), size);
         let range = if off > 0 { format!("Range: bytes={off}-\r\n") } else { String::new() };
         let r = self.expect("GET", remote, &range, Body::None)?;
         // 206 — the server continues from the place where it broke off; 200 — gives the whole file
@@ -241,7 +241,7 @@ impl Conn {
         if size.is_some_and(|s| s != got) {
             return Err(crate::tr!("WebDAV: завантаження «{remote}»: отримано {got} з {} байт — повторіть, продовжиться", remote, got, size.unwrap_or(0)));
         }
-        crate::ftp::finish_part(&part, local)
+        crate::ftp::finish_part(&self.site, &part, local)
     }
 
     fn get_tree(&self, remote: &str, is_dir: bool, local: &Path) -> Result<(), String> {
@@ -249,12 +249,14 @@ impl Conn {
             return self.get_file(remote, local, None);
         }
         std::fs::create_dir_all(local).map_err(|e| crate::model::io_err(&e))?;
-        for (name, d, size, _) in self.list(remote)? {
+        let v = self.list(remote)?;
+        let here = crate::ftp::local_names(&v.iter().map(|x| &x.0[..]).collect::<Vec<_>>());
+        for ((name, d, size, time), here) in v.into_iter().zip(here) {
             let r = format!("{}/{}", remote.trim_end_matches('/'), name);
             if d {
-                self.get_tree(&r, true, &local.join(&name))?;
+                self.get_tree(&r, true, &local.join(here))?;
             } else {
-                self.get_file(&r, &local.join(&name), Some(size))?;
+                self.get_file(&r, &local.join(here), Some((size, time)))?;
             }
         }
         Ok(())
@@ -454,8 +456,8 @@ pub fn list(site: &Site, dir: &str) -> Result<Vec<Raw>, String> {
 pub fn download(site: &Site, items: &[(String, bool)], dest: &Path) -> Result<Vec<PathBuf>, String> {
     let c = connect(site)?;
     let mut created = Vec::new();
-    for (remote, is_dir) in items {
-        let name = remote.trim_end_matches('/').rsplit('/').next().unwrap_or(crate::i18n::t("файл"));
+    let names = crate::ftp::local_tops(&items.iter().map(|x| &x.0[..]).collect::<Vec<_>>());
+    for ((remote, is_dir), name) in items.iter().zip(names) {
         let local = dest.join(name);
         if !local.exists() {
             created.push(local.clone());
@@ -555,10 +557,12 @@ mod tests {
         assert!(l.iter().any(|x| x.0 == "дані.bin" && !x.1 && x.2 == 300_000), "{l:?}");
         assert!(l.iter().any(|x| x.0 == "глибше" && x.1), "{l:?}");
         rename(&site, "/box/Тека з файлами", "/box/Перейменована").unwrap();
-        // resuming: half of the file is already in “.part”
+        // resuming: half of the file is there already
         let out = base.join("out");
         std::fs::create_dir_all(&out).unwrap();
-        std::fs::write(out.join("дані.bin.part"), &data[..100_000]).unwrap();
+        let on = list(&site, "/box/Перейменована").unwrap().into_iter().find(|x| x.0 == "дані.bin").unwrap();
+        let id = crate::ftp::part_id(&site.base, "/box/Перейменована/дані.bin", Some(on.2), on.3);
+        std::fs::write(crate::ftp::part_of(&out.join("дані.bin"), id, None).0, &data[..100_000]).unwrap();
         download(&site, &[("/box/Перейменована/дані.bin".into(), false)], &out).unwrap();
         assert_eq!(std::fs::read(out.join("дані.bin")).unwrap(), data);
         download(&site, &[("/box/Перейменована".into(), true)], &out).unwrap();

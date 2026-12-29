@@ -202,31 +202,33 @@ pub fn join(base: &str, dir: &str, name: &str) -> String {
 
 /// Split the virtual path of an item into (server, path).
 pub fn split(p: &Path) -> Option<(Site, String)> {
-    parse(&p.to_string_lossy()).map(|(s, path, _)| (s, path))
+    // in an address typed by hand “\\” is a slash; in the name of a file on a server it is a sign like any other, and the wrong file
+    // would be taken or deleted
+    parse(&p.to_string_lossy().replace('\\', "\u{FFFC}")).map(|(s, path, _)| (s, path.replace('\u{FFFC}', "\\")))
 }
 
 pub fn remember_password(base: &str, pass: &str, save: bool) {
-    PASSWORDS.lock().unwrap().get_or_insert_with(HashMap::new).insert(base.to_string(), pass.to_string());
+    PASSWORDS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(base.to_string(), pass.to_string());
     if save {
         crate::win::cred_write(&format!("Teka:{base}"), pass);
     }
 }
 
 pub fn forget_password(base: &str) {
-    if let Some(m) = PASSWORDS.lock().unwrap().as_mut() {
+    if let Some(m) = PASSWORDS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         m.remove(base);
     }
 }
 
 pub fn password(site: &Site) -> Option<String> {
-    if let Some(p) = PASSWORDS.lock().unwrap().as_ref().and_then(|m| m.get(&site.base)) {
+    if let Some(p) = PASSWORDS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&site.base)) {
         return Some(p.clone());
     }
     if site.user == "anonymous" && !site.sftp {
         return Some("teka@".into());
     }
     let p = crate::win::cred_read(&format!("Teka:{}", site.base))?;
-    PASSWORDS.lock().unwrap().get_or_insert_with(HashMap::new).insert(site.base.clone(), p.clone());
+    PASSWORDS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(site.base.clone(), p.clone());
     Some(p)
 }
 
@@ -298,7 +300,7 @@ fn connect(site: &Site) -> Result<(Handle, Handle), String> {
         if c.0.is_null() {
             let e = last_error(crate::i18n::t("з'єднання"));
             if e == NEED_PASSWORD.t() {
-                if let Some(m) = PASSWORDS.lock().unwrap().as_mut() {
+                if let Some(m) = PASSWORDS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                     m.remove(&site.base);
                 }
             }
@@ -336,7 +338,7 @@ fn from_srv(b: &[u8]) -> String {
         Ok(s) => s.to_string(),
         Err(_) => {
             let s = crate::win::decode_cp(b, 0); // CP_ACP
-            RAW_NAMES.lock().unwrap().get_or_insert_with(HashMap::new).insert(s.clone(), b.to_vec());
+            RAW_NAMES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(s.clone(), b.to_vec());
             s
         }
     }
@@ -345,7 +347,7 @@ fn from_srv(b: &[u8]) -> String {
 /// A path or command for the server: UTF-8 with a zero at the end; parts of a path read from an old server — with
 /// their own bytes.
 fn to_srv(path: impl AsRef<str>) -> Vec<u8> {
-    let m = RAW_NAMES.lock().unwrap();
+    let m = RAW_NAMES.lock().unwrap_or_else(|e| e.into_inner());
     let mut out = Vec::new();
     for (i, part) in path.as_ref().split('/').enumerate() {
         if i > 0 {
@@ -431,21 +433,79 @@ pub fn list(site: &Site, dir: &str) -> Result<Vec<Entry>, String> {
 }
 
 // ---------------------------------------------------------------- resuming (0.27)
-// A file is transferred into “name.part” and renamed only after the complete transfer. If the transfer broke off,
-// “.part” stays, and the next transfer of the same file continues from its end.
+// A file is transferred into “name.<number>.teka-part” and renamed only after the complete transfer. If the transfer broke off,
+// this part stays, and the next transfer of the same file continues from its end. The number stands for the server, the path, the
+// size and the time of the file: until 0.59 it was “name.part”, and what was left of another file (a changed one, one of another
+// server, one of a browser) got the rest of this one.
 
 /// Temporary name of the file being transferred.
-pub fn part_name(name: &str) -> String {
-    format!("{name}.part")
+pub fn part_name(name: &str, id: u64) -> String {
+    let (dir, name) = name.rsplit_once('/').map_or(("", name), |(d, n)| (&name[..d.len() + 1], n));
+    // a name has 255 bytes at most on Linux, and a Cyrillic letter takes two
+    let mut end = name.len().min(230);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    let short = &name[..end];
+    format!("{dir}{short}.{:08x}{PART}", id as u32)
 }
 
-/// The local “.part” next to the file.
-pub fn part_path(local: &Path) -> PathBuf {
+const PART: &str = ".teka-part";
+
+/// What tells one file from another: where it is from, its size and time. `None` — it is not known, so nothing can be continued.
+pub fn part_id(from: &str, path: &str, size: Option<u64>, time: Option<SystemTime>) -> Option<u64> {
+    let secs = time?.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs();
+    // FNV-1a: the same in every version of Teka
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for b in format!("{from}\n{path}\n{}\n{secs}", size?).bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
+    }
+    Some(h ^ (h >> 32))
+}
+
+/// The local part next to the file and the byte to continue from.
+pub fn part_of(local: &Path, id: Option<u64>, size: Option<u64>) -> (PathBuf, u64) {
     let name = local.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    local.with_file_name(part_name(&name))
+    let part = local.with_file_name(part_name(&name, id.unwrap_or(0)));
+    let have = if id.is_some() { std::fs::metadata(&part).map_or(0, |m| m.len()) } else { 0 };
+    (part, resume_offset(have, size))
 }
 
-/// The byte to continue from: the size of “.part” if it is smaller than the whole file (otherwise — anew).
+/// Names of a server as they are written here: it may be Linux, where “..\\..\\x.bat” and “C:x” are ordinary names, and Windows
+/// takes them for paths. “README” and “readme” are two files there and one here: the second one gets a number.
+pub fn local_names(names: &[&str]) -> Vec<String> {
+    let clean: Vec<String> = names.iter().map(|n| crate::virtdrop::clean(n, 240)).collect();
+    let mut taken = std::collections::HashSet::new();
+    // those that stay as they are come first
+    let mut out: Vec<Option<String>> = names.iter().zip(&clean).map(|(n, c)| (n == c && taken.insert(c.to_lowercase())).then(|| c.clone())).collect();
+    for (o, c) in out.iter_mut().zip(clean).filter(|x| x.0.is_none()) {
+        let name = if taken.contains(&c.to_lowercase()) { crate::archive::free_name(&c, &taken) } else { c };
+        taken.insert(name.to_lowercase());
+        *o = Some(name);
+    }
+    out.into_iter().flatten().collect()
+}
+
+/// The names of the chosen items (addresses or paths on a server) in the folder they are downloaded into.
+pub fn local_tops(remote: &[&str]) -> Vec<String> {
+    local_names(&remote.iter().map(|r| r.trim_end_matches('/').rsplit('/').next().unwrap_or_default()).collect::<Vec<_>>())
+}
+
+/// Whether what comes from this server is “from the internet” for Windows: not from this PC or its own network.
+fn is_far(site: &Site) -> bool {
+    use std::net::IpAddr;
+    if site.cloud > 0 {
+        return true;
+    }
+    let host = site.host.trim_matches(['[', ']']).to_lowercase();
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(a)) => !(a.is_private() || a.is_loopback() || a.is_link_local()),
+        Ok(IpAddr::V6(a)) => !(a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local()),
+        Err(_) => host.contains('.') && ![".local", ".lan", ".home", ".internal", ".home.arpa", ".fritz.box"].iter().any(|e| host.ends_with(e)),
+    }
+}
+
+/// The byte to continue from: the size of the part if it is smaller than the whole file (otherwise — anew).
 pub fn resume_offset(part_len: u64, total: Option<u64>) -> u64 {
     match total {
         Some(t) if part_len >= t => 0,
@@ -453,19 +513,19 @@ pub fn resume_offset(part_len: u64, total: Option<u64>) -> u64 {
     }
 }
 
-/// Size of a file on the server (from the listing of the parent folder).
-fn remote_size(c: &Handle, remote: &str) -> Option<u64> {
+/// Size and time of a file on the server (from the listing of the parent folder).
+fn remote_file(c: &Handle, remote: &str) -> Option<(u64, Option<SystemTime>)> {
     let (dir, name) = remote.rsplit_once('/')?;
     let dir = if dir.is_empty() { "/" } else { dir };
-    list_raw(c, dir).ok()?.into_iter().find(|x| x.0 == name && !x.1).map(|x| x.2)
+    list_raw(c, dir).ok()?.into_iter().find(|x| x.0 == name && !x.1).map(|x| (x.2, x.3))
 }
 
-/// Download one file with resuming (REST); `size` — the size on the server, if known.
-fn get_file(c: &Handle, remote: &str, local: &Path, size: Option<u64>) -> Result<(), String> {
+/// Download one file with resuming (REST); `known` — its size and time on the server.
+fn get_file(site: &Site, c: &Handle, remote: &str, local: &Path, known: Option<(u64, Option<SystemTime>)>) -> Result<(), String> {
     use std::io::Write;
-    let size = size.or_else(|| remote_size(c, remote));
-    let part = part_path(local);
-    let mut off = resume_offset(std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0), size);
+    let known = known.or_else(|| remote_file(c, remote));
+    let size = known.map(|k| k.0);
+    let (part, mut off) = part_of(local, part_id(&site.base, remote, size, known.and_then(|k| k.1)), size);
     unsafe {
         if off > 0 && FtpCommandA(c.0, 0, FTP_TRANSFER_TYPE_BINARY, to_srv(&format!("REST {off}")).as_ptr(), 0, std::ptr::null_mut()) == 0 {
             off = 0; // the server cannot continue — anew
@@ -504,25 +564,41 @@ fn get_file(c: &Handle, remote: &str, local: &Path, size: Option<u64>) -> Result
             return Err(crate::tr!("FTP: завантаження «{remote}»: розмір не збігся ({got} замість {}), повторіть", remote, got, size.unwrap_or(0)));
         }
     }
-    finish_part(&part, local)
+    finish_part(site, &part, local)
 }
 
-/// “.part” → the real name (an existing file goes into the Recycle Bin).
-pub fn finish_part(part: &Path, local: &Path) -> Result<(), String> {
+/// The part → the real name (an existing file goes into the Recycle Bin).
+pub fn finish_part(site: &Site, part: &Path, local: &Path) -> Result<(), String> {
+    if is_far(site) {
+        crate::virtdrop::mark(part);
+    }
+    // what is left of an earlier version of a big file would stay for good
+    if std::fs::metadata(part).is_ok_and(|m| m.len() >= 1 << 20) {
+        let name = part.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let head = &name[..name.len().saturating_sub(PART.len() + 8)];
+        for e in part.parent().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n != name && n.strip_prefix(head).and_then(|r| r.strip_suffix(PART)).is_some_and(|r| r.len() == 8 && r.bytes().all(|b| b.is_ascii_hexdigit())) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
     crate::copier::take_place(part, local).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))
 }
 
-fn get_tree(c: &Handle, remote: &str, is_dir: bool, local: &Path) -> Result<(), String> {
+fn get_tree(site: &Site, c: &Handle, remote: &str, is_dir: bool, local: &Path) -> Result<(), String> {
     if !is_dir {
-        return get_file(c, remote, local, None);
+        return get_file(site, c, remote, local, None);
     }
     std::fs::create_dir_all(local).map_err(|e| crate::model::io_err(&e))?;
-    for (name, d, size, _) in list_raw(c, remote)? {
+    let v = list_raw(c, remote)?;
+    let here = local_names(&v.iter().map(|x| &x.0[..]).collect::<Vec<_>>());
+    for ((name, d, size, time), here) in v.into_iter().zip(here) {
         let r = format!("{}/{}", remote.trim_end_matches('/'), name);
         if d {
-            get_tree(c, &r, true, &local.join(&name))?;
+            get_tree(site, c, &r, true, &local.join(here))?;
         } else {
-            get_file(c, &r, &local.join(&name), Some(size))?;
+            get_file(site, c, &r, &local.join(here), Some((size, time)))?;
         }
     }
     Ok(())
@@ -545,14 +621,14 @@ pub fn download(items: &[(PathBuf, bool)], dest: &Path) -> Result<Vec<PathBuf>, 
     }
     let (_s, c) = connect(&site)?;
     let mut created = Vec::new();
-    for (p, is_dir) in items {
-        let Some((_, remote)) = split(p) else { continue };
-        let name = remote.rsplit('/').next().unwrap_or(crate::i18n::t("файл"));
+    let v: Vec<(String, bool)> = items.iter().filter_map(|(p, d)| split(p).map(|(_, r)| (r, *d))).collect();
+    let names = local_tops(&v.iter().map(|x| &x.0[..]).collect::<Vec<_>>());
+    for ((remote, is_dir), name) in v.iter().zip(names) {
         let local = dest.join(name);
         if !local.exists() {
             created.push(local.clone());
         }
-        get_tree(&c, &remote, *is_dir, &local)?;
+        get_tree(&site, &c, remote, *is_dir, &local)?;
     }
     Ok(created)
 }
@@ -571,13 +647,18 @@ fn put_tree(site: &Site, c: &Handle, local: &Path, remote: &str) -> Result<(), S
     put_file(site, c, local, remote)
 }
 
-/// Upload a file with resuming: into “name.part” on the server (APPE from the place where it broke off), then
+/// The part a file is uploaded into and its length.
+pub fn part_there(local: &Path, remote: &str) -> Result<(String, u64), String> {
+    let m = std::fs::metadata(local).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
+    Ok((part_name(remote, part_id("", &local.to_string_lossy(), Some(m.len()), m.modified().ok()).unwrap_or(0)), m.len()))
+}
+
+/// Upload a file with resuming: into a part (see `part_name`) on the server (APPE from the place where it broke off), then
 /// rename.
 fn put_file(site: &Site, c: &Handle, local: &Path, remote: &str) -> Result<(), String> {
     use std::io::{Read, Seek};
-    let part = part_name(remote);
-    let total = std::fs::metadata(local).map(|m| m.len()).map_err(|e| crate::tr!("«{}»: {}", local.display(), crate::model::io_err(&e)))?;
-    let off = remote_size(c, &part).map_or(0, |p| resume_offset(p, Some(total)));
+    let (part, total) = part_there(local, remote)?;
+    let off = remote_file(c, &part).map_or(0, |p| resume_offset(p.0, Some(total)));
     unsafe {
         if off == 0 {
             let h = FtpOpenFileA(c.0, to_srv(&part).as_ptr(), 0x4000_0000, FTP_TRANSFER_TYPE_BINARY, 0); // GENERIC_WRITE
@@ -621,7 +702,7 @@ fn put_file(site: &Site, c: &Handle, local: &Path, remote: &str) -> Result<(), S
                 }
             }
         }
-        if remote_size(c, &part) != Some(total) {
+        if remote_file(c, &part).map(|p| p.0) != Some(total) {
             return Err(crate::tr!("FTP: вивантаження «{}»: розмір на сервері не збігся, повторіть", local.display()));
         }
         FtpDeleteFileA(c.0, to_srv(remote).as_ptr()); // an old file with the same name (there may be none)
@@ -818,10 +899,63 @@ mod tests {
         assert_eq!(to_srv(format!("/x/{shown}")), [b"/x/".as_slice(), &raw, b"\0"].concat());
     }
 
+    /// `miniftp.py <folder> <port> <s> evil`, TEKA_FTP_EVIL=ftp://a:b@127.0.0.1:<port>: a whole server is downloaded.
+    #[test]
+    #[ignore]
+    fn evil_server() {
+        let Ok(url) = std::env::var("TEKA_FTP_EVIL") else { return };
+        let _g = crate::copier::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (site, _, pw) = parse(&url).unwrap();
+        remember_password(&site.base, &pw.unwrap(), false);
+        let base = std::env::temp_dir().join(format!("teka-evil-{}", std::process::id()));
+        let to = base.join("a").join("b");
+        std::fs::create_dir_all(&to).unwrap();
+        download(&[(PathBuf::from(format!("{}/box", site.base)), true)], &to).unwrap();
+        let v = list(&site, "/box").unwrap();
+        let one: Vec<(PathBuf, bool)> = v.iter().map(|e| (e.path.clone(), false)).collect();
+        std::fs::create_dir_all(to.join("one")).unwrap();
+        download(&one, &to.join("one")).unwrap();
+        let names = |d: &Path| {
+            let mut n: Vec<String> = std::fs::read_dir(d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            n.sort();
+            n
+        };
+        println!("{:?}\n{:?}", names(&to.join("box")), names(&to.join("one")));
+        assert_eq!(names(&base), ["a"]);
+        assert_eq!(names(&base.join("a")), ["b"]);
+        assert_eq!(names(&to), ["box", "one"]);
+        assert_eq!(names(&to.join("box")).len(), v.len());
+        assert_eq!(names(&to.join("one")), names(&to.join("box")));
+        assert!(!Path::new(r"C:\Users\Public\teka-evil.txt").exists());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// Whatever a server calls its files, they stay in the folder chosen by the user, and none takes the place of another.
+    #[test]
+    fn names_stay_inside() {
+        let bad = [r"..\..\Startup\x.bat", r"C:\Users\Public\x.exe", "C:x", "a:b", "..", ".", "a/../b", "nul.txt", "COM1", "x. . ", "", "a\tb", r"\\srv\x"];
+        for n in local_names(&bad) {
+            let p = Path::new(r"D:\to").join(&n);
+            assert_eq!((p.parent(), p.components().count()), (Some(Path::new(r"D:\to")), 4), "{n}");
+            assert!(!n.contains(':') && !n.to_lowercase().starts_with("nul") && !n.starts_with("COM"), "{n}");
+        }
+        assert_eq!(local_names(&["readme", "README", "a?b", "a_b", "фото (1).jpg"]), ["readme", "README (2)", "a_b (2)", "a_b", "фото (1).jpg"]);
+        assert_eq!(local_tops(&["/x/y/", "/x/z.txt"]), ["y", "z.txt"]);
+        let far = |s: &str| is_far(&parse(s).unwrap().0);
+        assert!(far("ftp://a@ftp.example.com") && far("ftp://a@8.8.8.8") && !far("ftp://a@192.168.1.5") && !far("sftp://a@nas") && !far("ftp://a@127.0.0.1"));
+    }
+
     #[test]
     fn resume_math() {
-        assert_eq!(part_name("a.txt"), "a.txt.part");
-        assert_eq!(part_path(Path::new(r"C:\t\фото.jpg")), PathBuf::from(r"C:\t\фото.jpg.part"));
+        let t = Some(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(5));
+        let id = part_id("ftp://a", "/x/a.txt", Some(9), t);
+        for other in [part_id("ftp://b", "/x/a.txt", Some(9), t), part_id("ftp://a", "/y/a.txt", Some(9), t), part_id("ftp://a", "/x/a.txt", Some(8), t), part_id("ftp://a", "/x/a.txt", Some(9), Some(SystemTime::UNIX_EPOCH))] {
+            assert!(other.is_some() && other != id);
+        }
+        assert_eq!((part_id("", "", None, t), part_id("", "", Some(1), None)), (None, None));
+        assert_eq!(part_name("/x/a.txt", 0xab), "/x/a.txt.000000ab.teka-part");
+        assert_eq!(part_of(Path::new(r"C:\t\фото.jpg"), Some(1), None), (PathBuf::from(r"C:\t\фото.jpg.00000001.teka-part"), 0));
+        assert!(part_name(&"я".repeat(255), 1).len() <= 255);
         assert_eq!(resume_offset(0, Some(100)), 0);
         assert_eq!(resume_offset(40, Some(100)), 40);
         assert_eq!(resume_offset(100, Some(100)), 0); // already complete — anew (the file could have changed)
@@ -862,21 +996,24 @@ mod tests {
             upload(&[src.join("big.bin")], &boxp).unwrap();
             let dl = tmp.join("dl");
             std::fs::create_dir_all(&dl).unwrap();
-            std::fs::write(dl.join("big.bin.part"), &big[..120_000]).unwrap();
+            let on = list(&site, "/box").unwrap().into_iter().find(|e| e.name == "big.bin").unwrap();
+            let (part, _) = part_of(&dl.join("big.bin"), part_id(&site.base, "/box/big.bin", Some(on.size), on.modified), None);
+            std::fs::write(&part, &big[..120_000]).unwrap();
             download(&[(PathBuf::from(format!("{}/box/big.bin", site.base)), false)], &dl).unwrap();
             assert_eq!(std::fs::read(dl.join("big.bin")).unwrap(), big);
-            assert!(!dl.join("big.bin.part").exists());
-            // uploading: the server already has the first part “big3.bin.part”
+            assert!(!part.exists());
+            // uploading: the server already has the first part
             let half = tmp.join("half");
             std::fs::create_dir_all(&half).unwrap();
-            std::fs::write(half.join("big3.bin.part"), &big[..100_000]).unwrap();
-            upload(&[half.join("big3.bin.part")], &boxp).unwrap(); // now the server has “big3.bin.part” (100,000)
             std::fs::write(half.join("big3.bin"), &big).unwrap();
+            let there = half.join(part_there(&half.join("big3.bin"), "big3.bin").unwrap().0);
+            std::fs::write(&there, &big[..100_000]).unwrap();
+            upload(&[there], &boxp).unwrap(); // now the server has the first part (100,000)
             upload(&[half.join("big3.bin")], &boxp).unwrap(); // APPE from 100,000
             download(&[(PathBuf::from(format!("{}/box/big3.bin", site.base)), false)], &dl).unwrap();
             assert_eq!(std::fs::read(dl.join("big3.bin")).unwrap(), big);
             let names: Vec<String> = list(&site, "/box").unwrap().into_iter().map(|e| e.name).collect();
-            assert!(!names.iter().any(|n| n.ends_with(".part")), "{names:?}");
+            assert!(!names.iter().any(|n| n.ends_with(PART)), "{names:?}");
             delete(&[(boxp, true)]).unwrap();
             assert!(list(&site, "/").unwrap().is_empty());
             // wrong password

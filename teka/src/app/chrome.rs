@@ -321,11 +321,11 @@ impl App {
                             let title = pr.title();
                             let eta = pr.eta().filter(|_| !paused).map(|s| if s >= 60 { crate::tr!(" · ще {} хв {} с", s / 60, s % 60) } else { crate::tr!(" · ще {s} с", s) }).unwrap_or_default();
                             let txt = crate::tr!("{} {}/{} · {}/с{eta}", title, pr.files_done.load(Relaxed), pr.files_total.load(Relaxed), crate::model::fmt_size(pr.speed() as u64), eta);
-                            let cur = pr.current.lock().unwrap().clone();
+                            let cur = pr.current.lock().unwrap_or_else(|e| e.into_inner()).clone();
                             let pl = crate::theme::pal();
                             // state: running / paused / waiting for the answer to “file already exists”
-                            let failing = pr.failure.lock().unwrap().is_some();
-                            let asking = pr.conflict.lock().unwrap().is_some() || failing;
+                            let failing = pr.failure.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+                            let asking = pr.conflict.lock().unwrap_or_else(|e| e.into_inner()).is_some() || failing;
                             let stopped = paused || asking;
                             let mut tint = if stopped { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
                             if stopped {

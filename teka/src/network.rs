@@ -50,7 +50,7 @@ pub fn prefetch() {
 /// Read the listing again if it is older than `age`. Windows does not get answers from devices at once, so the
 /// listing is taken three times — as in Explorer, where they appear gradually.
 fn refresh(age: Duration) {
-    let mut s = SEEN.lock().unwrap();
+    let mut s = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     if s.busy || s.at.is_some_and(|t| t.elapsed() < age) {
         return;
     }
@@ -66,7 +66,7 @@ fn refresh(age: Duration) {
                 std::thread::sleep(Duration::from_millis(wait));
                 let new = computers();
                 let last = i == 2;
-                let mut s = SEEN.lock().unwrap();
+                let mut s = SEEN.lock().unwrap_or_else(|e| e.into_inner());
                 // a brief failure does not remove devices already shown
                 let keep = new.is_err() && !last && matches!(&s.list, Some(Ok(_)));
                 let changed = !keep && !s.list.as_ref().is_some_and(|old| same(old, &new));
@@ -103,7 +103,7 @@ pub fn list(server: Option<&str>) -> Result<Vec<Entry>, String> {
     match server {
         None => {
             refresh(Duration::from_secs(3));
-            let g = SEEN.lock().unwrap();
+            let g = SEEN.lock().unwrap_or_else(|e| e.into_inner());
             let (g, _) = READY.wait_timeout_while(g, Duration::from_secs(60), |s| s.list.is_none()).unwrap();
             g.list.clone().unwrap_or_else(|| Err(crate::i18n::t("«Мережа» недоступна").into()))
         }

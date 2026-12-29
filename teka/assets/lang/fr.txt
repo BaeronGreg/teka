@@ -3177,8 +3177,8 @@ uk: Лівіше
 fr: Gauche
 uk: Правіше
 fr: Droite
-uk: Власних кнопок ще немає
-fr: Pas encore de boutons personnalisés
+uk: Власних кнопок ще немає. Створіть їх тут: Додатково → Власні кнопки й сценарії
+fr: Pas encore de boutons personnalisés. Créez-les ici : Avancé → Boutons personnalisés et scripts
 uk: + Нова панель
 fr: + Nouvelle barre
 uk: Готові набори ▾
@@ -5948,3 +5948,66 @@ uk: Ще триває: {}.\nЯкщо закрити «Теку» зараз, р�
 fr: Toujours en cours : {}.\nSi vous fermez Teka maintenant, le travail s'arrêtera à mi-chemin : les fichiers dont le tour n'est pas venu resteront tels quels.
 uk: Робота триває. Вікно повернеться, якщо клацнути кільце з відсотками вгорі, поруч із «Довідкою»
 fr: Le travail continue. Pour rouvrir la fenêtre, cliquez sur l’anneau avec le pourcentage en haut, à côté de « Aide »
+uk: Кодування
+fr: Encodage
+uk: Кирилиця
+fr: Cyrillique
+uk: Західна Європа
+fr: Europe occidentale
+uk: Центральна Європа
+fr: Europe centrale
+uk: Грецька
+fr: Grec
+uk: Турецька
+fr: Turc
+uk: Китайська спрощена
+fr: Chinois simplifié
+uk: Китайська традиційна
+fr: Chinois traditionnel
+uk: Японська
+fr: Japonais
+uk: Корейська
+fr: Coréen
+uk: Кодування: {}
+fr: Encodage : {}
+uk: Текст нечитабельний? Виберіть інше кодування
+fr: Le texte est illisible ? Choisissez un autre encodage
+
+uk: заміна ще триває: перезапустіть «Теку» за хвилину
+fr: le remplacement est encore en cours : redémarrez Teka dans une minute
+
+uk: Не вдалося перейменувати «{}»: {}
+fr: Impossible de renommer « {} » : {}
+
+uk: Збій під час роботи: подробиці — у журналі збоїв
+fr: Défaillance pendant l’opération : détails dans le journal des plantages
+
+uk: Одна тека лежить усередині іншої: так їх не синхронізувати
+fr: Un dossier se trouve dans l’autre : impossible de les synchroniser ainsi
+
+uk: Оновлення завантажено. «Тека» перезапуститься, щойно закінчить те, що зараз триває.
+fr: La mise à jour est téléchargée. Teka redémarrera dès que les opérations en cours seront terminées.
+
+uk: Команди Windows — лише для файлів з однієї теки
+fr: Commandes Windows : seulement pour des fichiers d’un même dossier
+
+uk: Налаштування відновлено. Сценарії подій, зовнішні декодери й доступ інших програм із копії вимкнено: перегляньте їх і ввімкніть самі, якщо довіряєте.
+fr: Paramètres restaurés. Les scripts d’événements, les décodeurs externes et l’accès d’autres programmes issus de la sauvegarde sont désactivés : examinez-les et activez-les vous-même si vous leur faites confiance.
+
+uk: Вираз задовгий або має забагато вкладених частин
+fr: L’expression est trop longue ou comporte trop de parties imbriquées
+
+uk: Цей файл з інтернету. Перегляд відкриє його в іншій програмі, тож показуйте лише те, чому довіряєте.
+fr: Ce fichier vient d’Internet. L’aperçu l’ouvre dans un autre programme : n’affichez que ce à quoi vous faites confiance.
+
+uk: «Тека» забуде пароль, а вже зашифровані копії ({}) відкриються лише ним. Якщо пароль записано, натисніть «Вимкнути шифрування» ще раз.
+fr: Teka oubliera le mot de passe, et les sauvegardes déjà chiffrées ({}) ne s’ouvrent qu’avec lui. Si vous l’avez noté, appuyez encore une fois sur « Désactiver le chiffrement ».
+
+uk: Пароль задано. Копії, зашифровані раніше ({}), відкриваються попереднім паролем: не загубіть його.
+fr: Mot de passe défini. Les sauvegardes chiffrées auparavant ({}) s’ouvrent avec l’ancien mot de passe : ne le perdez pas.
+
+uk: «{}»: посилання на теку пропущено
+fr: « {} » : lien vers un dossier, ignoré
+
+uk: Не вдалося прочитати теку
+fr: Impossible de lire le dossier

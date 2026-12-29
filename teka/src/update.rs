@@ -52,17 +52,17 @@ static FRESH: AtomicBool = AtomicBool::new(false);
 static WAKER: Mutex<Option<eframe::egui::Context>> = Mutex::new(None);
 
 pub fn set_waker(ctx: eframe::egui::Context) {
-    *WAKER.lock().unwrap() = Some(ctx);
+    *WAKER.lock().unwrap_or_else(|e| e.into_inner()) = Some(ctx);
 }
 
 fn wake() {
-    if let Some(c) = WAKER.lock().unwrap().as_ref() {
+    if let Some(c) = WAKER.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         c.request_repaint();
     }
 }
 
 fn set(s: State) {
-    *STATE.lock().unwrap() = s;
+    *STATE.lock().unwrap_or_else(|e| e.into_inner()) = s;
     wake();
 }
 
@@ -70,7 +70,7 @@ fn set(s: State) {
 #[cfg(debug_assertions)]
 pub fn test_state(name: &str) -> Option<()> {
     let r = Release { version: "9.9.9".into(), notes: "- **Bold**: *Settings*, `code`.\n- A second line that is long enough to be wrapped in the window of the update.".into(), url: String::new(), size: 27_000_000, sha256: None };
-    *STATE.lock().unwrap() = match name {
+    *STATE.lock().unwrap_or_else(|e| e.into_inner()) = match name {
         "upd_checking" => State::Checking,
         "upd_latest" => State::UpToDate,
         "upd_available" => State::Available(r),
@@ -83,7 +83,7 @@ pub fn test_state(name: &str) -> Option<()> {
 }
 
 pub fn state() -> State {
-    STATE.lock().unwrap().clone()
+    STATE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// How many bytes have been downloaded.
@@ -130,7 +130,10 @@ pub fn parse_release(v: &Value) -> Option<Release> {
 
 /// A test server instead of GitHub (only for checking: `TEKA_UPDATE_URL=http://127.0.0.1:…/latest`).
 fn test_api() -> Option<String> {
-    std::env::var("TEKA_UPDATE_URL").ok().filter(|s| s.starts_with("http://127.0.0.1:"))
+    #[cfg(debug_assertions)]
+    return std::env::var("TEKA_UPDATE_URL").ok().filter(|s| s.starts_with("http://127.0.0.1:"));
+    #[cfg(not(debug_assertions))]
+    None
 }
 
 fn api_url() -> String {
@@ -153,8 +156,8 @@ fn fetch_latest() -> Result<Option<Release>, String> {
 /// Check in the background. Does nothing if a check or download is already running.
 pub fn check() {
     {
-        let mut s = STATE.lock().unwrap();
-        if matches!(*s, State::Checking | State::Downloading(_) | State::Ready(_)) {
+        let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
+        if matches!(*s, State::Checking | State::Downloading(_) | State::Ready(_) | State::Applying(_) | State::Applied) {
             return;
         }
         *s = State::Checking;
@@ -187,22 +190,48 @@ fn needs_admin(exe: &Path) -> bool {
 }
 
 /// Replacing the exe in a protected folder is a separate launch of Teka with administrator rights (`--apply-update
-/// <new> <exe>`); the old version is deleted after a reboot.
+/// <new> <exe>`); the old version is deleted after a reboot. The arguments are not trusted: only this very program is replaced,
+/// and only by the file of the newest release, which is asked for once more.
 pub fn apply_elevated(new: &Path, exe: &Path) -> Result<(), String> {
-    if !exe.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("Teka.exe")) || !new.is_file() {
+    if !crate::install::same_file(exe, &self::exe()?) {
         return Err(crate::i18n::t("невідомий файл").into());
     }
-    // read before: an exe that has just been written is held by the antivirus for a moment
-    let version = crate::win::file_version(new);
+    let r = fetch_latest()?.filter(|r| newer(&r.version, current())).ok_or(crate::i18n::t("невідомий файл"))?;
+    put_checked(new, exe, &r)?;
+    crate::install::updated(exe, Some(r.version));
+    Ok(())
+}
+
+/// Puts `new` in place of `exe` if it is the file of the release. It is read through one handle that lets nobody write, so what is
+/// checked is what is copied.
+fn put_checked(new: &Path, exe: &Path, r: &Release) -> Result<(), String> {
+    use std::io::Seek;
+    use std::os::windows::fs::OpenOptionsExt;
+    let io = |e: std::io::Error| crate::tr!("не вдалося поставити нову версію: {e}", crate::model::any_err(&e));
+    let mut f = std::fs::OpenOptions::new().read(true).share_mode(1).open(new).map_err(io)?;
+    verify_open(&mut f, r)?;
+    f.rewind().map_err(io)?;
+    let beside = exe.with_extension("exe.new");
+    let mut to = std::fs::File::create(&beside).map_err(io)?;
+    let written = std::io::copy(&mut f, &mut to).and_then(|_| to.sync_all());
+    drop(to);
+    drop(f);
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&beside);
+        return Err(io(e));
+    }
     let old = free_old_path(exe);
-    std::fs::rename(exe, &old).map_err(|e| crate::tr!("не вдалося відкласти стару версію: {e}", crate::model::any_err(&e)))?;
-    if let Err(e) = std::fs::copy(new, exe) {
+    std::fs::rename(exe, &old).map_err(|e| {
+        let _ = std::fs::remove_file(&beside);
+        crate::tr!("не вдалося відкласти стару версію: {e}", crate::model::any_err(&e))
+    })?;
+    if let Err(e) = std::fs::rename(&beside, exe) {
         let _ = std::fs::rename(&old, exe);
-        return Err(crate::tr!("не вдалося поставити нову версію: {e}", crate::model::any_err(&e)));
+        let _ = std::fs::remove_file(&beside);
+        return Err(io(e));
     }
     crate::system::delete_on_reboot(&old);
     let _ = std::fs::remove_file(new);
-    crate::install::updated(exe, version);
     Ok(())
 }
 
@@ -227,9 +256,8 @@ fn free_old_path(exe: &Path) -> PathBuf {
     exe.with_extension(format!("exe.old-{}", std::process::id()))
 }
 
-fn sha256_file(p: &Path) -> Result<String, String> {
+fn sha256_of(f: &mut std::fs::File) -> Result<String, String> {
     use std::io::Read;
-    let mut f = std::fs::File::open(p).map_err(|e| crate::model::io_err(&e))?;
     let mut h = crate::win::Hasher::new(3).ok_or(crate::i18n::t("SHA-256 недоступний"))?;
     let mut buf = vec![0u8; 1 << 16];
     loop {
@@ -242,25 +270,24 @@ fn sha256_file(p: &Path) -> Result<String, String> {
     Ok(h.finish().ok_or(crate::i18n::t("SHA-256: помилка обчислення"))?.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Whether the downloaded file is the one from the release: the size, SHA-256 (if known), the exe header.
+/// Whether the downloaded file is the one from the release: the size, the exe header, SHA-256 (GitHub gives it for every file).
 pub fn verify(p: &Path, r: &Release) -> Result<(), String> {
-    let len = std::fs::metadata(p).map_err(|e| crate::model::io_err(&e))?.len();
+    verify_open(&mut std::fs::File::open(p).map_err(|e| crate::model::io_err(&e))?, r)
+}
+
+fn verify_open(f: &mut std::fs::File, r: &Release) -> Result<(), String> {
+    use std::io::{Read, Seek};
+    let len = f.metadata().map_err(|e| crate::model::io_err(&e))?.len();
     if r.size > 0 && len != r.size {
         return Err(crate::tr!("завантажено {len} байтів замість {}", len, r.size));
     }
     let mut head = [0u8; 2];
-    {
-        use std::io::Read;
-        let ok = std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut head)).is_ok();
-        if !ok || &head != b"MZ" {
-            return Err(crate::i18n::t("завантажений файл не є програмою Windows").into());
-        }
+    if f.read_exact(&mut head).is_err() || &head != b"MZ" {
+        return Err(crate::i18n::t("завантажений файл не є програмою Windows").into());
     }
-    if let Some(want) = &r.sha256 {
-        let got = sha256_file(p)?;
-        if &got != want {
-            return Err(crate::i18n::t("контрольна сума файлу не збігається з релізом").into());
-        }
+    f.rewind().map_err(|e| crate::model::io_err(&e))?;
+    if r.sha256.as_deref() != Some(&sha256_of(f)?) {
+        return Err(crate::i18n::t("контрольна сума файлу не збігається з релізом").into());
     }
     Ok(())
 }
@@ -268,7 +295,7 @@ pub fn verify(p: &Path, r: &Release) -> Result<(), String> {
 /// Download the release into `Teka.exe.new` (in the background).
 pub fn download(r: Release) {
     {
-        let mut s = STATE.lock().unwrap();
+        let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
         if matches!(*s, State::Downloading(_)) {
             return;
         }
@@ -328,7 +355,12 @@ pub fn apply() -> Result<(), String> {
     if needs_admin(&exe) {
         let new = new_path(&exe);
         let code = crate::system::run_elevated(&exe.to_string_lossy(), &format!("--apply-update \"{}\" \"{}\"", new.display(), exe.display()))?;
-        return if code == 0 { Ok(()) } else { Err(crate::i18n::t("не вдалося замінити файл програми").into()) };
+        return match code {
+            0 => Ok(()),
+            // the time is up, but the other process is still at work: the next start will be the new version
+            259 => Err(crate::i18n::t("заміна ще триває: перезапустіть «Теку» за хвилину").into()),
+            _ => Err(crate::i18n::t("не вдалося замінити файл програми").into()),
+        };
     }
     apply_at(&exe)
 }
@@ -401,14 +433,25 @@ mod tests {
         assert!(apply_at(&exe).is_err());
         assert_eq!(std::fs::read(&exe).unwrap(), b"MZold");
         std::fs::write(new_path(&exe), b"MZnew!").unwrap();
-        let rel = Release { version: "9".into(), notes: String::new(), url: String::new(), size: 6, sha256: None };
+        let sum = sha256_of(&mut std::fs::File::open(new_path(&exe)).unwrap()).unwrap();
+        assert_eq!(sum.len(), 64);
+        let rel = Release { version: "9".into(), notes: String::new(), url: String::new(), size: 6, sha256: Some(sum) };
         verify(&new_path(&exe), &rel).unwrap();
+        assert!(verify(&new_path(&exe), &Release { sha256: None, ..rel.clone() }).is_err(), "without a checksum nothing is put in place");
+        // with administrator rights: only the file of the release, only over this very program
+        let far = dir.join("far.new");
+        std::fs::write(&far, b"MZevil").unwrap();
+        assert!(put_checked(&far, &exe, &rel).is_err() && apply_elevated(&far, &exe).is_err());
+        assert_eq!(std::fs::read(&exe).unwrap(), b"MZold");
+        std::fs::write(&far, b"MZnew!").unwrap();
+        put_checked(&far, &exe, &rel).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"MZnew!");
+        assert!(!far.exists());
+        std::fs::write(&exe, b"MZold").unwrap();
+        std::fs::write(new_path(&exe), b"MZnew!").unwrap();
         // the size, header and checksum are checked
         assert!(verify(&new_path(&exe), &Release { size: 7, ..rel.clone() }).is_err());
         assert!(verify(&new_path(&exe), &Release { sha256: Some("00".into()), ..rel.clone() }).is_err());
-        let sum = sha256_file(&new_path(&exe)).unwrap();
-        assert_eq!(sum.len(), 64);
-        verify(&new_path(&exe), &Release { sha256: Some(sum), ..rel.clone() }).unwrap();
         std::fs::write(dir.join("x.new"), b"text").unwrap();
         assert!(verify(&dir.join("x.new"), &Release { size: 4, ..rel }).is_err());
         apply_at(&exe).unwrap();

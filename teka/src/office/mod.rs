@@ -77,7 +77,8 @@ impl Office {
         if keys {
             v.keys(ui);
         }
-        match v {
+        // what is painted comes out of a file of anybody: a fault there must not close Teka
+        let painted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match v {
             Shown::Doc(d) => {
                 d.ui(ui, &c);
                 // the address comes from the file: only pages of the internet are opened
@@ -89,8 +90,8 @@ impl Office {
                 b.keys = keys;
                 b.ui(ui, &c);
             }
-        }
-        None
+        }));
+        painted.is_err().then_some(Why::Damaged)
     }
 
     pub fn zoom(&self) -> Option<f32> {

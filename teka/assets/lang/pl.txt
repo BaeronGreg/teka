@@ -3177,8 +3177,8 @@ uk: Лівіше
 pl: Lewy
 uk: Правіше
 pl: Prawy
-uk: Власних кнопок ще немає
-pl: Nie ma jeszcze własnych przycisków
+uk: Власних кнопок ще немає. Створіть їх тут: Додатково → Власні кнопки й сценарії
+pl: Nie ma jeszcze własnych przycisków. Utwórz je tutaj: Zaawansowane → Własne przyciski i skrypty
 uk: + Нова панель
 pl: + Nowy pasek
 uk: Готові набори ▾
@@ -5948,3 +5948,66 @@ uk: Ще триває: {}.\nЯкщо закрити «Теку» зараз, р�
 pl: Jeszcze trwa: {}.\nJeśli teraz zamkniesz Tekę, praca zatrzyma się w połowie: pliki, na które nie przyszła kolej, zostaną bez zmian.
 uk: Робота триває. Вікно повернеться, якщо клацнути кільце з відсотками вгорі, поруч із «Довідкою»
 pl: Praca trwa. Okno wróci po kliknięciu pierścienia z procentami u góry, obok „Pomocy”
+uk: Кодування
+pl: Kodowanie
+uk: Кирилиця
+pl: Cyrylica
+uk: Західна Європа
+pl: Europa Zachodnia
+uk: Центральна Європа
+pl: Europa Środkowa
+uk: Грецька
+pl: Grecki
+uk: Турецька
+pl: Turecki
+uk: Китайська спрощена
+pl: Chiński uproszczony
+uk: Китайська традиційна
+pl: Chiński tradycyjny
+uk: Японська
+pl: Japoński
+uk: Корейська
+pl: Koreański
+uk: Кодування: {}
+pl: Kodowanie: {}
+uk: Текст нечитабельний? Виберіть інше кодування
+pl: Tekst jest nieczytelny? Wybierz inne kodowanie
+
+uk: заміна ще триває: перезапустіть «Теку» за хвилину
+pl: zamiana jeszcze trwa: uruchom Tekę ponownie za minutę
+
+uk: Не вдалося перейменувати «{}»: {}
+pl: Nie udało się zmienić nazwy „{}”: {}
+
+uk: Збій під час роботи: подробиці — у журналі збоїв
+pl: Błąd podczas pracy: szczegóły w dzienniku awarii
+
+uk: Одна тека лежить усередині іншої: так їх не синхронізувати
+pl: Jeden folder leży w drugim: tak nie można ich synchronizować
+
+uk: Оновлення завантажено. «Тека» перезапуститься, щойно закінчить те, що зараз триває.
+pl: Aktualizacja pobrana. Teka uruchomi się ponownie, gdy skończy to, co teraz trwa.
+
+uk: Команди Windows — лише для файлів з однієї теки
+pl: Polecenia Windows: tylko dla plików z jednego folderu
+
+uk: Налаштування відновлено. Сценарії подій, зовнішні декодери й доступ інших програм із копії вимкнено: перегляньте їх і ввімкніть самі, якщо довіряєте.
+pl: Ustawienia przywrócone. Skrypty zdarzeń, zewnętrzne dekodery i dostęp innych programów z kopii są wyłączone: przejrzyj je i włącz samodzielnie, jeśli im ufasz.
+
+uk: Вираз задовгий або має забагато вкладених частин
+pl: Wyrażenie jest za długie lub ma za dużo zagnieżdżeń
+
+uk: Цей файл з інтернету. Перегляд відкриє його в іншій програмі, тож показуйте лише те, чому довіряєте.
+pl: Ten plik pochodzi z internetu. Podgląd otworzy go w innym programie, więc pokazuj tylko to, czemu ufasz.
+
+uk: «Тека» забуде пароль, а вже зашифровані копії ({}) відкриються лише ним. Якщо пароль записано, натисніть «Вимкнути шифрування» ще раз.
+pl: Teka zapomni hasło, a zaszyfrowane już kopie ({}) otworzą się tylko nim. Jeśli hasło jest zapisane, naciśnij jeszcze raz „Wyłącz szyfrowanie”.
+
+uk: Пароль задано. Копії, зашифровані раніше ({}), відкриваються попереднім паролем: не загубіть його.
+pl: Hasło ustawione. Kopie zaszyfrowane wcześniej ({}) otwierają się poprzednim hasłem: nie zgub go.
+
+uk: «{}»: посилання на теку пропущено
+pl: „{}”: dowiązanie do folderu, pominięto
+
+uk: Не вдалося прочитати теку
+pl: Nie udało się odczytać folderu

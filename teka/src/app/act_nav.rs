@@ -165,7 +165,9 @@ impl App {
                     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     self.jobs.submit_net(crate::tr!("Відкриття «{name}»", name), move || {
                         win::com_init();
-                        win::open(&crate::archive::extract_temp(&z, &inner)?).map(|_| None)
+                        let p = crate::archive::extract_temp(&z, &inner)?;
+                        crate::archive::for_reading(&p);
+                        win::open(&p).map(|_| None)
                     });
                 }
             }
@@ -176,12 +178,14 @@ impl App {
                     }
                 } else {
                     // download into a temporary folder and open
-                    let tmp = std::env::temp_dir().join("teka-ftp").join(format!("{}", Instant::now().elapsed().as_nanos() ^ std::process::id() as u128));
+                    let tmp = std::env::temp_dir().join("teka-ftp").join(format!("{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
                     let name = path.to_string_lossy().rsplit('/').next().unwrap_or(crate::i18n::t("файл")).to_string();
                     self.jobs.submit_net(crate::tr!("Відкриття «{name}» з сервера", name), move || {
                         std::fs::create_dir_all(&tmp).map_err(|e| io_err(&e))?;
+                        let local = tmp.join(crate::ftp::local_tops(&[&path.to_string_lossy()]).concat());
                         crate::ftp::download(&[(path, false)], &tmp)?;
-                        win::open(&tmp.join(&name))?;
+                        crate::archive::for_reading(&local);
+                        win::open(&local)?;
                         Ok(None)
                     });
                 }

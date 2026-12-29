@@ -44,7 +44,7 @@ pub struct Cx<'a> {
     /// Checkbox mode (ticks for selecting).
     pub checkboxes: bool,
     /// Values of additional columns that are not there yet: (path, column) — App passes them to `ColLoader`.
-    pub col_req: &'a mut Vec<(PathBuf, SortKey)>,
+    pub col_req: &'a mut Vec<(PathBuf, SortKey, (u64, Option<std::time::SystemTime>))>,
     /// How to show labels (see NavPrefs::label_style).
     pub label_style: u8,
     pub slow_rename: bool,
@@ -1600,7 +1600,7 @@ static PC_LISTS: std::sync::Mutex<Option<PcLists>> = std::sync::Mutex::new(None)
 /// the screen, it is read again (the old one stays visible).
 fn pc_list(dir: &Path, hidden: bool) -> Option<Arc<Vec<Entry>>> {
     let key = (dir.to_path_buf(), hidden);
-    let mut g = PC_LISTS.lock().unwrap();
+    let mut g = PC_LISTS.lock().unwrap_or_else(|e| e.into_inner());
     let m = g.get_or_insert_default();
     let slot = m.entry(key.clone()).or_insert((std::time::Instant::now(), None, false));
     if !slot.2 && (slot.1.is_none() || slot.0.elapsed() > std::time::Duration::from_secs(5)) {
@@ -1610,7 +1610,7 @@ fn pc_list(dir: &Path, hidden: bool) -> Option<Arc<Vec<Entry>>> {
             let mut types = crate::model::TypeNames::default();
             let mut v = crate::model::list_dir(&key.0, key.1, &mut types).unwrap_or_default();
             crate::model::sort_entries(&mut v, SortKey::Name, true);
-            if let Some(m) = PC_LISTS.lock().unwrap().as_mut() {
+            if let Some(m) = PC_LISTS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                 m.insert(key, (std::time::Instant::now(), Some(Arc::new(v)), false));
             }
             crate::win::wake();

@@ -155,42 +155,12 @@ pub fn name(how: How, raw: &[u8], plain: &str) -> String {
     .unwrap_or_else(|| plain.to_string())
 }
 
-/// The names of all items of an archive opened by `zip`, by their numbers, with “/” between the folders. They are the very
-/// same ones as in the listing (`ziplist`): if they differed, what was chosen in the list would not be found here.
-pub fn of_archive<R: std::io::Read + std::io::Seek>(path: &std::path::Path, a: &mut zip::ZipArchive<R>) -> Result<Vec<Option<String>>, String> {
-    let mut names: Vec<Option<String>> = (0..a.len()).map(|i| a.name_for_index(i).map(str::to_string)).collect();
-    if let Some(ix) = crate::ziplist::index(path) {
-        let mut real: std::collections::HashMap<&str, String> = Default::default();
-        for x in &ix.items {
-            let Some(plain) = &x.plain else { continue };
-            let name = if x.dir { format!("{}/", x.name) } else { x.name.clone() };
-            // of several the last one, as in `zip`; the others are found by `ziplist::doubles`
-            real.insert(plain, name);
-        }
-        for n in names.iter_mut().flatten() {
-            if let Some(x) = real.get(n.as_str()) {
-                *n = x.clone();
-            }
-        }
-    } else {
-        // `ziplist` could not read this archive: the bytes of the names come from `zip`
-        let mut raws: Vec<(usize, Vec<u8>)> = Vec::new();
-        for (i, n) in names.iter().enumerate().filter_map(|(i, n)| Some((i, n.as_ref()?))).filter(|x| !x.1.is_ascii()) {
-            if let Ok(f) = a.by_index_raw(i) {
-                // the name read as UTF-8 is the same as its bytes: there was a mark
-                if unsure(f.name_raw(), f.name_raw() == n.as_bytes()) {
-                    raws.push((i, f.name_raw().to_vec()));
-                }
-            }
-        }
-        if !raws.is_empty() {
-            let how = choose(raws.iter().map(|r| &r.1[..]), Pages::here());
-            for (i, raw) in &raws {
-                let plain = names[*i].take().unwrap_or_default();
-                names[*i] = Some(name(how, raw, &plain));
-            }
-        }
-    }
+/// The names of all items of an archive opened by `zip`, by their numbers, with “/” between the folders: only for archives whose
+/// directory `ziplist` cannot read. `zip` says nothing about the mark of UTF-8, so everything that is not ASCII is guessed.
+pub fn of_archive<R: std::io::Read + std::io::Seek>(a: &mut zip::ZipArchive<R>) -> Result<Vec<Option<String>>, String> {
+    let raws: Vec<Option<Vec<u8>>> = (0..a.len()).map(|i| a.by_index_raw(i).ok().map(|f| f.name_raw().to_vec())).collect();
+    let how = choose(raws.iter().flatten().map(|r| &r[..]).filter(|r| unsure(r, false)), Pages::here());
+    let mut names: Vec<Option<String>> = raws.iter().map(|r| r.as_ref().map(|r| if r.is_ascii() { String::from_utf8_lossy(r).into_owned() } else { name(how, r, &String::from_utf8_lossy(r)) })).collect();
     for n in names.iter_mut().flatten() {
         let dir = n.ends_with(['/', '\\']);
         *n = crate::archive::clean_name(n);

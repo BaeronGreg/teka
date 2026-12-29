@@ -339,7 +339,7 @@ fn leaf(f: Field, t: &Test, it: &Item) -> bool {
                 if it.is_dir || it.virt {
                     return None;
                 }
-                crate::search::read_text(it.path, false).map(|s| (s.to_lowercase(), None))
+                crate::search::read_both(it.path).map(|s| (s.to_lowercase(), None))
             }
             Field::Prop(i) => {
                 if it.virt {

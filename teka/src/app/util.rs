@@ -37,11 +37,14 @@ pub use crate::menuicons::{check, raw, Caption};
 
 /// The program and its arguments for a console in a folder. The folder is named in the arguments: Windows starts programs
 /// with administrator rights in System32 whatever folder they are given. `cd` refuses “\\server\share”, `pushd` takes it
-/// (and gives it a letter while the console is open).
+/// (and gives it a letter while the console is open). For PowerShell the command is given in Base64: a name of a folder may hold
+/// anything that ends a quotation there, also “’”.
 pub fn shell_command(ps: bool, dir: &Path) -> (&'static str, String) {
     let d = dir.to_string_lossy();
     if ps {
-        ("powershell.exe", format!("-NoExit -Command Set-Location -LiteralPath '{}'", d.replace('\'', "''")))
+        let quoted: String = d.chars().flat_map(|c| std::iter::repeat_n(c, if "'‘’‚‛".contains(c) { 2 } else { 1 })).collect();
+        let utf16: Vec<u8> = format!("Set-Location -LiteralPath '{quoted}'").encode_utf16().flat_map(u16::to_le_bytes).collect();
+        (r"WindowsPowerShell\v1.0\powershell.exe", format!("-NoExit -EncodedCommand {}", crate::webdav::base64(&utf16)))
     } else {
         ("cmd.exe", format!("/K {} \"{d}\"", if d.starts_with(r"\\") { "pushd" } else { "cd /d" }))
     }
@@ -51,7 +54,10 @@ pub fn shell_command(ps: bool, dir: &Path) -> (&'static str, String) {
 fn consoles_open_in_the_folder() {
     assert_eq!(shell_command(false, Path::new(r"C:\a b")), ("cmd.exe", r#"/K cd /d "C:\a b""#.into()));
     assert_eq!(shell_command(false, Path::new(r"\\srv\x")).1, r#"/K pushd "\\srv\x""#);
-    assert!(shell_command(true, Path::new(r"C:\it's")).1.ends_with(r"'C:\it''s'"));
+    let ps = |d: &str| shell_command(true, Path::new(d)).1;
+    let coded = |s: &str| crate::webdav::base64(&s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
+    assert!(ps(r"C:\it's").ends_with(&coded(r"Set-Location -LiteralPath 'C:\it''s'")));
+    assert!(ps("C:\\x’; calc; ’").ends_with(&coded("Set-Location -LiteralPath 'C:\\x’’; calc; ’’'")));
     assert_eq!(win::net_address(Path::new(r"C:\x")), Path::new(r"C:\x"));
 }
 
@@ -320,13 +326,13 @@ pub fn frequent(n: &crate::config::NavPrefs, max: usize) -> Vec<PathBuf> {
 fn dir_available_cached(p: &Path) -> bool {
     use std::time::{Duration, Instant};
     static CACHE: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (bool, Instant)>>> = std::sync::Mutex::new(None);
-    if let Some(&(ok, at)) = CACHE.lock().unwrap().get_or_insert_with(Default::default).get(p) {
+    if let Some(&(ok, at)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).get(p) {
         if at.elapsed() < Duration::from_secs(5) {
             return ok;
         }
     }
     let ok = win::dir_available(p);
-    CACHE.lock().unwrap().get_or_insert_with(Default::default).insert(p.to_path_buf(), (ok, Instant::now()));
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(p.to_path_buf(), (ok, Instant::now()));
     ok
 }
 

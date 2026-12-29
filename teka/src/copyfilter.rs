@@ -91,9 +91,14 @@ impl CopyFilter {
                 && !max.is_some_and(|m| md.len() > m)
                 && !since.is_some_and(|s| md.modified().map_or(true, |t| t < s))
         };
-        let (mut out, mut unread) = (Vec::new(), Vec::new());
+        let (mut out, mut unread, mut links) = (Vec::new(), Vec::new(), Vec::new());
         let mut bad = |p: &Path, e: std::io::Error| unread.push(crate::tr!("«{}»: {}", p.display(), crate::model::io_err(&e)));
         for s in sel {
+            // (chosen itself it is copied from, but nothing is taken out of the folder it leads to)
+            if self.mv && s.is_dir() && std::fs::symlink_metadata(s).is_ok_and(|m| m.file_type().is_symlink()) {
+                links.push(crate::tr!("«{}»: посилання на теку пропущено", s.display()));
+                continue;
+            }
             let md = match std::fs::metadata(s) {
                 Ok(m) => m,
                 Err(e) => {
@@ -130,6 +135,12 @@ impl CopyFilter {
                         }
                     };
                     let p = e.path();
+                    // not into a link to a folder: a move would take the files out of the folder it leads to, and taken for a file it
+                    // brought all of that folder past the filter
+                    if md.file_type().is_symlink() && p.is_dir() {
+                        links.push(crate::tr!("«{}»: посилання на теку пропущено", p.display()));
+                        continue;
+                    }
                     if md.is_dir() {
                         if !excluded(&e.file_name().to_string_lossy()) {
                             stack.push(p);
@@ -141,6 +152,7 @@ impl CopyFilter {
                 }
             }
         }
+        unread.extend(links);
         if out.is_empty() && !unread.is_empty() {
             return Err(unread.join("; "));
         }
@@ -252,7 +264,7 @@ pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool, mut errs: Vec<String>) -> R
             Ok(u) => undos.extend(u),
             Err(e) => {
                 // what has been carried over until then can be taken back
-                undos.extend(crate::copier::PART.lock().unwrap().take());
+                undos.extend(crate::copier::PART.lock().unwrap_or_else(|e| e.into_inner()).take());
                 errs.push(e);
                 if crate::copier::stopped() {
                     break;
@@ -280,7 +292,7 @@ pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool, mut errs: Vec<String>) -> R
         undo = Undo::chain(v);
     }
     if !errs.is_empty() {
-        *crate::copier::PART.lock().unwrap() = undo;
+        *crate::copier::PART.lock().unwrap_or_else(|e| e.into_inner()) = undo;
         return Err(errs.join("; "));
     }
     Ok(undo)
@@ -289,6 +301,21 @@ pub fn run(items: Vec<(PathBuf, PathBuf)>, mv: bool, mut errs: Vec<String>) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Not into a link: a move would empty the folder it leads to.
+    #[test]
+    fn links_are_left_out() {
+        let d = std::env::temp_dir().join(format!("teka-cflink-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("sel")).unwrap();
+        std::fs::create_dir_all(d.join("far")).unwrap();
+        std::fs::write(d.join("sel\\a.txt"), "a").unwrap();
+        std::fs::write(d.join("far\\b.txt"), "b").unwrap();
+        crate::win::junction(&d.join("far"), &d.join("sel\\link")).unwrap();
+        let (v, said) = CopyFilter::new(true).collect(&[d.join("sel")], &d.join("to")).unwrap();
+        assert_eq!((v.len(), said.len()), (1, 1), "{v:?} {said:?}");
+        std::fs::remove_dir(d.join("sel\\link")).unwrap();
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn filtered_copy_keeps_structure() {

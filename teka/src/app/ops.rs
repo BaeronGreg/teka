@@ -99,7 +99,13 @@ impl App {
             let ftp = |p: &Path| crate::ftp::is_ftp_path(p);
             let archive = || crate::archive::holder(&paths[0]).is_some();
             if ftp(&paths[0]) != ftp(d) || !ftp(d) && !ftp(&paths[0]) && archive() {
-                let names: Vec<PathBuf> = paths.iter().filter_map(|p| p.file_name()).map(PathBuf::from).collect();
+                // (what comes from a server may get another name here)
+                let names: Vec<PathBuf> = if ftp(&paths[0]) && !ftp(d) {
+                    let all: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+                    crate::ftp::local_tops(&all.iter().map(|s| &s[..]).collect::<Vec<_>>()).into_iter().map(PathBuf::from).collect()
+                } else {
+                    paths.iter().filter_map(|p| p.file_name()).map(PathBuf::from).collect()
+                };
                 let taken = self.taken(&names, d);
                 if !taken.is_empty() {
                     self.ask_replace(&taken, d, ConfirmThen::Replace(op, paths, d.clone()));
@@ -206,7 +212,7 @@ impl App {
         }
         let now = crate::copier::current();
         // a question of the copy is on the screen already and would cover this one
-        let asking = now.as_ref().is_some_and(|c| c.conflict.lock().unwrap().is_some() || c.failure.lock().unwrap().is_some());
+        let asking = now.as_ref().is_some_and(|c| c.conflict.lock().unwrap_or_else(|e| e.into_inner()).is_some() || c.failure.lock().unwrap_or_else(|e| e.into_inner()).is_some());
         if asking || now.is_none() && self.jobs.busy() == 0 {
             return false;
         }
@@ -245,16 +251,16 @@ impl App {
             if let Some(l) = last {
                 text += &format!("\n\n{l}");
             }
-            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text, danger: true, then: ConfirmThen::UndoForGood(i) });
+            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text, danger: true, then: ConfirmThen::UndoForGood(self.jobs.id(i)) });
             return;
         }
         if !changed.is_empty() {
             let text = format!("{}\n", self.jobs.title(i)) + crate::tr!("Відтоді змінено: {}. Скасування прибере їх у Кошик разом зі змінами.", some_names(&changed, 6, ", ")).as_str() + last.map_or_else(String::new, |l| format!("\n\n{l}")).as_str();
-            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text, danger: true, then: ConfirmThen::Undo(i) });
+            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text, danger: true, then: ConfirmThen::Undo(self.jobs.id(i)) });
             return;
         }
         if let Some(l) = last {
-            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text: format!("{}\n{l}", self.jobs.title(i)), danger: true, then: ConfirmThen::Undo(i) });
+            self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text: format!("{}\n{l}", self.jobs.title(i)), danger: true, then: ConfirmThen::Undo(self.jobs.id(i)) });
             return;
         }
         self.undoing = self.jobs.undo(i);
@@ -268,7 +274,7 @@ impl App {
     pub(super) fn run_op_sure(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
         // FTP: downloading, uploading, deleting
         if crate::ftp::is_ftp_path(&paths[0]) {
-            let dirs: std::collections::HashSet<PathBuf> = self.tab(self.active).entries.iter().filter(|e| e.is_dir).map(|e| e.path.clone()).collect();
+            let dirs: std::collections::HashSet<PathBuf> = self.all_tabs().filter(|t| matches!(t.loc, Loc::Ftp(..))).flat_map(|t| t.entries.iter()).filter(|e| e.is_dir).map(|e| e.path.clone()).collect();
             let items: Vec<(PathBuf, bool)> = paths.iter().map(|p| (p.clone(), dirs.contains(p))).collect();
             let what = plural(items.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
             match (op, dest) {
@@ -450,7 +456,7 @@ impl App {
                 }
                 let undo = if steps.len() > 1 { Some(Undo::Steps(steps)) } else { steps.pop() };
                 if r.is_err() {
-                    *crate::copier::PART.lock().unwrap() = undo.clone();
+                    *crate::copier::PART.lock().unwrap_or_else(|e| e.into_inner()) = undo.clone();
                 }
                 r.map(|_| undo)
             }),
@@ -460,7 +466,7 @@ impl App {
                 let gone: Vec<PathBuf> = had.into_iter().filter(|p| std::fs::symlink_metadata(p).is_err()).collect();
                 let undo = (!gone.is_empty()).then_some(Undo::Gone(gone));
                 if r.is_err() {
-                    *crate::copier::PART.lock().unwrap() = undo.clone();
+                    *crate::copier::PART.lock().unwrap_or_else(|e| e.into_inner()) = undo.clone();
                 }
                 r.map(|_| undo)
             }),

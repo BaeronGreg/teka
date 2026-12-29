@@ -87,7 +87,7 @@ impl DirSizes {
     /// Set the folders whose sizes are needed now (without those already counted).
     pub fn set_wanted(&self, dirs: Vec<PathBuf>) {
         let (m, cv) = &*self.st;
-        let mut s = m.lock().unwrap();
+        let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
         let dirs: Vec<PathBuf> = dirs.into_iter().filter(|d| !s.cache.contains_key(d)).collect();
         s.wanted = dirs.iter().cloned().collect();
         s.queue = dirs.into();
@@ -119,7 +119,7 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, version: Arc<AtomicU64>, ctx: egui::
     let (m, cv) = &*st;
     loop {
         let (job, part) = {
-            let mut s = m.lock().unwrap();
+            let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 if let Some(j) = s.queue.pop_front() {
                     if s.cache.contains_key(&j) {
@@ -129,13 +129,13 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, version: Arc<AtomicU64>, ctx: egui::
                     let part = part.unwrap_or_else(|| Part { total: 0, stack: vec![j.clone()], since: Instant::now() });
                     break (j, part);
                 }
-                s = cv.wait(s).unwrap();
+                s = cv.wait(s).unwrap_or_else(|e| e.into_inner());
             }
         };
         let still_wanted = || m.lock().map(|s| s.wanted.contains(&job)).unwrap_or(false);
         match dir_size(part, &still_wanted) {
             Ok(total) => {
-                let mut s = m.lock().unwrap();
+                let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
                 s.wanted.remove(&job);
                 s.cache.insert(job, (total, Instant::now()));
                 drop(s);
@@ -143,7 +143,7 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, version: Arc<AtomicU64>, ctx: egui::
                 ctx.request_repaint();
             }
             Err(part) => {
-                m.lock().unwrap().paused.insert(job, part);
+                m.lock().unwrap_or_else(|e| e.into_inner()).paused.insert(job, part);
             }
         }
     }

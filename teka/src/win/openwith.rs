@@ -171,7 +171,7 @@ pub fn open_with_app(path: PathBuf, id: String) {
             h.Invoke(&data).ok()
         })();
         if ok.is_none() {
-            OPEN_ERRORS.lock().unwrap().push(crate::tr!("Не вдалося відкрити «{}»", path.display()));
+            OPEN_ERRORS.lock().unwrap_or_else(|e| e.into_inner()).push(crate::tr!("Не вдалося відкрити «{}»", path.display()));
             wake();
         }
         // the program may read the file after it has started

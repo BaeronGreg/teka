@@ -140,7 +140,7 @@ pub fn run(src: &str, snap: Snapshot) -> Result<(Vec<Step>, Vec<String>), String
             return Err(crate::i18n::t("read_text: файл більший за 8 МБ").into());
         }
         let b = std::fs::read(p.as_str()).map_err(|e| format!("read_text: {}", crate::errtext::io(&e)))?;
-        Ok(String::from_utf8_lossy(&b).into_owned())
+        Ok(crate::textenc::decode(&b, crate::textenc::of_console(Path::new(p.as_str()))).map_or_else(|| String::from_utf8_lossy(&b).into_owned(), |d| d.text))
     });
     eng.register_fn("file_name", |p: ImmutableString| Path::new(p.as_str()).file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default());
     eng.register_fn("stem", |p: ImmutableString| Path::new(p.as_str()).file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default());

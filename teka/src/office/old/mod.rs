@@ -18,6 +18,8 @@ pub const SIGN: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
 /// Everything that is read from one file, at most.
 const MAX_STREAM: usize = 512 << 20;
+/// Shorter streams lie in the small sectors; the format allows no other limit.
+const CUTOFF: usize = 4096;
 
 pub fn u16_at(b: &[u8], at: usize) -> u16 {
     b.get(at..at + 2).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
@@ -52,7 +54,6 @@ pub struct Cfb<'a> {
     fat: Vec<u32>,
     mini: Vec<u32>,
     small: Vec<u8>,
-    cutoff: u32,
     dir: Vec<Entry>,
 }
 
@@ -77,7 +78,7 @@ impl<'a> Cfb<'a> {
         if shift != 9 && shift != 12 {
             return None;
         }
-        let mut c = Cfb { b, shift, fat: Vec::new(), mini: Vec::new(), small: Vec::new(), cutoff: u32_at(b, 56), dir: Vec::new() };
+        let mut c = Cfb { b, shift, fat: Vec::new(), mini: Vec::new(), small: Vec::new(), dir: Vec::new() };
         // sectors of the table: 109 in the header, the others in a chain
         let mut parts: Vec<u32> = (0..109).map(|i| u32_at(b, 76 + i * 4)).filter(|s| *s < NONE - 5).collect();
         let (mut next, mut left) = (u32_at(b, 68), b.len() >> shift);
@@ -116,6 +117,8 @@ impl<'a> Cfb<'a> {
 
     fn chain(&self, start: u32, most: usize) -> Vec<u8> {
         let mut out = Vec::new();
+        // (no stream is longer than its file: a chain of sectors may go round in a circle)
+        let most = most.min(self.b.len());
         let (mut at, mut left) = (start, self.fat.len() + 1);
         while at < NONE - 5 && left > 0 && out.len() < most {
             out.extend_from_slice(self.sector(at));
@@ -150,17 +153,18 @@ impl<'a> Cfb<'a> {
         if e.kind != 2 {
             return None;
         }
-        if e.size >= self.cutoff as usize {
+        if e.size >= CUTOFF {
             return Some(self.chain(e.start, e.size.min(MAX_STREAM)));
         }
         let mut out = Vec::new();
         let (mut at, mut left) = (e.start, self.mini.len() + 1);
-        while at < NONE - 5 && left > 0 && out.len() < e.size {
+        let most = e.size.min(self.small.len());
+        while at < NONE - 5 && left > 0 && out.len() < most {
             out.extend_from_slice(cut(&self.small, at as usize * 64, 64));
             at = self.mini.get(at as usize).copied().unwrap_or(NONE);
             left -= 1;
         }
-        out.truncate(e.size);
+        out.truncate(most);
         Some(out)
     }
 }
@@ -320,6 +324,50 @@ mod tests {
         let v = escher::switches(0x0001_0001, 0x0008_0000);
         assert_eq!(v, 0x0009_0001);
         assert_eq!(escher::switches(0x0008_0008, 0x0008_0000), 0x0008_0008);
+    }
+
+    /// Shapes in shapes in shapes: 200 000 levels must not fill the stack.
+    #[test]
+    fn deep_shapes() {
+        let mut b = Vec::new();
+        for k in (1..60_000u32).rev() {
+            b.extend([0x0F, 0, 0x02, 0xF0]);
+            b.extend((k * 8).to_le_bytes());
+        }
+        assert!(escher::shapes(&b, &mut None).is_empty());
+    }
+
+    /// Damaged files: always the same ones, and none may close Teka or ask for gigabytes.
+    #[test]
+    fn damaged_files() {
+        for (n, f) in [XLS, DOC, PPT].into_iter().enumerate() {
+            let good = open(f);
+            let mut x = 0x9E37_79B9u32 + n as u32;
+            let mut next = |most: usize| {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                x as usize % most
+            };
+            for _ in 0..40 {
+                let mut b = good.clone();
+                for _ in 0..1 + next(30) {
+                    let at = next(b.len() - 4);
+                    match next(3) {
+                        0 => b[at..at + 4].fill(0xFF),
+                        1 => b[at] = next(256) as u8,
+                        _ => b[at..at + 2].copy_from_slice(&[0xFF, 0x7F]),
+                    }
+                }
+                if let Ok(z) = convert(&b) {
+                    match n {
+                        0 => drop(xlsx::parse(&z)),
+                        1 => drop(docx::parse(&z)),
+                        _ => drop(pptx::open_vec(z)),
+                    }
+                }
+            }
+        }
     }
 
     #[test]

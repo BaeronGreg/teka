@@ -10,7 +10,7 @@
 //! the access token — only in memory.
 //!
 //! HTTP goes through WinINet (like WebDAV): TLS and the proxy are the system's, no new dependencies. Big files are
-//! uploaded in parts of 10 MB (upload sessions of all three services), a download continues from “.part” (Range).
+//! uploaded in parts of 10 MB (upload sessions of all three services), a download continues from its part (Range).
 //! Deleting moves to the service's trash. Google documents are shown as .docx, .xlsx, .pptx and .pdf: there is no
 //! file of this type on the server, Google makes it during the download (`G_DOCS`, 0.44.19; up to 10 MB).
 //!
@@ -83,7 +83,7 @@ static IDS: Mutex<Option<Ids>> = Mutex::new(None);
 static STORE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub fn set_ids(ids: Ids) {
-    *IDS.lock().unwrap() = Some(ids);
+    *IDS.lock().unwrap_or_else(|e| e.into_inner()) = Some(ids);
 }
 
 /// The IDs from the settings.
@@ -101,7 +101,7 @@ pub fn set_waker(ctx: egui::Context) {
 
 /// The file with the refresh tokens (None — memory only, as in tests).
 pub fn set_store(p: Option<PathBuf>) {
-    *STORE.lock().unwrap() = p;
+    *STORE.lock().unwrap_or_else(|e| e.into_inner()) = p;
 }
 
 fn mock() -> Option<String> {
@@ -118,7 +118,7 @@ fn rewrite(u: &str) -> String {
 
 /// (ID, secret) of the client.
 fn client(k: Kind) -> Result<(String, String), String> {
-    let ids = IDS.lock().unwrap().clone().unwrap_or_default();
+    let ids = IDS.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
     let (id, secret) = match k {
         Kind::GDrive => (ids.gdrive, ids.gdrive_secret),
         Kind::OneDrive => (ids.onedrive, String::new()),
@@ -481,13 +481,13 @@ pub fn dpapi(data: &[u8], protect: bool) -> Option<Vec<u8>> {
 }
 
 fn store_read() -> HashMap<String, String> {
-    let Some(p) = STORE.lock().unwrap().clone() else { return HashMap::new() };
+    let Some(p) = STORE.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return HashMap::new() };
     let Ok(b) = std::fs::read(&p) else { return HashMap::new() };
     dpapi(&b, false).and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
 }
 
 fn store_write(base: &str, refresh: Option<&str>) {
-    let Some(p) = STORE.lock().unwrap().clone() else { return };
+    let Some(p) = STORE.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
     let mut m = store_read();
     match refresh {
         Some(r) => m.insert(base.to_string(), r.to_string()),
@@ -502,7 +502,7 @@ fn store_write(base: &str, refresh: Option<&str>) {
 
 /// Sign out: forget the tokens of an account (both in memory and in the file).
 pub fn logout(base: &str) {
-    if let Some(m) = TOKENS.lock().unwrap().as_mut() {
+    if let Some(m) = TOKENS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         m.remove(base);
     }
     store_write(base, None);
@@ -511,17 +511,17 @@ pub fn logout(base: &str) {
 /// Whether a sign-in is saved for an account.
 #[cfg(test)]
 fn logged_in(base: &str) -> bool {
-    TOKENS.lock().unwrap().as_ref().is_some_and(|m| m.contains_key(base)) || store_read().contains_key(base)
+    TOKENS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|m| m.contains_key(base)) || store_read().contains_key(base)
 }
 
 /// Accounts that have just been signed in to (tabs with them have to be read again).
 pub fn take_logged_in() -> Vec<String> {
-    std::mem::take(&mut *LOGGED.lock().unwrap())
+    std::mem::take(&mut *LOGGED.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// Make the access token stale (the next request renews it) — for tests and for repeating after a 401.
 fn expire(base: &str) {
-    if let Some(t) = TOKENS.lock().unwrap().as_mut().and_then(|m| m.get_mut(base)) {
+    if let Some(t) = TOKENS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.get_mut(base)) {
         t.expires = 0;
     }
 }
@@ -570,14 +570,14 @@ fn token_request(k: Kind, base: &str, body: &str, old_refresh: Option<&str>) -> 
     if old_refresh != Some(refresh.as_str()) && !refresh.is_empty() {
         store_write(base, Some(&refresh));
     }
-    TOKENS.lock().unwrap().get_or_insert_with(HashMap::new).insert(base.to_string(), Tok { access: access.clone(), refresh, expires });
+    TOKENS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(base.to_string(), Tok { access: access.clone(), refresh, expires });
     Ok(access)
 }
 
 /// A valid access token (renewed if needed).
 fn access(site: &Site) -> Result<String, String> {
     let k = kind(site)?;
-    let cur = TOKENS.lock().unwrap().as_ref().and_then(|m| m.get(&site.base).cloned());
+    let cur = TOKENS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&site.base).cloned());
     if let Some(t) = &cur {
         if t.expires > unix_now() + 60 && !t.access.is_empty() {
             return Ok(t.access.clone());
@@ -605,7 +605,7 @@ fn api(site: &Site, method: &str, url: &str, headers: &str, body: Body) -> Resul
                 renewed = true;
             }
             401 => {
-                if let Some(m) = TOKENS.lock().unwrap().as_mut() {
+                if let Some(m) = TOKENS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                     m.remove(&site.base);
                 }
                 return Err(NEED_PASSWORD.t().into());
@@ -676,7 +676,7 @@ pub fn login_with(base: &str, open: impl FnOnce(String) + Send + 'static) -> Res
         pairs.push(("client_secret", secret.as_str()));
     }
     token_request(k, &site.base, &form(&pairs), None)?;
-    LOGGED.lock().unwrap().push(site.base.clone());
+    LOGGED.lock().unwrap_or_else(|e| e.into_inner()).push(site.base.clone());
     if let Some(c) = WAKE.get() {
         c.request_repaint();
     }
@@ -707,15 +707,16 @@ fn answer(mut s: std::net::TcpStream, state: &str, k: Kind) -> Result<Option<Str
         return Ok(None);
     };
     let p = query_params(q);
+    // any page in the browser can call this address: what does not know our number is not the answer we wait for
+    if p.get("state").map(String::as_str) != Some(state) {
+        reply(&mut s, "400 Bad Request", crate::i18n::t("Невірна відповідь сервісу"));
+        return Ok(None);
+    }
     if let Some(err) = p.get("error") {
         reply(&mut s, "200 OK", &crate::tr!("Вхід у {} скасовано", k.name()));
         // the words of the service, as a quotation
         let d = crate::tr!("сервер відповів: «{}»", p.get("error_description").unwrap_or(err));
         return Err(crate::tr!("{}: вхід скасовано ({})", k.name(), d));
-    }
-    if p.get("state").map(String::as_str) != Some(state) {
-        reply(&mut s, "400 Bad Request", crate::i18n::t("Невірна відповідь сервісу"));
-        return Err(crate::tr!("{}: відповідь входу не збігається з запитом", k.name()));
     }
     let Some(code) = p.get("code").filter(|c| !c.is_empty()) else {
         reply(&mut s, "400 Bad Request", crate::i18n::t("Немає коду входу"));
@@ -731,6 +732,7 @@ fn answer(mut s: std::net::TcpStream, state: &str, k: Kind) -> Result<Option<Str
 struct Meta {
     is_dir: bool,
     size: u64,
+    time: Option<SystemTime>,
     /// Google — the file ID.
     id: String,
     /// OneDrive — a direct download address.
@@ -739,11 +741,10 @@ struct Meta {
     mime: String,
 }
 
-/// Download a response body into a file through “.part” (with resuming).
+/// Download a response body into a file through a part (with resuming).
 #[allow(clippy::too_many_arguments)]
-fn fetch_file(site: &Site, k: Kind, method: &str, url: &str, headers: &str, auth: bool, remote: &str, local: &Path, size: Option<u64>) -> Result<(), String> {
-    let part = crate::ftp::part_path(local);
-    let mut off = crate::ftp::resume_offset(std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0), size);
+fn fetch_file(site: &Site, k: Kind, method: &str, url: &str, headers: &str, auth: bool, remote: &str, local: &Path, size: Option<u64>, time: Option<SystemTime>) -> Result<(), String> {
+    let (part, mut off) = crate::ftp::part_of(local, crate::ftp::part_id(&site.base, remote, size, time), size);
     for _ in 0..2 {
         let range = if off > 0 { format!("Range: bytes={off}-\r\n") } else { String::new() };
         let h = format!("{headers}{range}");
@@ -780,7 +781,7 @@ fn fetch_file(site: &Site, k: Kind, method: &str, url: &str, headers: &str, auth
         if size.is_some_and(|s| s != got) {
             return Err(crate::tr!("{}: завантаження «{remote}»: отримано {got} з {} байт — повторіть, продовжиться", k.name(), remote, got, size.unwrap_or(0)));
         }
-        return crate::ftp::finish_part(&part, local);
+        return crate::ftp::finish_part(site, &part, local);
     }
     Err(crate::tr!("{}: завантаження «{remote}»: сервер не приймає продовження", k.name(), remote))
 }
@@ -852,8 +853,8 @@ fn od_meta(site: &Site, path: &str) -> Result<Option<Meta>, String> {
         return Err(fail(Kind::OneDrive, &crate::tr!("«{}»", path), &r));
     }
     let j = r.json()?;
-    let (_, is_dir, size, _) = od_raw(&j);
-    Ok(Some(Meta { is_dir, size, id: j["id"].as_str().unwrap_or("").into(), dl: j["@microsoft.graph.downloadUrl"].as_str().map(String::from), mime: String::new() }))
+    let (_, is_dir, size, time) = od_raw(&j);
+    Ok(Some(Meta { is_dir, size, time, id: j["id"].as_str().unwrap_or("").into(), dl: j["@microsoft.graph.downloadUrl"].as_str().map(String::from), mime: String::new() }))
 }
 
 fn od_put(site: &Site, local: &Path, remote: &str) -> Result<(), String> {
@@ -965,7 +966,7 @@ fn db_list(site: &Site, dir: &str) -> Result<Vec<Raw>, String> {
 
 fn db_meta(site: &Site, path: &str) -> Result<Option<Meta>, String> {
     if db_path(path).is_empty() {
-        return Ok(Some(Meta { is_dir: true, size: 0, id: String::new(), dl: None, mime: String::new() }));
+        return Ok(Some(Meta { is_dir: true, size: 0, time: None, id: String::new(), dl: None, mime: String::new() }));
     }
     let r = db_rpc(site, "files/get_metadata", json!({ "path": db_path(path) }))?;
     if r.status == 409 {
@@ -975,8 +976,8 @@ fn db_meta(site: &Site, path: &str) -> Result<Option<Meta>, String> {
     if !r.ok() {
         return Err(fail(Kind::Dropbox, &crate::tr!("«{}»", path), &r));
     }
-    let (_, is_dir, size, _) = db_raw(&r.json()?);
-    Ok(Some(Meta { is_dir, size, id: String::new(), dl: None, mime: String::new() }))
+    let (_, is_dir, size, time) = db_raw(&r.json()?);
+    Ok(Some(Meta { is_dir, size, time, id: String::new(), dl: None, mime: String::new() }))
 }
 
 fn db_arg(v: Value) -> String {
@@ -1083,13 +1084,13 @@ fn gkey(site: &Site, path: &str) -> String {
 }
 
 fn gcache(site: &Site, path: &str, id: &str, mime: &str) {
-    GIDS.lock().unwrap().get_or_insert_with(HashMap::new).insert(gkey(site, path), (id.to_string(), mime.to_string()));
+    GIDS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(gkey(site, path), (id.to_string(), mime.to_string()));
 }
 
 /// Forget a path and everything under it (after deleting or renaming).
 fn gpurge(site: &Site, path: &str) {
     let k = gkey(site, path);
-    if let Some(m) = GIDS.lock().unwrap().as_mut() {
+    if let Some(m) = GIDS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         m.retain(|key, _| key != &k && !key.starts_with(&format!("{k}/")));
     }
 }
@@ -1104,6 +1105,7 @@ fn g_meta_of(it: &Value) -> Meta {
     Meta {
         is_dir: mime == FOLDER,
         size: it["size"].as_str().and_then(|s| s.parse().ok()).or_else(|| it["size"].as_u64()).unwrap_or(0),
+        time: it["modifiedTime"].as_str().and_then(parse_iso),
         id: it["id"].as_str().unwrap_or("").to_string(),
         dl: None,
         mime,
@@ -1143,7 +1145,7 @@ fn g_find_type(site: &Site, pid: &str, name: &str, mime: &str) -> Result<Option<
 fn g_meta(site: &Site, path: &str) -> Result<Option<Meta>, String> {
     let comps: Vec<&str> = path.split('/').filter(|c| !c.is_empty()).collect();
     if comps.is_empty() {
-        return Ok(Some(Meta { is_dir: true, size: 0, id: "root".into(), dl: None, mime: FOLDER.into() }));
+        return Ok(Some(Meta { is_dir: true, size: 0, time: None, id: "root".into(), dl: None, mime: FOLDER.into() }));
     }
     let mut pid = "root".to_string();
     let mut cur = String::new();
@@ -1151,7 +1153,7 @@ fn g_meta(site: &Site, path: &str) -> Result<Option<Meta>, String> {
         cur.push('/');
         cur.push_str(c);
         let last = i + 1 == comps.len();
-        let cached = if last { None } else { GIDS.lock().unwrap().as_ref().and_then(|m| m.get(&gkey(site, &cur)).cloned()) };
+        let cached = if last { None } else { GIDS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&gkey(site, &cur)).cloned()) };
         let (id, mime) = match cached {
             Some(x) => x,
             None => {
@@ -1327,19 +1329,18 @@ fn get_file(site: &Site, k: Kind, remote: &str, local: &Path) -> Result<(), Stri
     match k {
         Kind::OneDrive => {
             let dl = m.dl.ok_or(crate::i18n::t("OneDrive: сервер не видав адресу завантаження"))?;
-            fetch_file(site, k, "GET", &dl, "", false, remote, local, Some(m.size))
+            fetch_file(site, k, "GET", &dl, "", false, remote, local, Some(m.size), m.time)
         }
-        Kind::Dropbox => fetch_file(site, k, "POST", &format!("{DBC}/files/download"), &db_arg(json!({ "path": db_path(remote) })), true, remote, local, Some(m.size)),
+        Kind::Dropbox => fetch_file(site, k, "POST", &format!("{DBC}/files/download"), &db_arg(json!({ "path": db_path(remote) })), true, remote, local, Some(m.size), m.time),
         Kind::GDrive => {
             if let Some((_, _, export)) = g_doc(&m.mime) {
-                // the file is created anew for every request: the previous download cannot be resumed
-                let _ = std::fs::remove_file(crate::ftp::part_path(local));
-                return fetch_file(site, k, "GET", &format!("{GD}/files/{}/export?mimeType={}", m.id, enc_q(export)), "", true, remote, local, None);
+                // the file is created anew for every request: without a size the previous download is not continued
+                return fetch_file(site, k, "GET", &format!("{GD}/files/{}/export?mimeType={}", m.id, enc_q(export)), "", true, remote, local, None, None);
             }
             if m.mime.starts_with("application/vnd.google-apps.") {
                 return Err(crate::tr!("Google Drive: «{remote}» — документ Google, його можна відкрити лише в браузері", remote));
             }
-            fetch_file(site, k, "GET", &format!("{GD}/files/{}?alt=media", m.id), "", true, remote, local, Some(m.size))
+            fetch_file(site, k, "GET", &format!("{GD}/files/{}?alt=media", m.id), "", true, remote, local, Some(m.size), m.time)
         }
     }
 }
@@ -1349,8 +1350,10 @@ fn get_tree(site: &Site, k: Kind, remote: &str, is_dir: bool, local: &Path) -> R
         return get_file(site, k, remote, local);
     }
     std::fs::create_dir_all(local).map_err(|e| crate::model::io_err(&e))?;
-    for (name, d, _, _) in list(site, remote)? {
-        get_tree(site, k, &join_path(remote, &name), d, &local.join(&name))?;
+    let v = list(site, remote)?;
+    let here = crate::ftp::local_names(&v.iter().map(|x| &x.0[..]).collect::<Vec<_>>());
+    for ((name, d, _, _), here) in v.into_iter().zip(here) {
+        get_tree(site, k, &join_path(remote, &name), d, &local.join(here))?;
     }
     Ok(())
 }
@@ -1358,8 +1361,8 @@ fn get_tree(site: &Site, k: Kind, remote: &str, is_dir: bool, local: &Path) -> R
 pub fn download(site: &Site, items: &[(String, bool)], dest: &Path) -> Result<Vec<PathBuf>, String> {
     let k = kind(site)?;
     let mut created = Vec::new();
-    for (remote, is_dir) in items {
-        let name = remote.rsplit('/').next().unwrap_or(crate::i18n::t("файл"));
+    let names = crate::ftp::local_tops(&items.iter().map(|x| &x.0[..]).collect::<Vec<_>>());
+    for ((remote, is_dir), name) in items.iter().zip(names) {
         let local = dest.join(name);
         if !local.exists() {
             created.push(local.clone());
@@ -1493,7 +1496,7 @@ mod tests {
         assert_eq!(get("Звіт.docx").unwrap(), "справжній файл");
         assert_eq!(get("Звіт (Google).docx").unwrap(), format!("export doc {}", G_DOCS[0].2));
         // what is left of an unfinished download is not resumed but read anew
-        std::fs::write(crate::ftp::part_path(&tmp.join("Облік.xlsx")), "xxx").unwrap();
+        std::fs::write(crate::ftp::part_of(&tmp.join("Облік.xlsx"), None, None).0, "xxx").unwrap();
         assert_eq!(get("Облік.xlsx").unwrap(), format!("export sheet {}", G_DOCS[1].2));
         assert!(get("Форма").is_err());
         rename(&site, "/Облік.xlsx", "/Облік 2.xlsx").unwrap();
@@ -1531,7 +1534,7 @@ mod tests {
             assert_eq!(take_logged_in(), vec![site.base.clone()]);
             assert!(logged_in(&site.base));
             // a fresh start: the token is only in the (encrypted) file
-            TOKENS.lock().unwrap().as_mut().unwrap().remove(&site.base);
+            TOKENS.lock().unwrap_or_else(|e| e.into_inner()).as_mut().unwrap().remove(&site.base);
             assert!(!std::fs::read(tmp.join("teka-cloud.dat")).unwrap().windows(6).any(|w| w == b"refres"));
             mkdir(&site, "/Тека тест").unwrap();
             mkdir(&site, "/Тека тест").unwrap(); // already exists — not an error
@@ -1554,9 +1557,11 @@ mod tests {
             expire(&site.base);
             let back = tmp.join(format!("{scheme}-back"));
             std::fs::create_dir_all(&back).unwrap();
-            // resuming: half of the big file is already in “.part”
+            // resuming: half of the big file is there already
             std::fs::create_dir_all(back.join(scheme)).unwrap();
-            std::fs::write(back.join(scheme).join("великий.bin.part"), &big[..CHUNK]).unwrap();
+            let on = meta(&site, kind(&site).unwrap(), &format!("{root}/великий.bin")).unwrap().unwrap();
+            let id = crate::ftp::part_id(&site.base, &format!("{root}/великий.bin"), Some(on.size), on.time);
+            std::fs::write(crate::ftp::part_of(&back.join(scheme).join("великий.bin"), id, None).0, &big[..CHUNK]).unwrap();
             download(&site, &[(root.clone(), true)], &back).unwrap();
             assert_eq!(std::fs::read(back.join(scheme).join("великий.bin")).unwrap(), big);
             assert_eq!(std::fs::read_to_string(back.join(scheme).join("вкладена").join("вітаю.txt")).unwrap(), "привіт");

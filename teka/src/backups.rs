@@ -278,7 +278,7 @@ pub fn save(dir: &Path, name: &str, groups: &[&str], note: &str, pass: Option<&s
         Some(p) => crate::seal::lock(&v, &meta, p)?,
         None => serde_json::to_string_pretty(&v).map_err(|e| crate::model::any_err(&e))?,
     };
-    std::fs::write(&to, text).map_err(|e| crate::tr!("Не вдалося зберегти копію: {}", crate::model::io_err(&e)))?;
+    crate::config::write_whole(&to, text.as_bytes()).map_err(|e| crate::tr!("Не вдалося зберегти копію: {}", crate::model::io_err(&e)))?;
     Ok(to)
 }
 
@@ -292,7 +292,7 @@ fn write_config(v: Value) -> Result<(), String> {
         }
     }
     let text = serde_json::to_string_pretty(&v).map_err(|e| crate::model::any_err(&e))?;
-    std::fs::write(crate::config::path(), text).map_err(|e| crate::tr!("Не вдалося записати teka.json: {}", crate::model::io_err(&e)))
+    crate::config::write_whole(&crate::config::path(), text.as_bytes()).map_err(|e| crate::tr!("Не вдалося записати teka.json: {}", crate::model::io_err(&e)))
 }
 
 /// Work out the settings after restoring (without writing): `replace_all` — take the file as it is (what it lacks is
@@ -309,13 +309,45 @@ pub fn restored(cur: &Value, backup: &Value, groups: &[&str], replace_all: bool)
     }
 }
 
-/// Restore from a backup (then the program restarts).
-pub fn restore(file: &Path, groups: &[&str], replace_all: bool, pass: &str) -> Result<(), String> {
+/// What a backup must not switch on by itself: scripts that run at events, programs that open pictures, access of other programs.
+/// The file may be of another person, and until 0.59 its programs ran at the next start without a word. Returns whether something was
+/// left switched off.
+fn calm(v: &mut Value, cur: &Value) -> bool {
+    let mut held = false;
+    let Some(nav) = v.get_mut("nav").and_then(|n| n.as_object_mut()) else { return false };
+    let was = &cur["nav"];
+    let same = |nav: &serde_json::Map<String, Value>, k: &str| nav.get(k).unwrap_or(&Value::Null) == &was[k];
+    // the scripts themselves stay to be read, only they do not run
+    if nav.get("events_on") == Some(&Value::Bool(true)) && !(was["events_on"] == true && ["ev_start", "ev_enter", "ev_select", "ev_op", "ev_tab", "ev_new"].iter().all(|k| same(nav, k))) {
+        nav.insert("events_on".into(), Value::Bool(false));
+        held = true;
+    }
+    for k in ["remote_api", "remote_mcp", "remote_write"] {
+        if nav.get(k) == Some(&Value::Bool(true)) && was[k] != true {
+            nav.insert(k.into(), Value::Bool(false));
+            held = true;
+        }
+    }
+    let known = was["ext_decoders"].as_array().cloned().unwrap_or_default();
+    for d in nav.get_mut("ext_decoders").and_then(|d| d.as_array_mut()).into_iter().flatten() {
+        if d["on"] == true && !known.contains(d) {
+            d["on"] = Value::Bool(false);
+            held = true;
+        }
+    }
+    held
+}
+
+/// Restore from a backup (then the program restarts). `true` — something of it was left switched off (`calm`).
+pub fn restore(file: &Path, groups: &[&str], replace_all: bool, pass: &str) -> Result<bool, String> {
     let b = read_json(file, Some(pass))?;
     if !replace_all && groups.is_empty() {
         return Err(crate::i18n::t("Не вибрано, що відновлювати").into());
     }
-    write_config(restored(&current()?, &b, groups, replace_all))
+    let cur = current()?;
+    let mut v = restored(&cur, &b, groups, replace_all);
+    let held = calm(&mut v, &cur);
+    write_config(v).map(|_| held)
 }
 
 /// Settings after a reset: the defaults, except for the groups `keep` (kept from the current ones). The first-run
@@ -413,6 +445,22 @@ mod tests {
                 assert!(d["nav"].get(k).is_some(), "немає поля NavPrefs.{k}");
             }
         }
+    }
+
+    /// The settings of somebody else do not start programs here.
+    #[test]
+    fn a_backup_switches_nothing_on() {
+        let dec = json!({"exts": "xcf", "program": "x.exe", "args": "", "on": true, "id": ""});
+        let from = json!({"nav": {"events_on": true, "ev_start": "run('x')", "remote_api": true, "remote_mcp": true, "remote_write": true, "ext_decoders": [dec]}});
+        let mut v = from.clone();
+        assert!(calm(&mut v, &json!({"nav": {}})));
+        let n = &v["nav"];
+        assert!(n["events_on"] == false && n["remote_api"] == false && n["remote_mcp"] == false && n["remote_write"] == false && n["ext_decoders"][0]["on"] == false);
+        assert_eq!(n["ev_start"], "run('x')", "the script stays to be read");
+        // the same as here already: as it was
+        let mut v = from.clone();
+        assert!(!calm(&mut v, &from) && v == from);
+        assert!(!calm(&mut json!({"tabs": []}), &from));
     }
 
     #[test]

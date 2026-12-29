@@ -70,7 +70,7 @@ impl<'a> Package<'a> {
         }
         let zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Fault::Damaged)?;
         // names in a package are compared without case; some programs write “\”
-        let names = zip.file_names().map(clean).collect::<Vec<_>>();
+        let names = zip.file_names().map(|n| n.map_or_else(|_| String::new(), |n| clean(&n))).collect::<Vec<_>>();
         let mut map = HashMap::with_capacity(names.len());
         for (i, n) in names.into_iter().enumerate() {
             map.entry(n).or_insert(i);
@@ -87,8 +87,7 @@ impl<'a> Package<'a> {
         let i = *self.names.get(&clean(name))?;
         let limit = limit.min(self.left);
         // by the number in the list and not by the name: the list has the names as they are cleaned
-        let name = self.zip.name_for_index(i)?.to_owned();
-        let f = self.zip.by_name(&name).ok()?;
+        let f = self.zip.by_index(i).ok()?;
         // the size in the header may be a lie: it is only a hint for the first allocation
         let mut out = Vec::with_capacity((f.size().min(limit as u64) as usize).min(16 << 20));
         // a wrong checksum or a torn end: show what could be read

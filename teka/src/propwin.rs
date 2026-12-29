@@ -177,11 +177,11 @@ fn walk(dir: &Path, slow: &Mutex<Slow>, cancel: &AtomicBool, ctx: &egui::Context
         }
         let Ok(ft) = e.file_type() else { continue };
         if ft.is_dir() && !ft.is_symlink() {
-            slow.lock().unwrap().dirs += 1;
+            slow.lock().unwrap_or_else(|e| e.into_inner()).dirs += 1;
             walk(&e.path(), slow, cancel, ctx, tick);
         } else {
             let len = e.metadata().map(|m| m.len()).unwrap_or(0);
-            let mut s = slow.lock().unwrap();
+            let mut s = slow.lock().unwrap_or_else(|e| e.into_inner());
             s.files += 1;
             s.total += len;
         }
@@ -212,6 +212,17 @@ fn sha256(path: &Path, cancel: &AtomicBool) -> Result<String, String> {
 }
 
 impl PropWin {
+    /// The file has got another name: until 0.59 the window showed the new one before that, and when it was taken, the buttons worked on
+    /// the other file.
+    pub fn renamed(&mut self, from: &Path, to: &Path) {
+        if self.path == from {
+            if !crate::win::gone(to) && crate::win::gone(from) {
+                self.path = to.to_path_buf();
+            }
+            self.name = self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        }
+    }
+
     pub fn new(path: PathBuf, ctx: &egui::Context) -> Self {
         use std::os::windows::fs::MetadataExt;
         let md = std::fs::metadata(&path).ok();
@@ -227,11 +238,11 @@ impl PropWin {
                 crate::win::com_init();
                 if drive {
                     let root = path.to_string_lossy().to_uppercase();
-                    slow.lock().unwrap().drive = crate::win::drives_known().into_iter().find(|d| d.root.to_string_lossy().to_uppercase() == root);
+                    slow.lock().unwrap_or_else(|e| e.into_inner()).drive = crate::win::drives_known().into_iter().find(|d| d.root.to_string_lossy().to_uppercase() == root);
                 }
                 if is_lnk {
                     if let Some(info) = crate::win::read_shortcut(&path) {
-                        slow.lock().unwrap().link = Some((LinkKind::Shortcut, info));
+                        slow.lock().unwrap_or_else(|e| e.into_inner()).link = Some((LinkKind::Shortcut, info));
                         ctx.request_repaint();
                     }
                 }
@@ -239,19 +250,19 @@ impl PropWin {
                     let on_disk = crate::win::size_on_disk(&path);
                     let app = assoc_app(&path);
                     let dims = crate::win::props_by_name(&path, &["System.Image.Dimensions"]).into_iter().next().flatten().map(|(t, _)| t.replace(['\u{202a}', '\u{202c}', '\u{200e}', '\u{200f}'], "")).filter(|t| !t.trim().is_empty());
-                    let mut s = slow.lock().unwrap();
+                    let mut s = slow.lock().unwrap_or_else(|e| e.into_inner());
                     s.on_disk = on_disk;
                     s.app = app;
                     s.dims = dims;
                 }
                 ctx.request_repaint();
                 let th = crate::win::thumbnail(&path, 192);
-                slow.lock().unwrap().thumb = th;
+                slow.lock().unwrap_or_else(|e| e.into_inner()).thumb = th;
                 ctx.request_repaint();
                 if is_dir && !drive {
                     let mut tick = 0;
                     walk(&path, &slow, &cancel, &ctx, &mut tick);
-                    slow.lock().unwrap().counting = false;
+                    slow.lock().unwrap_or_else(|e| e.into_inner()).counting = false;
                     ctx.request_repaint();
                 }
             });
@@ -280,10 +291,10 @@ impl PropWin {
 
     fn start_hash(&self, ctx: &egui::Context) {
         let (path, slow, cancel, ctx) = (self.path.clone(), self.slow.clone(), self.cancel.clone(), ctx.clone());
-        slow.lock().unwrap().hashing = true;
+        slow.lock().unwrap_or_else(|e| e.into_inner()).hashing = true;
         std::thread::spawn(move || {
             let r = sha256(&path, &cancel);
-            let mut s = slow.lock().unwrap();
+            let mut s = slow.lock().unwrap_or_else(|e| e.into_inner());
             s.hashing = false;
             s.hash = Some(r);
             drop(s);
@@ -296,7 +307,7 @@ impl PropWin {
         let pl = crate::theme::pal();
         let mut out = None;
         let mut open = true;
-        if let Some((w, h, px, premul)) = self.slow.lock().unwrap().thumb.take() {
+        if let Some((w, h, px, premul)) = self.slow.lock().unwrap_or_else(|e| e.into_inner()).thumb.take() {
             let img = if premul { egui::ColorImage::from_rgba_premultiplied([w, h], &px) } else { egui::ColorImage::from_rgba_unmultiplied([w, h], &px) };
             self.thumb = Some(ctx.load_texture("prop-thumb", img, egui::TextureOptions::LINEAR));
         }
@@ -309,12 +320,12 @@ impl PropWin {
             let (path, slow, ctx) = (self.path.clone(), self.slow.clone(), ctx.clone());
             std::thread::spawn(move || {
                 crate::win::com_init();
-                slow.lock().unwrap().app = assoc_app(&path);
+                slow.lock().unwrap_or_else(|e| e.into_inner()).app = assoc_app(&path);
                 ctx.request_repaint();
             });
         }
         let (on_disk, dims, app, total, files, dirs, counting, hash, hashing, drive_info, link) = {
-            let s = self.slow.lock().unwrap();
+            let s = self.slow.lock().unwrap_or_else(|e| e.into_inner());
             (s.on_disk, s.dims.clone(), s.app.clone(), s.total, s.files, s.dirs, s.counting, s.hash.clone(), s.hashing, s.drive.clone(), s.link.clone())
         };
         // the least height of the card in cell i is the height of the taller one of the pair in the previous frame
@@ -392,8 +403,8 @@ impl PropWin {
                     if e.lost_focus() {
                         let new = self.name.trim().to_string();
                         if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !new.is_empty() && new != old {
+                            // (the window goes along when it is done: `renamed`)
                             out = Some(PropOut::Rename(self.path.clone(), new.clone()));
-                            self.path = self.path.with_file_name(&new);
                         } else {
                             self.name = old;
                         }
@@ -469,10 +480,10 @@ impl PropWin {
                     card(ui, "wrench", crate::i18n::t("Інструменти Windows"), "prop-tools", 0.0, &mut |ui| {
                         let letter = self.path.to_string_lossy().chars().next().unwrap_or('C');
                         if ui.button(crate::i18n::t("Очищення диска")).on_hover_text(crate::i18n::t("Видалити тимчасові та непотрібні файли Windows на цьому диску")).clicked() {
-                            crate::win::run_verb("open", "cleanmgr.exe", &format!("/d {letter}"), None);
+                            crate::win::run_verb("open", &crate::win::system_program("cleanmgr.exe").to_string_lossy(), &format!("/d {letter}"), None);
                         }
                         if ui.button(crate::i18n::t("Оптимізація")).on_hover_text(crate::i18n::t("Дефрагментація (HDD) або TRIM (SSD) — «Оптимізація дисків» Windows")).clicked() {
-                            crate::win::run_verb("open", "dfrgui.exe", "", None);
+                            crate::win::run_verb("open", &crate::win::system_program("dfrgui.exe").to_string_lossy(), "", None);
                         }
                         ui.end_row();
                     });

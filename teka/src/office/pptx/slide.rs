@@ -33,6 +33,8 @@ pub struct Show<'a> {
     until: Instant,
     pub scale: f64,
     count: Cell<usize>,
+    /// Drawings of SmartArt inside of one another: one may name itself.
+    nested: u32,
     /// A sheet of Excel: charts have other usual looks there.
     pub excel: bool,
 }
@@ -110,6 +112,7 @@ pub fn render(deck: &Deck, name: &str, number: i64, w: u32, h: u32) -> Result<(u
         scale,
         count: Cell::new(0),
         excel: false,
+        nested: 0,
     };
     let c = Canvas::new(kit, w, h, scale).map_err(bad)?;
     s.all(&c);
@@ -170,6 +173,7 @@ pub fn piece(deck: &Deck, name: &str, theme_name: &str, index: usize, (size, mar
         scale,
         count: Cell::new(0),
         excel: true,
+        nested: 0,
     };
     let c = Canvas::new(kit, w, h, scale).ok()?;
     if paper {
@@ -1076,6 +1080,9 @@ impl<'a> Show<'a> {
 
     /// SmartArt: PowerPoint keeps beside its data a drawing of ordinary shapes.
     fn diagram(&self, c: &Canvas, r: &Node, b: &Place, p: &Part) {
+        if self.nested > 3 {
+            return;
+        }
         let mut name = None;
         if let Some(d) = r.get("r:dm").and_then(|i| p.target(i)).and_then(|t| self.part(t)) {
             name = d.root.find("dataModelExt").and_then(|e| p.target(e.get("relId")?)).map(str::to_owned);
@@ -1110,6 +1117,7 @@ impl<'a> Show<'a> {
             scale: self.scale,
             count: Cell::new(self.count.get()),
             excel: self.excel,
+            nested: self.nested + 1,
         };
         s.shapes(c, t, &g, &d, false, 0);
         self.count.set(s.count.get());

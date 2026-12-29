@@ -1,7 +1,7 @@
 //! Additional columns: Windows properties (photo dimensions, duration, artist, author, version…) and checksums. The
 //! values are read in background threads, cached and written into `Entry::extra`, so it is possible to sort by them.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
@@ -153,6 +153,8 @@ pub fn applies(k: SortKey, is_dir: bool) -> bool {
 
 type Req = (PathBuf, SortKey);
 
+type Stamp = (u64, Option<std::time::SystemTime>);
+
 #[derive(Default)]
 struct Q {
     props: Vec<Req>,
@@ -162,8 +164,10 @@ struct Q {
 
 pub struct ColLoader {
     q: Arc<(Mutex<Q>, Condvar)>,
-    pending: HashSet<Req>,
-    cache: HashMap<Req, ColVal>,
+    /// With the size and the time of the file: a file of the same name may be another one tomorrow, and an old checksum would say that
+    /// it is the same.
+    pending: HashMap<Req, Stamp>,
+    cache: HashMap<Req, (Stamp, ColVal)>,
 }
 
 impl ColLoader {
@@ -173,18 +177,18 @@ impl ColLoader {
             let (q2, ctx2) = (q.clone(), ctx.clone());
             std::thread::Builder::new().name(if hashes { "col-hash" } else { "col-props" }.into()).spawn(move || worker(q2, ctx2, hashes)).expect("thread");
         }
-        ColLoader { q, pending: HashSet::new(), cache: HashMap::new() }
+        ColLoader { q, pending: HashMap::new(), cache: HashMap::new() }
     }
 
     /// Put into the queue (or give at once from the cache through `poll`).
-    pub fn request(&mut self, path: PathBuf, key: SortKey) {
+    pub fn request(&mut self, path: PathBuf, key: SortKey, now: Stamp) {
         let r = (path, key);
-        if self.pending.contains(&r) {
+        if self.pending.contains_key(&r) {
             return;
         }
-        self.pending.insert(r.clone());
-        let mut q = self.q.0.lock().unwrap();
-        if let Some(v) = self.cache.get(&r) {
+        self.pending.insert(r.clone(), now);
+        let mut q = self.q.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, v)) = self.cache.get(&r).filter(|c| c.0 == now) {
             q.done.push((r, v.clone()));
             return;
         }
@@ -197,14 +201,15 @@ impl ColLoader {
 
     /// Ready values: (path, column, value).
     pub fn poll(&mut self) -> Vec<(PathBuf, SortKey, ColVal)> {
-        let done = std::mem::take(&mut self.q.0.lock().unwrap().done);
+        let done = std::mem::take(&mut self.q.0.lock().unwrap_or_else(|e| e.into_inner()).done);
         if self.cache.len() > 50_000 {
             self.cache.clear();
         }
         done.into_iter()
             .map(|(r, v)| {
-                self.pending.remove(&r);
-                self.cache.insert(r.clone(), v.clone());
+                if let Some(at) = self.pending.remove(&r) {
+                    self.cache.insert(r.clone(), (at, v.clone()));
+                }
                 (r.0, r.1, v)
             })
             .collect()
@@ -216,14 +221,14 @@ fn worker(q: Arc<(Mutex<Q>, Condvar)>, ctx: egui::Context, hashes: bool) {
     crate::win::com_init();
     loop {
         let batch: Vec<Req> = {
-            let mut g = q.0.lock().unwrap();
+            let mut g = q.0.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 let list = if hashes { &mut g.hashes } else { &mut g.props };
                 if !list.is_empty() {
                     // hashes one by one (they are long), properties in batches
                     break if hashes { vec![list.remove(0)] } else { std::mem::take(list) };
                 }
-                g = q.1.wait(g).unwrap();
+                g = q.1.wait(g).unwrap_or_else(|e| e.into_inner());
             }
         };
         let mut out: Vec<(Req, ColVal)> = Vec::new();
@@ -262,12 +267,12 @@ fn worker(q: Arc<(Mutex<Q>, Condvar)>, ctx: egui::Context, hashes: bool) {
                     out.push(((p.clone(), SortKey::Prop(i)), v.map(|(text, num)| ColVal { text, num }).unwrap_or_default()));
                 }
                 if out.len() >= 64 {
-                    q.0.lock().unwrap().done.append(&mut out);
+                    q.0.lock().unwrap_or_else(|e| e.into_inner()).done.append(&mut out);
                     ctx.request_repaint();
                 }
             }
         }
-        q.0.lock().unwrap().done.append(&mut out);
+        q.0.lock().unwrap_or_else(|e| e.into_inner()).done.append(&mut out);
         ctx.request_repaint();
     }
 }

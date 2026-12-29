@@ -223,7 +223,7 @@ fn run_with(p: &Arc<Progress>, paths: &[PathBuf], agreed: &Agreed, passes: u8, d
             errors.insert(0, crate::i18n::t("Зупинено: решту файлів не чіпали").into());
             break;
         }
-        *p.current.lock().unwrap() = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        *p.current.lock().unwrap_or_else(|e| e.into_inner()) = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let r = if m.is_symlink() {
             // the link only: a link to a folder is removed as a folder
             if m.file_attributes() & 0x10 != 0 { std::fs::remove_dir(path) } else { std::fs::remove_file(path) }.map_err(|e| io_err(&e))
@@ -265,7 +265,7 @@ fn run_with(p: &Arc<Progress>, paths: &[PathBuf], agreed: &Agreed, passes: u8, d
         errors.push(stayed(crate::i18n::t("не вдалося дізнатися, де він лежав").into()));
     }
     for (volume, clusters) in old {
-        *p.current.lock().unwrap() = crate::i18n::t("старі місця стиснених файлів").into();
+        *p.current.lock().unwrap_or_else(|e| e.into_inner()) = crate::i18n::t("старі місця стиснених файлів").into();
         if let Err(e) = cover(&volume, &clusters) {
             errors.push(stayed(e));
         }
@@ -273,7 +273,7 @@ fn run_with(p: &Arc<Progress>, paths: &[PathBuf], agreed: &Agreed, passes: u8, d
     let mut dirs: Vec<&Path> = paths.iter().filter(|q| !q.exists()).filter_map(|q| q.parent()).collect();
     dirs.dedup();
     if !stopped() {
-        *p.current.lock().unwrap() = crate::i18n::t("назви в журналі диска").into();
+        *p.current.lock().unwrap_or_else(|e| e.into_inner()) = crate::i18n::t("назви в журналі диска").into();
         let mut drives: Vec<PathBuf> = Vec::new();
         for d in dirs {
             fresh_list(d);
@@ -833,7 +833,7 @@ fn fill(p: &Progress, root: &Path, dir: &Path) -> Result<(), String> {
     let _ = std::fs::write(marker(), dir.display().to_string());
     std::fs::create_dir(dir).map_err(io)?;
     let _ = win::set_attrs(dir, 2);
-    *p.current.lock().unwrap() = crate::i18n::t("вільне місце").into();
+    *p.current.lock().unwrap_or_else(|e| e.into_inner()) = crate::i18n::t("вільне місце").into();
     let mut why = None;
     // first, while there is still room: it may take long, and a drive without any room stops other programs
     if fs == "NTFS" {
@@ -841,7 +841,7 @@ fn fill(p: &Progress, root: &Path, dir: &Path) -> Result<(), String> {
         if p.cancel.load(Ordering::Relaxed) {
             return Err(crate::i18n::t("Скасовано").into());
         }
-        *p.current.lock().unwrap() = crate::i18n::t("вільне місце").into();
+        *p.current.lock().unwrap_or_else(|e| e.into_inner()) = crate::i18n::t("вільне місце").into();
     }
     // given back at the end: the folder of the last tiny files needs room for its list
     let spare = dir.join("spare");
@@ -985,7 +985,7 @@ fn small_files(p: &Progress, root: &Path, dir: &Path, last: bool) -> Result<(), 
                     }
                     let n = made.fetch_add(1, Ordering::Relaxed) + 1;
                     if n % 64 == 0 {
-                        *p.current.lock().unwrap() = crate::tr!("дрібні видалені файли: {}", n);
+                        *p.current.lock().unwrap_or_else(|e| e.into_inner()) = crate::tr!("дрібні видалені файли: {}", n);
                         if !last && table(root).is_none_or(|t| t.0 > records) {
                             full.store(true, Ordering::Relaxed);
                         }
@@ -1055,7 +1055,7 @@ impl EraseDlg {
         let (paths, plan, stop, ctx) = (d.paths.clone(), d.plan.clone(), d.stop.clone(), ctx.clone());
         std::thread::spawn(move || {
             let r = look(&paths, &|| stop.load(Ordering::Relaxed));
-            *plan.lock().unwrap() = Some(r);
+            *plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
             ctx.request_repaint();
         });
         d
@@ -1098,7 +1098,7 @@ impl EraseDlg {
                 None => None,
             };
         }
-        let plan = self.plan.lock().unwrap().clone();
+        let plan = self.plan.lock().unwrap_or_else(|e| e.into_inner()).clone();
         ui.add(egui::Label::new(RichText::new(crate::tr!("Стерти {}?", crate::app::what_of(&self.paths))).strong()).wrap());
         if self.paths.len() > 1 {
             // nothing comes back from here: what goes is named

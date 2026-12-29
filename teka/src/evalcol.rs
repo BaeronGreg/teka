@@ -281,7 +281,12 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
 
 // ---------- parser ----------
 
+/// Signs of an expression, and how deep one may stand in another: it is counted by functions that call themselves.
+const MAX_TOKENS: usize = 1500;
+const MAX_DEEP: usize = 60;
+
 struct P {
+    deep: usize,
     t: Vec<Tok>,
     i: usize,
 }
@@ -335,6 +340,15 @@ impl P {
         Ok(l)
     }
     fn unary(&mut self) -> Result<Expr, String> {
+        self.deep += 1;
+        if self.deep > MAX_DEEP {
+            return Err(crate::i18n::t("Вираз задовгий або має забагато вкладених частин").into());
+        }
+        let r = self.unary_in();
+        self.deep -= 1;
+        r
+    }
+    fn unary_in(&mut self) -> Result<Expr, String> {
         match self.peek() {
             Some(Tok::Op("-")) => {
                 self.i += 1;
@@ -427,7 +441,10 @@ pub fn compile(src: &str) -> Result<Compiled, String> {
     if t.is_empty() {
         return Err(crate::i18n::t("Порожній вираз").into());
     }
-    let mut p = P { t, i: 0 };
+    if t.len() > MAX_TOKENS {
+        return Err(crate::i18n::t("Вираз задовгий або має забагато вкладених частин").into());
+    }
+    let mut p = P { deep: 0, t, i: 0 };
     let e = p.expr(0)?;
     if let Some(t) = p.peek() {
         return Err(crate::tr!("Зайве «{}»", tok_text(t)));
@@ -574,7 +591,8 @@ fn call(f: &str, args: &[Expr], re: Option<&regex::Regex>, e: &Entry) -> Val {
         "ends" => Val::Bool(s(0).to_lowercase().ends_with(&s(1).to_lowercase())),
         "replace" => {
             let p = s(1);
-            if p.is_empty() {
+            // (one inside of another they could fill the memory)
+            if p.is_empty() || s(0).len().saturating_mul(s(2).len().max(1)) > 16 << 20 {
                 Val::Str(s(0))
             } else {
                 Val::Str(s(0).replace(&p, &s(2)))
@@ -655,7 +673,7 @@ static COLS: RwLock<Vec<Col>> = RwLock::new(Vec::new());
 /// Apply the custom columns from the settings (in `App::new` and after “Apply”). The names are “leaked” into
 /// `&'static str` on purpose — like the label names (`SortKey::title`).
 pub fn set_cols(defs: &[CustomCol]) {
-    let mut v = COLS.write().unwrap();
+    let mut v = COLS.write().unwrap_or_else(|e| e.into_inner());
     let old: Vec<&'static str> = v.iter().map(|c| c.name).collect();
     *v = defs
         .iter()
@@ -669,20 +687,20 @@ pub fn set_cols(defs: &[CustomCol]) {
 
 /// Numbers of all custom columns (for the menu).
 pub fn ids() -> Vec<u16> {
-    COLS.read().unwrap().iter().map(|c| c.id).collect()
+    COLS.read().unwrap_or_else(|e| e.into_inner()).iter().map(|c| c.id).collect()
 }
 
 pub fn title(id: u16) -> &'static str {
-    COLS.read().unwrap().iter().find(|c| c.id == id).map_or(crate::i18n::t("(вилучений стовпець)"), |c| c.name)
+    COLS.read().unwrap_or_else(|e| e.into_inner()).iter().find(|c| c.id == id).map_or(crate::i18n::t("(вилучений стовпець)"), |c| c.name)
 }
 
 pub fn right(id: u16) -> bool {
-    COLS.read().unwrap().iter().find(|c| c.id == id).is_some_and(|c| c.right)
+    COLS.read().unwrap_or_else(|e| e.into_inner()).iter().find(|c| c.id == id).is_some_and(|c| c.right)
 }
 
 /// Value of a column for an item.
 pub fn value(id: u16, e: &Entry) -> Val {
-    COLS.read().unwrap().iter().find(|c| c.id == id).and_then(|c| c.expr.as_ref()).map_or(Val::Null, |x| x.eval(e))
+    COLS.read().unwrap_or_else(|e| e.into_inner()).iter().find(|c| c.id == id).and_then(|c| c.expr.as_ref()).map_or(Val::Null, |x| x.eval(e))
 }
 
 pub fn col_val(id: u16, e: &Entry) -> ColVal {
@@ -780,6 +798,15 @@ pub fn help() -> String {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    /// Expressions that would fill the stack are errors.
+    #[test]
+    fn deep_expressions() {
+        for bad in ["(".repeat(5000), format!("{}1{}", "(".repeat(3000), ")".repeat(3000)), "-".repeat(4000) + "1", vec!["1"; 5000].join("+")] {
+            assert!(compile(&bad).is_err());
+        }
+        assert!(compile(&vec!["1"; 300].join("+")).is_ok() && compile(&format!("{}1{}", "(".repeat(20), ")".repeat(20))).is_ok());
+    }
 
     fn entry(name: &str, size: u64, dir: bool) -> Entry {
         Entry {

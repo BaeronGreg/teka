@@ -202,6 +202,7 @@ const MAP: &[(&str, &str, Tone)] = &[
     ("Прибрати зі стосу", "copy-minus", Text),
     ("Розібрати стос", "split", Text),
     ("Колір фону", "palette", Purple),
+    ("Кодування", "type", Purple),
 ];
 
 thread_local! {

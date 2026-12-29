@@ -179,7 +179,7 @@ impl SearchJob {
                                     Ok(true) => continue,
                                     // Everything's own conditions mean nothing to a walk
                                     r if !spec.index_query.trim().is_empty() => {
-                                        *sh.error.lock().unwrap() =
+                                        *sh.error.lock().unwrap_or_else(|e| e.into_inner()) =
                                             Some(r.err().unwrap_or_else(|| crate::i18n::t("Everything не має цієї теки в індексі або не запущено").into()));
                                         continue;
                                     }
@@ -194,7 +194,7 @@ impl SearchJob {
                             run(&spec, &m, &sh, &ctx, walk, total);
                         }
                     }
-                    Err(e) => *sh.error.lock().unwrap() = Some(e),
+                    Err(e) => *sh.error.lock().unwrap_or_else(|e| e.into_inner()) = Some(e),
                 }
                 sh.done.store(true, Ordering::Relaxed);
                 ctx.request_repaint();
@@ -209,7 +209,7 @@ impl SearchJob {
             return Vec::new();
         }
         self.last_take = Instant::now();
-        std::mem::take(&mut *self.shared.found.lock().unwrap())
+        std::mem::take(&mut *self.shared.found.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     pub fn running(&self) -> bool {
@@ -221,7 +221,7 @@ impl SearchJob {
     }
 
     pub fn error(&self) -> Option<String> {
-        self.shared.error.lock().unwrap().clone()
+        self.shared.error.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn cancel(&self) {
@@ -432,7 +432,7 @@ fn run_index(spec: &SearchSpec, m: &Matcher, root: &Path, total: &mut usize, sh:
     let mut buf = Vec::new();
     let mut last = Instant::now();
     take_candidates(spec, m, root, paths, &mut buf, &mut last, total, sh, ctx);
-    sh.found.lock().unwrap().append(&mut buf);
+    sh.found.lock().unwrap_or_else(|e| e.into_inner()).append(&mut buf);
     true
 }
 
@@ -500,7 +500,7 @@ fn take_candidate(spec: &SearchSpec, m: &Matcher, root: &Path, path: PathBuf, md
         return false;
     }
     if buf.len() >= 500 || last.elapsed() > Duration::from_millis(150) {
-        sh.found.lock().unwrap().append(buf);
+        sh.found.lock().unwrap_or_else(|e| e.into_inner()).append(buf);
         *last = Instant::now();
         ctx.request_repaint();
     }
@@ -512,7 +512,7 @@ fn push(buf: &mut Vec<Entry>, e: Entry, total: &mut usize, sh: &Shared) -> bool 
     *total += 1;
     if *total >= MAX_RESULTS {
         sh.cancel.store(true, Ordering::Relaxed);
-        *sh.error.lock().unwrap() = Some(crate::tr!("Показано перші {MAX_RESULTS} результатів", MAX_RESULTS));
+        *sh.error.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::tr!("Показано перші {MAX_RESULTS} результатів", MAX_RESULTS));
         return false;
     }
     true
@@ -565,14 +565,14 @@ fn run(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context, roots: 
             }
         }
         if !buf.is_empty() && (buf.len() >= 500 || last.elapsed() > Duration::from_millis(150)) {
-            sh.found.lock().unwrap().append(&mut buf);
+            sh.found.lock().unwrap_or_else(|e| e.into_inner()).append(&mut buf);
             last = Instant::now();
             ctx.request_repaint();
         }
     }
-    sh.found.lock().unwrap().append(&mut buf);
+    sh.found.lock().unwrap_or_else(|e| e.into_inner()).append(&mut buf);
     if denied > 0 && !spec.quiet_denied && !sh.cancel.load(Ordering::Relaxed) {
-        let mut err = sh.error.lock().unwrap();
+        let mut err = sh.error.lock().unwrap_or_else(|e| e.into_inner());
         if err.is_none() {
             *err = Some(crate::tr!("Пропущено тек без доступу: {denied}", denied));
         }
@@ -609,7 +609,7 @@ fn run_within(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context) 
             }
         }
     }
-    sh.found.lock().unwrap().append(&mut buf);
+    sh.found.lock().unwrap_or_else(|e| e.into_inner()).append(&mut buf);
     ctx.request_repaint();
 }
 
@@ -720,52 +720,70 @@ fn accept(spec: &SearchSpec, m: &Matcher, path: &Path, name: &str, md: &std::fs:
 fn run_everything(spec: &SearchSpec, m: &Matcher, root: &Path, total: &mut usize, sh: &Shared, ctx: &egui::Context) -> Result<bool, String> {
     let mut buf = Vec::new();
     let mut last = Instant::now();
+    let base = root.to_string_lossy().trim_end_matches('\\').to_lowercase();
+    let inside = |p: &Path| p.to_string_lossy().to_lowercase().strip_prefix(&base).is_some_and(|r| r.starts_with('\\'));
     let r = crate::everything::search(spec, root, &sh.cancel, &mut |page| {
         // cheap checks first: no disk access for names that do not fit
         let fits = |path: &Path, is_dir: bool| {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let ext = if is_dir { String::new() } else { path.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() };
-            !name.is_empty() && kind_ok(spec, is_dir, &ext) && m.name_ok(&name)
+            // (the answer comes by a message that any program can send)
+            inside(path) && !name.is_empty() && kind_ok(spec, is_dir, &ext) && m.name_ok(&name)
         };
         let paths = page.into_iter().filter(|(p, d)| fits(p, *d)).map(|(p, _)| p).collect();
         take_candidates(spec, m, root, paths, &mut buf, &mut last, total, sh, ctx)
     });
-    sh.found.lock().unwrap().append(&mut buf);
+    sh.found.lock().unwrap_or_else(|e| e.into_inner()).append(&mut buf);
     r
 }
 
-/// Text of a file (UTF-8 / UTF-16 with a BOM / the Windows encoding or “treat as UTF-8”); binary and too big ones —
-/// None.
-pub fn read_text(p: &Path, utf8: bool) -> Option<String> {
+/// The bytes of a file to look for words in; None — too big or cannot be read.
+fn read_bytes(p: &Path) -> Option<Vec<u8>> {
     let mut f = std::fs::File::open(p).ok()?;
     if f.metadata().ok()?.len() > MAX_CONTENT {
         return None;
     }
     let mut bytes = Vec::new();
     f.by_ref().take(MAX_CONTENT).read_to_end(&mut bytes).ok()?;
-    Some(if bytes.starts_with(&[0xFF, 0xFE]) {
-        let u: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-        String::from_utf16_lossy(&u)
-    } else if bytes.starts_with(&[0xFE, 0xFF]) {
-        let u: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
-        String::from_utf16_lossy(&u)
-    } else {
-        let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
-        if body.iter().take(4096).any(|&b| b == 0) {
-            return None;
-        }
-        match std::str::from_utf8(body) {
-            Ok(s) => s.to_string(),
-            Err(_) if utf8 => String::from_utf8_lossy(body).into_owned(),
-            Err(_) => crate::win::decode_ansi(body),
-        }
-    })
+    Some(bytes)
 }
 
-/// Whether a file contains the text (UTF-8 / UTF-16 with a BOM / the Windows encoding); binary files are skipped.
+/// Whether `ok` holds for the text in the encoding that seems right (`textenc`) or “treat as UTF-8”. When another encoding than the
+/// one of this Windows was guessed, both are tried, one after another: a guess must not hide what was found before. Binary
+/// files — None.
+fn any_reading(p: &Path, bytes: &[u8], utf8: bool, mut ok: impl FnMut(&str) -> bool) -> Option<bool> {
+    let wide = bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]);
+    if utf8 && !wide {
+        let body = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+        return if body.iter().take(4096).any(|b| *b == 0) { None } else { Some(ok(&String::from_utf8_lossy(body))) };
+    }
+    let d = crate::textenc::decode_by(bytes, crate::textenc::of_console(p), 4096)?;
+    if ok(&d.text) {
+        return Some(true);
+    }
+    if !d.guessed || d.page == crate::textenc::here() {
+        return Some(false);
+    }
+    drop(d);
+    Some(ok(&crate::win::decode_ansi(bytes)))
+}
+
+/// The text of a file for a filter: in both encodings if there are two (`any_reading`).
+pub fn read_both(p: &Path) -> Option<String> {
+    let mut all = String::new();
+    any_reading(p, &read_bytes(p)?, false, |t| {
+        if !all.is_empty() {
+            all.push('\n');
+        }
+        all.push_str(t);
+        false
+    })?;
+    Some(all)
+}
+
+/// Whether a file contains the text; binary files are skipped.
 fn file_contains(p: &Path, m: &Matcher) -> bool {
-    let Some(text) = read_text(p, m.utf8) else { return false };
-    file_contains_text(&text, m)
+    read_bytes(p).and_then(|b| any_reading(p, &b, m.utf8, |t| file_contains_text(t, m))).unwrap_or(false)
 }
 
 fn file_contains_text(text: &str, m: &Matcher) -> bool {
@@ -789,6 +807,29 @@ mod tests {
         let mut v: Vec<String> = job.take_found().into_iter().map(|e| e.name).collect();
         v.sort();
         v
+    }
+
+    /// Words are found in texts of other encodings, and a wrong guess does not hide what the encoding of this Windows gives.
+    #[test]
+    fn words_in_old_encodings() {
+        let d = std::env::temp_dir().join(format!("teka-enc-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("a.txt");
+        // “这是一个说明，请不要修改这个文件” in GBK
+        std::fs::write(&p, [0xD5, 0xE2, 0xCA, 0xC7, 0xD2, 0xBB, 0xB8, 0xF6, 0xCB, 0xB5, 0xC3, 0xF7, 0xA3, 0xAC, 0xC7, 0xEB, 0xB2, 0xBB, 0xD2, 0xAA, 0xD0, 0xDE, 0xB8, 0xC4, 0xD5, 0xE2, 0xB8, 0xF6, 0xCE, 0xC4, 0xBC, 0xFE]).unwrap();
+        let both = read_both(&p).unwrap();
+        assert!(both.starts_with("这是一个说明，请不要修改这个文件"));
+        assert!(both.ends_with(&crate::win::decode_ansi(&std::fs::read(&p).unwrap())));
+        let has = |utf8: bool, word: &str| any_reading(&p, &read_bytes(&p).unwrap(), utf8, |t| t.contains(word));
+        assert_eq!((has(false, "修改"), has(false, "nothing")), (Some(true), Some(false)));
+        std::fs::write(&p, "\u{FEFF}Привіт").unwrap();
+        assert_eq!((has(true, "Привіт"), read_both(&p).as_deref()), (Some(true), Some("Привіт")));
+        std::fs::write(&p, [1, 0, 2, 0]).unwrap();
+        assert_eq!((has(false, ""), has(true, "")), (None, None));
+        // a zero far from the start does not make a text binary
+        std::fs::write(&p, [&b"word ".repeat(1200)[..], &[0], b"end"].concat()).unwrap();
+        assert_eq!((has(false, "end"), has(true, "end")), (Some(true), Some(true)));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

@@ -2,6 +2,27 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.59
+
+- **Texts in old encodings are read correctly**: Chinese (GBK, Big5), Japanese (Shift-JIS, EUC-JP), Korean, Western and Central European, Greek, Turkish, and old Cyrillic ones (CP866, KOI8-U). Teka finds the encoding by the letters a language uses most. Everything that was not Unicode used to be read in the encoding of your Windows. This works in the viewer, the preview panel (F3), the search for text in files, filters and scripts.
+- **You can choose the encoding yourself** when a file does not say how it was written: the button “Encoding” is in the status bar of the viewer and above the text in the F3 panel (the viewer also has View → Encoding). While the window is open, the choice is remembered for every file.
+- **The libraries for ZIP and for the settings are updated**: vulnerabilities were found in the old ones. They did not affect Teka.
+- **The window no longer flashes white when it opens from the tray**: this happened with “Compatible window output” on while Teka works in the background.
+- **Damaged and forged files do not close Teka**: TGA, PSD and DDS pictures, Word, Excel and PowerPoint documents, archives with huge contents. It used to be enough to select such a file or to see its thumbnail.
+- **A download from a server stays in the folder you have chosen**, whatever the server calls its files, and “README” and “readme” remain two files. A broken download continues only when the file on the server is the same: an unfinished one is now called “name.number.teka-part”.
+- **Files from the internet are marked the way browsers do it**: those downloaded from servers and clouds, and those extracted from an archive with this mark. Windows and Office see it and warn you. Files from a server in your own network come without the mark. A marked document that another program shows opens in the preview only after “Show”.
+- **A file opened from an archive or a server is read-only**: it is a temporary copy, and changes in it used to vanish with it. Now the program itself offers to save them somewhere else.
+- **Undo**: a batch rename comes back also when folders were renamed together with what is in them. If something cannot be brought back, the rest still is. An undo taken out of the queue can be repeated.
+- **Renaming several files does not stop at the first one that cannot be renamed**: the rest get their new names, and Teka says what did not work.
+- **Synchronization refuses two folders of which one lies in the other**: “Mirror” could delete the original itself. A folder that something was moved into after the comparison is not deleted.
+- **Settings do not vanish in a power cut**: the file is replaced only when the new one is written completely.
+- **A settings backup of somebody else does not switch on by itself** event scripts, external decoders and access of other programs: Teka says that it has left them off.
+- **An update and a restart as administrator wait** until copying or other work is finished. The file of an update is checked once more right before it is put in place.
+- **Command prompt, PowerShell and Terminal** open in a folder of any name and are always those of Windows. A name with a space in `{name}` of a custom button is now one argument.
+- **Archives**: the file “nul.txt” and names with a dot at the end are not lost, a ZIP gets its name only when it is ready, and links between folders do not make packing endless. Copying and moving with a filter do not go into such links and say so.
+- **In the window of settings backups “Restore…” and the answer to its question are always in view**, also in a low window: they used to be below the edge.
+- **Small things**: the checksum column counts a changed file anew; “Apply” in the settings does not bring back what was changed outside the window; the menu for files from different folders says why there are no Windows commands; changing and switching off the password of backups warns about those encrypted already; reading a server in another tab is not broken off.
+
 ### What's new in 0.58.1
 
 - **The time left and the speed in the progress window no longer tremble**: the numbers are smooth, change twice a second and stay in their places. 7z archives, which tell their progress in whole per cents, have an even speed and graph too. The time is counted by the speed of the last seconds, so a slow start does not make it too long, and while Teka waits for your answer no time is shown.

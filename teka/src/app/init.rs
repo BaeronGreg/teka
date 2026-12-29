@@ -66,7 +66,7 @@ fn net_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context, again:
                     // changed between the reading and the start of the watch, or watched only now: read it once more
                     let late = missing && last.contains(d);
                     if late || std::fs::metadata(d).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e < Duration::from_secs(3))) {
-                        changed.lock().unwrap().insert(d.clone());
+                        changed.lock().unwrap_or_else(|e| e.into_inner()).insert(d.clone());
                         ctx.request_repaint_after(Duration::from_millis(50));
                     }
                     cur.insert(d.clone());
@@ -80,7 +80,7 @@ fn net_watcher(changed: Arc<Mutex<HashSet<PathBuf>>>, ctx: egui::Context, again:
 
 /// The settings could not be read, or not all of them: say it, and where the copies are.
 fn broken_settings() -> Option<Dialog> {
-    let lost = crate::config::LOST.lock().unwrap().take()?;
+    let lost = crate::config::LOST.lock().unwrap_or_else(|e| e.into_inner()).take()?;
     let text = if lost.is_empty() {
         crate::i18n::t("Файл налаштувань пошкоджено, прочитати його не вдалося. Його збережено поруч як teka-broken-….json. Повернути налаштування можна з резервної копії.").to_string()
     } else {

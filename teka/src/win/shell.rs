@@ -202,12 +202,12 @@ pub fn open(path: &Path) -> Result<(), String> {
 pub(super) static OPEN_ERRORS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 pub fn push_open_error(e: String) {
-    OPEN_ERRORS.lock().unwrap().push(e);
+    OPEN_ERRORS.lock().unwrap_or_else(|e| e.into_inner()).push(e);
     wake();
 }
 
 pub fn take_open_errors() -> Vec<String> {
-    std::mem::take(&mut *OPEN_ERRORS.lock().unwrap())
+    std::mem::take(&mut *OPEN_ERRORS.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// Open a file with the chosen program in the background; if it no longer exists — with the default program.
@@ -217,7 +217,7 @@ pub fn open_with_bg(program: PathBuf, file: PathBuf) {
         if run_verb("open", &program.to_string_lossy(), &format!("\"{}\"", file.display()), file.parent()) {
             return;
         }
-        let mut e = OPEN_ERRORS.lock().unwrap();
+        let mut e = OPEN_ERRORS.lock().unwrap_or_else(|e| e.into_inner());
         e.push(crate::tr!("Не вдалося запустити «{}» — перевірте «Налаштування → Операції з файлами → Видалення й архіви»", program.display()));
         drop(e);
         let _ = open(&file);
@@ -232,7 +232,7 @@ pub fn open_bg(path: impl FnOnce() -> Result<PathBuf, String> + Send + 'static) 
     std::thread::spawn(move || {
         com_init();
         if let Err(e) = path().and_then(|p| open(&p)) {
-            OPEN_ERRORS.lock().unwrap().push(e);
+            OPEN_ERRORS.lock().unwrap_or_else(|e| e.into_inner()).push(e);
             wake();
             return;
         }
@@ -260,12 +260,40 @@ pub fn properties(path: &Path) {
     }
 }
 
+/// A program of Windows by its full path: a bare name is looked for beside Teka and in the open folder first, and there may lie
+/// a “cmd.exe” out of an archive.
+pub fn system_program(name: &str) -> PathBuf {
+    use windows_sys::Win32::System::SystemInformation::{GetSystemDirectoryW, GetWindowsDirectoryW};
+    let mut b = [0u16; 300];
+    // SAFETY: the length is that of the buffer
+    let n = unsafe { if name == "explorer.exe" { GetWindowsDirectoryW(b.as_mut_ptr(), 300) } else { GetSystemDirectoryW(b.as_mut_ptr(), 300) } };
+    PathBuf::from(String::from_utf16_lossy(&b[..(n as usize).min(299)])).join(name)
+}
+
+/// The full path of a program that the user has named only shortly (“notepad.exe”, “magick”): installed ones, those of Windows, PATH;
+/// never the open folder. A path stays as it is.
+pub fn find_program(name: &str) -> Option<PathBuf> {
+    if name.contains(['\\', '/', ':']) {
+        return Some(name.into());
+    }
+    let with_ext = Path::new(name).extension().is_some_and(|e| ["exe", "com", "bat", "cmd", "msc", "lnk"].iter().any(|x| e.eq_ignore_ascii_case(x)));
+    let names: Vec<String> = if with_ext { vec![name.into()] } else { ["exe", "com", "bat", "cmd"].iter().map(|e| format!("{name}.{e}")).collect() };
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut dirs = vec![system_program(""), system_program("explorer.exe").with_file_name("")];
+    dirs.extend(std::env::split_paths(&path).filter(|d| d.is_absolute()));
+    let there = |p: &PathBuf| std::fs::symlink_metadata(p).is_ok_and(|m| !m.is_dir());
+    names.iter().find_map(|n| crate::system::app_path(n).filter(there).or_else(|| dirs.iter().map(|d| d.join(n)).find(there)))
+}
+
 pub fn open_terminal(dir: &Path) {
-    let mut d = dir.to_string_lossy().into_owned();
+    // “;” begins another tab with a command of its own there, also inside of quotes
+    let mut d = dir.to_string_lossy().replace(';', r"\;");
     if d.ends_with('\\') {
         d.push('.');
     }
-    if shell_execute("open", "wt.exe", Some(&format!("-d \"{d}\"")), Some(dir)) <= 32 {
-        shell_execute("open", "powershell.exe", Some("-NoExit"), Some(dir));
+    // Windows Terminal lies in a folder that needs no rights to write: not for a Teka with administrator rights
+    let wt = std::env::var_os("LOCALAPPDATA").filter(|_| !crate::system::is_elevated()).map(|l| PathBuf::from(l).join(r"Microsoft\WindowsApps\wt.exe"));
+    if wt.is_none_or(|w| shell_execute("open", &w.to_string_lossy(), Some(&format!("-d \"{d}\"")), Some(dir)) <= 32) {
+        shell_execute("open", &system_program(r"WindowsPowerShell\v1.0\powershell.exe").to_string_lossy(), Some("-NoExit"), Some(dir));
     }
 }

@@ -364,7 +364,7 @@ fn details(ui: &mut Ui, pi: usize, tab: &mut Tab, cx: &mut Cx, ev: &mut Ev) {
                             row.col(|ui| {
                                 if *k != SortKey::Name {
                                     if crate::columns::is_lazy(*k) && e.extra_val(*k).is_none() && !virt && crate::columns::applies(*k, e.is_dir) {
-                                        cx.col_req.push((e.path.clone(), *k));
+                                        cx.col_req.push((e.path.clone(), *k, (e.size, e.modified)));
                                     }
                                     return cell(ui, *k, e, cx.sizes, root.as_deref(), cx.list_bright);
                                 }

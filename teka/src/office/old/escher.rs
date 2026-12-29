@@ -59,6 +59,8 @@ pub fn switches(new: u32, old: u32) -> u32 {
 
 const MAX_DEEP: u32 = 12;
 const MAX_SHAPES: usize = 20_000;
+/// Bytes of all the pictures of a document.
+const MAX_PICTURES: usize = 512 << 20;
 
 impl Shape {
     pub fn read(b: &[u8]) -> Shape {
@@ -117,12 +119,16 @@ impl Shape {
 /// Shapes of a drawing: the first one of the whole tree is the page itself. `back` gets the shape of the background.
 pub fn shapes(b: &[u8], back: &mut Option<Shape>) -> Vec<Shape> {
     let mut out = Vec::new();
-    let mut left = MAX_SHAPES;
+    pages(b, back, 0, &mut MAX_SHAPES.clone(), &mut out);
+    out
+}
+
+fn pages(b: &[u8], back: &mut Option<Shape>, deep: u32, left: &mut usize, out: &mut Vec<Shape>) {
     for r in records(b) {
         match r.kind {
-            0xF002 => out.extend(shapes(r.body, back)),
+            0xF002 if deep < MAX_DEEP => pages(r.body, back, deep + 1, left, out),
             0xF003 => {
-                if let Some(g) = group(r.body, 0, &mut left) {
+                if let Some(g) = group(r.body, 0, left) {
                     out.extend(g.kids);
                 }
             }
@@ -130,7 +136,6 @@ pub fn shapes(b: &[u8], back: &mut Option<Shape>) -> Vec<Shape> {
             _ => {}
         }
     }
-    out
 }
 
 fn group(b: &[u8], deep: u32, left: &mut usize) -> Option<Shape> {
@@ -157,8 +162,12 @@ fn group(b: &[u8], deep: u32, left: &mut usize) -> Option<Shape> {
 /// The pictures of a file by their numbers from one: (extension, bytes). `apart` — the stream they lie in, if not beside their list.
 pub fn blips(store: &[u8], apart: Option<&[u8]>) -> Vec<Option<(&'static str, Vec<u8>)>> {
     let mut out = Vec::new();
+    // thousands of entries may name the same place of the file
+    let mut left = MAX_PICTURES;
     for r in records(store).take(20_000) {
-        out.push(if r.kind == 0xF007 {
+        let p = if left == 0 {
+            None
+        } else if r.kind == 0xF007 {
             let name = r.body.get(33).copied().unwrap_or(0) as usize;
             match (records(cut(r.body, 36 + name, usize::MAX)).next(), apart) {
                 (Some(p), _) if p.body.len() > 16 => picture(&p),
@@ -167,7 +176,9 @@ pub fn blips(store: &[u8], apart: Option<&[u8]>) -> Vec<Option<(&'static str, Ve
             }
         } else {
             picture(&r)
-        });
+        };
+        left = left.saturating_sub(p.as_ref().map_or(0, |p| p.1.len()));
+        out.push(p);
     }
     out
 }

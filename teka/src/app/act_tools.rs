@@ -57,7 +57,7 @@ impl App {
                     }
                 } else if let Some(k) = id.strip_prefix("m:") {
                     // an item of a built-in menu: the next build of the menu will give the action
-                    menubar::request_item(k);
+                    menubar::request_item(k, ctx.viewport_id());
                     ctx.request_repaint();
                 } else if let Some(l) = id.strip_prefix("c:") {
                     if let Some(i) = self.custom.iter().position(|c| c.label == l) {
@@ -349,19 +349,21 @@ impl App {
             }
             Action::OpenInExplorer => {
                 let target = self.cur_dir(p).map(|d| d.to_string_lossy().into_owned()).unwrap_or_else(|| "shell:MyComputerFolder".into());
-                win::run_verb("open", "explorer.exe", &format!("\"{target}\""), None);
+                win::run_verb("open", &win::system_program("explorer.exe").to_string_lossy(), &format!("\"{target}\""), None);
             }
             Action::ControlPanel => {
-                win::run_verb("open", "control.exe", "", None);
+                win::run_verb("open", &win::system_program("control.exe").to_string_lossy(), "", None);
             }
             Action::ShellHere { ps, admin } => {
                 let dir = self.cur_dir(p).or_else(|| win::known_folder(&folders::PROFILE)).unwrap_or_else(|| PathBuf::from("C:\\"));
                 let dir = if admin { win::net_address(&dir) } else { dir };
                 let (exe, args) = shell_command(ps, &dir);
-                if !win::run_verb(if admin { "runas" } else { "open" }, exe, &args, Some(&dir)) {
+                if !win::run_verb(if admin { "runas" } else { "open" }, &win::system_program(exe).to_string_lossy(), &args, Some(&dir)) {
                     self.status(crate::i18n::t("Не вдалося запустити оболонку"));
                 }
             }
+            // the restart ends this Teka, and the copy with it
+            Action::RestartAdmin if self.jobs.busy() > 0 || crate::copier::current().is_some() => self.status(crate::i18n::t("Спершу закінчіть або скасуйте те, що зараз триває")),
             Action::RestartAdmin => {
                 self.save_config();
                 crate::config::flush();
@@ -369,7 +371,7 @@ impl App {
                 crate::system::restart_as_admin(ctx);
             }
             Action::OpenShell(target) => {
-                win::run_verb("open", "explorer.exe", &target, None);
+                win::run_verb("open", &win::system_program("explorer.exe").to_string_lossy(), &target, None);
             }
             Action::OpenWithApp(path, id) => win::open_with_app(path, id),
             Action::ChooseDefault(path) => win::choose_default_app(path),

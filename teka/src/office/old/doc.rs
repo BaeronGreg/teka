@@ -10,6 +10,10 @@ use super::{by_page, cut, esc, hex, i16_at, i32_at, u16_at, u32_at, utf16, Cfb, 
 const MAX_TEXT: usize = 40_000_000;
 const MAX_DEEP: usize = 6;
 const MAX_PICS: usize = 5000;
+/// Bytes copied for the looks of paragraphs and for pictures: many of them may name one place of the file.
+const MAX_COPIES: usize = 512 << 20;
+/// Boxes of text inside of boxes.
+const MAX_BOXES: usize = 12;
 
 /// A run of the text with the same record of looks: from, to (places in the file), the looks.
 type Marks = Vec<(u32, u32, Vec<u8>)>;
@@ -54,6 +58,10 @@ struct Doc<'a> {
     rels: Vec<(String, &'static str, String)>,
     made: HashMap<String, String>,
     codes: Vec<bool>,
+    left: std::cell::Cell<usize>,
+    /// How many boxes we are in, and which ones have been shown.
+    inside: usize,
+    shown: std::collections::HashSet<usize>,
 }
 
 /// One paragraph: its letters (with the mark at the end) and its looks.
@@ -191,6 +199,13 @@ impl Doc<'_> {
         (u32_at(&self.fib, 154 + i * 8) as usize, u32_at(&self.fib, 158 + i * 8) as usize)
     }
 
+    /// Whether `n` more bytes may be copied.
+    fn spend(&self, n: usize) -> bool {
+        let ok = self.left.get() >= n;
+        self.left.set(self.left.get().saturating_sub(n));
+        ok
+    }
+
     fn part(&self, i: usize) -> &[u8] {
         let (at, len) = self.at(i);
         cut(&self.table, at, len)
@@ -259,8 +274,13 @@ impl Doc<'_> {
         let b = self.part(i);
         let n = b.len().saturating_sub(4) / 8;
         let mut out = Marks::new();
+        let mut seen = std::collections::HashSet::new();
         for k in 0..n {
-            let page = cut(&self.main, u32_at(b, (n + 1) * 4 + k * 4) as usize * 512, 512);
+            let at = u32_at(b, (n + 1) * 4 + k * 4) as usize;
+            if !seen.insert(at) {
+                continue;
+            }
+            let page = cut(&self.main, at.saturating_mul(512), 512);
             let Some(count) = page.get(511).map(|c| *c as usize) else { continue };
             for j in 0..count {
                 let (from, to) = (u32_at(page, j * 4), u32_at(page, j * 4 + 4));
@@ -605,10 +625,15 @@ impl Doc<'_> {
                     looks = m.2[2..].to_vec();
                     // looks that found no room on their page
                     if let Some(at) = last(&looks, 0x6646).or(last(&looks, 0x6645)).map(|v| u32_at(v, 0) as usize) {
-                        looks.extend_from_slice(cut(&self.data, at + 2, u16_at(&self.data, at) as usize));
+                        let far = cut(&self.data, at + 2, u16_at(&self.data, at) as usize);
+                        if self.spend(far.len()) {
+                            looks.extend_from_slice(far);
+                        }
                     }
                 }
-                looks.extend_from_slice(&self.pieces[i].more);
+                if self.spend(self.pieces[i].more.len()) {
+                    looks.extend_from_slice(&self.pieces[i].more);
+                }
             }
             if let Some(s) = last(&looks, 0x4600) {
                 style = u16_at(s, 0);
@@ -874,7 +899,11 @@ impl Doc<'_> {
     /// A picture that stands in the line like a letter.
     fn picture(&mut self, at: usize) -> Option<String> {
         let b = cut(&self.data, at, usize::MAX);
-        let b = cut(b, 0, u32_at(b, 0) as usize).to_vec();
+        let b = cut(b, 0, u32_at(b, 0) as usize);
+        if !self.spend(b.len()) {
+            return None;
+        }
+        let b = b.to_vec();
         let (head, kind) = (u16_at(&b, 4) as usize, u16_at(&b, 6));
         let goal = |at: usize, by: usize| i16_at(&b, at).max(0) as f64 * match u16_at(&b, by) {
             0 => 1.0,
@@ -912,17 +941,23 @@ impl Doc<'_> {
         // a shape the reader does not draw: it says so
         let mut x = if s.kids.is_empty() && s.p(0x104).is_none() && s.p(0x80).is_none() { "<w:drawing></w:drawing>".to_owned() } else { String::new() };
         if let Some(n) = s.p(0x104).filter(|n| *n > 0) {
-            if let Some(Some((ext, b))) = self.blips.get(n as usize - 1).cloned() {
-                if let Some(id) = self.add(format!("b{n}"), ext, &b) {
-                    x += &drawing(&id, w, h, sides(s));
-                }
+            let key = format!("b{n}");
+            let id = self.made.get(&key).cloned().or_else(|| {
+                let (ext, b) = self.blips.get(n as usize - 1)?.clone()?;
+                self.add(key, ext, &b)
+            });
+            if let Some(id) = id {
+                x += &drawing(&id, w, h, sides(s));
             }
         }
-        if let Some((from, to)) = s.p(0x80).and_then(|t| self.boxes.get((t as usize >> 16).checked_sub(1)?)).copied() {
+        let text = s.p(0x80).and_then(|t| (t as usize >> 16).checked_sub(1)).filter(|i| self.inside < MAX_BOXES && self.shown.insert(*i));
+        if let Some((from, to)) = text.and_then(|i| self.boxes.get(i)).copied() {
+            self.inside += 1;
             let p = self.paras(from, to);
             let codes = std::mem::take(&mut self.codes);
             let inner = self.blocks(&p, 0);
             self.codes = codes;
+            self.inside -= 1;
             let _ = write!(x, "<w:pict><w:txbxContent>{inner}</w:txbxContent></w:pict>");
         }
         let c = s.inner.unwrap_or([0, 0, 1, 1]);
@@ -1011,6 +1046,9 @@ pub fn convert(c: &Cfb) -> Result<Vec<u8>, Fault> {
         rels: Vec::new(),
         made: HashMap::new(),
         codes: Vec::new(),
+        left: std::cell::Cell::new(MAX_COPIES),
+        inside: 0,
+        shown: Default::default(),
     };
     d.read_text();
     if d.text.is_empty() {
@@ -1037,7 +1075,17 @@ pub fn convert(c: &Cfb) -> Result<Vec<u8>, Fault> {
         }
         let t = d.places(texts, 0);
         // the last piece is empty
-        parts[end as usize] = t.windows(2).take(marks.len().saturating_sub(1)).map(|w| (start.saturating_add(w[0].0), start.saturating_add(w[1].0))).collect();
+        // (each begins where the last one ended, otherwise every note could hold the whole text)
+        let mut past = 0;
+        parts[end as usize] = t
+            .windows(2)
+            .take(marks.len().saturating_sub(1))
+            .map(|w| {
+                let from = w[0].0.max(past);
+                past = w[1].0.max(from);
+                (start.saturating_add(from), start.saturating_add(past))
+            })
+            .collect();
     }
     d.boxes = d.places(56, 22).windows(2).map(|w| (all[6].saturating_add(w[0].0), all[6].saturating_add(w[1].0))).collect();
     for (cp, p) in d.places(40, 26).into_iter().filter(|p| p.1.len() == 26) {

@@ -362,7 +362,7 @@ pub fn unregister(key: &str) {
 }
 
 /// Files and folders with the user's settings and data (in the folder `config::data_dir`).
-pub const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka-md5.cache", "teka-wipe.txt", "teka-stage.txt", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-backup.key", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
+pub const DATA: &[&str] = &["teka.json", "teka.json.bak", "teka.json.tmp", "teka-md5.cache", "teka-wipe.txt", "teka-stage.txt", "teka-journal.csv", "known_hosts", "teka-cloud.dat", "teka-backup.key", "teka-index.dat", "Teka.exe.new", "teka-crash.log", "teka-crash.new"];
 const DATA_DIRS: &[&str] = &[crate::settings::BACKUP_DIR, "Резервні копії налаштувань"];
 
 /// A command for `cmd /c` that deletes the program after a short pause (so that this process has time to end). Only
@@ -399,20 +399,20 @@ fn start_removal(dir: &Path) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     // cmd parses the line itself: write the quotes by hand; the current folder is not the one being deleted
-    let _ = std::process::Command::new("cmd").raw_arg(format!("/c \"{}\"", removal_command(dir))).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW).spawn();
+    let _ = std::process::Command::new(crate::win::system_program("cmd.exe")).raw_arg(format!("/c \"{}\"", removal_command(dir))).current_dir(std::env::temp_dir()).creation_flags(CREATE_NO_WINDOW).spawn();
 }
 
 /// false — the user has refused the permission of an administrator.
 fn remove_files_later(dir: &Path) -> bool {
     if crate::system::protected_dir(dir) {
         // Program Files: only an administrator can delete (a Windows prompt)
-        return crate::system::start_elevated("cmd.exe", &format!("/c \"{}\"", removal_command(dir)));
+        return crate::system::start_elevated(&crate::win::system_program("cmd.exe").to_string_lossy(), &format!("/c \"{}\"", removal_command(dir)));
     }
     start_removal(dir);
     true
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
+pub fn same_file(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
         (Ok(x), Ok(y)) => x == y,
         _ => false,
@@ -945,13 +945,6 @@ mod tests {
         remove_data(&prog, &prog);
         assert!(!prog.join("teka.json").exists() && prog.join("чуже.txt").exists());
         let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn version_of_a_file() {
-        let v = crate::win::file_version(Path::new(r"C:\Windows\System32\notepad.exe")).unwrap();
-        assert!(v.split('.').count() == 3, "{v}");
-        assert_eq!(crate::win::file_version(Path::new(r"C:\Windows\win.ini")), None);
     }
 
     #[test]

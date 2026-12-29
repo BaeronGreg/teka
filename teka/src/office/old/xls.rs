@@ -549,6 +549,8 @@ fn formula(b: &[u8], old: bool, at: (u16, u16)) -> Option<String> {
 
 // ---------------------------------------------------------------- rules
 
+/// Letters of the ranges of all the rules of a sheet: every rule has a copy of them.
+const MAX_RANGES: usize = 32 << 20;
 const OPERATORS: [&str; 9] = ["", "between", "notBetween", "equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual"];
 const ICONS: [&str; 17] = [
     "3Arrows", "3ArrowsGray", "3Flags", "3TrafficLights1", "3TrafficLights2", "3Signs", "3Symbols", "3Symbols2", "4Arrows", "4ArrowsGray", "4RedToBlack", "4Rating", "4TrafficLights", "5Arrows", "5ArrowsGray", "5Rating", "5Quarters",
@@ -557,7 +559,7 @@ const ICONS: [&str; 17] = [
 /// The cells of a rule and the one its formulas are written for.
 fn cells_of(b: &[u8]) -> (String, (u16, u16)) {
     let mut on = Vec::new();
-    for i in 0..(u16_at(b, 8) as usize).min(5000) {
+    for i in 0..(u16_at(b, 8) as usize).min(b.len().saturating_sub(10) / 8).min(5000) {
         let v = [0, 2, 4, 6].map(|k| u16_at(b, 10 + i * 8 + k));
         on.push(format!("{}{}:{}{}", col_name(v[2] as u32), v[0] as u32 + 1, col_name(v[3] as u32), v[1] as u32 + 1));
     }
@@ -797,7 +799,7 @@ pub fn convert(c: &Cfb) -> Result<Vec<u8>, Fault> {
                 continue;
             }
             // the sheets the references of the charts mean
-            0x17 if !g.old => links.extend((0..u16_at(r, 0) as usize).map(|i| u16_at(r, 4 + i * 6))),
+            0x17 if !g.old => links.extend((0..(u16_at(r, 0) as usize).min(r.len().saturating_sub(2) / 6)).map(|i| u16_at(r, 4 + i * 6))),
             0xEB => art.extend_from_slice(r),
             0x3C if last == 0xEB => {
                 art.extend_from_slice(r);
@@ -850,7 +852,9 @@ pub fn convert(c: &Cfb) -> Result<Vec<u8>, Fault> {
         }
     }
     let (mut charts, mut left) = (0, MAX_CELLS);
-    let mut read: Vec<Read> = sheets.iter().map(|s| if s.2 == 6 { Read::default() } else { sheet(&b, s.0, &mut g, &mut left) }).collect();
+    // (a thousand sheets may name one place of the file)
+    let mut seen = std::collections::HashSet::new();
+    let mut read: Vec<Read> = sheets.iter().map(|s| if s.2 == 6 || !seen.insert(s.0) { Read::default() } else { sheet(&b, s.0, &mut g, &mut left) }).collect();
     // a chart names the cells it is made of
     let mut wanted: BTreeMap<u16, Vec<[u16; 4]>> = BTreeMap::new();
     for c in read.iter().flat_map(|r| &r.charts) {
@@ -986,6 +990,7 @@ fn sheet(b: &[u8], from: usize, g: &mut Globals, left: &mut usize) -> Read {
     let (mut frozen, mut grid) = (false, true);
     let mut pane = None;
     let mut rules: Vec<Rule> = Vec::new();
+    let mut ranges = 0;
     let mut groups: HashMap<u16, (String, (u16, u16))> = HashMap::new();
     let mut now = (0, (String::new(), (0, 0)));
     let mut count = 0u16;
@@ -1111,7 +1116,7 @@ fn sheet(b: &[u8], from: usize, g: &mut Globals, left: &mut usize) -> Read {
                 }
             }
             0xE5 => {
-                for i in 0..u16_at(r, 0) as usize {
+                for i in 0..(u16_at(r, 0) as usize).min(r.len().saturating_sub(2) / 8) {
                     let v = [0, 2, 4, 6].map(|k| u16_at(r, 2 + i * 8 + k) as u32);
                     let _ = write!(joined, "<mergeCell ref=\"{}{}:{}{}\"/>", col_name(v[2]), v[0] + 1, col_name(v[3]), v[1] + 1);
                 }
@@ -1127,13 +1132,15 @@ fn sheet(b: &[u8], from: usize, g: &mut Globals, left: &mut usize) -> Read {
                 groups.insert(now.0, now.1.clone());
                 count = 0;
             }
-            0x1B1 if rules.len() < 20_000 => {
+            0x1B1 if rules.len() < 20_000 && ranges < MAX_RANGES => {
+                ranges += now.1.0.len();
                 let mut x = g.old_rule(r, &now.1);
                 (x.group, x.index, x.on, x.priority) = (now.0, count, now.1.0.clone(), 1000 + rules.len() as u16);
                 rules.push(x);
                 count += 1;
             }
-            0x87A if rules.len() < 20_000 => {
+            0x87A if rules.len() < 20_000 && ranges < MAX_RANGES => {
+                ranges += now.1.0.len();
                 let mut x = g.new_rule(r, now.1.1);
                 (x.group, x.index, x.on) = (u16::MAX, 0, now.1.0.clone());
                 rules.push(x);

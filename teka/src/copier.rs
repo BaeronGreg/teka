@@ -66,7 +66,7 @@ static SUMMARY: Mutex<Option<Summary>> = Mutex::new(None);
 
 /// Summary of the last operation if something was skipped (taken once — for the summary window).
 pub fn take_summary() -> Option<Summary> {
-    SUMMARY.lock().unwrap().take()
+    SUMMARY.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
 /// A question about a name conflict.
@@ -196,7 +196,7 @@ pub fn repaint() {
 pub static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 pub fn current() -> Option<Arc<Progress>> {
-    CURRENT.lock().unwrap().clone()
+    CURRENT.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 impl Progress {
@@ -239,14 +239,14 @@ impl Progress {
             failed: Mutex::new(Vec::new()),
             twice: Mutex::new(Vec::new()),
         });
-        *CURRENT.lock().unwrap() = Some(p.clone());
+        *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(p.clone());
         repaint();
         p
     }
 
     /// The operation is over.
     pub fn end(&self) {
-        *CURRENT.lock().unwrap() = None;
+        *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = None;
         repaint();
     }
 
@@ -265,26 +265,26 @@ impl Progress {
     /// Answer a question about a conflict (`all` — for all the next ones). The answer “rename the new one to …” with
     /// an own name.
     pub fn answer_rename(&self, name: String) {
-        *self.rename_to.lock().unwrap() = Some(name);
+        *self.rename_to.lock().unwrap_or_else(|e| e.into_inner()) = Some(name);
         self.answer(Answer::RenameTo, false);
     }
 
     /// Answer a question about an error.
     pub fn answer_error(&self, a: OnError) {
-        *self.err_answer.lock().unwrap() = Some(a);
-        *self.failure.lock().unwrap() = None;
+        *self.err_answer.lock().unwrap_or_else(|e| e.into_inner()) = Some(a);
+        *self.failure.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.err_cv.notify_all();
     }
 
     pub fn answer(&self, a: Answer, all: bool) {
-        *self.answer.lock().unwrap() = Some((a, all));
-        *self.conflict.lock().unwrap() = None;
+        *self.answer.lock().unwrap_or_else(|e| e.into_inner()) = Some((a, all));
+        *self.conflict.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.cv.notify_all();
     }
 
     /// Bytes per second (without pauses). The copying stands still: a pause or the question “file already exists”.
     pub fn waiting(&self) -> bool {
-        self.paused.load(Ordering::Relaxed) || self.conflict.lock().unwrap().is_some() || self.failure.lock().unwrap().is_some()
+        self.paused.load(Ordering::Relaxed) || self.conflict.lock().unwrap_or_else(|e| e.into_inner()).is_some() || self.failure.lock().unwrap_or_else(|e| e.into_inner()).is_some()
     }
 
     pub fn speed(&self) -> f64 {
@@ -373,11 +373,40 @@ fn low(p: &Path) -> String {
     p.to_string_lossy().to_lowercase()
 }
 
+/// Whether both paths lead to one folder. Some servers (WebDAV) give no numbers: then a file made in one is looked for in the other.
+fn one_folder(a: &Path, b: &Path) -> bool {
+    if low(a) == low(b) {
+        return true;
+    }
+    if let (Some(x), Some(y)) = (file_id(a), file_id(b)) {
+        return x == y;
+    }
+    same_by_trying(a, b)
+}
+
+/// `one_folder` where the numbers say nothing.
+pub fn same_by_trying(a: &Path, b: &Path) -> bool {
+    static SEEN: Mutex<Vec<(PathBuf, PathBuf, bool, Instant)>> = Mutex::new(Vec::new());
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    seen.retain(|s| s.3.elapsed().as_secs() < 60);
+    if let Some(s) = seen.iter().find(|s| s.0 == a && s.1 == b) {
+        return s.2;
+    }
+    let name = format!("~teka{}.tmp", std::process::id());
+    let same = !b.join(&name).exists() && std::fs::File::create_new(a.join(&name)).is_ok() && {
+        let there = b.join(&name).exists();
+        let _ = std::fs::remove_file(a.join(&name));
+        there
+    };
+    seen.push((a.to_path_buf(), b.to_path_buf(), same, Instant::now()));
+    same
+}
+
 /// Whether both are the same file or folder, by the folder it is in: links to a file are different files.
 fn same_place(a: &Path, b: &Path) -> bool {
     a == b
         || a.file_name().map(|n| n.to_string_lossy().to_lowercase()) == b.file_name().map(|n| n.to_string_lossy().to_lowercase())
-            && a.parent().zip(b.parent()).is_some_and(|(a, b)| a == b || file_id(a).is_some_and(|i| file_id(b) == Some(i)))
+            && a.parent().zip(b.parent()).is_some_and(|(a, b)| a == b || a.is_dir() && b.is_dir() && one_folder(a, b))
 }
 
 /// One thing the copy has put into the target.
@@ -429,7 +458,7 @@ impl Pool {
                 std::thread::Builder::new()
                     .name(format!("copy-{i}"))
                     .spawn(move || loop {
-                        let t = match rx.lock().unwrap().recv() {
+                        let t = match rx.lock().unwrap_or_else(|e| e.into_inner()).recv() {
                             Ok(t) => t,
                             Err(_) => break,
                         };
@@ -442,7 +471,7 @@ impl Pool {
                             Some(e) => {
                                 t.fail.store(true, Ordering::Relaxed);
                                 if !e.is_empty() {
-                                    errors.lock().unwrap().push(e);
+                                    errors.lock().unwrap_or_else(|e| e.into_inner()).push(e);
                                 }
                             }
                         }
@@ -459,7 +488,7 @@ impl Pool {
         for h in self.hs.drain(..) {
             let _ = h.join();
         }
-        std::mem::take(&mut *self.errors.lock().unwrap())
+        std::mem::take(&mut *self.errors.lock().unwrap_or_else(|e| e.into_inner()))
     }
 }
 
@@ -531,7 +560,7 @@ pub fn delete(v: &[PathBuf], for_good: bool) -> Result<(), String> {
             kept.push(f.clone());
         }
     }
-    *CURRENT.lock().unwrap() = None;
+    *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = None;
     repaint();
     if kept.is_empty() {
         return Ok(());
@@ -542,24 +571,24 @@ pub fn delete(v: &[PathBuf], for_good: bool) -> Result<(), String> {
 
 /// Ask what to do about an error and wait for the answer (or a cancel).
 fn ask_error(p: &Arc<Progress>, f: Failure) -> OnError {
-    if !f.space && p.skip_codes.lock().unwrap().contains(&f.code) {
+    if !f.space && p.skip_codes.lock().unwrap_or_else(|e| e.into_inner()).contains(&f.code) {
         return OnError::Skip;
     }
     let code = f.code;
-    *p.err_answer.lock().unwrap() = None;
-    *p.failure.lock().unwrap() = Some(f);
+    *p.err_answer.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *p.failure.lock().unwrap_or_else(|e| e.into_inner()) = Some(f);
     repaint();
     let t = Instant::now();
-    let mut g = p.err_answer.lock().unwrap();
+    let mut g = p.err_answer.lock().unwrap_or_else(|e| e.into_inner());
     while g.is_none() && !p.cancel.load(Ordering::Relaxed) {
         g = p.err_cv.wait_timeout(g, Duration::from_millis(200)).unwrap().0;
     }
     p.idle_ms.fetch_add(t.elapsed().as_millis() as u64, Ordering::Relaxed);
     let a = g.take().unwrap_or(OnError::Cancel);
     drop(g);
-    *p.failure.lock().unwrap() = None;
+    *p.failure.lock().unwrap_or_else(|e| e.into_inner()) = None;
     match a {
-        OnError::SkipAll => p.skip_codes.lock().unwrap().push(code),
+        OnError::SkipAll => p.skip_codes.lock().unwrap_or_else(|e| e.into_inner()).push(code),
         OnError::Cancel => p.cancel.store(true, Ordering::Relaxed),
         _ => {}
     }
@@ -583,7 +612,7 @@ impl Run {
                 return a;
             }
         }
-        *self.p.conflict.lock().unwrap() = Some(Conflict {
+        *self.p.conflict.lock().unwrap_or_else(|e| e.into_inner()) = Some(Conflict {
             src: src.to_path_buf(),
             dst: dst.to_path_buf(),
             src_size: sm.as_ref().map_or(0, |m| m.len()),
@@ -595,7 +624,7 @@ impl Run {
         });
         repaint();
         let t = Instant::now();
-        let mut g = self.p.answer.lock().unwrap();
+        let mut g = self.p.answer.lock().unwrap_or_else(|e| e.into_inner());
         while g.is_none() && !self.p.cancel.load(Ordering::Relaxed) {
             g = self.p.cv.wait_timeout(g, Duration::from_millis(200)).unwrap().0;
         }
@@ -704,6 +733,52 @@ unsafe extern "system" fn progress_cb(
     }
 }
 
+/// Windows takes longer paths than 260 letters only in this form.
+fn long(p: &Path) -> PathBuf {
+    let s = p.to_string_lossy();
+    match s.strip_prefix(r"\\") {
+        _ if s.len() < 240 || s.starts_with(r"\\?\") || s.contains('/') => p.to_path_buf(),
+        Some(rest) => format!(r"\\?\UNC\{rest}").into(),
+        None if s.as_bytes().get(1) == Some(&b':') => format!(r"\\?\{s}").into(),
+        None => p.to_path_buf(),
+    }
+}
+
+/// The whole new file `new` takes the place of `old`, which goes into the Recycle Bin (`true`); where there is none, in one step. If the new one
+/// cannot take the place (an antivirus holds it), the old one comes back.
+fn swap_in(new: &Path, old: &Path) -> std::io::Result<bool> {
+    let since = SystemTime::now() - Duration::from_secs(2);
+    let kept = to_bin(&[old.to_path_buf()]).is_ok();
+    // the old one is never deleted first: whatever fails, one of the two is there under its name
+    let put = || {
+        let was = std::fs::metadata(old).ok().map(|m| m.permissions()).filter(|p| !kept && p.readonly());
+        if let Some(p) = &was {
+            // (a read-only one is not replaced)
+            let mut free = p.clone();
+            #[allow(clippy::permissions_set_readonly_false)]
+            free.set_readonly(false);
+            let _ = std::fs::set_permissions(old, free);
+        }
+        let r = std::fs::rename(new, old);
+        if let (Some(p), true) = (was, r.is_err()) {
+            let _ = std::fs::set_permissions(old, p);
+        }
+        r
+    };
+    let mut r = put();
+    for _ in 0..10 {
+        if r.is_ok() || !new.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        r = put();
+    }
+    if r.is_err() && kept && !old.exists() {
+        let _ = crate::recycle::restore_deleted(&[old.to_path_buf()], since);
+    }
+    r.map(|_| kept)
+}
+
 /// Copy one file (in any thread). None — done; Some("") — cancelled; otherwise the error text.
 fn copy_one(p: &Arc<Progress>, t: &Task) -> Option<String> {
     let (src, dst, old) = (t.src.as_path(), t.dst.as_path(), t.old);
@@ -713,12 +788,12 @@ fn copy_one(p: &Arc<Progress>, t: &Task) -> Option<String> {
         return Some(String::new());
     }
     let name = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    *p.current.lock().unwrap() = name.clone();
-    p.active.lock().unwrap().push(name.clone());
+    *p.current.lock().unwrap_or_else(|e| e.into_inner()) = name.clone();
+    p.active.lock().unwrap_or_else(|e| e.into_inner()).push(name.clone());
     let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
     let attempt = |to: &Path, flags: u32| -> (bool, std::io::Error, u64) {
         let cb = Cb { p: p.clone(), last: AtomicU64::new(0) };
-        let ok = unsafe { CopyFileExW(wide(src).as_ptr(), wide(to).as_ptr(), Some(progress_cb), &cb as *const Cb as *const _, std::ptr::null_mut(), flags) } != 0;
+        let ok = unsafe { CopyFileExW(wide(&long(src)).as_ptr(), wide(&long(to)).as_ptr(), Some(progress_cb), &cb as *const Cb as *const _, std::ptr::null_mut(), flags) } != 0;
         (ok, std::io::Error::last_os_error(), cb.last.load(Ordering::Relaxed))
     };
     // big files — without the Windows cache (COPY_FILE_NO_BUFFERING): they do not push everything else out of memory
@@ -727,6 +802,9 @@ fn copy_one(p: &Arc<Progress>, t: &Task) -> Option<String> {
     let undo = |counted: u64| {
         p.done.fetch_sub(counted.min(p.done.load(Ordering::Relaxed)), Ordering::Relaxed);
     };
+    // a file that has come to this place since the question about it (another program, a cloud) is not written over: 1 is
+    // COPY_FILE_FAIL_IF_EXISTS. Only what an attempt of ours has left there may be
+    let mut ours = false;
     let (ok, err, counted) = loop {
         // moved, but a program holds it and lets it only be read: it would be copied and stay here too, without a word
         // (until 0.56.5). Asked before anything is written or put into the bin
@@ -741,17 +819,19 @@ fn copy_one(p: &Arc<Progress>, t: &Task) -> Option<String> {
         let to = side.as_deref().unwrap_or(dst);
         let (mut ok, mut err, mut counted) = match held {
             Some(c) => (false, std::io::Error::from_raw_os_error(c), 0),
-            None => attempt(to, if big { 0x1000 } else { 0 }),
+            None => attempt(to, if big { 0x1000 } else { 0 } | !ours as u32),
         };
-        if !ok && held.is_none() && big && !p.cancel.load(Ordering::Relaxed) {
+        let there = |e: &std::io::Error| matches!(e.raw_os_error(), Some(80 | 183));
+        if !ok && held.is_none() && big && !there(&err) && !p.cancel.load(Ordering::Relaxed) {
             // some file systems and network folders cannot do without the cache — once more in the ordinary way
             undo(counted);
             (ok, err, counted) = attempt(to, 0);
         }
+        ours |= !ok && held.is_none() && side.is_none() && !there(&err);
         if let Some(s) = &side {
             if ok {
                 // whole: into the bin with the old one (that takes no room on the drive), or away with it where there is no bin
-                if let Err(e) = to_bin(&[dst.to_path_buf()]).or_else(|_| crate::win::remove_file(dst)).and_then(|_| crate::win::rename_new(s, dst)) {
+                if let Err(e) = swap_in(s, dst) {
                     (ok, err) = (false, e);
                 }
             }
@@ -785,7 +865,7 @@ fn copy_one(p: &Arc<Progress>, t: &Task) -> Option<String> {
     p.done.fetch_add(size.saturating_sub(counted), Ordering::Relaxed);
     p.files_done.fetch_add(1, Ordering::Relaxed);
     {
-        let mut a = p.active.lock().unwrap();
+        let mut a = p.active.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(i) = a.iter().position(|n| *n == name) {
             a.remove(i);
         }
@@ -806,7 +886,7 @@ fn copy_one(p: &Arc<Progress>, t: &Task) -> Option<String> {
     } else if p.cancel.load(Ordering::Relaxed) {
         Some(String::new())
     } else {
-        p.failed.lock().unwrap().push((src.to_path_buf(), dst.to_path_buf(), crate::model::io_err(&err)));
+        p.failed.lock().unwrap_or_else(|e| e.into_inner()).push((src.to_path_buf(), dst.to_path_buf(), crate::model::io_err(&err)));
         Some(crate::tr!("«{}»: {}", src.display(), crate::model::io_err(&err)))
     }
 }
@@ -821,9 +901,9 @@ fn leave(p: &Progress, t: &Task) -> Option<String> {
     if !t.src.exists() || crate::win::read_only_drive(&t.src) {
         return None;
     }
-    p.twice.lock().unwrap().push((t.dst.clone(), t.src.clone(), t.old.is_some()));
+    p.twice.lock().unwrap_or_else(|e| e.into_inner()).push((t.dst.clone(), t.src.clone(), t.old.is_some()));
     let why = crate::tr!("скопійовано, але оригінал теж лишився, видалити його не вдалося: {}", crate::model::io_err(&e));
-    p.failed.lock().unwrap().push((t.src.clone(), t.dst.clone(), why.clone()));
+    p.failed.lock().unwrap_or_else(|e| e.into_inner()).push((t.src.clone(), t.dst.clone(), why.clone()));
     Some(crate::tr!("«{}»: {}", t.src.display(), why))
 }
 
@@ -968,7 +1048,7 @@ fn resolve(run: &mut Run, src: &Path, dst: PathBuf) -> Option<PathBuf> {
         Answer::Replace => Some(dst),
         Answer::RenameNew => Some(free(run, &dst)),
         Answer::RenameTo => {
-            let name = run.p.rename_to.lock().unwrap().take().unwrap_or_default();
+            let name = run.p.rename_to.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_default();
             let name = name.trim();
             if name.is_empty() || name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) {
                 return Some(free(run, &dst));
@@ -1041,7 +1121,7 @@ fn copy_dir(run: &mut Run, src: &Path, dst: &Path, mv: bool, inside: bool) -> bo
         // what cannot be read has not been copied: an empty folder in its place looked like a whole one, and “done” was said
         let mut unread = |run: &mut Run, e: std::io::Error| {
             let why = crate::model::io_err(&e);
-            run.p.failed.lock().unwrap().push((src.to_path_buf(), dst.to_path_buf(), why.clone()));
+            run.p.failed.lock().unwrap_or_else(|e| e.into_inner()).push((src.to_path_buf(), dst.to_path_buf(), why.clone()));
             run.errors.push(crate::tr!("«{}»: {}", src.display(), why));
             all_ok = false;
         };
@@ -1117,7 +1197,7 @@ pub fn finish_move(v: Vec<(PathBuf, PathBuf)>) -> Result<Option<Undo>, String> {
     if left.is_empty() {
         return Ok(undo);
     }
-    *PART.lock().unwrap() = undo;
+    *PART.lock().unwrap_or_else(|e| e.into_inner()) = undo;
     Err(crate::tr!("Не видалено: {}", crate::app::what_of(&left.into_iter().map(|x| x.0).collect::<Vec<_>>())))
 }
 
@@ -1210,18 +1290,8 @@ pub fn take_place(new: &Path, old: &Path) -> std::io::Result<()> {
     if !old.exists() {
         return std::fs::rename(new, old);
     }
-    let since = SystemTime::now() - Duration::from_secs(2);
-    let kept = to_bin(&[old.to_path_buf()]).is_ok();
-    if !kept {
-        crate::win::remove_file(old)?;
-    }
-    if let Err(e) = std::fs::rename(new, old) {
-        if kept {
-            let _ = crate::recycle::restore_deleted(&[old.to_path_buf()], since);
-        }
-        return Err(e);
-    }
-    let mut a = ASIDE.lock().unwrap();
+    let kept = swap_in(new, old)?;
+    let mut a = ASIDE.lock().unwrap_or_else(|e| e.into_inner());
     if kept { &mut a.0 } else { &mut a.1 }.push(old.to_path_buf());
     Ok(())
 }
@@ -1229,10 +1299,10 @@ pub fn take_place(new: &Path, old: &Path) -> std::io::Result<()> {
 /// Runs a download and makes its undo: `work` returns what was not there before. What it had done before an error can be taken
 /// back too (`PART`).
 pub fn with_old_kept(work: impl FnOnce() -> Result<Vec<PathBuf>, String>) -> Result<Option<Undo>, String> {
-    *ASIDE.lock().unwrap() = Default::default();
+    *ASIDE.lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
     let since = SystemTime::now() - Duration::from_secs(2);
     let r = work();
-    let (kept, lost) = std::mem::take(&mut *ASIDE.lock().unwrap());
+    let (kept, lost) = std::mem::take(&mut *ASIDE.lock().unwrap_or_else(|e| e.into_inner()));
     let (new, err) = match r {
         Ok(v) => (v, None),
         Err(e) => (Vec::new(), Some(e)),
@@ -1251,7 +1321,7 @@ pub fn with_old_kept(work: impl FnOnce() -> Result<Vec<PathBuf>, String>) -> Res
     let undo = if steps.len() > 1 { Some(Undo::Steps(steps)) } else { steps.pop() };
     match err {
         Some(e) => {
-            *PART.lock().unwrap() = undo;
+            *PART.lock().unwrap_or_else(|e| e.into_inner()) = undo;
             Err(e)
         }
         None => Ok(undo),
@@ -1343,11 +1413,11 @@ fn go(paths: Vec<(PathBuf, PathBuf)>, dest: PathBuf, mv: bool, staged: bool) -> 
             let Some(name) = s.file_name() else { continue };
             let Some(dir) = d.parent() else { continue };
             // the numbers alone are not enough: on some servers the roots of two volumes have the same
-            if mv && s.parent().is_some_and(|f| f == dir || d.exists() && id(f).is_some_and(|i| id(dir) == Some(i))) {
+            if mv && s.parent().is_some_and(|f| low(f) == low(dir) || d.exists() && id(f).map_or_else(|| one_folder(f, dir), |i| id(dir) == Some(i))) {
                 continue; // moving into the same folder, also by another address of it — do nothing
             }
             let is_dir = s.is_dir();
-            if dir.starts_with(s) || is_dir && !dir_link(s) && file_id(s).is_some_and(|i| dir.ancestors().any(|a| id(a) == Some(i))) {
+            if Path::new(&low(dir)).starts_with(low(s)) || is_dir && !dir_link(s) && file_id(s).is_some_and(|i| dir.ancestors().any(|a| id(a) == Some(i))) {
                 run.errors.push(crate::tr!("Не можна скопіювати «{}» саму в себе", s.display()));
                 continue;
             }
@@ -1359,7 +1429,7 @@ fn go(paths: Vec<(PathBuf, PathBuf)>, dest: PathBuf, mv: bool, staged: bool) -> 
             let target = if is_dir && existed && !same_place(s, d) { Some(d.clone()) } else { resolve(&mut run, s, d.clone()) };
             let Some(t) = target else { continue };
             if mv && same_volume(s, &dest) && !t.exists() {
-                *p.current.lock().unwrap() = name.to_string_lossy().into_owned();
+                *p.current.lock().unwrap_or_else(|e| e.into_inner()) = name.to_string_lossy().into_owned();
                 match crate::win::rename_new(s, &t) {
                     Ok(()) => {
                         note(&mut run, s, &t, false, &Arc::default());
@@ -1384,7 +1454,7 @@ fn go(paths: Vec<(PathBuf, PathBuf)>, dest: PathBuf, mv: bool, staged: bool) -> 
         let gone: Vec<PathBuf> = std::mem::take(&mut run.rm_dirs).into_iter().filter(|d| std::fs::remove_dir(d).is_ok()).collect();
         // the second copies of files that did not go: away first, or a folder coming back would meet its own files
         let mut lost: Vec<PathBuf> = Vec::new();
-        let twice: Vec<(PathBuf, PathBuf)> = std::mem::take(&mut *p.twice.lock().unwrap()).into_iter().map(|(d, s, old)| {
+        let twice: Vec<(PathBuf, PathBuf)> = std::mem::take(&mut *p.twice.lock().unwrap_or_else(|e| e.into_inner())).into_iter().map(|(d, s, old)| {
             // the old version is nowhere: said at the end
             if old && !kept.iter().any(|k| k.to_string_lossy().to_lowercase() == d.to_string_lossy().to_lowercase()) {
                 lost.push(d.clone());
@@ -1407,13 +1477,13 @@ fn go(paths: Vec<(PathBuf, PathBuf)>, dest: PathBuf, mv: bool, staged: bool) -> 
         }
         undos.extend(undo);
     }
-    *CURRENT.lock().unwrap() = None;
+    *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = None;
     // the summary for the “Not everything was copied” window (not after a cancel: the user stopped it themselves)
-    let failed = std::mem::take(&mut *p.failed.lock().unwrap());
+    let failed = std::mem::take(&mut *p.failed.lock().unwrap_or_else(|e| e.into_inner()));
     if !p.cancel.load(Ordering::Relaxed) && !failed.is_empty() && !staged {
         let shown: Vec<String> = failed.iter().map(|(s, _, e)| crate::tr!("«{}»: {}", s.display(), e)).collect();
         let other = run.errors.iter().filter(|e| !shown.contains(e)).cloned().collect();
-        *SUMMARY.lock().unwrap() = Some(Summary { mv, failed, other, twice: in_two });
+        *SUMMARY.lock().unwrap_or_else(|e| e.into_inner()) = Some(Summary { mv, failed, other, twice: in_two });
     }
     repaint();
     if p.cancel.load(Ordering::Relaxed) && run.errors.is_empty() {
@@ -1422,7 +1492,7 @@ fn go(paths: Vec<(PathBuf, PathBuf)>, dest: PathBuf, mv: bool, staged: bool) -> 
     STOPPED.store(p.cancel.load(Ordering::Relaxed), Ordering::Relaxed);
     let undo = Undo::chain(undos);
     if !run.errors.is_empty() {
-        *PART.lock().unwrap() = undo;
+        *PART.lock().unwrap_or_else(|e| e.into_inner()) = undo;
         let n = run.errors.len();
         let first: Vec<String> = run.errors.into_iter().take(3).collect();
         return Err(if n > 3 { crate::tr!("{} … і ще {} помилок", first.join("; "), n - 3) } else { first.join("; ") });
@@ -1436,6 +1506,28 @@ mod tests {
 
     /// A folder merged with an existing one: the undo takes back what came, never what had been there; an old version that is
     /// nowhere is named. (With the Recycle Bin: `live/replaceundo.py`.)
+    /// The new file is held by a program (an antivirus): the old one stays as it was; a read-only one is replaced when nothing is in the way.
+    #[test]
+    fn the_old_one_stays_until_the_new_one_is_there() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("teka-swap-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (new, old) = (d.join("x.teka-new"), d.join("x"));
+        std::fs::write(&new, "new").unwrap();
+        std::fs::write(&old, "old").unwrap();
+        let mut ro = std::fs::metadata(&old).unwrap().permissions();
+        ro.set_readonly(true);
+        std::fs::set_permissions(&old, ro).unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&new).unwrap();
+        assert!(super::swap_in(&new, &old).is_err());
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
+        assert!(std::fs::metadata(&old).unwrap().permissions().readonly() && new.exists());
+        drop(held);
+        assert!(!super::swap_in(&new, &old).unwrap());
+        assert_eq!((std::fs::read_to_string(&old).unwrap(), new.exists()), ("new".into(), false));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     #[test]
     fn undo_of_a_merged_folder() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -1483,10 +1575,10 @@ mod tests {
         std::fs::write(b.join("x").join("mine"), "mine").unwrap();
         std::fs::write(t.join("in").join("f"), "f").unwrap();
         // a file over a folder: refused, and nothing to undo
-        *PART.lock().unwrap() = None;
+        *PART.lock().unwrap_or_else(|e| e.into_inner()) = None;
         set_prefs(1, false, true, 1);
         let r = run(vec![a.join("x")], b.clone(), false);
-        assert!(r.is_err() && PART.lock().unwrap().take().is_none());
+        assert!(r.is_err() && PART.lock().unwrap_or_else(|e| e.into_inner()).take().is_none());
         assert_eq!(std::fs::read_to_string(b.join("x").join("mine")).unwrap(), "mine");
         // a link to a folder, and in the target one that leads back to it
         crate::tools::make_links(crate::tools::LinkKind::Junction, vec![t.clone()], a.clone()).unwrap();
@@ -1498,7 +1590,7 @@ mod tests {
         let c = b.join("a");
         assert_eq!(std::fs::read_to_string(c.join("t").join("in").join("f")).unwrap(), "f");
         assert!(!dir_link(&c.join("t")) && dir_link(&a.join("t")) && t.join("in").join("f").exists());
-        assert!(matches!(PART.lock().unwrap().take(), Some(Undo::Copies { made: v, .. }) if v == [c]));
+        assert!(matches!(PART.lock().unwrap_or_else(|e| e.into_inner()).take(), Some(Undo::Copies { made: v, .. }) if v == [c]));
         for l in [a.join("t"), t.join("a")] {
             std::fs::remove_dir(l).unwrap();
         }
@@ -1518,7 +1610,7 @@ mod tests {
         // a conflict: answer “rename” from another thread
         let h = std::thread::spawn(|| loop {
             if let Some(p) = current() {
-                if p.conflict.lock().unwrap().is_some() {
+                if p.conflict.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
                     p.answer(Answer::RenameNew, false);
                     return;
                 }
@@ -1534,7 +1626,7 @@ mod tests {
         // renaming by hand in the replace dialog
         let h = std::thread::spawn(|| loop {
             if let Some(p) = current() {
-                if p.conflict.lock().unwrap().is_some() {
+                if p.conflict.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
                     p.answer_rename("власна.txt".into());
                     return;
                 }
@@ -1569,7 +1661,7 @@ mod tests {
         let wait_failure = || {
             for _ in 0..200 {
                 if let Some(p) = current() {
-                    if p.failure.lock().unwrap().is_some() {
+                    if p.failure.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
                         return p;
                     }
                 }
@@ -1582,7 +1674,7 @@ mod tests {
         let (f2, b2) = (f.clone(), b.clone());
         let h = std::thread::spawn(move || run(vec![f2], b2, false));
         let p = wait_failure();
-        assert!(!p.failure.lock().unwrap().as_ref().unwrap().msg.is_empty());
+        assert!(!p.failure.lock().unwrap_or_else(|e| e.into_inner()).as_ref().unwrap().msg.is_empty());
         drop(lock);
         p.answer_error(OnError::Retry);
         h.join().unwrap().unwrap();
@@ -1665,8 +1757,8 @@ mod review {
     fn answerer(a: Answer, stop: Arc<AtomicBool>, n: Arc<AtomicU64>) -> std::thread::JoinHandle<()> {
         std::thread::spawn(move || while !stop.load(Ordering::Relaxed) {
             if let Some(p) = current() {
-                if p.conflict.lock().unwrap().is_some() { n.fetch_add(1, Ordering::Relaxed); p.answer(a, false); }
-                if p.failure.lock().unwrap().is_some() { p.answer_error(OnError::Skip); }
+                if p.conflict.lock().unwrap_or_else(|e| e.into_inner()).is_some() { n.fetch_add(1, Ordering::Relaxed); p.answer(a, false); }
+                if p.failure.lock().unwrap_or_else(|e| e.into_inner()).is_some() { p.answer_error(OnError::Skip); }
             }
             std::thread::sleep(Duration::from_millis(5));
         })
@@ -1854,8 +1946,8 @@ assert!(r.is_ok() && asked == 0);
         let (s2, q2) = (stop.clone(), q.clone());
         let h = std::thread::spawn(move || while !s2.load(Ordering::Relaxed) {
             if let Some(p) = current() {
-                if p.failure.lock().unwrap().is_some() { q2.fetch_add(1, Ordering::Relaxed); p.answer_error(OnError::Skip); }
-                if p.conflict.lock().unwrap().is_some() { q2.fetch_add(1, Ordering::Relaxed); p.answer(Answer::Skip, false); }
+                if p.failure.lock().unwrap_or_else(|e| e.into_inner()).is_some() { q2.fetch_add(1, Ordering::Relaxed); p.answer_error(OnError::Skip); }
+                if p.conflict.lock().unwrap_or_else(|e| e.into_inner()).is_some() { q2.fetch_add(1, Ordering::Relaxed); p.answer(Answer::Skip, false); }
             }
             std::thread::sleep(Duration::from_millis(3));
         });

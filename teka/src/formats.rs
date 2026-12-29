@@ -21,6 +21,18 @@ fn room(w: u32, h: u32) -> Result<usize, String> {
     Ok(n as usize * 4)
 }
 
+/// Room for `n` bytes; when there is not enough memory it is an error and not the end of Teka.
+pub fn buf(n: usize) -> Result<Vec<u8>, String> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(n).map_err(|_| crate::errtext::io(&std::io::ErrorKind::OutOfMemory.into()))?;
+    Ok(v)
+}
+
+/// `buf` for a picture of which the file has to hold `least` bytes: a header alone must not take gigabytes.
+fn out_of(d: &[u8], least: usize, size: usize) -> Result<Vec<u8>, String> {
+    if least > d.len() { Err(bad()) } else { buf(size) }
+}
+
 fn le16(d: &[u8], at: usize) -> Result<u32, String> {
     Ok(u16::from_le_bytes(d.get(at..at + 2).ok_or_else(bad)?.try_into().unwrap()) as u32)
 }
@@ -79,7 +91,14 @@ pub fn pnm(d: &[u8]) -> Pix {
     if !(1..=65535).contains(&max) || !(1..=4).contains(&ch) {
         return Err(bad());
     }
-    let mut out = Vec::with_capacity(size);
+    let n = w as usize * h as usize;
+    let least = match kind {
+        1 => n,
+        2 | 3 => n * ch * 2 - 1,
+        4 => (w as usize).div_ceil(8) * h as usize,
+        _ => n * ch * if max > 255 { 2 } else { 1 },
+    };
+    let mut out = out_of(d, least, size)?;
     let mut put = |v: &[u32]| {
         let c = |i: usize| (v[i].min(max) * 255 / max) as u8;
         out.extend_from_slice(&match ch {
@@ -89,7 +108,6 @@ pub fn pnm(d: &[u8]) -> Pix {
             _ => [c(0), c(1), c(2), c(3)],
         });
     };
-    let n = w as usize * h as usize;
     match kind {
         1 => {
             // digits may stand without spaces; 1 is black
@@ -147,7 +165,8 @@ pub fn pcx(d: &[u8]) -> Pix {
     if row * 8 < w as usize * bits || want > size * 2 + 1024 {
         return Err(bad());
     }
-    let mut px = Vec::with_capacity(want);
+    // (two bytes give 63 at most)
+    let mut px = out_of(d, want / 32, want + 63)?;
     let mut at = 128;
     while px.len() < want {
         let b = *d.get(at).ok_or_else(bad)?;
@@ -161,7 +180,7 @@ pub fn pcx(d: &[u8]) -> Pix {
         }
     }
     let pal: &[u8] = if bits == 8 && planes == 1 { d.len().checked_sub(768).and_then(|p| d.get(p..)).ok_or_else(bad)? } else { &d[16..64] };
-    let mut out = Vec::with_capacity(size);
+    let mut out = buf(size)?;
     for r in px[..want].chunks_exact(line) {
         for x in 0..w as usize {
             if planes >= 3 && bits == 8 {
@@ -197,7 +216,7 @@ pub fn qoi(d: &[u8]) -> Pix {
     let size = room(w, h)?;
     let mut seen = [[0u8; 4]; 64];
     let mut p = [0u8, 0, 0, 255];
-    let mut out: Vec<u8> = Vec::with_capacity(size);
+    let mut out = out_of(d, size / 4 / 62, size)?;
     let mut at = 14;
     let mut next = || {
         at += 1;
@@ -256,7 +275,7 @@ pub fn hdr(d: &[u8]) -> Pix {
     let (w, h) = (w.parse::<u32>().map_err(|_| bad())?, h.parse::<u32>().map_err(|_| bad())?);
     let size = room(w, h)?;
     let mut at = end + len + 1;
-    let mut out = Vec::with_capacity(size);
+    let mut out = out_of(d, size / 4 / 32, size)?;
     let wide = w as usize;
     let mut row = vec![0u8; wide * 4];
     for _ in 0..h {
@@ -356,7 +375,12 @@ pub fn dds(d: &[u8]) -> Option<Pix> {
         let size = room(w, h)?;
         let px = &d[if dx10 { 148.min(d.len()) } else { 128 }..];
         let n = w as usize * h as usize;
-        let mut out = Vec::with_capacity(size);
+        let least = match kind {
+            K::Masks(b, _) => n * b,
+            K::Half => n * 8,
+            K::Bc(ch) => w.div_ceil(4) as usize * h.div_ceil(4) as usize * 8 * ch,
+        };
+        let mut out = out_of(px, least, size)?;
         match kind {
             K::Masks(b, m) => {
                 let grey = m[1] == 0 && m[2] == 0;
@@ -439,7 +463,7 @@ pub fn merged(d: &[u8]) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(d)).ok()?;
     let mut out = Vec::new();
-    z.by_name("mergedimage.png").ok()?.take(1 << 30).read_to_end(&mut out).ok()?;
+    z.by_name("mergedimage.png").ok()?.take(1 << 28).read_to_end(&mut out).ok()?;
     Some(out)
 }
 

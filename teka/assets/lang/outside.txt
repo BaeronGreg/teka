@@ -157,6 +157,7 @@ menuicons.rs: Зняти виділення
 menuicons.rs: Зняти виділення за фільтром
 menuicons.rs: Зняти виділення за шаблоном
 menuicons.rs: Зробити типовим для всіх тек
+menuicons.rs: Кодування
 menuicons.rs: Колекція
 menuicons.rs: Колір вкладки
 menuicons.rs: Колір фону
@@ -279,6 +280,9 @@ script.rs: інша
 settings.rs: Резервні копії налаштувань
 shellmenu.rs: відкрити за допомогою
 shellmenu.rs: открыть с помощью
+textenc.rs: абвгдежзийклмнопрстуфхцчшщьюяєіїґыэъё
+textenc.rs: оеаинтсвлрікупдям
+textenc.rs: фщєґыэъёюцх
 viewer.rs: Ім'я
 viewer.rs: Ім'я папки
 viewer.rs: Ім'я файлу

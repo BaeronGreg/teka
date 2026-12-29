@@ -58,12 +58,12 @@ fn offer_dir(p: &Path) -> Option<PathBuf> {
 
 /// The same while its files have not been taken over yet.
 pub fn waiting(p: &Path) -> Option<PathBuf> {
-    offer_dir(p).filter(|d| OFFERS.lock().unwrap().iter().any(|o| &o.dir == d))
+    offer_dir(p).filter(|d| OFFERS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|o| &o.dir == d))
 }
 
 /// The files of the drag: `None` — the other program is still giving them.
 pub fn poll(dir: &Path) -> Option<Result<Vec<PathBuf>, String>> {
-    let mut all = OFFERS.lock().unwrap();
+    let mut all = OFFERS.lock().unwrap_or_else(|e| e.into_inner());
     let i = all.iter().position(|o| o.dir == dir)?;
     if matches!(all[i].state, Ok(None)) {
         return None;
@@ -87,7 +87,7 @@ fn new_dir() -> PathBuf {
 
 /// A drag without files on disk has entered the window: what it carries. Nothing — Teka does not take it (a text).
 fn enter(data: *const c_void) -> Vec<PathBuf> {
-    *HOVER.lock().unwrap() = None;
+    *HOVER.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let raw = data as *mut c_void;
     let Some(data) = (unsafe { IDataObject::from_raw_borrowed(&raw) }) else { return Vec::new() };
     let dir = new_dir();
@@ -97,14 +97,14 @@ fn enter(data: *const c_void) -> Vec<PathBuf> {
         None if asynchronous(data).is_some() && offers(data, CF_HDROP) => vec![dir.join(crate::i18n::t("файл"))],
         None => return Vec::new(),
     };
-    *HOVER.lock().unwrap() = Some((dir, names));
-    HOVER.lock().unwrap().as_ref().map(|h| h.1.clone()).unwrap_or_default()
+    *HOVER.lock().unwrap_or_else(|e| e.into_inner()) = Some((dir, names));
+    HOVER.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|h| h.1.clone()).unwrap_or_default()
 }
 
 /// The drag was dropped. A program that can wait gives its files to a thread, from the others they are taken at once:
 /// after the drop they may be gone.
 fn take(data: *const c_void) -> Vec<PathBuf> {
-    let Some((dir, names)) = HOVER.lock().unwrap().take() else { return Vec::new() };
+    let Some((dir, names)) = HOVER.lock().unwrap_or_else(|e| e.into_inner()).take() else { return Vec::new() };
     let raw = data as *mut c_void;
     let Some(data) = (unsafe { IDataObject::from_raw_borrowed(&raw) }) else { return Vec::new() };
     begin(&dir);
@@ -156,14 +156,14 @@ pub fn from_clipboard() -> Option<PathBuf> {
 }
 
 fn begin(dir: &Path) {
-    OFFERS.lock().unwrap().push(Offer { dir: dir.to_path_buf(), state: Ok(None) });
+    OFFERS.lock().unwrap_or_else(|e| e.into_inner()).push(Offer { dir: dir.to_path_buf(), state: Ok(None) });
 }
 
 fn finish(dir: &Path, r: Result<Vec<PathBuf>, String>) {
     if r.is_err() {
         let _ = std::fs::remove_dir_all(dir);
     }
-    if let Some(o) = OFFERS.lock().unwrap().iter_mut().find(|o| o.dir == dir) {
+    if let Some(o) = OFFERS.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().find(|o| o.dir == dir) {
         o.state = r.map(Some);
     }
     crate::copier::repaint();
@@ -291,21 +291,20 @@ fn ansi(b: &[u8]) -> String {
 
 /// A path from another program: it must not lead out of the folder, whatever stands in it.
 fn clean_path(s: &str) -> PathBuf {
-    let parts: Vec<String> = s.split('\\').map(str::trim).filter(|p| !p.is_empty() && *p != "." && *p != "..").map(clean).collect();
+    let parts: Vec<String> = s.split('\\').map(str::trim).filter(|p| !p.is_empty() && *p != "." && *p != "..").map(|s| clean(s, 180)).collect();
     if parts.is_empty() { PathBuf::from("_") } else { parts.iter().collect() }
 }
 
 /// One part of a path: no signs Windows forbids (also `:`, which names a stream or a drive), no names of devices, not too long.
-fn clean(s: &str) -> String {
+pub fn clean(s: &str, max: usize) -> String {
     let s: String = s.chars().map(|c| if c.is_control() || "<>:\"/|?*\\".contains(c) { '_' } else { c }).collect();
     let mut s = s.trim_end_matches(['.', ' ']).to_string();
     if s.is_empty() {
         return "_".into();
     }
-    const MAX: usize = 180;
-    if s.chars().count() > MAX {
+    if s.chars().count() > max {
         let ext = s.rfind('.').map(|i| s[i..].to_string()).filter(|e| e.chars().count() <= 12).unwrap_or_default();
-        let head: String = s.chars().take(MAX - ext.chars().count()).collect();
+        let head: String = s.chars().take(max - ext.chars().count()).collect();
         s = format!("{}{ext}", head.trim_end());
     }
     let stem = s.split('.').next().unwrap_or_default().trim_end().to_uppercase();
@@ -454,7 +453,7 @@ fn write(m: &Medium, to: &Path, size: Option<u64>) -> Result<(), String> {
 
 /// “From the internet”, as browsers mark what they download: where the file really comes from is not known. A mark that
 /// is there already stays; not every drive can hold it. Writing it changes the time of the file: that is put back.
-fn mark(p: &Path) {
+pub fn mark(p: &Path) {
     if !crate::propwin::is_blocked(p) {
         let time = std::fs::metadata(p).and_then(|m| m.modified()).ok();
         let _ = crate::propwin::block(p);
@@ -759,7 +758,7 @@ mod tests {
         assert_eq!(c("name. . "), "name");
         assert_eq!(c("... "), "_");
         assert_eq!(c(""), "_");
-        let long = clean(&format!("{}.jpeg", "ї".repeat(400)));
+        let long = clean(&format!("{}.jpeg", "ї".repeat(400)), 180);
         assert!(long.chars().count() == 180 && long.ends_with(".jpeg"));
         for s in [r"..\x", r"a\..\..\b", r"C:x", r".. \x", "con", " \\ "] {
             assert!(clean_path(s).components().all(|p| matches!(p, std::path::Component::Normal(_))), "{s}");

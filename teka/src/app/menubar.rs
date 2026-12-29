@@ -64,7 +64,8 @@ thread_local! {
     /// Whether anything was drawn after the last separator (so that there are no two separators in a row).
     static MENU_DREW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// An item pressed from a custom toolbar (0.42): (key, whether one full build of the menu has already passed).
-    static MENU_WANT: std::cell::RefCell<Option<(String, bool)>> = const { std::cell::RefCell::new(None) };
+    /// Only for the window it was pressed in: two windows build their menus in turn, and the other one has other files chosen.
+    static MENU_WANT: std::cell::RefCell<Option<(String, bool, egui::ViewportId)>> = const { std::cell::RefCell::new(None) };
     /// Name of the top-level menu being built now.
     static MENU_TOP: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     /// Items of the built-in menus: (menu, key) — of this frame and of the last complete one.
@@ -74,15 +75,16 @@ thread_local! {
 
 /// Run an item of a built-in menu by its key (label) — from a custom toolbar (`m:key`). The action is taken during
 /// the next build of the menu (menus are built every frame, closed ones “dry”).
-pub(super) fn request_item(key: &str) {
-    MENU_WANT.set(Some((key.to_string(), false)));
+pub(super) fn request_item(key: &str, window: egui::ViewportId) {
+    MENU_WANT.set(Some((key.to_string(), false, window)));
 }
 
 /// After `menu_bar`: if the requested item did not turn up in a whole build, returns its key.
-pub(super) fn missed_item() -> Option<String> {
+pub(super) fn missed_item(window: egui::ViewportId) -> Option<String> {
     MENU_WANT.with_borrow_mut(|w| match w {
-        Some((_, true)) => w.take().map(|x| x.0),
-        Some((_, armed)) => {
+        Some((_, _, of)) if *of != window => None,
+        Some((_, true, _)) => w.take().map(|x| x.0),
+        Some((_, armed, _)) => {
             *armed = true;
             None
         }
@@ -403,7 +405,7 @@ pub(super) fn miie(ui: &mut Ui, acts: &mut Vec<Action>, enabled: bool, ic: Optio
             MENU_CAT_CUR.with_borrow_mut(|c| c.push((MENU_TOP.with_borrow(|t| t.clone()), key.clone())));
         }
         // an item pressed from a custom toolbar: the action goes straight to the pressed ones
-        let wanted = MENU_WANT.with_borrow(|w| w.as_ref().is_some_and(|(k, _)| *k == key));
+        let wanted = MENU_WANT.with_borrow(|w| w.as_ref().is_some_and(|(k, _, of)| *k == key && *of == ui.ctx().viewport_id()));
         let action = if wanted {
             MENU_WANT.set(None);
             if enabled {

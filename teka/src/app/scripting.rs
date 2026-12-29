@@ -107,7 +107,7 @@ impl App {
                     self.apply(Action::QuickFilter(f), ctx);
                 }
                 Step::Run(prog, args) => {
-                    let c = crate::system::CustomCmd { label: prog.clone(), program: prog, args: args.replace("{other}", &self.other_dir_quoted()), ..Default::default() };
+                    let c = crate::system::CustomCmd { label: prog.clone(), program: prog, args: crate::system::put_arg(&args, "{other}", &self.other_dir_quoted(), &self.other_dir_bare()), ..Default::default() };
                     let (sel, dir) = (self.sel(), self.cur_dir(p));
                     if let Err(e) = crate::system::run_custom(&c, &sel, dir.as_deref()) {
                         self.status(e);

@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.58.1)
+## Features (version 0.59)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -53,7 +53,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **Refine** — search only among what the active tab shows now (results, a folder, a collection). **Presets ▾** — save/load/delete a set of conditions; **Reset** — clear the conditions (folders, exclusions and history stay). Conditions and presets are kept between launches.
 - While searching, the panel header shows a counter, a progress indicator and “Stop”.
 - When **Everything** (voidtools) is running, the “Indexed search (Everything)” checkbox is available: names come from its index, the other conditions (size, date, content) are checked as usual. Quick search uses it by itself (Settings → Startup and navigation → File index for search).
-- Name — patterns separated by “;” (e.g. `*.jpg;*.png`), part of a name or a regular expression. Text in files — UTF-8, UTF-16 and Windows code pages; files up to 64 MB, binary files are skipped. “Advanced mode” — AND/OR conditions from the filter library.
+- Name — patterns separated by “;” (e.g. `*.jpg;*.png`), part of a name or a regular expression. Text in files — UTF-8, UTF-16 and old encodings that Teka finds out itself; files up to 64 MB, binary files are skipped. “Advanced mode” — AND/OR conditions from the filter library.
 - Results appear right away in a search tab with an extra **Folder** column (the path relative to the search location); the status bar shows how many were found and how many folders were scanned; stop — the stop button, F5 — search again.
 - Everything that works in a normal folder works with the results: open, copy/move to the other pane, delete, rename (including batch rename), preview, sort, filter, group. “Open containing folder” opens a new tab with the file selected.
 - “Back” to the results runs the search again.
@@ -112,6 +112,27 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.59
+
+- **Texts in old encodings are read correctly**: Chinese (GBK, Big5), Japanese (Shift-JIS, EUC-JP), Korean, Western and Central European, Greek, Turkish, and old Cyrillic ones (CP866, KOI8-U). Teka finds the encoding by the letters a language uses most. Everything that was not Unicode used to be read in the encoding of your Windows. This works in the viewer, the preview panel (F3), the search for text in files, filters and scripts.
+- **You can choose the encoding yourself** when a file does not say how it was written: the button “Encoding” is in the status bar of the viewer and above the text in the F3 panel (the viewer also has View → Encoding). While the window is open, the choice is remembered for every file.
+- **The libraries for ZIP and for the settings are updated**: vulnerabilities were found in the old ones. They did not affect Teka.
+- **The window no longer flashes white when it opens from the tray**: this happened with “Compatible window output” on while Teka works in the background.
+- **Damaged and forged files do not close Teka**: TGA, PSD and DDS pictures, Word, Excel and PowerPoint documents, archives with huge contents. It used to be enough to select such a file or to see its thumbnail.
+- **A download from a server stays in the folder you have chosen**, whatever the server calls its files, and “README” and “readme” remain two files. A broken download continues only when the file on the server is the same: an unfinished one is now called “name.number.teka-part”.
+- **Files from the internet are marked the way browsers do it**: those downloaded from servers and clouds, and those extracted from an archive with this mark. Windows and Office see it and warn you. Files from a server in your own network come without the mark. A marked document that another program shows opens in the preview only after “Show”.
+- **A file opened from an archive or a server is read-only**: it is a temporary copy, and changes in it used to vanish with it. Now the program itself offers to save them somewhere else.
+- **Undo**: a batch rename comes back also when folders were renamed together with what is in them. If something cannot be brought back, the rest still is. An undo taken out of the queue can be repeated.
+- **Renaming several files does not stop at the first one that cannot be renamed**: the rest get their new names, and Teka says what did not work.
+- **Synchronization refuses two folders of which one lies in the other**: “Mirror” could delete the original itself. A folder that something was moved into after the comparison is not deleted.
+- **Settings do not vanish in a power cut**: the file is replaced only when the new one is written completely.
+- **A settings backup of somebody else does not switch on by itself** event scripts, external decoders and access of other programs: Teka says that it has left them off.
+- **An update and a restart as administrator wait** until copying or other work is finished. The file of an update is checked once more right before it is put in place.
+- **Command prompt, PowerShell and Terminal** open in a folder of any name and are always those of Windows. A name with a space in `{name}` of a custom button is now one argument.
+- **Archives**: the file “nul.txt” and names with a dot at the end are not lost, a ZIP gets its name only when it is ready, and links between folders do not make packing endless. Copying and moving with a filter do not go into such links and say so.
+- **In the window of settings backups “Restore…” and the answer to its question are always in view**, also in a low window: they used to be below the edge.
+- **Small things**: the checksum column counts a changed file anew; “Apply” in the settings does not bring back what was changed outside the window; the menu for files from different folders says why there are no Windows commands; changing and switching off the password of backups warns about those encrypted already; reading a server in another tab is not broken off.
 
 ### What's new in 0.58.1
 
@@ -920,7 +941,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **Tab strip at the top**: Settings → Interface → Animations and layout (by default — under the list, together with the status bar).
 - **Tab groups**: right-click a tab → Tab groups → “Save the pane's tabs as a group…”; later the group can be opened instead of the pane's tabs, added to them, opened in the other pane or deleted. Folders, formats, labels and colors of the tabs are saved.
 - **Printing the file list**: File → Print file list… or Ctrl+P. The columns of the current tab are printed (if several files are selected — only they); the page opens in the browser with the print dialog, which also offers “Save as PDF”.
-- **Resuming FTP/SFTP transfers**: files are transferred as “name.part” and renamed after the transfer is complete. If the connection breaks, just copy again — the transfer continues where it stopped (both to and from the server).
+- **Resuming FTP/SFTP transfers**: files are transferred as “name.number.teka-part” and renamed after the transfer is complete. If the connection breaks, just copy again — the transfer continues where it stopped (both to and from the server) when the file has not changed since.
 - File → Exit in background mode now really closes Teka (closing the window still only hides it to the tray).
 
 ### What's new in 0.26
@@ -1093,7 +1114,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **WebDAV** (0.35): the address `davs://user@server/folder` (HTTPS, port 443) or `dav://…` (HTTP, port 80); without a name — no sign-in. The same actions as for FTP; non-Latin names work.
   - Nextcloud/ownCloud: `davs://name@cloud.example/remote.php/dav/files/name` (for an account with two-factor sign-in — an app password).
   - Sign-in — Basic, Digest, NTLM or Kerberos, whatever the server asks for (since 0.36). With `dav://` and Basic sign-in the password travels over the network in clear text, so use `davs://` for servers you do not control. Proxy and certificates are the system ones (as in Edge).
-  - An interrupted download resumes from “.part” (if the server supports Range); uploads go as a whole file of any size (since 0.36; up to 4 GB before).
+  - An interrupted download resumes where it stopped (if the server supports Range); uploads go as a whole file of any size (since 0.36; up to 4 GB before).
 - Non-Latin names work on FTP (UTF-8); old servers without UTF-8 show names in the Windows code page.
 
 ### Settings (Ctrl+,)
@@ -1119,7 +1140,7 @@ What is on which page — [GUIDE.en.md](GUIDE.en.md#settings-what-is-on-which-pa
 
 ### Preview pane (F3)
 - On the right: a large image / thumbnail for photos, videos, PDF and so on; type, size (in bytes), dates, attributes, folder; documents through Windows preview handlers.
-- Text files are shown as text (up to 256 KB; UTF-8, UTF-16 or a Windows code page, e.g. cp1251).
+- Text files are shown as text (up to 256 KB; UTF-8, UTF-16 and old encodings, e.g. Windows-1251, GBK, Shift-JIS).
 
 ### File operations
 - Copy / move to the other pane (toolbar, menu, context menu).

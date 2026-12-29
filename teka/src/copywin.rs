@@ -201,7 +201,7 @@ impl CopyWin {
 
     /// A new “file already exists” question — draw attention (flashing in the taskbar), once per question.
     pub fn notice_conflict(&mut self, pr: &Arc<Progress>) {
-        let dst = pr.conflict.lock().unwrap().as_ref().map(|c| c.dst.clone()).or_else(|| pr.failure.lock().unwrap().as_ref().map(|f| f.src.clone()));
+        let dst = pr.conflict.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|c| c.dst.clone()).or_else(|| pr.failure.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|f| f.src.clone()));
         if dst.is_some() && dst != self.asked {
             crate::system::flash_main();
         }
@@ -577,8 +577,8 @@ impl CopyWin {
                 p.text(r.right_top() + vec2(-7.0, 4.0), Align2::RIGHT_TOP, crate::i18n::t("— — середня"), small, pl.dim);
 
                 // ── being copied now ──
-                let active = pr.active.lock().unwrap().clone();
-                let cur: Vec<String> = if active.is_empty() { vec![pr.current.lock().unwrap().clone()] } else { active };
+                let active = pr.active.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let cur: Vec<String> = if active.is_empty() { vec![pr.current.lock().unwrap_or_else(|e| e.into_inner()).clone()] } else { active };
                 let cur: Vec<&String> = cur.iter().filter(|n| !n.is_empty()).collect();
                 self.rows = self.rows.max(cur.len().min(4) + usize::from(cur.len() > 4));
                 let rows = self.rows;

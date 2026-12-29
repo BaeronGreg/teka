@@ -294,7 +294,7 @@ fn trim(p: &std::path::Path) {
         return;
     }
     if let Ok(b) = std::fs::read(p) {
-        let tail = &b[b.len() - (MAX / 2) as usize..];
+        let tail = &b[b.len().saturating_sub((MAX / 2) as usize)..];
         // from the start of the nearest entry
         let s = String::from_utf8_lossy(tail);
         let start = s.find("=== ").unwrap_or(0);

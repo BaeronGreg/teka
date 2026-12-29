@@ -166,7 +166,7 @@ impl BackupWin {
         let j = job.clone();
         std::thread::spawn(move || {
             let r = backups::make_portable(&dest, &groups);
-            *j.lock().unwrap() = Some(r);
+            *j.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
         });
         self.job = Some(job);
         self.done = None;
@@ -180,7 +180,7 @@ impl BackupWin {
         let pl = crate::theme::pal();
         let mut out = None;
         let mut open = true;
-        let finished = self.job.as_ref().and_then(|j| j.lock().unwrap().take());
+        let finished = self.job.as_ref().and_then(|j| j.lock().unwrap_or_else(|e| e.into_inner()).take());
         if let Some(r) = finished {
             self.done = Some(r);
             self.job = None;
@@ -233,7 +233,9 @@ impl BackupWin {
                     let top = ui.min_rect().top();
                     ui.add_space(16.0);
                     // in a low window the page scrolls: the title bar and the edges of the window take 96, the bar sideways 12
-                    let tall = (ui.ctx().content_rect().height() - 108.0).max(200.0);
+                    let font = egui::TextStyle::Body.resolve(ui.style());
+                    let said = self.msg.as_ref().map_or(0.0, |(m, _)| ui.painter().layout(m.clone(), font, pl.dim, 600.0).size().y + 12.0);
+                    let tall = (ui.ctx().content_rect().height() - 108.0 - said).max(200.0);
                     ui.vertical(|ui| {
                         egui::ScrollArea::vertical().id_salt(("backup-page", self.page)).max_height(tall).min_scrolled_height(tall).auto_shrink([true, true]).show(ui, |ui| {
                             ui.set_width(600.0);
@@ -244,11 +246,12 @@ impl BackupWin {
                                 2 => self.usb_page(ui, &mut out),
                                 _ => self.reset_page(ui, &mut out),
                             }
-                            if let Some((m, ok)) = &self.msg {
-                                ui.add_space(4.0);
-                                ui.label(RichText::new(m).color(if *ok { pl.dim } else { pl.error }));
-                            }
                         });
+                        // under the page and not in it: in a low window it was below the edge
+                        if let Some((m, ok)) = &self.msg {
+                            ui.add_space(4.0);
+                            ui.allocate_ui(vec2(600.0, said - 8.0), |ui| ui.add(egui::Label::new(RichText::new(m).color(if *ok { pl.dim } else { pl.error })).wrap()));
+                        }
                     });
                     let bottom = ui.min_rect().bottom();
                     ui.painter().vline(x, top..=bottom, egui::Stroke::new(1.0, pl.line));
@@ -309,7 +312,28 @@ impl BackupWin {
         *ui.spacing_mut() = was;
     }
 
+    /// The end of a page, always in view: in a low window the page scrolls under it. Until 0.59 “Restore…” was below the edge, and after it
+    /// the question too, as if nothing had happened.
+    fn foot(ui: &mut egui::Ui, high: f32, add: impl FnOnce(&mut egui::Ui)) {
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::hover());
+        let up = (r.bottom() - ui.clip_rect().bottom()).max(0.0);
+        let r = r.translate(vec2(0.0, -up));
+        if up > 0.0 {
+            // nothing under it can be pressed
+            ui.interact(r, ui.scope_id().with("foot"), Sense::click_and_drag());
+            ui.painter().rect_filled(r.expand2(vec2(4.0, 0.0)), 0.0, ui.visuals().window_fill);
+            ui.painter().hline(r.x_range(), r.top(), egui::Stroke::new(1.0, crate::theme::pal().line));
+        }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(r).id_salt("foot-in"), |ui| add(ui));
+    }
+
     fn bottom_button(ui: &mut egui::Ui, label: crate::i18n::TextKey, enabled: bool) -> bool {
+        let mut clicked = false;
+        Self::foot(ui, 40.0, |ui| clicked = Self::bottom_row(ui, label, enabled));
+        clicked
+    }
+
+    fn bottom_row(ui: &mut egui::Ui, label: crate::i18n::TextKey, enabled: bool) -> bool {
         let mut clicked = false;
         ui.add_space(8.0);
         ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -415,6 +439,7 @@ impl BackupWin {
                             self.list.insert(0, i);
                             self.sel = Some(0);
                             self.pass.clear();
+                            self.confirm = false;
                         }
                         None => self.msg = Some((t("Це не файл налаштувань «Теки»").into(), false)),
                     }
@@ -458,6 +483,12 @@ impl BackupWin {
     }
 
     fn confirm_row(&mut self, ui: &mut egui::Ui, text: crate::i18n::TextKey, yes: crate::i18n::TextKey, act: impl FnOnce(&Self) -> Option<BackupOut>, out: &mut Option<BackupOut>) {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let words = ui.painter().layout(text.t().into(), font, crate::theme::pal().error, ui.available_width()).size().y;
+        Self::foot(ui, words + 54.0, |ui| self.confirm_in(ui, text, yes, act, out));
+    }
+
+    fn confirm_in(&mut self, ui: &mut egui::Ui, text: crate::i18n::TextKey, yes: crate::i18n::TextKey, act: impl FnOnce(&Self) -> Option<BackupOut>, out: &mut Option<BackupOut>) {
         ui.add_space(8.0);
         ui.label(RichText::new(text.t()).color(crate::theme::pal().error));
         ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {

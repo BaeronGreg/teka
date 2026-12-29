@@ -175,6 +175,9 @@ pub fn pipe_security() -> Option<windows_sys::Win32::Security::PSECURITY_DESCRIP
     unsafe { (ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut()) != 0).then_some(sd) }
 }
 
+/// The longest message: many files chosen in File Explorer (until 0.59 it was cut at 8 KB).
+const MAX_MESSAGE: u32 = 1 << 20;
+
 /// The server: accepts paths from other launches, puts them into `inbox` and brings the window to the front.
 pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
     use windows_sys::Win32::Foundation::CloseHandle;
@@ -191,9 +194,9 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
             };
             let sa_ptr = if sd.is_some() { &sa as *const _ } else { null() };
             let name = wide(&pipe_name());
-            // PIPE_ACCESS_DUPLEX (the `ACK` reply), PIPE_TYPE_BYTE|PIPE_WAIT, PIPE_UNLIMITED_INSTANCES
+            // PIPE_ACCESS_DUPLEX (the `ACK` reply), PIPE_TYPE_BYTE|PIPE_WAIT|PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES
             let create = || {
-                let h = unsafe { CreateNamedPipeW(name.as_ptr(), 3, 0, 255, 64, 8192, 0, sa_ptr) };
+                let h = unsafe { CreateNamedPipeW(name.as_ptr(), 3, 8, 255, 64, MAX_MESSAGE, 0, sa_ptr) };
                 (!h.is_null() && h as isize != -1).then_some(h)
             };
             // A new pipe instance — before the previous one is closed (0.47): otherwise there is no pipe between
@@ -206,7 +209,7 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
                 // 232 (ERROR_NO_DATA) — it has already written and closed the pipe, but the data can still be read
                 let ok = ConnectNamedPipe(h, null_mut()) != 0 || matches!(std::io::Error::last_os_error().raw_os_error(), Some(535 | 232));
                 if ok {
-                    let mut buf = vec![0u8; 8192];
+                    let mut buf = vec![0u8; MAX_MESSAGE as usize];
                     let mut n = 0u32;
                     if ReadFile(h, buf.as_mut_ptr(), buf.len() as u32, &mut n, null_mut()) != 0 || n > 0 {
                         let mut msg = &buf[..n as usize];
@@ -232,7 +235,7 @@ pub fn start_server(ctx: egui::Context, inbox: Arc<Mutex<Vec<String>>>) {
                                 windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(w as _, 0x0010, 0, 0); // WM_CLOSE
                             }
                         } else {
-                            inbox.lock().unwrap().push(s);
+                            inbox.lock().unwrap_or_else(|e| e.into_inner()).push(s);
                             show_async(&ctx);
                         }
                     }
@@ -446,6 +449,28 @@ fn find_main_window() -> *mut c_void {
     found as *mut c_void
 }
 
+/// Show a hidden window. Windows forgets the picture of a hidden window and shows it white until the next frame: a flash each
+/// time Teka came back from the tray (until 0.59). So it is covered; `App::cloak_frames` uncovers the main window when it has been
+/// drawn.
+fn show_hidden(h: *mut c_void, how: i32) {
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    static TIMES: AtomicU32 = AtomicU32::new(0);
+    let now = TIMES.fetch_add(1, Relaxed) + 1;
+    crate::win::cloak(h, true);
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(h as _, how) };
+    SHOWN.store(true, Relaxed);
+    crate::background::wake_ui();
+    // the frames may be late (a drive that wakes up): better a flash than a window that nobody sees. Only the last time counts:
+    // shown, hidden and shown again
+    let h = h as usize;
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        if TIMES.load(Relaxed) == now {
+            crate::win::cloak(h as *mut c_void, false);
+        }
+    });
+}
+
 /// Show the hidden main window without taking the focus: the user may be typing in another program.
 pub fn show_quietly(ctx: &egui::Context) {
     use winit::platform::windows::NEVER_ACTIVATE;
@@ -455,8 +480,7 @@ pub fn show_quietly(ctx: &egui::Context) {
         return;
     }
     let before = NEVER_ACTIVATE.swap(true, Relaxed);
-    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(h as _, 8) }; // SW_SHOWNA
-    SHOWN.store(true, Relaxed);
+    show_hidden(h, 8); // SW_SHOWNA
     ctx.request_repaint();
     flash_main();
     if !before {
@@ -510,7 +534,11 @@ pub fn raise_window(h: *mut c_void) {
     // a test copy does not take the focus from the one who works at the computer
     #[cfg(debug_assertions)]
     if crate::testapi::enabled() {
-        unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(h as _, 8) }; // SW_SHOWNA
+        if main_hidden() && h == main_window() {
+            show_hidden(h, 8); // SW_SHOWNA
+        } else {
+            unsafe { windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(h as _, 8) };
+        }
         return;
     }
     use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
@@ -522,8 +550,7 @@ pub fn raise_window(h: *mut c_void) {
     }
     unsafe {
         if IsWindowVisible(h as _) == 0 {
-            ShowWindow(h as _, 5); // SW_SHOW
-            SHOWN.store(true, std::sync::atomic::Ordering::Relaxed);
+            show_hidden(h, 5); // SW_SHOW
         }
         if IsIconic(h as _) != 0 {
             ShowWindow(h as _, 9); // SW_RESTORE
@@ -1085,6 +1112,31 @@ pub fn is_admin() -> bool {
     unsafe { IsUserAnAdmin() != 0 }
 }
 
+/// Whether the rights of an administrator were given to this process alone (the question of Windows), and other programs of the user
+/// do not have them. Where Windows never asks everything runs with them, and there is nothing to keep apart.
+pub fn is_elevated() -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenElevationType, TokenElevationTypeFull, TOKEN_QUERY};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    static IS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *IS.get_or_init(|| unsafe {
+        let mut t = std::mem::zeroed();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut t) == 0 {
+            return true;
+        }
+        let (mut kind, mut n) = (0i32, 0u32);
+        let ok = GetTokenInformation(t, TokenElevationType, &mut kind as *mut _ as _, 4, &mut n) != 0;
+        CloseHandle(t);
+        !ok || kind == TokenElevationTypeFull
+    })
+}
+
+/// Whether Teka may start this helper program by itself: with the rights of an administrator only one that needs them to be
+/// written over, otherwise any program of the user would get them.
+pub fn may_start(program: &Path) -> bool {
+    !is_elevated() || program.parent().is_some_and(protected_dir)
+}
+
 /// A custom button: a program and arguments with the substitutions {path} {name} {dir}.
 #[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CustomCmd {
@@ -1107,15 +1159,48 @@ pub struct CustomCmd {
 
 /// Arguments of a custom button with the substitutions {path} {name} {dir}.
 pub fn expand_args(args: &str, selection: &[std::path::PathBuf], dir: Option<&Path>) -> String {
-    let quoted: Vec<String> = selection.iter().map(|p| format!("\"{}\"", p.display())).collect();
+    let quoted: Vec<String> = selection.iter().map(|p| quoted(&p.to_string_lossy())).collect();
     let name = selection.first().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let d = dir.map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    args.replace("{path}", &quoted.join(" ")).replace("{name}", &name).replace("{dir}", &format!("\"{d}\""))
+    // a name without spaces and signs of the console stays bare, as it always was
+    let plain = name.chars().all(|c| c.is_alphanumeric() || "._-+=@~#№'’".contains(c));
+    let one = if let [p] = selection { p.to_string_lossy().into_owned() } else { quoted.join(" ") };
+    // each value is put in after the marks around its place have been counted, so the longest key goes last
+    let args = put_arg(args, "{name}", &if plain { name.clone() } else { crate::system::quoted(&name) }, &name);
+    let args = put_arg(&args, "{dir}", &crate::system::quoted(&d), &d);
+    put_arg(&args, "{path}", &quoted.join(" "), &one)
+}
+
+/// A path as one argument: a backslash before the closing quotation mark would make it a part of the text (“D:\”), so it is doubled.
+pub fn quoted(s: &str) -> String {
+    let tail = s.len() - s.trim_end_matches('\\').len();
+    format!("\"{s}{}\"", "\\".repeat(tail))
+}
+
+/// Puts a value that has its quotation marks into the arguments; the user may have written his own around it.
+/// (`whole` — with quotation marks, `bare` — for a place inside of marks he has written: “{name}.bak”.)
+pub fn put_arg(args: &str, key: &str, whole: &str, bare: &str) -> String {
+    let args = args.replace(&format!("\"{key}\""), if whole.is_empty() { "\"\"" } else { whole });
+    let (mut out, mut rest) = (String::new(), args.as_str());
+    while let Some(i) = rest.find(key) {
+        out += &rest[..i];
+        rest = &rest[i + key.len()..];
+        if out.matches('"').count() % 2 == 0 {
+            out += whole;
+        } else {
+            out += bare;
+            if rest.starts_with('"') {
+                out += &"\\".repeat(bare.len() - bare.trim_end_matches('\\').len());
+            }
+        }
+    }
+    out + rest
 }
 
 pub fn run_custom(c: &CustomCmd, selection: &[std::path::PathBuf], dir: Option<&Path>) -> Result<(), String> {
     let args = expand_args(&c.args, selection, dir);
-    if crate::win::run_verb("open", &crate::win::expand_env(&c.program), &args, dir) {
+    let program = crate::win::find_program(crate::win::expand_env(&c.program).trim().trim_matches('"'));
+    if program.is_some_and(|p| crate::win::run_verb("open", &p.to_string_lossy(), &args, dir)) {
         Ok(())
     } else {
         Err(crate::tr!("Не вдалося запустити «{}»", c.program))
@@ -1244,6 +1329,11 @@ mod tests {
         let sel = vec![std::path::PathBuf::from(r"C:\a b\x.txt"), std::path::PathBuf::from(r"C:\y.jpg")];
         assert_eq!(expand_args("{path}", &sel, None), r#""C:\a b\x.txt" "C:\y.jpg""#);
         assert_eq!(expand_args("-n {name} -d {dir}", &sel, Some(Path::new(r"C:\t"))), r#"-n x.txt -d "C:\t""#);
+        let sp = [std::path::PathBuf::from(r"D:\my file&1.txt")];
+        let at = |a: &str| expand_args(a, &sp, Some(Path::new(r"D:\")));
+        assert_eq!(at("{name}"), r#""my file&1.txt""#);
+        assert_eq!(at(r#"-o "{name}.bak" "{name}" "a {path}""#), r#"-o "my file&1.txt.bak" "my file&1.txt" "a D:\my file&1.txt""#);
+        assert_eq!(at(r#"{dir} "{dir}" "in {dir}" {path}"#), r#""D:\\" "D:\\" "in D:\\" "D:\my file&1.txt""#);
 
         // passing a path to the running instance through a named pipe
         let inbox: Arc<Mutex<Vec<String>>> = Arc::default();
@@ -1257,16 +1347,16 @@ mod tests {
         });
         assert!(sent);
         for _ in 0..50 {
-            if !inbox.lock().unwrap().is_empty() {
+            if !inbox.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert_eq!(inbox.lock().unwrap().first().map(String::as_str), Some(r"C:\тест"));
+        assert_eq!(inbox.lock().unwrap_or_else(|e| e.into_inner()).first().map(String::as_str), Some(r"C:\тест"));
 
         // many launches at once (several folders selected and Enter pressed): every path arrives exactly once, and
         // no launch takes Teka for not running
-        inbox.lock().unwrap().clear();
+        inbox.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let (threads, each) = (4, 25);
         let lost: Vec<String> = std::thread::scope(|sc| {
             let hs: Vec<_> = (0..threads)
@@ -1276,10 +1366,10 @@ mod tests {
         });
         assert!(lost.is_empty(), "не передано {} з {}: {:?}", lost.len(), threads * each, &lost[..lost.len().min(5)]);
         std::thread::sleep(std::time::Duration::from_millis(200));
-        let mut got = inbox.lock().unwrap().clone();
+        let mut got = inbox.lock().unwrap_or_else(|e| e.into_inner()).clone();
         got.sort();
         got.dedup();
-        assert_eq!((got.len(), inbox.lock().unwrap().len()), (threads * each, threads * each));
+        assert_eq!((got.len(), inbox.lock().unwrap_or_else(|e| e.into_inner()).len()), (threads * each, threads * each));
     }
 }
 

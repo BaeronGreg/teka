@@ -5,7 +5,6 @@ app/act_nav.rs: 1 × status(e)
 app/act_tools.rs: 1 × tr!("Не вдалося зберегти: {e}", e)
 app/act_tools.rs: 2 × tr!("«{}»: {}", c.label, e)
 app/act_tools.rs: 3 × status(e)
-app/dialogs.rs: 2 × status(e)
 app/frame.rs: 5 × status(e)
 app/init.rs: 2 × Err(e)
 app/init.rs: 4 × status(e)
@@ -16,25 +15,28 @@ app/scripting.rs: 1 × status(e)
 app/scripting.rs: 1 × tr!("«{}»: {}", label, e)
 app/scripting.rs: 1 × tr!("Сценарій, @selectwhere: {e}", e)
 app/scripting.rs: 1 × {e}
+archive.rs: 1 × tr!("«{}»: {}", it.name, e)
 archive.rs: 1 × {e}
-archive.rs: 5 × Err(e)
+archive.rs: 6 × Err(e)
 backups.rs: 1 × Err(e)
 backups.rs: 4 × {e}
 cloud.rs: 4 × {e}
+config.rs: 1 × Err(e)
 copyfilter.rs: 2 × Err(e)
 decoders.rs: 1 × {e}
 erase.rs: 1 × Err(why)
 erase.rs: 1 × tr!("«{}»: {}", path.display(), e)
 filters.rs: 1 × tr!("«{}»: {}", f.name, e)
+ftp.rs: 1 × Err(e)
 imaging.rs: 1 × Err(e)
 imaging.rs: 1 × tr!("«{}»: {}", src.display(), e)
 imgview.rs: 1 × Err(e)
 imgview.rs: 1 × tr!("Не вдалося зберегти: {e}", e)
 install.rs: 1 × Err(e)
 install.rs: 2 × {e}
-jobs.rs: 1 × Err(e)
 jobs.rs: 1 × tr!("помилка: {e}", e)
 jobs.rs: 1 × {err}
+jobs.rs: 2 × Err(e)
 jobs.rs: 2 × {e}
 libarc.rs: 1 × Err(e)
 pane.rs: 1 × Err(e)
@@ -59,6 +61,6 @@ sync.rs: 1 × Err(e)
 update.rs: 1 × Failed(e)
 update.rs: 1 × tr!("Не вдалося завантажити оновлення: {e}", e)
 update.rs: 1 × tr!("Не вдалося оновити: {e}", e)
-update.rs: 6 × {e}
+update.rs: 8 × {e}
 viewer.rs: 1 × Failed(e)
 win/fileops.rs: 2 × Err(e)

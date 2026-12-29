@@ -34,7 +34,7 @@ pub struct Request {
 static QUEUE: Mutex<Vec<Request>> = Mutex::new(Vec::new());
 
 pub fn take_requests() -> Vec<Request> {
-    std::mem::take(&mut *QUEUE.lock().unwrap())
+    std::mem::take(&mut *QUEUE.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// Every frame: what the settings allow now. The pipe appears with the first permission and never without one.
@@ -184,7 +184,7 @@ fn ask_change(body: Value, ctx: &eframe::egui::Context) -> Value {
         Err(e) => return json!({"refused": e}),
     };
     let (tx, rx) = mpsc::channel();
-    QUEUE.lock().unwrap().push(Request { body, change: Some(change), reply: tx });
+    QUEUE.lock().unwrap_or_else(|e| e.into_inner()).push(Request { body, change: Some(change), reply: tx });
     ctx.request_repaint();
     match rx.recv_timeout(crate::app::PATIENCE + Duration::from_secs(8)) {
         Ok(v) if v["running"] == true => rx.recv_timeout(Duration::from_secs(40)).unwrap_or_else(|_| json!({"ok": true, "result": "allowed, still running: look at the folder later"})),
@@ -195,7 +195,7 @@ fn ask_change(body: Value, ctx: &eframe::egui::Context) -> Value {
 
 fn ask(body: Value, ctx: &eframe::egui::Context) -> Value {
     let (tx, rx) = mpsc::channel();
-    QUEUE.lock().unwrap().push(Request { body, change: None, reply: tx });
+    QUEUE.lock().unwrap_or_else(|e| e.into_inner()).push(Request { body, change: None, reply: tx });
     ctx.request_repaint();
     rx.recv_timeout(Duration::from_secs(4)).unwrap_or_else(|_| json!({"error": "busy"}))
 }
@@ -525,7 +525,7 @@ fn write(name: &str, a: &Value) -> Result<Value, String> {
             b
         }
         _ => {
-            let mut b = json!({"cmd": "change", "op": if name == "create_folder" { "make_dir" } else { name }, "who": *CLIENT.lock().unwrap()});
+            let mut b = json!({"cmd": "change", "op": if name == "create_folder" { "make_dir" } else { name }, "who": *CLIENT.lock().unwrap_or_else(|e| e.into_inner())});
             for k in ["path", "paths", "to", "new_name"] {
                 b[k] = a[k].clone();
             }
@@ -691,7 +691,7 @@ fn handle(m: &Value, call: Call) -> Option<Value> {
     }
     let who = params["clientInfo"]["name"].as_str().or(params["_meta"]["io.modelcontextprotocol/clientInfo"]["name"].as_str());
     if let Some(n) = who {
-        *CLIENT.lock().unwrap() = n.chars().take(40).collect();
+        *CLIENT.lock().unwrap_or_else(|e| e.into_inner()) = n.chars().take(40).collect();
     }
     let modern = version == Some(MODERN) || method == "server/discover";
     let info = json!({"name": "teka", "title": "Teka", "version": env!("CARGO_PKG_VERSION")});

@@ -2,8 +2,8 @@
 //! whole directory in its own way before any action: 21 thousand items take 80 ms to open and 140 ms to list, and so
 //! every time a file is taken from the archive for viewing. Here the directory is read in one piece, and the parsed
 //! contents of the last archives stay in memory: a listing takes milliseconds, a file for viewing comes straight
-//! from its place in the archive. Names are the same as in the extracting (`zipnames`), otherwise the selected items would
-//! not be found. What is missing here (encryption, rare compression methods) is done by `zip`.
+//! from its place in the archive. Extracting goes by the same list (`archive::zip_extract`, `unpack`), otherwise the selected
+//! items would not be found; until 0.59 it was the one of `zip`, and a new version of it read names otherwise.
 //! The format — https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
 
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use std::time::SystemTime;
 
 pub struct Item {
     pub name: String,
-    /// The name as the `zip` library has it, where that is another one than ours.
+    /// The name as it is written, where that is another one than ours: equal ones are one name (`doubles`).
     pub plain: Option<Box<str>>,
     pub dir: bool,
     pub size: u64,
@@ -39,11 +39,11 @@ pub fn index(p: &Path) -> Option<Arc<Index>> {
     static SEEN: Mutex<Vec<(Key, Arc<Index>)>> = Mutex::new(Vec::new());
     let md = std::fs::metadata(p).ok()?;
     let key = (p.to_path_buf(), md.len(), md.modified().ok());
-    if let Some(x) = SEEN.lock().unwrap().iter().find(|x| x.0 == key) {
+    if let Some(x) = SEEN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|x| x.0 == key) {
         return Some(x.1.clone());
     }
     let ix = Arc::new(parse(&mut std::fs::File::open(p).ok()?, md.len())?);
-    let mut s = SEEN.lock().unwrap();
+    let mut s = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     s.retain(|x| x.0 .0 != key.0);
     s.push((key, ix.clone()));
     if s.len() > 4 {
@@ -192,17 +192,16 @@ fn dos_time(d: u16, t: u16) -> Option<SystemTime> {
     crate::win::local_to_system(year, month, day, hour, minute, second)
 }
 
-/// One file: `Ok(None)` — it cannot be read here (encryption, an unknown method), let `zip` read it.
+/// One file: `Ok(None)` — it is not in the list, or the list is unusual: let `zip` look for it.
 pub fn read(p: &Path, inner: &str) -> Result<Option<Vec<u8>>, String> {
     let Some(ix) = index(p) else { return Ok(None) };
     let Some(&n) = ix.by_name.get(inner) else { return Ok(None) };
-    read_item(p, &ix.items[n])
+    read_item(p, &ix.items[n]).map(Some)
 }
 
-/// Files that `zip` does not see, because a later one has exactly the same name: (number, name). Copies with the same
-/// contents are left out.
-pub fn doubles(p: &Path) -> Vec<(usize, String)> {
-    let Some(ix) = index(p) else { return Vec::new() };
+/// Files with exactly the same name as a later one: that one gets the name. (number, name, whether the contents are other ones
+/// too: only then the file has to be extracted beside.)
+pub fn doubles(ix: &Index) -> Vec<(usize, &str, bool)> {
     let mut last: HashMap<&str, usize> = HashMap::new();
     let mut out = Vec::new();
     for (n, x) in ix.items.iter().enumerate().filter(|x| !x.1.dir).rev() {
@@ -211,41 +210,74 @@ pub fn doubles(p: &Path) -> Vec<(usize, String)> {
             None => {
                 last.insert(key, n);
             }
-            Some(&m) if ix.items[m].name == x.name && (ix.items[m].crc, ix.items[m].size) == (x.crc, x.size) => {}
-            Some(_) => out.push((n, x.name.clone())),
+            Some(&m) => out.push((n, &x.name[..], ix.items[m].name != x.name || (ix.items[m].crc, ix.items[m].size) != (x.crc, x.size))),
         }
     }
     out.reverse();
     out
 }
 
-/// One file by its number (`doubles`).
-pub fn read_number(p: &Path, n: usize) -> Result<Option<Vec<u8>>, String> {
-    index(p).map_or(Ok(None), |ix| ix.items.get(n).map_or(Ok(None), |it| read_item(p, it)))
+/// A file of the archive as a stream: at its end the length and the checksum are compared, a wrong one is an error of reading.
+pub struct Unpack<R: Read> {
+    from: Kind<R>,
+    sum: crc32fast::Hasher,
+    n: u64,
+    want: (u64, u32),
+    most: u64,
 }
 
-fn read_item(p: &Path, it: &Item) -> Result<Option<Vec<u8>>, String> {
+enum Kind<R: Read> {
+    Stored(std::io::Take<R>),
+    Deflated(Box<flate2::read::DeflateDecoder<std::io::Take<R>>>),
+}
+
+impl<R: Read> Read for Unpack<R> {
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+        if b.is_empty() {
+            return Ok(0);
+        }
+        let n = match &mut self.from {
+            Kind::Stored(r) => r.read(b)?,
+            Kind::Deflated(r) => r.read(b)?,
+        };
+        self.sum.update(&b[..n]);
+        self.n += n as u64;
+        // programs that do not know ZIP64 write only the rest of a length over 4 GB
+        // (that takes 4 MB of packed data at least: nothing is pressed more than a thousand times)
+        let whole = || self.n == self.want.0 || self.want.0 < 1 << 32 && self.n % (1 << 32) == self.want.0;
+        // more than was promised: it is stopped at once and not when the drive is full
+        if self.n > self.most || n == 0 && !(whole() && self.sum.clone().finalize() == self.want.1) {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        Ok(n)
+    }
+}
+
+/// Open a file of the archive; `r` — the archive.
+pub fn unpack<R: Read + Seek>(mut r: R, it: &Item) -> Result<Unpack<R>, String> {
     if it.flags & 1 != 0 || !matches!(it.method, 0 | 8) {
-        return Ok(None);
+        return Err(crate::i18n::t("Цей вид архіву не підтримується").into());
     }
-    let io = |e: std::io::Error| crate::model::io_err(&e);
-    let mut f = std::fs::File::open(p).map_err(io)?;
-    let Some(h) = read_at(&mut f, it.offset, 30).filter(|h| u32_at(h, 0) == Some(0x0403_4b50)) else { return Ok(None) };
+    let broken = || crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").to_string();
+    let h = read_at(&mut r, it.offset, 30).filter(|h| u32_at(h, 0) == Some(0x0403_4b50)).ok_or_else(broken)?;
     let data = it.offset + 30 + u16_at(&h, 26).unwrap_or(0) as u64 + u16_at(&h, 28).unwrap_or(0) as u64;
-    f.seek(SeekFrom::Start(data)).map_err(io)?;
-    let packed = std::io::BufReader::new(f).take(it.csize);
-    let mut out = Vec::with_capacity(it.size.min(1 << 30) as usize);
-    if it.method == 0 {
-        packed.take(it.size).read_to_end(&mut out).map_err(io)?;
-    } else {
-        flate2::read::DeflateDecoder::new(packed).take(it.size).read_to_end(&mut out).map_err(io)?;
+    r.seek(SeekFrom::Start(data)).map_err(|e| crate::model::io_err(&e))?;
+    let r = r.take(it.csize);
+    let from = if it.method == 0 { Kind::Stored(r) } else { Kind::Deflated(Box::new(flate2::read::DeflateDecoder::new_with_buf(r, vec![0; 128 << 10]))) };
+    Ok(Unpack { from, sum: crc32fast::Hasher::new(), n: 0, want: (it.size, it.crc), most: if it.csize >= 1 << 22 && it.size < 1 << 32 { u64::MAX } else { it.size } })
+}
+
+fn read_item(p: &Path, it: &Item) -> Result<Vec<u8>, String> {
+    let f = std::fs::File::open(p).map_err(|e| crate::model::io_err(&e))?;
+    if it.size > crate::archive::MAX_READ {
+        return Err(crate::i18n::t("Файл завеликий для перегляду.").into());
     }
-    let mut h = crc32fast::Hasher::new();
-    h.update(&out);
-    if out.len() as u64 != it.size || h.finalize() != it.crc {
-        return Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into());
+    let mut out = Vec::with_capacity((it.size as usize).min(64 << 20));
+    match unpack(f, it)?.take(crate::archive::MAX_READ + 1).read_to_end(&mut out) {
+        Ok(_) => Ok(out),
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData || e.kind() == std::io::ErrorKind::InvalidInput => Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into()),
+        Err(e) => Err(crate::model::io_err(&e)),
     }
-    Ok(Some(out))
 }
 
 fn crc32(b: &[u8]) -> u32 {
@@ -266,6 +298,21 @@ fn cp437(b: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use std::io::Write;
+
+    /// A length over 4 GB of which only the rest is written: taken when the checksum is right; any other length is an error.
+    #[test]
+    fn lengths_without_zip64() {
+        use std::io::Read;
+        let read = |already: u64, want: u64| {
+            let mut sum = crc32fast::Hasher::new();
+            sum.update(b"tail");
+            let crc = sum.finalize();
+            let from = super::Kind::Stored((&b"tail"[..]).take(4));
+            super::Unpack { from, sum: crc32fast::Hasher::new(), n: already, want: (want, crc), most: u64::MAX }.read_to_end(&mut Vec::new()).is_ok()
+        };
+        assert!(read(0, 4) && read(1 << 32, 4) && read(3 << 32, 4) && read(1 << 32, (1 << 32) + 4));
+        assert!(!read(1 << 32, 5) && !read(0, (1 << 32) + 4) && !read(0, 3));
+    }
 
     /// The contents and the data are the same as the `zip` library sees.
     #[test]
@@ -297,7 +344,7 @@ mod tests {
         assert!(super::read(&p, "нема").unwrap().is_none());
         let mut a = zip::ZipArchive::new(std::fs::File::open(&p).unwrap()).unwrap();
         for (i, x) in ix.items.iter().enumerate() {
-            assert_eq!(a.by_index_raw(i).unwrap().name().trim_end_matches('/'), x.name);
+            assert_eq!(a.by_index_raw(i).unwrap().name().unwrap().trim_end_matches('/'), x.name);
         }
         assert_eq!(super::cp437(&[0x80, 0x41, 0xFF]), "ÇA\u{a0}");
         let _ = std::fs::remove_dir_all(&dir);

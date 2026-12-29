@@ -94,7 +94,7 @@ impl IShellBrowser_Impl for ShellWin_Impl {
         if pidl.is_null() {
             return notimpl();
         }
-        let folder = self.folder.lock().unwrap().clone();
+        let folder = self.folder.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let p = unsafe { if flags & SBSP_RELATIVE != 0 { item_path(&folder, pidl) } else { pidl_path(pidl) } };
         self.go(p)
     }
@@ -150,7 +150,7 @@ impl IShellView_Impl for ShellWin_Impl {
         if pidl.is_null() || flags & SVSI_SELECT.0 as u32 == 0 {
             return Ok(());
         }
-        let folder = self.folder.lock().unwrap().clone();
+        let folder = self.folder.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if let Some(p) = unsafe { item_path(&folder, pidl) } {
             deliver(&self.inbox, &self.ctx, &p);
         }
@@ -217,7 +217,7 @@ impl ShellWin {
 
 /// The file path goes to `inbox` (then `App::open_external`), the window — to the front.
 fn deliver(inbox: &Inbox, ctx: &egui::Context, p: &Path) {
-    inbox.lock().unwrap().push(p.to_string_lossy().into_owned());
+    inbox.lock().unwrap_or_else(|e| e.into_inner()).push(p.to_string_lossy().into_owned());
     crate::system::bring_to_front();
     ctx.request_repaint();
 }
@@ -521,8 +521,8 @@ pub fn sync(ctx: &egui::Context, inbox: &Inbox, folders: [Option<PathBuf>; 2]) {
         for (i, f) in folders.into_iter().enumerate() {
             let Some(f) = f else { continue };
             if let Some(r) = s.regs.get_mut(i) {
-                if *r.obj.folder.lock().unwrap() != f {
-                    *r.obj.folder.lock().unwrap() = f.clone();
+                if *r.obj.folder.lock().unwrap_or_else(|e| e.into_inner()) != f {
+                    *r.obj.folder.lock().unwrap_or_else(|e| e.into_inner()) = f.clone();
                     // anew, not OnNavigate: “Show in folder” for a folder that was not in the tabs opens it with a
                     // verb and waits for a **new** registration of a window with this folder
                     let disp: IDispatch = r.obj.to_interface::<windows::Win32::UI::Shell::IWebBrowser2>().cast().unwrap();
@@ -588,7 +588,7 @@ impl windows::Win32::UI::Shell::IWebBrowser_Impl for ShellWin_Impl {
     }
     fn Document(&self) -> windows::core::Result<windows::Win32::System::Com::IDispatch> {
         // “Show in folder” comes right here: Windows takes the folder view (IShellFolderViewDual) and selects in it
-        let fv = ComObject::new(FolderView { hwnd: self.hwnd, folder: self.folder.lock().unwrap().clone(), inbox: self.inbox.clone(), ctx: self.ctx.clone() });
+        let fv = ComObject::new(FolderView { hwnd: self.hwnd, folder: self.folder.lock().unwrap_or_else(|e| e.into_inner()).clone(), inbox: self.inbox.clone(), ctx: self.ctx.clone() });
         fv.to_interface::<IShellFolderViewDual>().cast()
     }
     fn TopLevelContainer(&self) -> windows::core::Result<windows::Win32::Foundation::VARIANT_BOOL> {
@@ -622,10 +622,10 @@ impl windows::Win32::UI::Shell::IWebBrowser_Impl for ShellWin_Impl {
         notimpl()
     }
     fn LocationName(&self) -> windows::core::Result<windows::core::BSTR> {
-        Ok(windows::core::BSTR::from(self.folder.lock().unwrap().file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()))
+        Ok(windows::core::BSTR::from(self.folder.lock().unwrap_or_else(|e| e.into_inner()).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()))
     }
     fn LocationURL(&self) -> windows::core::Result<windows::core::BSTR> {
-        Ok(windows::core::BSTR::from(self.folder.lock().unwrap().to_string_lossy().as_ref()))
+        Ok(windows::core::BSTR::from(self.folder.lock().unwrap_or_else(|e| e.into_inner()).to_string_lossy().as_ref()))
     }
     fn Busy(&self) -> windows::core::Result<windows::Win32::Foundation::VARIANT_BOOL> {
         Ok(windows::Win32::Foundation::VARIANT_FALSE)
@@ -698,7 +698,7 @@ impl windows::Win32::UI::Shell::IWebBrowser2_Impl for ShellWin_Impl {
         if url.is_null() {
             return notimpl();
         }
-        let folder = self.folder.lock().unwrap().clone();
+        let folder = self.folder.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let p = unsafe { variant_path(&folder, &*url) };
         self.go(p)
     }

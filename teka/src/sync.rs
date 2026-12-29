@@ -372,19 +372,35 @@ pub fn plan(left: &Path, right: &Path, items: &[Item]) -> Plan {
     p
 }
 
+/// Whether `a` is `b` or lies inside of it, by the names. A mirror of a folder in the folder it lies in would delete the original.
+fn nested(a: &Path, b: &Path) -> bool {
+    let low = |p: &Path| p.to_string_lossy().trim_end_matches('\\').to_lowercase();
+    let (a, b) = (low(a), low(b));
+    a == b || a.starts_with(&format!("{b}\\"))
+}
+
+/// The same by what the drive says: `subst`, a junction, `Z:\` and `\\server`.
+fn really_nested(a: &Path, b: &Path) -> bool {
+    // (on some servers the roots of two shares have the same number: there it is tried)
+    crate::win::file_id(b).is_some_and(|i| a.ancestors().any(|x| crate::win::file_id(x) == Some(i) && (x.parent().is_some() && b.parent().is_some() || crate::copier::same_by_trying(x, b))))
+}
+
 /// Whether something else stands there than when the folders were compared. A folder: anything in it made or changed since.
 fn changed(p: &Path, was: &Option<Meta>, at: Option<SystemTime>) -> bool {
     fn fresh(d: &Path, at: SystemTime, left: &mut usize) -> bool {
-        std::fs::read_dir(d).into_iter().flatten().flatten().any(|e| {
+        // what cannot be looked at, or is too much to look at, may have been changed
+        let Ok(list) = std::fs::read_dir(d) else { return true };
+        list.into_iter().any(|e| {
             *left = left.saturating_sub(1);
-            let Ok(m) = e.metadata() else { return false };
-            *left > 0 && (m.modified().is_ok_and(|t| t > at) || m.created().is_ok_and(|t| t > at) || m.is_dir() && fresh(&e.path(), at, left))
+            let Some(m) = e.as_ref().ok().and_then(|e| e.metadata().ok()) else { return true };
+            let Ok(e) = e else { return true };
+            *left == 0 || (m.modified().is_ok_and(|t| t > at) || m.created().is_ok_and(|t| t > at) || m.is_dir() && fresh(&e.path(), at, left))
         })
     }
     match (std::fs::metadata(p).ok(), was) {
         (None, _) => false, // nothing to lose
         (Some(_), None) => true,
-        (Some(m), Some(w)) if m.is_dir() || w.is_dir => m.is_dir() != w.is_dir || at.is_some_and(|at| fresh(p, at, &mut 50_000)),
+        (Some(m), Some(w)) if m.is_dir() || w.is_dir => m.is_dir() != w.is_dir || at.is_some_and(|at| m.modified().is_ok_and(|t| t > at) || fresh(p, at, &mut 200_000)), // (a file moved in keeps its own dates)
         (Some(m), Some(w)) => m.len() != w.size || m.modified().ok() != w.mtime,
     }
 }
@@ -392,6 +408,9 @@ fn changed(p: &Path, was: &Option<Meta>, at: Option<SystemTime>) -> bool {
 /// `carry_out` without the targets that have changed since the comparison: they were replaced or deleted with the new contents
 /// (until 0.56.4). They are named, and compared anew afterwards.
 pub fn execute(p: &Plan) -> (Result<(), String>, Option<Undo>) {
+    if really_nested(&p.left, &p.right) || really_nested(&p.right, &p.left) {
+        return (Err(crate::i18n::t("Одна тека лежить усередині іншої: так їх не синхронізувати").into()), None);
+    }
     let late: Vec<PathBuf> = p.before.iter().filter(|(d, was)| changed(d, was, p.at)).map(|b| b.0.clone()).collect();
     if late.is_empty() {
         return carry_out(p);
@@ -567,8 +586,7 @@ impl SyncWin {
 
     /// Both folders are chosen and they are not the same one.
     fn ready(&self) -> bool {
-        let low = |p: &Path| p.to_string_lossy().trim_end_matches('\\').to_lowercase();
-        !self.left.as_os_str().is_empty() && !self.right.as_os_str().is_empty() && low(&self.left) != low(&self.right)
+        !self.left.as_os_str().is_empty() && !self.right.as_os_str().is_empty() && !nested(&self.left, &self.right) && !nested(&self.right, &self.left)
     }
 
     fn start_compare(&mut self, ctx: &egui::Context) {
@@ -591,7 +609,7 @@ impl SyncWin {
             }
             let compiled = node.and_then(|n| n.compile().ok());
             let res = compare(&l, &r, o, m, &s2.cancel, &s2.dirs, compiled.as_ref());
-            *s2.result.lock().unwrap() = Some(res);
+            *s2.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(res);
             s2.done.store(true, Ordering::Relaxed);
             c.request_repaint();
         });
@@ -603,7 +621,7 @@ impl SyncWin {
     fn poll(&mut self) -> Option<SyncOut> {
         if let Some(j) = &self.job {
             if j.done.load(Ordering::Relaxed) {
-                if let Some(c) = j.result.lock().unwrap().take() {
+                if let Some(c) = j.result.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     if !j.cancel.load(Ordering::Relaxed) {
                         (self.items, self.same, self.unread) = (c.items, c.same, c.unread);
                         // the mode may have been changed while the folders were compared: “Update” carried out “Mirror”
@@ -616,7 +634,7 @@ impl SyncWin {
                 self.job = None;
             }
         }
-        let finished = self.exec.as_ref().and_then(|e| e.lock().unwrap().take());
+        let finished = self.exec.as_ref().and_then(|e| e.lock().unwrap_or_else(|e| e.into_inner()).take());
         if let Some(r) = finished {
             self.exec = None;
             return Some(SyncOut::Done(r.map(|_| std::mem::take(&mut self.exec_summary))));
@@ -778,7 +796,7 @@ impl SyncWin {
 
                 if !self.ready() {
                     ui.add_space(16.0);
-                    ui.vertical_centered(|ui| ui.label(RichText::new(crate::i18n::t("Виберіть дві різні теки, щоб порівняти їх")).size(16.0).color(crate::theme::pal().status)));
+                    ui.vertical_centered(|ui| ui.label(RichText::new(if nested(&self.left, &self.right) != nested(&self.right, &self.left) { crate::i18n::t("Одна тека лежить усередині іншої: так їх не синхронізувати") } else { crate::i18n::t("Виберіть дві різні теки, щоб порівняти їх") }).size(16.0).color(crate::theme::pal().status)));
                     ui.add_space(16.0);
                 } else if let Some(j) = &self.job {
                     ui.horizontal(|ui| {
@@ -884,13 +902,25 @@ impl SyncWin {
         let all: Vec<PathBuf> = p.to_right.iter().chain(&p.to_left).map(|x| x.1.clone()).chain(p.delete.iter().cloned()).collect();
         let name = |d: &Path| d.file_name().map_or_else(|| d.display().to_string(), |n| n.to_string_lossy().into_owned());
         let title = crate::tr!("Синхронізація «{}» і «{}»: {}", name(&self.left), name(&self.right), parts.join(", "));
+        // taken out of the queue the work tells so too, or the window would wait for good
+        struct Told(Arc<Mutex<Option<Result<(), String>>>>, bool);
+        impl Drop for Told {
+            fn drop(&mut self) {
+                if !self.1 {
+                    *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err(crate::i18n::t("Скасовано").into()));
+                }
+            }
+        }
+        let told = Told(s2.clone(), false);
         (title, crate::jobs::detail(&all, None), move || {
             let (r, undo) = execute(&p);
-            *s2.lock().unwrap() = Some(r.clone());
+            let mut told = told;
+            told.1 = true;
+            *s2.lock().unwrap_or_else(|e| e.into_inner()) = Some(r.clone());
             match r {
                 Ok(()) => Ok(undo),
                 Err(e) => {
-                    *crate::copier::PART.lock().unwrap() = undo;
+                    *crate::copier::PART.lock().unwrap_or_else(|e| e.into_inner()) = undo;
                     Err(e)
                 }
             }
@@ -1013,6 +1043,31 @@ mod tests {
 
     /// “Mirror” deletes what the left side does not have. A folder that could not be read, a hidden file or one that does not
     /// pass the filter is not “does not have”.
+    #[test]
+    fn one_folder_in_the_other() {
+        let p = |s: &str| Path::new(s).to_path_buf();
+        assert!(nested(&p(r"D:\Photos\2024"), &p(r"d:\photos\")) && !nested(&p(r"D:\Photos"), &p(r"D:\Photos\2024")) && !nested(&p(r"D:\Photos2"), &p(r"D:\Photos")));
+        let d = std::env::temp_dir().join(format!("teka-sync-in-{}", std::process::id()));
+        let (outer, inner) = (d.join("Photos"), d.join("Photos").join("2024"));
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::write(inner.join("a.jpg"), "a").unwrap();
+        let mut plan = plan(&inner, &outer, &[]);
+        plan.delete = vec![inner.clone()];
+        assert!(execute(&plan).0.is_err() && inner.join("a.jpg").is_file());
+        // a file moved into a folder that is to go keeps its old dates
+        let (from, dir) = (d.join("old.txt"), d.join("extra"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&from, "old").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let at = SystemTime::now();
+        let was = Some(Meta { is_dir: true, size: 0, mtime: None });
+        assert!(!changed(&dir, &was, Some(at)));
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::rename(&from, dir.join("old.txt")).unwrap();
+        assert!(changed(&dir, &was, Some(at)));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn mirror_deletes_only_what_is_surely_extra() {
         use std::os::windows::fs::OpenOptionsExt;

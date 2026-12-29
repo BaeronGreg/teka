@@ -102,6 +102,8 @@ impl App {
     pub(super) fn update_steps(&mut self) {
         match crate::update::state() {
             // the file is ready: save the settings, replace the exe, start the new version
+            // (a restart would cut a copy, a move or the unpacking in two: it waits)
+            State::Ready(_) | State::Applied if self.jobs.busy() > 0 || crate::copier::current().is_some() => {}
             State::Ready(r) => {
                 self.save_config();
                 crate::config::flush();
@@ -184,7 +186,12 @@ impl App {
                         crate::update::cancel();
                     }
                 }
-                State::Ready(_) | State::Applied => {}
+                State::Ready(_) | State::Applied => {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Spinner::new());
+                        ui.label(crate::i18n::t("Оновлення завантажено. «Тека» перезапуститься, щойно закінчить те, що зараз триває."));
+                    });
+                }
                 State::Applying(r) => {
                     ui.horizontal(|ui| {
                         ui.add(egui::Spinner::new());

@@ -121,7 +121,7 @@ fn same_path(a: &str, b: &std::path::Path) -> bool {
 
 fn schtasks(args: &[&str]) -> Option<std::process::Output> {
     use std::os::windows::process::CommandExt;
-    std::process::Command::new("schtasks.exe")
+    std::process::Command::new(crate::win::system_program("schtasks.exe"))
         .args(args)
         .stdin(std::process::Stdio::null())
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
@@ -567,7 +567,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wp: usize, lp: isize) -> isize {
         // WM_LBUTTONDOWN
         let m = &*(lp as *const MSLLHOOKSTRUCT);
         let cur = (m.pt.x, m.pt.y, m.time);
-        let mut last = LAST_DOWN.lock().unwrap();
+        let mut last = LAST_DOWN.lock().unwrap_or_else(|e| e.into_inner());
         if is_double(*last, cur, GetDoubleClickTime(), GetSystemMetrics(SM_CXDOUBLECLK), GetSystemMetrics(SM_CYDOUBLECLK)) {
             *last = None; // a third click is no longer a double one
             let (x, y) = (cur.0, cur.1);

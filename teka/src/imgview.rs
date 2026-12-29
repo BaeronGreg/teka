@@ -84,6 +84,8 @@ pub struct ImgView {
     born: Instant,
     /// The window cloaked for the first frames after showing (0 — none).
     cloaked: isize,
+    /// Encodings chosen by hand in this window.
+    encodings: std::collections::HashMap<PathBuf, u32>,
     /// The OS window (0 — not found yet) and the monitor: where to open it, later — where it is.
     hwnd: isize,
     pub monitor: Option<[i32; 2]>,
@@ -183,6 +185,8 @@ enum Cmd {
     Bg(u8),
     Hex,
     Dark,
+    /// Read the text in this encoding (`textenc`); None — in the one that seems right.
+    Encoding(Option<u32>),
     Info,
     Fixed,
     Top,
@@ -255,6 +259,7 @@ impl ImgView {
             frames: 0,
             born: Instant::now(),
             cloaked: 0,
+            encodings: Default::default(),
             hwnd: 0,
             monitor: None,
             sized_for: None,
@@ -910,6 +915,16 @@ impl ImgView {
         self.prefs_changed = true;
     }
 
+    /// Read the text in another encoding (None — the one that seems right) and remember it for this file.
+    fn read_as(&mut self, to: Option<u32>) {
+        let Some(cur) = self.current().cloned() else { return };
+        self.doc.iter_mut().for_each(|d| d.read_as(to, &cur));
+        match to {
+            Some(p) => self.encodings.insert(cur, p),
+            None => self.encodings.remove(&cur),
+        };
+    }
+
     fn toggle_hex(&mut self) {
         self.hex = !self.hex;
         self.load_doc();
@@ -1060,6 +1075,7 @@ impl ImgView {
             }
             Cmd::Hex => self.toggle_hex(),
             Cmd::Dark => self.toggle_dark(),
+            Cmd::Encoding(to) => self.read_as(to),
             Cmd::Info => {
                 self.info = !self.info;
                 self.prefs_changed = true;
@@ -1108,7 +1124,7 @@ impl ImgView {
         let slot = found.clone();
         std::thread::spawn(move || {
             let v = crate::win::open_with_apps(&p);
-            *slot.lock().unwrap() = Some(v);
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
             crate::win::wake();
         });
         self.apps = Some(Apps { ext, found, shown: None });
@@ -1148,7 +1164,7 @@ impl ImgView {
                 let ctx = ui.ctx().clone();
                 let Some(a) = &mut self.apps else { return };
                 if a.shown.is_none() {
-                    a.shown = a.found.lock().unwrap().take().map(|v| {
+                    a.shown = a.found.lock().unwrap_or_else(|e| e.into_inner()).take().map(|v| {
                         v.into_iter()
                             .map(|h| {
                                 let tex = h.icon.map(|(w, h, px)| ctx.load_texture("open-with", egui::ColorImage::from_rgba_unmultiplied([w, h], &px), Default::default()));
@@ -1260,6 +1276,13 @@ impl ImgView {
                 if let Some(on) = self.doc_dark() {
                     mi(ui, &mut cmd, if on { "check" } else { "contrast" }, Tone::Blue, crate::i18n::t("Темний документ"), "D", true, Cmd::Dark);
                 }
+                if let Some((page, by_hand)) = self.doc.as_ref().and_then(|d| d.encoding()) {
+                    crate::menuicons::submenu(ui, k!("Кодування"), |ui| {
+                        if let Some(to) = crate::textenc::menu(ui, page, by_hand) {
+                            cmd = Some(Cmd::Encoding(to));
+                        }
+                    });
+                }
                 if !doc {
                     mi(ui, &mut cmd, if self.fixed { "check" } else { "lock" }, Tone::Blue, crate::i18n::t("Не змінювати розмір вікна"), "", true, Cmd::Fixed);
                 }
@@ -1368,6 +1391,13 @@ impl ImgView {
             ui.label(RichText::new(format!("{}/{}", self.idx + 1, self.files.len())).small().color(dim));
             if let Some(d) = &self.doc {
                 ui.label(RichText::new(d.describe()).small().color(dim));
+            }
+            if let Some((page, by_hand)) = self.doc.as_ref().and_then(|d| d.encoding()) {
+                // chosen before the user went to another file and back
+                let kept = self.current().and_then(|c| self.encodings.get(c)).copied().filter(|p| !by_hand || *p != page);
+                if let Some(to) = crate::textenc::button(ui, page, by_hand).or(kept.map(Some)) {
+                    self.read_as(to);
+                }
             }
             if let Some((img, bytes, ms)) = self.shown.as_ref().filter(|_| self.doc.is_none()) {
                 let frames = match (img.frames, img.anim.len()) {

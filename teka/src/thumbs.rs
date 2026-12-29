@@ -51,7 +51,7 @@ impl Thumbs {
     /// Take the ready results and load the textures (once per frame).
     pub fn poll(&mut self, ctx: &egui::Context) {
         self.frame += 1;
-        self.ready.extend(std::mem::take(&mut self.st.0.lock().unwrap().done));
+        self.ready.extend(std::mem::take(&mut self.st.0.lock().unwrap_or_else(|e| e.into_inner()).done));
         for _ in 0..PER_FRAME {
             let Some((k, img)) = self.ready.pop_front() else { break };
             self.pending.remove(&k);
@@ -87,7 +87,7 @@ impl Thumbs {
         }
         if self.pending.insert(k.clone()) {
             let (m, cv) = &*self.st;
-            let mut s = m.lock().unwrap();
+            let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
             s.queue.push(k);
             if s.queue.len() > MAX_QUEUE {
                 let n = s.queue.len() - MAX_QUEUE;
@@ -106,16 +106,17 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context) {
     let (m, cv) = &*st;
     loop {
         let k = {
-            let mut s = m.lock().unwrap();
+            let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 // LIFO: the freshest requests (those visible now) go first
                 if let Some(k) = s.queue.pop() {
                     break k;
                 }
-                s = cv.wait(s).unwrap();
+                s = cv.wait(s).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let img = match crate::archive::virtual_parts(&k.0) {
+        // a damaged picture must not take the thumbnails of all the others with it
+        let img = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match crate::archive::virtual_parts(&k.0) {
             // a photo inside an archive: read into memory and decode downscaled
             Some((arc, inner)) if crate::imaging::is_image(&k.0) && !crate::archive::slow_files(&arc) => crate::archive::read_bytes(&arc, &inner)
                 .ok()
@@ -126,8 +127,9 @@ fn worker(st: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context) {
                 .ok()
                 .map(|i| (i.width as usize, i.height as usize, i.rgba, false)),
             None => crate::win::thumbnail(&k.0, k.1 as i32),
-        };
-        m.lock().unwrap().done.push((k, img));
+        }))
+        .unwrap_or(None);
+        m.lock().unwrap_or_else(|e| e.into_inner()).done.push((k, img));
         ctx.request_repaint();
     }
 }
