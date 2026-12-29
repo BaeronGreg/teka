@@ -5946,3 +5946,5 @@ uk: Роботу тим часом закінчено, «Теку» можна �
 pl: Praca tymczasem się zakończyła, Tekę można zamknąć.
 uk: Ще триває: {}.\nЯкщо закрити «Теку» зараз, робота зупиниться на півдорозі: файли, до яких не дійшла черга, лишаться як є.
 pl: Jeszcze trwa: {}.\nJeśli teraz zamkniesz Tekę, praca zatrzyma się w połowie: pliki, na które nie przyszła kolej, zostaną bez zmian.
+uk: Робота триває. Вікно повернеться, якщо клацнути кільце з відсотками вгорі, поруч із «Довідкою»
+pl: Praca trwa. Okno wróci po kliknięciu pierścienia z procentami u góry, obok „Pomocy”

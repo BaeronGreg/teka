@@ -5946,3 +5946,5 @@ uk: Роботу тим часом закінчено, «Теку» можна �
 en: The work is finished meanwhile, Teka can be closed.
 uk: Ще триває: {}.\nЯкщо закрити «Теку» зараз, робота зупиниться на півдорозі: файли, до яких не дійшла черга, лишаться як є.
 en: Still going on: {}.\nIf you close Teka now, the work stops half-way: files whose turn has not come stay as they are.
+uk: Робота триває. Вікно повернеться, якщо клацнути кільце з відсотками вгорі, поруч із «Довідкою»
+en: Still working. To bring the window back, click the ring with the percentage at the top, next to “Help”

@@ -90,11 +90,14 @@ impl App {
 
     /// `run_op` for files that are on disk already.
     fn run_op_new(&mut self, op: FileOp, paths: Vec<PathBuf>, dest: Option<PathBuf>) {
+        if op != FileOp::Copy && self.in_archive(&paths) {
+            return;
+        }
         // the copy engine asks about every file that exists; archives and servers go past it and replaced silently (until
         // 0.54), so the question is asked here
         if let Some(d) = dest.as_ref().filter(|_| matches!(op, FileOp::Copy | FileOp::Move)) {
             let ftp = |p: &Path| crate::ftp::is_ftp_path(p);
-            let archive = || paths[0].ancestors().skip(1).any(|a| a.is_file() && crate::archive::is_archive(a));
+            let archive = || crate::archive::holder(&paths[0]).is_some();
             if ftp(&paths[0]) != ftp(d) || !ftp(d) && !ftp(&paths[0]) && archive() {
                 let names: Vec<PathBuf> = paths.iter().filter_map(|p| p.file_name()).map(PathBuf::from).collect();
                 let taken = self.taken(&names, d);
@@ -161,16 +164,29 @@ impl App {
         names.iter().filter(|n| there.contains(n.to_string_lossy().as_ref())).cloned().collect()
     }
 
+    /// Items inside an archive can only be opened and extracted: `true` — they are such, and it has been said. Asked before any
+    /// question: until 0.58.1 “Delete” asked about the Recycle Bin first and refused after the answer.
+    pub(super) fn in_archive(&mut self, paths: &[PathBuf]) -> bool {
+        let yes = paths.first().is_some_and(|p| !crate::ftp::is_ftp_path(p) && crate::archive::holder(p).is_some());
+        if yes {
+            self.status(crate::i18n::t("Архів відкрито лише для читання: можна відкривати й розпаковувати"));
+        }
+        yes
+    }
+
     pub(super) fn ask_replace(&mut self, taken: &[PathBuf], dir: &Path, then: ConfirmThen) {
         let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dir.display().to_string());
         let mut text = crate::tr!("У теці «{}» вже є {what}. Замінити?", name, what_of(taken));
+        if taken.len() > 1 {
+            text += &format!("\n{}", some_names(taken, 6, "\n"));
+        }
         // before the answer, not after it
         if crate::ftp::is_ftp_path(dir) {
             text += &format!("\n{}", crate::i18n::t("На сервері Кошика немає: старі файли повернути не вийде."));
         } else {
             let lost: Vec<PathBuf> = taken.iter().map(|n| dir.join(n)).filter(|p| win::no_way_back(p).is_some()).collect();
             if !lost.is_empty() {
-                text += &format!("\n{}", crate::tr!("Повернути не вийде, бо Кошик їх не прийме: {}", what_of(&lost)));
+                text += &format!("\n{}", crate::tr!("Повернути не вийде, бо Кошик їх не прийме: {}", if lost.len() == taken.len() { what_of(&lost) } else { some_names(&lost, 4, ", ") }));
             }
         }
         self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Файл уже існує").into(), text, danger: true, then });
@@ -215,16 +231,16 @@ impl App {
         let c = if sure { crate::jobs::Checked { all: true, ..Default::default() } } else { self.jobs.check(i) };
         let (changed, away) = (c.changed, c.away);
         // the user has deleted the originals since then: what the undo takes away is all there is
-        let mut last = (!c.last.is_empty()).then(|| crate::tr!("Це останній примірник, бо оригіналу вже немає або він тепер інший: {}", what_of(&c.last)));
+        let mut last = (!c.last.is_empty()).then(|| crate::tr!("Це останній примірник, бо оригіналу вже немає або він тепер інший: {}", named(&c.last)));
         if !c.all {
             let more = crate::i18n::t("Перевірено не все: файлів дуже багато або диск відповідає повільно. Серед них можуть бути змінені файли й останні примірники.");
             last = Some(last.map_or(more.to_string(), |l| format!("{l}\n\n{more}")));
         }
         if !away.is_empty() || !c.bin && !sure {
-            let first = if c.bin { crate::tr!("Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.", what_of(&away)) } else { crate::i18n::t("Кошик може не прийняти цих файлів, тоді вони зникнуть назавжди.").to_string() };
+            let first = if c.bin { crate::tr!("Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.", named(&away)) } else { crate::i18n::t("Кошик може не прийняти цих файлів, тоді вони зникнуть назавжди.").to_string() };
             let mut text = format!("{}\n{first}", self.jobs.title(i));
             if !changed.is_empty() {
-                text += &format!("\n{}", crate::tr!("Відтоді змінено: {}", what_of(&changed)));
+                text += &format!("\n{}", crate::tr!("Відтоді змінено: {}", named(&changed)));
             }
             if let Some(l) = last {
                 text += &format!("\n\n{l}");
@@ -233,9 +249,7 @@ impl App {
             return;
         }
         if !changed.is_empty() {
-            let names: Vec<String> = changed.iter().take(6).map(|p| p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())).collect();
-            let more = if changed.len() > names.len() { format!(" … +{}", changed.len() - names.len()) } else { String::new() };
-            let text = format!("{}\n", self.jobs.title(i)) + crate::tr!("Відтоді змінено: {}. Скасування прибере їх у Кошик разом зі змінами.", format!("{}{more}", names.join(", "))).as_str() + last.map_or_else(String::new, |l| format!("\n\n{l}")).as_str();
+            let text = format!("{}\n", self.jobs.title(i)) + crate::tr!("Відтоді змінено: {}. Скасування прибере їх у Кошик разом зі змінами.", some_names(&changed, 6, ", ")).as_str() + last.map_or_else(String::new, |l| format!("\n\n{l}")).as_str();
             self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Скасувати дію").into(), text, danger: true, then: ConfirmThen::Undo(i) });
             return;
         }
@@ -288,14 +302,14 @@ impl App {
             return;
         }
         // items inside an archive can only be extracted (copied)
-        if let Some(zip) = paths[0].ancestors().skip(1).find(|a| a.is_file() && crate::archive::is_archive(a)).map(Path::to_path_buf) {
+        if let Some(zip) = crate::archive::holder(&paths[0]) {
             match (op, dest) {
                 (FileOp::Copy, Some(d)) => {
                     let inner: Vec<String> = paths.iter().map(|p| crate::archive::inner_of(&zip, p)).collect();
                     let what = plural(inner.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
                     self.jobs.submit(crate::tr!("Розпакування {what} з архіву", what), move || crate::archive::extract(&zip, &inner, &d));
                 }
-                _ => self.status(crate::i18n::t("Архів відкрито лише для читання: можна відкривати й розпаковувати")),
+                _ => drop(self.in_archive(&paths)),
             }
             return;
         }
@@ -382,6 +396,9 @@ impl App {
     /// Every deletion the user asks for goes through here, wherever the item stood (the list, the tree, the path bar): to the
     /// Recycle Bin after the question if the settings want it; for good — Windows itself always asks.
     pub(super) fn delete_paths(&mut self, paths: Vec<PathBuf>, perm: bool) {
+        if self.in_archive(&paths) {
+            return;
+        }
         if !perm && self.nav.confirm_recycle && !paths.is_empty() {
             let (text, danger) = recycle_question(&paths);
             self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Кошик").into(), text, danger, then: ConfirmThen::Recycle(paths) });
@@ -392,6 +409,9 @@ impl App {
 
     /// To the Recycle Bin without a question, unless something would be gone for good.
     pub(super) fn recycle_now(&mut self, paths: Vec<PathBuf>) {
+        if self.in_archive(&paths) {
+            return;
+        }
         match recycle_question(&paths) {
             (text, true) => self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Кошик").into(), text, danger: true, then: ConfirmThen::Recycle(paths) }),
             _ => self.run_op(FileOp::Recycle, paths, None),

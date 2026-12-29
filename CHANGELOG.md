@@ -2,6 +2,14 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.58.1
+
+- **The time left and the speed in the progress window no longer tremble**: the numbers are smooth, change twice a second and stay in their places. 7z archives, which tell their progress in whole per cents, have an even speed and graph too. The time is counted by the speed of the last seconds, so a slow start does not make it too long, and while Teka waits for your answer no time is shown.
+- **The progress ring on the toolbar shows the percentage**, and after “Hide” Teka says how to bring the window back: click the ring next to “Help”.
+- **The question “File already exists” names the files**, not only how many there are. So does the question before “Undo” when files have been changed since or are the last copies. A changed copy whose original is still there is no longer called the last one.
+- **Inside an archive “Delete”, “Move”, “Rename” and “Copy with filter…” say at once that it is read-only.** “Delete” used to ask about the Recycle Bin first and refused after the answer.
+- **The language is easy to find in an interface you cannot read**: “Language and scale” in the settings has a globe, and when Teka speaks another language than Windows, the word “Language” too.
+
 ### What's new in 0.58
 
 - **The interface in Chinese** (Simplified, 简体中文): Settings → Interface → Language and scale; on a Chinese Windows it is chosen by itself. Translated by novalli1993.

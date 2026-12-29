@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.58)
+## Features (version 0.58.1)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -112,6 +112,14 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.58.1
+
+- **The time left and the speed in the progress window no longer tremble**: the numbers are smooth, change twice a second and stay in their places. 7z archives, which tell their progress in whole per cents, have an even speed and graph too. The time is counted by the speed of the last seconds, so a slow start does not make it too long, and while Teka waits for your answer no time is shown.
+- **The progress ring on the toolbar shows the percentage**, and after “Hide” Teka says how to bring the window back: click the ring next to “Help”.
+- **The question “File already exists” names the files**, not only how many there are. So does the question before “Undo” when files have been changed since or are the last copies. A changed copy whose original is still there is no longer called the last one.
+- **Inside an archive “Delete”, “Move”, “Rename” and “Copy with filter…” say at once that it is read-only.** “Delete” used to ask about the Recycle Bin first and refused after the answer.
+- **The language is easy to find in an interface you cannot read**: “Language and scale” in the settings has a globe, and when Teka speaks another language than Windows, the word “Language” too.
 
 ### What's new in 0.58
 

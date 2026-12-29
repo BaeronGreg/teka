@@ -100,6 +100,9 @@ impl App {
             }
             Action::StartRename => {
                 let sel = self.sel();
+                if self.in_archive(&sel) {
+                    return None;
+                }
                 if sel.len() > 1 {
                     self.dialog = Some(Dialog::BatchRename(Box::new(BatchRename::new(sel, self.rename_last.clone(), self.rename_presets.clone()))));
                 } else if let Some(path) = sel.into_iter().next() {
@@ -273,6 +276,9 @@ impl App {
             }
             Action::StartBatchRename => {
                 let sel = self.sel();
+                if self.in_archive(&sel) {
+                    return None;
+                }
                 if sel.is_empty() {
                     self.status(crate::i18n::t("Виберіть файли для перейменування"));
                 } else {
@@ -584,6 +590,9 @@ impl App {
             }
             Action::StartSelectAdvanced => self.dialog = Some(Dialog::SelectAdvanced(Box::default())),
             Action::StartCopyFilter(mv) => {
+                if self.in_archive(&self.sel()) {
+                    return None;
+                }
                 let sel: Vec<PathBuf> = self.sel().into_iter().filter(|f| f.exists()).collect();
                 let dest = if self.dual { self.cur_dir(1 - p) } else { None };
                 match dest {

@@ -282,6 +282,16 @@ const CATS: &[(crate::i18n::TextKey, crate::i18n::TextKey, crate::i18n::TextKey,
     (k!("Додатково"), k!("Інші програми й помічники"), k!("mcp api json командний рядок команди скрипт автоматизація помічник ші claude autohotkey керування ззовні"), 28),
 ];
 
+/// The page with the language.
+const LANG_PAGE: u8 = 6;
+
+/// The name of a page. The one with the language says “Language” too when Teka speaks another language than Windows: who cannot
+/// read it finds the way back.
+fn page_name(c: &(crate::i18n::TextKey, crate::i18n::TextKey, crate::i18n::TextKey, u8)) -> String {
+    let (code, name) = (crate::i18n::code(), c.1.t());
+    if c.3 == LANG_PAGE && code != "en" && code != crate::i18n::system_lang() { format!("{name} (Language)") } else { name.to_string() }
+}
+
 /// Page groups and their icons (the order is as in `CATS`).
 const GROUPS: &[(crate::i18n::TextKey, &str)] = &[
     (k!("Інтерфейс"), "palette"),
@@ -619,7 +629,12 @@ impl SettingsWin {
             }
             if open {
                 for c in CATS.iter().filter(|c| c.0 == *group) {
-                    if look::nav_row(ui, None, c.1.t(), self.page == c.3, false, 25.0, None).clicked() {
+                    let r = look::nav_row(ui, None, &page_name(c), self.page == c.3, false, 25.0, None);
+                    if let Some(t) = crate::menuicons::icon_color(ui.ctx(), "globe", crate::theme::pal().accent).filter(|_| c.3 == LANG_PAGE) {
+                        let at = egui::Rect::from_center_size(egui::pos2(r.rect.right() - 14.0, r.rect.center().y), egui::Vec2::splat(15.0));
+                        ui.painter().image(t, at, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                    }
+                    if r.clicked() {
                         self.page = c.3;
                     }
                 }

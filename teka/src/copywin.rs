@@ -63,6 +63,77 @@ pub struct CopyWin {
     /// How many rows “being copied now” there have been in this operation: the block does not shrink back, and the
     /// window does not jerk when there is now 1, now 4 threads with files (small files).
     rows: usize,
+    /// The numbers beside the per cent, as they are read: they change twice a second, not with every frame.
+    calm: Calm,
+    /// For `estimate`: when the amount changed, to what, how long after the change before, the average speed and the time left
+    /// then.
+    last: (f64, u64, f64, f64, Option<u64>),
+    /// Samples (time, speed) for the graph.
+    speeds: Vec<(f64, f64)>,
+    /// The speed of the last 5 s: the time left is counted by it. By the average of the whole work a slow start was dragged along
+    /// to the end: 45 s were promised where 14 were left.
+    rate: f64,
+    /// Time gone while a question is open and nothing has been copied. It counts only when something comes after all.
+    held: f64,
+}
+
+/// Speed and time left for a person: smoothed and changed only from time to time. Painted anew in every frame they trembled so
+/// that nobody could read them (until 0.58.1).
+#[derive(Default)]
+struct Calm {
+    /// The time of the last change; None — nothing has been shown yet.
+    at: Option<f64>,
+    speed: f64,
+    avg: f64,
+    /// Seconds left: runs down by itself like a clock and is drawn slowly to the estimate.
+    left: Option<f64>,
+    /// The seconds as they are written.
+    said: Option<u64>,
+    /// The ends of the scale of the graph, as they are written.
+    ends: (u64, u64),
+}
+
+impl Calm {
+    const EVERY: f64 = 0.5;
+
+    fn update(&mut self, now: f64, speed: f64, avg: f64, left: Option<u64>) {
+        let Some(at) = self.at else {
+            // the first speeds are of the first moment: they are not shown yet
+            if speed > 0.0 {
+                *self = Calm { at: Some(now), speed, avg, left: left.map(|s| s as f64), said: None, ends: (0, 0) };
+                self.say();
+            }
+            return;
+        };
+        let dt = now - at;
+        if dt < Self::EVERY {
+            return;
+        }
+        self.at = Some(now);
+        self.speed += (speed - self.speed) * (1.0 - (-dt / 1.5).exp());
+        self.avg = avg;
+        self.left = match (self.left, left.map(|s| s as f64)) {
+            (Some(was), Some(new)) => {
+                let run = (was - dt).max(0.0);
+                // far from the truth (the speed has really changed) — at once
+                Some(if (new - run).abs() > (run * 0.3).max(10.0) { new } else { run + (new - run) * (1.0 - (-dt / 2.0).exp()) })
+            }
+            (_, new) => new,
+        };
+        self.say();
+    }
+
+    /// More than a minute goes in steps of 5 s: the estimate is no better than that. It goes down with every step, but up only when
+    /// it is clearly more: back and forth by one step could not be read.
+    fn say(&mut self) {
+        self.said = self.left.map(|s| {
+            let (new, up) = if s >= 60.0 { ((s / 5.0).round() * 5.0, 10.0) } else { (s.ceil().max(1.0), 3.0) };
+            match self.said {
+                Some(was) if new > was as f64 && new < was as f64 + up => was,
+                _ => new as u64,
+            }
+        });
+    }
 }
 
 impl CopyWin {
@@ -88,6 +159,11 @@ impl CopyWin {
             self.rows = 0;
             self.bot = 0.0;
             self.head = 0.0;
+            self.calm = Calm::default();
+            self.last = Default::default();
+            self.speeds.clear();
+            self.rate = 0.0;
+            self.held = 0.0;
         }
     }
 
@@ -219,38 +295,97 @@ impl CopyWin {
         self.forced = true;
     }
 
-    /// Speed over the last ~2 s, bytes/s.
+    /// Speed over the last ~2 s, bytes/s. Counted from change to change: 7-Zip tells its progress in whole per cents, and by the
+    /// clock it was nothing for two seconds and then twice too much.
     fn speed_now(&self) -> f64 {
-        let Some(&(t1, d1)) = self.hist.last() else { return 0.0 };
-        let Some(&(t0, d0)) = self.hist.iter().rev().find(|(t, _)| t1 - t >= 2.0).or(self.hist.first()) else { return 0.0 };
-        if t1 - t0 < 0.2 {
-            return 0.0;
-        }
-        d1.saturating_sub(d0) as f64 / (t1 - t0)
+        self.speed_over(2.0)
     }
 
-    /// Draw the window. `queued` — names of the jobs waiting in the queue.
-    pub fn ui(&mut self, ctx: &egui::Context, pr: &Arc<Progress>, queued: &[String]) {
-        self.sync(pr);
-        if self.hidden {
-            return;
-        }
-        let real = ctx.input(|i| i.time);
-        let dt = if self.last_real > 0.0 { (real - self.last_real).clamp(0.0, 1.0) } else { 0.0 };
-        self.last_real = real;
-        let paused = pr.paused.load(Relaxed);
-        if !paused {
-            self.vt += dt;
-        }
-        let now = self.vt;
-        let done = pr.done.load(Relaxed);
-        if !paused && self.hist.last().is_none_or(|(t, _)| now - t >= STEP) {
-            self.hist.push((now, done));
-            let cut = self.hist.iter().position(|(t, _)| now - t <= SPAN).unwrap_or(0);
-            if cut > 0 {
-                self.hist.drain(..cut);
+    fn speed_over(&self, span: f64) -> f64 {
+        let Some(&(now, d1)) = self.hist.last() else { return 0.0 };
+        // when each amount was reached, the newest first
+        let mut steps = self.hist.windows(2).rev().filter(|w| w[1].1 > w[0].1).map(|w| w[1]);
+        let Some((t1, _)) = steps.next() else { return 0.0 };
+        let (mut before, mut gap) = (t1, 0.0_f64);
+        let mut from = self.hist[0];
+        for s in steps {
+            gap = gap.max(before - s.0);
+            before = s.0;
+            if t1 - s.0 >= span {
+                from = s;
+                break;
             }
         }
+        let bytes = d1.saturating_sub(from.1) as f64;
+        // nothing new for longer than usual: it is getting slower
+        let end = if now - t1 > (gap * 1.5).max(0.5) { now } else { t1 };
+        if end - from.0 < 0.2 { 0.0 } else { bytes / (end - from.0) }
+    }
+
+    /// The average speed and the seconds left, taken when the amount has changed; between the changes the clock runs down.
+    fn estimate(&mut self, now: f64, done: u64, pr: &Progress) -> (f64, Option<u64>) {
+        let (at, was, gap, avg, left) = self.last;
+        if done != was || avg <= 0.0 || now - at > (gap * 2.0).max(10.0) {
+            let left = if self.rate > 1.0 { Some((pr.total.load(Relaxed).saturating_sub(done) as f64 / self.rate) as u64) } else { pr.eta() };
+            self.last = (now, done, if done != was { now - at } else { gap }, pr.speed(), left);
+            return (self.last.3, self.last.4);
+        }
+        (avg, left.map(|s| s.saturating_sub((now - at) as u64)))
+    }
+
+    /// Take a sample. Also while the window is hidden, or all that was done meanwhile looked like one jump of the speed when it came
+    /// back. Returns the time since the sample before.
+    pub fn sample(&mut self, ctx: &egui::Context, pr: &Progress) -> f64 {
+        let real = ctx.input(|i| i.time);
+        let dt = if self.last_real > 0.0 { (real - self.last_real).max(0.0) } else { 0.0 };
+        self.last_real = real;
+        self.tick(dt, pr.done.load(Relaxed), pr.waiting(), pr.paused.load(Relaxed));
+        dt
+    }
+
+    /// While it waits for an answer the clock stands still, but only when nothing is done: other threads may go on copying behind
+    /// the question.
+    fn tick(&mut self, dt: f64, done: u64, waiting: bool, paused: bool) {
+        if paused {
+            return;
+        }
+        if waiting && self.hist.last().is_some_and(|h| h.1 == done) {
+            self.held += dt;
+            return;
+        }
+        self.vt += dt + if waiting { self.held } else { 0.0 };
+        self.held = 0.0;
+        self.point(self.vt, done);
+    }
+
+    fn point(&mut self, now: f64, done: u64) {
+        if self.hist.last().is_none_or(|(t, _)| now - t >= STEP) {
+            self.hist.push((now, done));
+            // the last changes stay longer: a per cent of a very big 7z archive takes more than a minute
+            let mut steps = (1..self.hist.len()).rev().filter(|&k| self.hist[k].1 > self.hist[k - 1].1);
+            let need = steps.nth(1).map_or(0, |k| k - 1);
+            let old = |span: f64| self.hist.iter().position(|(t, _)| now - t <= span).unwrap_or(0);
+            let cut = old(SPAN).min(need).max(old(SPAN * 15.0));
+            self.hist.drain(..cut);
+            if now - self.hist[0].0 >= 2.0 {
+                let v = self.speed_now();
+                self.rate = self.speed_over(5.0);
+                self.speeds.push((now, v));
+                self.speeds.retain(|(t, _)| now - t <= SPAN);
+            }
+        }
+    }
+
+    /// Draw the window. `queued` — names of the jobs waiting in the queue. `true` — the user has just hidden it.
+    pub fn ui(&mut self, ctx: &egui::Context, pr: &Arc<Progress>, queued: &[String]) -> bool {
+        self.sync(pr);
+        if self.hidden {
+            return false;
+        }
+        let dt = self.sample(ctx, pr);
+        let paused = pr.paused.load(Relaxed);
+        let now = self.vt;
+        let done = pr.done.load(Relaxed);
         let pl = crate::theme::pal();
         // while paused everything that “moves” is yellow
         let tint = if paused { crate::menuicons::tone_color(crate::menuicons::Tone::Yellow) } else { pl.accent };
@@ -270,27 +405,28 @@ impl CopyWin {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 let frac = pr.fraction();
                 let speed_now = if paused { 0.0 } else { self.speed_now() };
-                // the average — by the graph's time (while paused it stands still, so the average does not creep
-                // either)
-                let avg = if self.vt > 1.0 { done as f64 / self.vt } else { pr.speed() };
+                let (avg, left) = self.estimate(now, done, pr);
+                // nothing goes on behind a question: how long it takes depends on the answer
+                let stands = paused || self.held > 0.5;
+                if !paused {
+                    self.calm.update(now, speed_now, avg, left);
+                }
 
                 // ── percentage and speed ──
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{:.0} %", frac * 100.0)).size(28.0).strong().color(pl.text));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.vertical(|ui| {
-                            ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
-                                ui.label(RichText::new(crate::tr!("{}/с", crate::model::fmt_size(speed_now as u64))).size(17.0).strong().color(tint));
-                                let sub = if paused {
-                                    crate::i18n::t("пауза").to_string()
-                                } else {
-                                    pr.eta().map(|s| if s >= 60 { crate::tr!("ще {} хв {} с", s / 60, s % 60) } else { crate::tr!("ще {} с", s) }).unwrap_or_default()
-                                };
-                                ui.label(RichText::new(sub).color(pl.dim));
-                            });
-                        });
-                    });
-                });
+                // painted at fixed places: in a layout the numbers moved with their own width
+                let (head, _) = ui.allocate_exact_size(vec2(W, 40.0), Sense::hover());
+                let p = ui.painter();
+                p.text(head.left_center(), Align2::LEFT_CENTER, format!("{:.0} %", (frac * 100.0).floor()), egui::FontId::proportional(28.0), pl.text);
+                let speed = crate::tr!("{}/с", crate::model::fmt_size(if stands { 0 } else { self.calm.speed as u64 }));
+                p.text(head.right_top(), Align2::RIGHT_TOP, speed, egui::FontId::proportional(17.0), tint);
+                let sub = if paused {
+                    crate::i18n::t("пауза").to_string()
+                } else if stands {
+                    String::new()
+                } else {
+                    self.calm.said.map(|s| if s >= 60 { crate::tr!("ще {} хв {} с", s / 60, s % 60) } else { crate::tr!("ще {} с", s) }).unwrap_or_default()
+                };
+                p.text(head.right_bottom(), Align2::RIGHT_BOTTOM, sub, egui::TextStyle::Body.resolve(ui.style()), pl.dim);
 
                 // ── the bar ──
                 let (r, _) = ui.allocate_exact_size(vec2(W, 8.0), Sense::hover());
@@ -342,7 +478,7 @@ impl CopyWin {
                 let tiles = [
                     (crate::i18n::t("Файли"), format!("{fd} / {ft}")),
                     (crate::i18n::t("Обсяг"), format!("{} / {}", crate::model::fmt_size(done), crate::model::fmt_size(total))),
-                    (crate::i18n::t("Середня"), crate::tr!("{}/с", crate::model::fmt_size(avg as u64))),
+                    (crate::i18n::t("Середня"), crate::tr!("{}/с", crate::model::fmt_size(self.calm.avg as u64))),
                     (crate::i18n::t("Потоки"), threads.to_string()),
                 ];
                 // widths of the tiles: the amount is the longest, the threads — one digit
@@ -371,8 +507,8 @@ impl CopyWin {
                 let (r, _) = ui.allocate_exact_size(vec2(W, 78.0), Sense::hover());
                 let p = ui.painter_at(r);
                 p.rect(r, 6.0, pl.list_bg, Stroke::new(1.0, pl.line), egui::StrokeKind::Inside);
-                // a point is the average speed over 2 s (20 samples), then moving smoothing: copying goes in bursts
-                let mut pts: Vec<(f64, f64)> = self.hist.windows(21).map(|w| (w[20].0, w[20].1.saturating_sub(w[0].1) as f64 / (w[20].0 - w[0].0).max(0.01))).collect();
+                // a point is the speed over 2 s, then moving smoothing: copying goes in bursts
+                let mut pts = self.speeds.clone();
                 let mut sm = pts.first().map(|x| x.1).unwrap_or(0.0);
                 for q in pts.iter_mut() {
                     sm += (q.1 - sm) * 0.25;
@@ -430,9 +566,12 @@ impl CopyWin {
                     p.extend(egui::Shape::dashed_line(&[egui::pos2(r.left() + 6.0, ya), egui::pos2(r.right() - 6.0, ya)], Stroke::new(1.0, pl.dim), 5.0, 4.0));
                 }
                 let small = egui::FontId::proportional(10.5);
+                if self.calm.at == Some(now) || self.calm.ends.0 == 0 {
+                    self.calm.ends = (top as u64, bot as u64);
+                }
                 if top > 1.1 {
-                    p.text(r.left_top() + vec2(7.0, 4.0), Align2::LEFT_TOP, crate::tr!("{}/с", crate::model::fmt_size(top as u64)), small.clone(), pl.dim);
-                    p.text(r.left_bottom() + vec2(7.0, -4.0), Align2::LEFT_BOTTOM, crate::tr!("{}/с", crate::model::fmt_size(bot as u64)), small.clone(), pl.dim);
+                    p.text(r.left_top() + vec2(7.0, 4.0), Align2::LEFT_TOP, crate::tr!("{}/с", crate::model::fmt_size(self.calm.ends.0)), small.clone(), pl.dim);
+                    p.text(r.left_bottom() + vec2(7.0, -4.0), Align2::LEFT_BOTTOM, crate::tr!("{}/с", crate::model::fmt_size(self.calm.ends.1)), small.clone(), pl.dim);
                 }
                 p.text(r.right_bottom() + vec2(-7.0, -4.0), Align2::RIGHT_BOTTOM, crate::tr!("{} с", shown.round() as u64), small.clone(), pl.dim);
                 p.text(r.right_top() + vec2(-7.0, 4.0), Align2::RIGHT_TOP, crate::i18n::t("— — середня"), small, pl.dim);
@@ -512,12 +651,109 @@ impl CopyWin {
         }
         // while copying — smoothly (≈ 30 frames/s), while paused — rarely
         ctx.request_repaint_after(std::time::Duration::from_millis(if paused { 250 } else { 33 }));
+        hide
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whole per cents, as 7-Zip tells them: one every 3 s, looked at ten times a second.
+    #[test]
+    fn whole_per_cents_give_an_even_speed() {
+        let mut w = CopyWin::default();
+        let mut seen = Vec::new();
+        for k in 0..400 {
+            let t = k as f64 / 10.0;
+            w.hist.push((t, (t / 3.0) as u64 * 30_000_000));
+            if t > 10.0 {
+                seen.push(w.speed_now());
+            }
+        }
+        assert!(seen.iter().all(|v| (v / 1e7 - 1.0).abs() < 0.1), "{seen:?}");
+        // it stands still: the speed goes down and does not stay as it was
+        for k in 400..700 {
+            w.hist.push((k as f64 / 10.0, 13 * 30_000_000));
+        }
+        assert!(w.speed_now() < 2e6, "{}", w.speed_now());
+    }
+
+    /// 430 MB: 6 s at 2 MB/s, then 20 MB/s. The time left has to follow the speed of now, not the average.
+    #[test]
+    fn a_slow_start_is_forgotten() {
+        let mut w = CopyWin::default();
+        let (total, slow, fast) = (430e6, 2e6, 20e6);
+        let end = 6.0 + (total - 6.0 * slow) / fast;
+        for k in 0..((end * 30.0) as usize) {
+            let t = k as f64 / 30.0;
+            let done = if t < 6.0 { t * slow } else { 6.0 * slow + (t - 6.0) * fast };
+            w.point(t, done as u64);
+            let left = if w.rate > 1.0 { Some(((total - done) / w.rate) as u64) } else { None };
+            w.calm.update(t, w.speed_now(), 1e7, left);
+            if t > 14.0 {
+                let (said, real) = (w.calm.said.unwrap() as f64, end - t);
+                assert!((said - real).abs() <= (real * 0.4).max(3.0), "{t:.1}: {said} s promised, {real:.1} left");
+            }
+        }
+    }
+
+    /// A per cent takes 80 s, longer than the graph shows; and a question while another thread goes on copying.
+    #[test]
+    fn long_per_cents_and_questions() {
+        let mut w = CopyWin::default();
+        for k in 0..6000 {
+            let t = k as f64 / 10.0;
+            w.point(t, (t / 80.0) as u64 * 800_000_000);
+            assert!(t < 170.0 || (w.speed_now() / 1e7 - 1.0).abs() < 0.35, "{t}: {}", w.speed_now());
+        }
+        let mut w = CopyWin::default();
+        let mut done = 0;
+        for k in 0..900 {
+            // 10 MB/s in blocks, five a second; between the 10th and the 20th second a question is open
+            if k % 6 == 0 {
+                done += 2_000_000;
+            }
+            w.tick(1.0 / 30.0, done, (300..600).contains(&k), false);
+            assert!(k < 90 || (w.speed_now() / 1e7 - 1.0).abs() < 0.2, "{k}: {}", w.speed_now());
+        }
+        // nothing is done while it waits: the clock stands
+        let (vt, v) = (w.vt, w.speed_now());
+        (0..900).for_each(|_| w.tick(1.0 / 30.0, done, true, false));
+        w.tick(1.0 / 30.0, done, false, false);
+        assert!(w.vt - vt < 0.3 && (w.speed_now() / v - 1.0).abs() < 0.2, "{} {}", w.vt - vt, w.speed_now());
+    }
+
+    #[test]
+    fn time_left_does_not_tremble() {
+        let mut c = Calm::default();
+        let (mut seen, mut last) = (Vec::new(), None);
+        // 30 frames a second for a minute, the estimate jumps by ±8 s around the truth, the speed by a quarter
+        for k in 0..1800 {
+            let t = k as f64 / 30.0;
+            let noise = ((k * 7919) % 17) as f64 - 8.0;
+            c.update(t, 1e7 * (1.0 + noise / 32.0), 1e7, Some((300.0 - t + noise) as u64));
+            let now = c.said;
+            if now != last {
+                seen.push((t, now.unwrap() as i64));
+                last = now;
+            }
+        }
+        assert!(seen.len() < 25, "{seen:?}");
+        assert!(seen.windows(2).filter(|w| w[1].1 > w[0].1).count() <= 2, "{seen:?}");
+        assert!((seen.last().unwrap().1 - 240).abs() <= 10, "{seen:?}");
+        // the speed has really fallen: it is said soon
+        for k in 0..30 {
+            c.update(60.0 + k as f64 / 10.0, 1e6, 1e6, Some(2000));
+        }
+        assert!(c.said.unwrap() > 1900);
+        // the last minute goes by single seconds, never below zero
+        let mut c = Calm::default();
+        for k in 0..100 {
+            c.update(k as f64 / 10.0, 1.0, 1.0, Some(9u64.saturating_sub(k / 10)));
+            assert!(c.said.is_none_or(|s| s <= 10));
+        }
+    }
 
     /// No window during the first question and for a short operation; once open, it stays.
     #[test]

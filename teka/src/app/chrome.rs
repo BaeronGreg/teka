@@ -281,7 +281,7 @@ impl App {
                     // a copy that is over in a moment shows nothing at all
                     let quiet = copy_place == Some(crate::copywin::Place::Nowhere);
                     let busy_w = if copy_here {
-                        36.0 // the copy progress ring
+                        80.0 // the copy progress ring and the per cent
                     } else if self.jobs.busy() > 0 && !quiet {
                         220.0
                     } else {
@@ -335,12 +335,16 @@ impl App {
                                 tint = tint.gamma_multiply(0.55 + 0.45 * (0.5 + 0.5 * (t * 3.0).sin() as f32));
                                 ui.ctx().request_repaint_after(Duration::from_millis(50));
                             }
-                            let (r, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
+                            // the per cent stands beside it: the ring alone was not recognised as the way back to the window
+                            let pct = ui.painter().layout_no_wrap(format!("{:.0} %", (f * 100.0).floor()), egui::FontId::proportional(14.0), pl.text);
+                            let (r, resp) = ui.allocate_exact_size(vec2(36.0 + pct.size().x.max(34.0), 30.0), Sense::click());
+                            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::t("Відкрити вікно перебігу")));
                             let p = ui.painter();
                             if resp.hovered() {
-                                p.circle_filled(r.center(), 15.0, pl.hover);
+                                p.rect_filled(r, 6.0, pl.hover);
                             }
-                            let (c, rad) = (r.center(), 11.5);
+                            p.galley(egui::pos2(r.left() + 32.0, r.center().y - pct.size().y / 2.0), pct, pl.text);
+                            let (c, rad) = (egui::pos2(r.left() + 15.0, r.center().y), 11.5);
                             p.circle_stroke(c, rad, egui::Stroke::new(3.0, pl.bar_bg));
                             if f > 0.0 {
                                 // an arc from the top clockwise

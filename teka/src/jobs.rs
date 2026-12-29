@@ -204,7 +204,7 @@ fn look(u: &Undo, done: SystemTime, stop: &AtomicBool, out: &Mutex<Checked>) {
     // files of one name, one in place of another: the undo has the newest first, and that one stands there now. The originals of
     // the earlier ones are other files (until 0.57 “the last copy” was said of a file whose original is there)
     let mut stands = HashSet::new();
-    for s in from {
+    for s in &from {
         // (an archive has many originals at once, and each of them counts)
         if s.same && !stands.insert(s.made.to_string_lossy().to_lowercase()) {
             continue;
@@ -226,7 +226,24 @@ fn look(u: &Undo, done: SystemTime, stop: &AtomicBool, out: &Mutex<Checked>) {
         let slack = if exact { 0 } else { 2 };
         walk(p, done + std::time::Duration::from_secs(slack), exact, *strange, true, stop, &mut changed);
     }
+    // the copy has been worked on and the original stands there as it was: it is “changed since”, and “the original is gone or
+    // another one now” would not be true (until 0.58.1 the same names stood there twice)
+    let edited: HashSet<&PathBuf> = changed.iter().collect();
+    let kept = |p: &PathBuf| {
+        // not “by the end of the work”: the original may have been changed while the rest was still being copied. And only by the
+        // clock of this PC, that of a server may be slow
+        let Some(when) = std::fs::metadata(p).and_then(|m| m.created()).ok().map(|t| t.min(done)) else { return false };
+        edited.contains(p)
+            && win::exact_times(p)
+            && from.iter().filter(|s| s.same).find_map(|s| p.strip_prefix(&s.made).ok().map(|r| if r.as_os_str().is_empty() { s.src.clone() } else { s.src.join(r) })).is_some_and(|src| {
+                win::exact_times(&src) && std::fs::metadata(&src).is_ok_and(|m| m.is_file() && m.modified().is_ok_and(|t| t <= when)) && win::touched(&src).is_some_and(|t| t <= when)
+            })
+    };
+    // (a copy of the list: the window may read it at any moment)
+    let last = out.lock().unwrap().last.clone();
+    let last = last.into_iter().filter(|p| stop.load(Ordering::Relaxed) || !kept(p)).collect();
     let mut o = out.lock().unwrap();
+    o.last = last;
     o.changed = changed;
     o.all = !stop.load(Ordering::Relaxed);
 }
@@ -862,6 +879,44 @@ mod tests {
         assert_eq!(all(&joined, &mut j), 1);
         std::fs::remove_dir_all(&d).unwrap();
     }
+    /// The copy is changed, the original is as it was: only “changed since”. When the original goes too, it is the last one.
+    #[test]
+    fn a_changed_copy_is_not_the_last_one() {
+        let d = std::env::temp_dir().join(format!("teka-changed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("in")).unwrap();
+        std::fs::create_dir_all(d.join("out")).unwrap();
+        for n in ["a.txt", "b.txt"] {
+            std::fs::write(d.join("in").join(n), "one").unwrap();
+            std::fs::write(d.join("out").join(n), "one").unwrap();
+        }
+        // changed after it had been copied, but before the end of the whole work: the first version is only in the copy
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::fs::write(d.join("in/b.txt"), "two and more").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let done = SystemTime::now();
+        // the drives here count time finely, but an original counts as untouched for 2 s more
+        std::thread::sleep(std::time::Duration::from_millis(2300));
+        let u = Undo::Copies { made: vec![d.join("out")], from: vec![Source { made: d.join("out"), src: d.join("in"), same: true }] };
+        let see = || {
+            let out = Mutex::new(Checked::default());
+            look(&u, done, &AtomicBool::new(false), &out);
+            let c = out.into_inner().unwrap();
+            (c.changed.len(), c.last.len())
+        };
+        std::fs::write(d.join("out/b.txt"), "worked on").unwrap();
+        assert_eq!(see(), (1, 1));
+        std::fs::write(d.join("in/b.txt"), "one").unwrap();
+        std::fs::remove_file(d.join("out/b.txt")).unwrap();
+        std::fs::write(d.join("out/a.txt"), "one and more").unwrap();
+        assert_eq!(see(), (1, 0));
+        std::fs::write(d.join("in/a.txt"), "another").unwrap();
+        assert_eq!(see(), (1, 1));
+        std::fs::remove_file(d.join("in/a.txt")).unwrap();
+        assert_eq!(see(), (1, 1));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     /// A server that does not respond does not hold up local operations: the server queue has its own thread.
     #[test]
     fn net_queue_does_not_block_local() {

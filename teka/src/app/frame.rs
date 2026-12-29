@@ -796,15 +796,21 @@ impl App {
         if let Some(pr) = crate::copier::current() {
             if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("copywin-reopen"))).is_some() {
                 self.copy_win.reopen();
+                // “the window comes back if …” would lie over its buttons
+                let hint = crate::i18n::t("Робота триває. Вікно повернеться, якщо клацнути кільце з відсотками вгорі, поруч із «Довідкою»");
+                self.status.take_if(|s| s.0 == hint);
             }
             self.copy_win.notice_conflict(&pr);
             // in a small window it covered the buttons of a question, such as “Do not close”
             let covers = self.dialog.is_some();
             match self.copy_win.place(&pr, self.nav.copy_progress == 0) {
-                crate::copywin::Place::Window if covers => {}
+                crate::copywin::Place::Window if covers => drop(self.copy_win.sample(ctx, &pr)),
+                crate::copywin::Place::Toolbar => drop(self.copy_win.sample(ctx, &pr)),
                 crate::copywin::Place::Window => {
                     let q = self.jobs.queued_titles();
-                    self.copy_win.ui(ctx, &pr, &q);
+                    if self.copy_win.ui(ctx, &pr, &q) {
+                        self.status(crate::i18n::t("Робота триває. Вікно повернеться, якщо клацнути кільце з відсотками вгорі, поруч із «Довідкою»"));
+                    }
                 }
                 // whether it takes long is seen only from frame to frame
                 crate::copywin::Place::Nowhere if !pr.waiting() => ctx.request_repaint_after(Duration::from_millis(50)),

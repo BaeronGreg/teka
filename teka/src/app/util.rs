@@ -143,6 +143,18 @@ pub fn what_of(paths: &[PathBuf]) -> String {
     }
 }
 
+/// The names of the first `n` with `sep` between them, and how many more there are.
+pub fn some_names(paths: &[PathBuf], n: usize, sep: &str) -> String {
+    let names: Vec<String> = paths.iter().take(n).map(|p| p.file_name().map_or_else(|| p.display().to_string(), |x| x.to_string_lossy().into_owned())).collect();
+    let more = if paths.len() > names.len() { format!("{}… +{}", if sep == "\n" { sep } else { " " }, paths.len() - names.len()) } else { String::new() };
+    format!("{}{more}", names.join(sep))
+}
+
+/// One name in quotes, or the names of the first six: for a question about files the user has not chosen one by one.
+pub fn named(paths: &[PathBuf]) -> String {
+    if paths.len() == 1 { what_of(paths) } else { some_names(paths, 6, ", ") }
+}
+
 /// A link is among them: its target stays.
 pub fn link_note(paths: &[PathBuf]) -> String {
     if paths.iter().take(1000).any(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())) {
@@ -159,7 +171,7 @@ pub fn recycle_question(paths: &[PathBuf]) -> (String, bool) {
     if away.is_empty() {
         return (crate::tr!("Перемістити в Кошик {what}?", what_of(paths)) + link_note(paths).as_str(), false);
     }
-    let gone = crate::tr!("Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.", what_of(&away));
+    let gone = crate::tr!("Кошик не прийме {}: видалити назавжди?\nЦе не можна відмінити.", named(&away));
     (if bin.is_empty() { gone } else { format!("{gone}\n{}", crate::tr!("У Кошик піде ще {}", what_of(&bin))) } + link_note(paths).as_str(), true)
 }
 

@@ -83,12 +83,17 @@ fn to_time(d: Option<zip::DateTime>) -> Option<SystemTime> {
     win::local_to_system(d.year(), d.month() as u16, d.day() as u16, d.hour() as u16, d.minute() as u16, d.second() as u16)
 }
 
+/// The archive file that the item lies in; None — it is not in an archive.
+pub fn holder(p: &Path) -> Option<PathBuf> {
+    p.ancestors().skip(1).find(|a| is_archive(a) && a.is_file()).map(Path::to_path_buf)
+}
+
 /// For the virtual path of an archive item: (the archive file, the inner path “a/b”).
 pub fn virtual_parts(p: &Path) -> Option<(PathBuf, String)> {
     if p.exists() {
         return None;
     }
-    let arc = p.ancestors().skip(1).find(|a| a.is_file() && is_archive(a))?.to_path_buf();
+    let arc = holder(p)?;
     let inner = inner_of(&arc, p);
     Some((arc, inner))
 }
