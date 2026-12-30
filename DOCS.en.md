@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.60.1)
+## Features (version 0.60.2)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -112,6 +112,10 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.60.2
+
+- **Icons of music, programs and archives in a OneDrive folder come at once**: Windows says of their thumbnails “not ready yet” without end, and since 0.60.1 the panel (F3) showed a turning wheel for half a minute. Now the icon is there at once and gives way to the thumbnail if there is one. A photo that takes longer than about four seconds gets its icon meanwhile, too. The wheel no longer turns without end for a damaged PSD, SVG or TGA, a damaged photo in an archive and a file that is gone.
 
 ### What's new in 0.60.1
 

@@ -2,6 +2,10 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.60.2
+
+- **Icons of music, programs and archives in a OneDrive folder come at once**: Windows says of their thumbnails “not ready yet” without end, and since 0.60.1 the panel (F3) showed a turning wheel for half a minute. Now the icon is there at once and gives way to the thumbnail if there is one. A photo that takes longer than about four seconds gets its icon meanwhile, too. The wheel no longer turns without end for a damaged PSD, SVG or TGA, a damaged photo in an archive and a file that is gone.
+
 ### What's new in 0.60.1
 
 - **Photos are shown instead of the icon of the program that opens them**: in a OneDrive folder Windows makes thumbnails with a delay and gives that icon until then, and Teka kept it. Now a photo on the drive is shown at once, and for one that is only in the cloud Teka waits until its thumbnail is ready, without downloading the file. The same goes for videos and documents: in the panel (F3), the hint, the thumbnails and the properties.

@@ -226,6 +226,8 @@ impl Viewer {
                         }
                         ui.vertical_centered(|ui| ui.image(egui::load::SizedTexture::new(id, s)));
                     }
+                    // no picture will come: no wheel without end
+                    None if thumbs.none(&e.path, px, mtime_key(e.modified)) => {}
                     None => {
                         ui.add_space(8.0);
                         ui.vertical_centered(|ui| ui.add(egui::Spinner::new()));
