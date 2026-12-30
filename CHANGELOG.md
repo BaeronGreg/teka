@@ -2,6 +2,15 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.61
+
+- **Printing from the viewer**: Ctrl+P (or File → Print…, or the menu of the right button on a photo) prints what is open in it. A photo as it is shown: turned, mirrored, only the selected area if there is one. PDF pages, slides, texts with the numbers of their lines, Markdown, and Word and Excel files, also without Office: they are printed as Teka draws them, so the pages of Word may break elsewhere. Of an Excel file one sheet or all of them are printed, as chosen in the window; a wide Markdown table is made smaller, and long lines of code go on in the next one; a row or column bigger than the paper is cut off at its edge. HTML and documents that only another program can show are printed from that program.
+- **A print window with the pages in it**: Ctrl+P shows them as they will come out. At the right are the printer, the pages (“1-5, 8”), copies, orientation, margins, paper, both sides and colour, as far as the printer can do it; under the pages — the number of the page and the zoom. “Printer properties…” opens the settings of its driver, and the print window of Windows is one press away (Ctrl+Shift+P).
+- **The list of files is printed without the browser**: Teka lays out the pages itself: the heads of the columns stand on every page, with the page number at the bottom, and long names go on in the next line.
+- “Microsoft Print to PDF” saves any of this as a PDF. While something is being printed, Teka asks before it closes, and an update waits; Ctrl+P in a pane offers to cancel the printing.
+- **Archives with a password**: Teka asks for it, and then pictures, documents, the panel (F3), thumbnails, extracting, copying to the other pane, printing and the search work as in any other archive. ZIPs with both kinds of encryption (the old one and AES) Teka reads itself, 7z and RAR with 7-Zip or NanaZip, also when the names of the files are locked. Until now such files could not be opened, and nothing said why.
+- The password is tried at once, and a wrong one is told. Teka remembers it until it is closed and does not write it to the drive or into the command line of 7-Zip, where other programs could see it. An archive whose files have different passwords cannot be extracted as a whole yet.
+
 ### What's new in 0.60.2
 
 - **Icons of music, programs and archives in a OneDrive folder come at once**: Windows says of their thumbnails “not ready yet” without end, and since 0.60.1 the panel (F3) showed a turning wheel for half a minute. Now the icon is there at once and gives way to the thumbnail if there is one. A photo that takes longer than about four seconds gets its icon meanwhile, too. The wheel no longer turns without end for a damaged PSD, SVG or TGA, a damaged photo in an archive and a file that is gone.

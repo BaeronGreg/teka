@@ -76,7 +76,6 @@ langfiles.rs: # Teka translation\n# name: {name}\n# Made for Teka {}\n#\n# Write
 langfiles.rs: # This language is built in: \"# now:\" is its present text. Fill in only what you want to change.\n
 langfiles.rs: Bahasa Indonesia
 langfiles.rs: \n# ---------------- not used by this version ----------------\n
-list.rs: <!doctype html><html lang="{lang}"><head><meta charset="utf-8"><title>{t} — {app}</title>⏎<style>⏎body{{font:13px "Segoe UI",sans-serif;margin:18px;color:#111}}⏎h1{{font-size:16px;margin:0 0 2px}} .m{
 main.rs: main: before the settings
 main.rs: main: settings loaded, creating the window
 office/docx.rs: cascadia code
@@ -141,6 +140,7 @@ office/xlsx.rs: val
 office/xlsx.rs: vertical
 present.rs: {size:?} fps {:.0} gap median {:.2} p95 {:.2} p99 {:.2} max {:.2} blit {:.2} ms
 preview.rs: dark look failed: {e}
+printwin.rs: Microsoft Print to PDF
 search.rs: System Volume Information\\*
 settings.rs: Thumbs.db; desktop.ini; *.tmp
 settings.rs: docx; xlsx; html

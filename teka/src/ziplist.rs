@@ -9,8 +9,11 @@
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
+
+use crate::arckey::Crypt;
 
 pub struct Item {
     pub name: String,
@@ -23,6 +26,9 @@ pub struct Item {
     method: u16,
     flags: u16,
     crc: u32,
+    /// The time as it is written: in some archives with a password its upper byte shows whether that fits.
+    clock: u16,
+    aes: Option<crate::arckey::Aes>,
     /// Start of the local header (already corrected for the data before the archive, as in an SFX).
     offset: u64,
 }
@@ -126,6 +132,7 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
         let raw = cd.get(i + 46..i + 46 + n)?;
         let extra = cd.get(i + 46 + n..i + 46 + n + m)?;
         let mut name = if flags & (1 << 11) != 0 { String::from_utf8_lossy(raw).into_owned() } else { cp437(raw) };
+        let (mut aes, mut method) = (None, method);
         let mut guess = crate::zipnames::unsure(raw, flags & (1 << 11) != 0);
         let mut j = 0;
         while j + 4 <= extra.len() {
@@ -142,6 +149,11 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
                         }
                     }
                 }
+                // AES of WinZip: the real way of packing stands here
+                0x9901 if f.len() >= 7 && method == 99 => {
+                    aes = Some(crate::arckey::Aes { version: u16_at(f, 0)?, strength: f[4] });
+                    method = u16_at(f, 5)?;
+                }
                 0x7075 if f.len() >= 5 => {
                     // Info-ZIP Unicode Path: a UTF-8 name if the checksum matches the “plain” one
                     if u32_at(f, 1)? == crc32(raw) {
@@ -156,7 +168,7 @@ pub fn parse<R: Read + Seek>(r: &mut R, len: u64) -> Option<Index> {
         if guess {
             unsure.push((items.len(), raw));
         }
-        items.push(Item { name, plain: None, dir: false, size, time: dos_time(dt, tm), csize, method, flags, crc, offset: base + offset });
+        items.push(Item { name, plain: None, dir: false, size, time: dos_time(dt, tm), csize, method, flags, crc, clock: tm, aes, offset: base + offset });
         i += 46 + n + m + k;
     }
     // the number of items did not match — the directory is unusual
@@ -196,7 +208,77 @@ fn dos_time(d: u16, t: u16) -> Option<SystemTime> {
 pub fn read(p: &Path, inner: &str) -> Result<Option<Vec<u8>>, String> {
     let Some(ix) = index(p) else { return Ok(None) };
     let Some(&n) = ix.by_name.get(inner) else { return Ok(None) };
-    read_item(p, &ix.items[n]).map(Some)
+    let r = read_item(p, &ix.items[n], crate::arckey::key(p).as_ref().map(|k| &k.zip[..]));
+    if r.as_ref().is_err_and(|e| *e == crate::arckey::wrong()) {
+        crate::arckey::doubt(p, inner);
+    }
+    r.map(Some)
+}
+
+/// The files that open only with a password.
+pub fn locked(ix: &Index) -> std::collections::HashSet<String> {
+    ix.items.iter().filter(|x| x.flags & 1 != 0 && !x.dir).map(|x| x.name.clone()).collect()
+}
+
+/// Up to this size a file is read to its end to try a password; of bigger ones the beginnings are looked at.
+const TRY: u64 = 64 << 20;
+
+/// Which of these passwords opens the archive: tried on `odd` (the file that the one before did not open) or on its smallest locked
+/// file that Teka can read at all.
+pub fn fitting(p: &Path, keys: &[Vec<u8>], odd: Option<&str>, stop: &AtomicBool) -> Result<Vec<u8>, String> {
+    let ix = index(p).ok_or_else(|| crate::i18n::t("Цей вид архіву не підтримується").to_string())?;
+    let mut all: Vec<&Item> = ix.items.iter().filter(|x| x.flags & 1 != 0 && !x.dir).collect();
+    if all.is_empty() {
+        return Ok(keys.first().cloned().unwrap_or_default());
+    }
+    all.retain(|x| readable(x) && odd.is_none_or(|o| x.name == o));
+    // (an empty file shows nothing)
+    all.sort_by_key(|x| (x.size == 0, x.csize));
+    let Some(least) = all.first() else { return Err(crate::i18n::t("Цей вид архіву не підтримується").into()) };
+    let f = std::fs::File::open(p).map_err(|e| crate::model::io_err(&e))?;
+    let opens = |k: &[u8]| -> Result<(), String> {
+        // one wrong password of 256 (AES — of 65 536) looks right at the beginning of one file, but not of three
+        let some = &all[..all.len().min(8)];
+        if least.csize > TRY && (some.len() > 2 || least.aes.is_some()) {
+            return some.iter().try_for_each(|it| unpack(&f, it, Some(k)).map(drop));
+        }
+        let mut r = unpack(&f, least, Some(k))?;
+        let mut b = vec![0u8; 256 << 10];
+        loop {
+            if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(crate::i18n::t("Скасовано").into());
+            }
+            match r.read(&mut b) {
+                Ok(0) => return Ok(()),
+                Ok(_) => {}
+                Err(e) => return Err(said(least, e)),
+            }
+        }
+    };
+    let mut why = crate::arckey::wrong();
+    for k in keys {
+        match opens(k) {
+            Ok(()) => return Ok(k.clone()),
+            Err(e) if e == crate::arckey::wrong() => {}
+            Err(e) => why = e,
+        }
+    }
+    Err(why)
+}
+
+/// Ways of packing that Teka knows (bit 6 — an encryption of PKWARE that nobody uses).
+fn readable(it: &Item) -> bool {
+    matches!(it.method, 0 | 8) && it.flags & 0x41 != 0x41
+}
+
+/// An error in the middle of a file.
+fn said(it: &Item, e: std::io::Error) -> String {
+    match e.kind() {
+        // (one wrong password of 256 looks right at the beginning)
+        std::io::ErrorKind::InvalidData | std::io::ErrorKind::InvalidInput if it.flags & 1 != 0 && it.aes.is_none() => crate::arckey::wrong(),
+        std::io::ErrorKind::InvalidData | std::io::ErrorKind::InvalidInput => crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into(),
+        _ => crate::model::io_err(&e),
+    }
 }
 
 /// Files with exactly the same name as a later one: that one gets the name. (number, name, whether the contents are other ones
@@ -224,11 +306,13 @@ pub struct Unpack<R: Read> {
     n: u64,
     want: (u64, u32),
     most: u64,
+    /// The checksum is not written (AES 2): what stands at the end of the encryption is compared instead.
+    no_sum: bool,
 }
 
 enum Kind<R: Read> {
-    Stored(std::io::Take<R>),
-    Deflated(Box<flate2::read::DeflateDecoder<std::io::Take<R>>>),
+    Stored(Crypt<std::io::Take<R>>),
+    Deflated(Box<flate2::read::DeflateDecoder<Crypt<std::io::Take<R>>>>),
 }
 
 impl<R: Read> Read for Unpack<R> {
@@ -240,43 +324,59 @@ impl<R: Read> Read for Unpack<R> {
             Kind::Stored(r) => r.read(b)?,
             Kind::Deflated(r) => r.read(b)?,
         };
+        if n == 0 {
+            // the end of the encryption is behind that of the packed data: it is looked at only when somebody reads up to it
+            if let Kind::Deflated(r) = &mut self.from {
+                if let Crypt::Aes(r) = r.get_mut() {
+                    std::io::copy(r, &mut std::io::sink())?;
+                }
+            }
+        }
         self.sum.update(&b[..n]);
         self.n += n as u64;
         // programs that do not know ZIP64 write only the rest of a length over 4 GB
         // (that takes 4 MB of packed data at least: nothing is pressed more than a thousand times)
         let whole = || self.n == self.want.0 || self.want.0 < 1 << 32 && self.n % (1 << 32) == self.want.0;
         // more than was promised: it is stopped at once and not when the drive is full
-        if self.n > self.most || n == 0 && !(whole() && self.sum.clone().finalize() == self.want.1) {
+        if self.n > self.most || n == 0 && !(whole() && (self.no_sum || self.sum.clone().finalize() == self.want.1)) {
             return Err(std::io::ErrorKind::InvalidData.into());
         }
         Ok(n)
     }
 }
 
-/// Open a file of the archive; `r` — the archive.
-pub fn unpack<R: Read + Seek>(mut r: R, it: &Item) -> Result<Unpack<R>, String> {
-    if it.flags & 1 != 0 || !matches!(it.method, 0 | 8) {
+/// Open a file of the archive; `r` — the archive, `pass` — the password as it goes into it.
+pub fn unpack<R: Read + Seek>(mut r: R, it: &Item, pass: Option<&[u8]>) -> Result<Unpack<R>, String> {
+    if !readable(it) {
         return Err(crate::i18n::t("Цей вид архіву не підтримується").into());
+    }
+    let locked = it.flags & 1 != 0;
+    if locked && pass.is_none() {
+        return Err(crate::arckey::need());
     }
     let broken = || crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").to_string();
     let h = read_at(&mut r, it.offset, 30).filter(|h| u32_at(h, 0) == Some(0x0403_4b50)).ok_or_else(broken)?;
     let data = it.offset + 30 + u16_at(&h, 26).unwrap_or(0) as u64 + u16_at(&h, 28).unwrap_or(0) as u64;
     r.seek(SeekFrom::Start(data)).map_err(|e| crate::model::io_err(&e))?;
     let r = r.take(it.csize);
+    let r = match (locked, it.aes) {
+        (false, _) => Crypt::Open(r),
+        (true, Some(a)) => crate::arckey::aes(r, pass.unwrap_or_default(), a, it.csize)?,
+        (true, None) => crate::arckey::old(r, pass.unwrap_or_default(), [(it.crc >> 24) as u8, (it.clock >> 8) as u8])?,
+    };
     let from = if it.method == 0 { Kind::Stored(r) } else { Kind::Deflated(Box::new(flate2::read::DeflateDecoder::new_with_buf(r, vec![0; 128 << 10]))) };
-    Ok(Unpack { from, sum: crc32fast::Hasher::new(), n: 0, want: (it.size, it.crc), most: if it.csize >= 1 << 22 && it.size < 1 << 32 { u64::MAX } else { it.size } })
+    Ok(Unpack { from, sum: crc32fast::Hasher::new(), n: 0, want: (it.size, it.crc), most: if it.csize >= 1 << 22 && it.size < 1 << 32 { u64::MAX } else { it.size }, no_sum: locked && it.aes.is_some_and(|a| a.version == 2) })
 }
 
-fn read_item(p: &Path, it: &Item) -> Result<Vec<u8>, String> {
+fn read_item(p: &Path, it: &Item, pass: Option<&[u8]>) -> Result<Vec<u8>, String> {
     let f = std::fs::File::open(p).map_err(|e| crate::model::io_err(&e))?;
     if it.size > crate::archive::MAX_READ {
         return Err(crate::i18n::t("Файл завеликий для перегляду.").into());
     }
     let mut out = Vec::with_capacity((it.size as usize).min(64 << 20));
-    match unpack(f, it)?.take(crate::archive::MAX_READ + 1).read_to_end(&mut out) {
+    match unpack(f, it, pass)?.take(crate::archive::MAX_READ + 1).read_to_end(&mut out) {
         Ok(_) => Ok(out),
-        Err(e) if e.kind() == std::io::ErrorKind::InvalidData || e.kind() == std::io::ErrorKind::InvalidInput => Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into()),
-        Err(e) => Err(crate::model::io_err(&e)),
+        Err(e) => Err(said(it, e)),
     }
 }
 
@@ -307,8 +407,8 @@ mod tests {
             let mut sum = crc32fast::Hasher::new();
             sum.update(b"tail");
             let crc = sum.finalize();
-            let from = super::Kind::Stored((&b"tail"[..]).take(4));
-            super::Unpack { from, sum: crc32fast::Hasher::new(), n: already, want: (want, crc), most: u64::MAX }.read_to_end(&mut Vec::new()).is_ok()
+            let from = super::Kind::Stored(super::Crypt::Open((&b"tail"[..]).take(4)));
+            super::Unpack { from, sum: crc32fast::Hasher::new(), n: already, want: (want, crc), most: u64::MAX, no_sum: false }.read_to_end(&mut Vec::new()).is_ok()
         };
         assert!(read(0, 4) && read(1 << 32, 4) && read(3 << 32, 4) && read(1 << 32, (1 << 32) + 4));
         assert!(!read(1 << 32, 5) && !read(0, (1 << 32) + 4) && !read(0, 3));

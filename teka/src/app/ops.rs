@@ -100,6 +100,15 @@ impl App {
                 return self.status(crate::i18n::t("Вибране лежить у різних архівах. Копіюйте файли кожного архіву окремо."));
             }
         }
+        // the password first: the names in the folder are looked at after it
+        if let (FileOp::Copy, Some(d)) = (op, &dest) {
+            if let Some(zip) = Some(&paths[0]).filter(|p| !crate::ftp::is_ftp_path(p) && !crate::ftp::is_ftp_path(d)).and_then(|p| crate::archive::holder(p)) {
+                let inner: Vec<String> = paths.iter().map(|p| crate::archive::inner_of(&zip, p)).collect();
+                if self.waits_for_key(&zip, &inner, AfterKey::Op(op, paths.clone(), dest.clone())) {
+                    return;
+                }
+            }
+        }
         // the copy engine asks about every file that exists; archives and servers go past it and replaced silently (until
         // 0.54), so the question is asked here
         if let Some(d) = dest.as_ref().filter(|_| matches!(op, FileOp::Copy | FileOp::Move)) {
@@ -254,6 +263,83 @@ impl App {
         self.poll_renaming();
     }
 
+    /// Opens the print window. `owner` — the window it belongs to, `viewer` — whether that is a viewer, and not a window with panes.
+    pub(super) fn start_printing(&mut self, what: crate::print::What, owner: isize, viewer: bool, ctx: &egui::Context) {
+        let from = viewer.then_some(owner);
+        if self.printing.is_some() {
+            self.print_says(from, crate::i18n::t("Друк уже триває"));
+            return;
+        }
+        let owner = if owner == 0 { crate::print::owner() } else { owner };
+        // (one that is open is for something else: it makes room)
+        self.print_win = Some(crate::printwin::PrintWin::new(what, owner, from, ctx.clone()));
+    }
+
+    pub(super) fn show_print_win(&mut self, ctx: &egui::Context) {
+        let Some(w) = &mut self.print_win else { return };
+        let Some(end) = w.show(ctx) else { return };
+        let viewer = w.viewer;
+        self.print_win = None;
+        if let Some(job) = end {
+            // (it may be over before this line: what it says is compared with nothing yet)
+            self.printing = Some(Printing { said: crate::print::State::Asking, job, viewer, stopping: false });
+        }
+    }
+
+    /// Said in the viewer that has asked, or in the window with the panes.
+    fn print_says(&mut self, viewer: Option<isize>, s: &str) {
+        if !viewer.is_some_and(|h| self.imgviews.iter_mut().any(|v| v.told(h, s))) {
+            self.status(s);
+        }
+    }
+
+    pub(super) fn poll_printing(&mut self) {
+        let Some(p) = &mut self.printing else { return };
+        let (now, viewer, stopping) = (p.job.state(), p.viewer, p.stopping);
+        // said once: every frame it would cover the message of something else
+        if p.said == now {
+            return;
+        }
+        p.said = now.clone();
+        let s = match now {
+            crate::print::State::Asking => return,
+            crate::print::State::Ready => crate::i18n::t("Готую до друку…").to_string(),
+            // (how many pages a long document has is known only at its end)
+            crate::print::State::Page(..) if stopping => return,
+            crate::print::State::Page(n, 0) if n > 1 => crate::tr!("Друк: сторінка {}", n),
+            // a short list is ready before anybody has read this
+            crate::print::State::Page(n, all) if all > 20 && (n == 1 || n % 10 == 0) => crate::tr!("Друк: сторінка {} з {}", n, all),
+            crate::print::State::Page(..) => return,
+            crate::print::State::Done(r) => {
+                self.printing = None;
+                if matches!(&self.dialog, Some(Dialog::Confirm { then: ConfirmThen::StopPrint, .. })) {
+                    self.dialog = None;
+                }
+                crate::print::told(&r)
+            }
+        };
+        self.print_says(viewer, &s);
+    }
+
+    /// Something is on its way to the printer (the open window of Windows alone holds nothing up).
+    pub(super) fn prints(&self) -> bool {
+        self.printing.as_ref().is_some_and(|p| matches!(p.job.state(), crate::print::State::Ready | crate::print::State::Page(..)))
+    }
+
+    /// What is said then is what has come of it: the last page may be out already. A printer that does not answer is let go at the
+    /// second time.
+    pub(super) fn stop_printing(&mut self) {
+        if let Some(p) = &mut self.printing {
+            p.job.stop();
+            if std::mem::replace(&mut p.stopping, true) {
+                self.printing = None;
+                self.status(crate::i18n::t("Друк скасовано"));
+            } else {
+                self.status(crate::i18n::t("Скасовую друк…"));
+            }
+        }
+    }
+
     pub(super) fn poll_renaming(&mut self) {
         let Some((late, close, back)) = &mut self.renaming else { return };
         let (Some((done, wrong)), close, back) = (late.get().map(std::mem::take), *close, *back) else { return };
@@ -305,12 +391,14 @@ impl App {
         let now = crate::copier::current();
         // a question of the copy is on the screen already and would cover this one
         let asking = now.as_ref().is_some_and(|c| c.conflict.lock().unwrap_or_else(|e| e.into_inner()).is_some() || c.failure.lock().unwrap_or_else(|e| e.into_inner()).is_some());
-        if asking || now.is_none() && self.jobs.busy() == 0 && self.renaming.is_none() {
+        if asking || now.is_none() && self.jobs.busy() == 0 && self.renaming.is_none() && !self.prints() {
             return false;
         }
         let now_kind = now.as_ref().map(|c| c.kind);
         let what = self.jobs.running_title().or_else(|| self.renaming.as_ref().map(|_| crate::i18n::t("Пакетне перейменування").to_string())).unwrap_or_else(|| now.map(|c| c.title().to_string()).unwrap_or_default());
-        let text = if now_kind == Some(crate::copier::Kind::Extract) {
+        let text = if what.is_empty() && self.prints() {
+            crate::i18n::t("Друк ще триває.\nЯкщо закрити «Теку» зараз, вийдуть не всі сторінки.").to_string()
+        } else if now_kind == Some(crate::copier::Kind::Extract) {
             crate::tr!("Ще триває: {}.\nЯкщо закрити «Теку» зараз, уже розпаковане буде прибрано, а ваші файли лишаться як є.", what)
         } else {
             crate::tr!("Ще триває: {}.\nЯкщо закрити «Теку» зараз, робота зупиниться на півдорозі: файли, до яких не дійшла черга, лишаться як є.", what)
@@ -447,6 +535,131 @@ impl App {
             return;
         }
         self.submit_op(op, paths, dest);
+    }
+
+    /// `true` — a password is asked for first, or it is being found out whether one is needed; `then` goes on after that by itself.
+    pub(super) fn waits_for_key(&mut self, arc: &Path, inner: &[String], then: AfterKey) -> bool {
+        if !crate::arckey::listed(arc) {
+            let a = arc.to_path_buf();
+            self.arc_look.push((win::Late::read(move || crate::arckey::look(&a)), arc.to_path_buf(), inner.to_vec(), then));
+            return true;
+        }
+        let wants = crate::arckey::wants(arc, inner);
+        if wants {
+            self.ask_key(arc.to_path_buf(), None, then);
+        }
+        wants
+    }
+
+    pub(super) fn ask_key(&mut self, arc: PathBuf, file: Option<PathBuf>, then: AfterKey) {
+        // the file it is for: another one of this archive may have another password
+        let file = match &then {
+            AfterKey::Open(.., p) => Some(p.clone()),
+            AfterKey::Op(_, v, _) => v.first().cloned(),
+            _ => file,
+        };
+        let file = file.map(|f| crate::archive::inner_of(&arc, &f));
+        // (also the same question for another archive, if something waits for it)
+        if self.dialog.as_ref().is_some_and(|d| !matches!(d, Dialog::ArcKey { arc: a, then, .. } if *a == arc || matches!(then, AfterKey::Nothing))) {
+            // what is typed in another window must not go away
+            self.status(crate::arckey::need());
+        } else if crate::archive::takes_password(&arc) {
+            self.dialog = Some(Dialog::ArcKey { arc, file, text: String::new(), first: true, then, busy: false, wrong: None });
+        } else {
+            self.status(crate::i18n::t("Щоб відкрити такий архів із паролем, потрібен 7-Zip або NanaZip"));
+        }
+    }
+
+    fn go_on(&mut self, then: AfterKey) {
+        match then {
+            AfterKey::Nothing => {}
+            // (the pane may be somewhere else by now)
+            AfterKey::Open(w, i, arc, p) => {
+                if w != self.cur_win() {
+                    // it goes on when that window is drawn
+                    self.arc_open.push((w, i, arc, p));
+                } else if matches!(&self.tab(i).loc, Loc::Archive(z, _) if *z == arc) && self.tab(i).entries.iter().any(|e| e.path == p) {
+                    self.actions.push(Action::Open(i, p, false));
+                }
+            }
+            // from the beginning: the names in the folder are looked at now, not before the password
+            AfterKey::Op(op, paths, dest) => self.run_op_new(op, paths, dest),
+            AfterKey::All(zip, other) => self.extract_start(zip, other),
+        }
+    }
+
+    /// Items of this window that waited for a password.
+    pub(super) fn open_waiting(&mut self) {
+        let w = self.cur_win();
+        for o in std::mem::take(&mut self.arc_open) {
+            // (this window is not among `wins` while it is drawn)
+            if o.0 == w { self.go_on(AfterKey::Open(o.0, o.1, o.2, o.3)) } else if o.0 != 0 && (w != 0 || self.wins.iter().any(|x| x.id == o.0)) { self.arc_open.push(o) }
+        }
+    }
+
+    pub(super) fn poll_arckey(&mut self) {
+        let ready: Vec<bool> = self.arc_look.iter_mut().map(|l| l.0.get().is_some()).collect();
+        for i in (0..ready.len()).filter(|i| ready[*i]).rev() {
+            let (_, arc, inner, then) = self.arc_look.remove(i);
+            if crate::arckey::wants(&arc, &inner) { self.ask_key(arc, None, then) } else { self.go_on(then) }
+        }
+        let Some((late, arc, stop)) = &mut self.arc_try else { return };
+        // (the user may have closed that window and opened another one)
+        let ours = matches!(&self.dialog, Some(Dialog::ArcKey { arc: a, busy: true, .. }) if a == arc);
+        if !ours {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        let (Some(r), arc) = (late.get().cloned(), arc.clone()) else { return };
+        self.arc_try = None;
+        match r {
+            Ok(()) => {
+                self.thumbs.forget(&arc);
+                self.viewer.forget();
+                for t in all_panes!(self).flat_map(|p| p.tabs.iter_mut()).filter(|t| t.error.is_some() && matches!(&t.loc, Loc::Archive(z, _) if *z == arc)) {
+                    t.loaded = false;
+                }
+                if ours {
+                    if let Some(Dialog::ArcKey { then, .. }) = self.dialog.take() {
+                        self.go_on(then);
+                    }
+                }
+            }
+            Err(e) => {
+                if let Some(Dialog::ArcKey { busy, wrong, first, .. }) = self.dialog.as_mut().filter(|_| ours) {
+                    (*busy, *wrong, *first) = (false, Some(e), true);
+                }
+            }
+        }
+    }
+
+    /// Extracts a whole archive: into `other`, or into a new folder beside it.
+    pub(super) fn extract_start(&mut self, zip: PathBuf, other: Option<PathBuf>) {
+        if self.waits_for_key(&zip, &[], AfterKey::All(zip.clone(), other.clone())) {
+            return;
+        }
+        if let Some(dest) = other {
+            // the names are read in the background: 7-Zip or a slow drive would stop the window
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (z, to) = (zip.clone(), dest.clone());
+            std::thread::spawn(move || {
+                let names = crate::archive::items(&z).ok().map(|v| {
+                    let mut tops: Vec<PathBuf> = v.iter().filter_map(|it| it.0.split('/').next()).map(|n| PathBuf::from(crate::archive::for_windows(n))).collect();
+                    tops.sort();
+                    tops.dedup();
+                    there_already(&tops, &to)
+                });
+                let _ = tx.send(names);
+                crate::win::wake();
+            });
+            self.extract_wait = Some((rx, zip, dest));
+            return;
+        }
+        let stem = zip.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| crate::i18n::t("архів").into());
+        // without an answer nothing is unpacked: the folder may be there, and its files would be replaced unasked
+        let Some(dest) = win::free_name(|n| zip.with_file_name(if n == 1 { stem.clone() } else { format!("{stem} ({n})") })) else {
+            return self.status(crate::tr!("«{}» не відповідає", zip.display()));
+        };
+        self.extract_all(zip, dest, false);
     }
 
     /// The whole archive into `dest`; a folder made for it (not the other pane) goes to the Recycle Bin on “Undo”.
@@ -890,6 +1103,13 @@ impl App {
                 if let Some((site, _, _)) = crate::ftp::parse(&base) {
                     self.jobs.submit_net(crate::tr!("Довіра серверу {}", site.host), move || crate::sftp::trust(&site, &fp).map(|_| None));
                 }
+            }
+            Some(Dialog::ArcKey { arc, file, text, then, .. }) => {
+                let (a, t, f) = (arc.clone(), text.clone(), file.clone());
+                let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let s = stop.clone();
+                self.arc_try = Some((win::Late::read(move || crate::arckey::try_key(&a, &t, f.as_deref(), &s)), arc.clone(), stop));
+                self.dialog = Some(Dialog::ArcKey { arc, file, text, first: false, then, busy: true, wrong: None });
             }
             Some(Dialog::FtpPassword { base, text, save, .. }) => {
                 crate::ftp::remember_password(&base, &text, save);

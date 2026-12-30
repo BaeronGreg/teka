@@ -385,7 +385,7 @@ pub fn home_loc(n: &crate::config::NavPrefs) -> Loc {
     dir.map(Loc::Dir).unwrap_or(Loc::ThisPc)
 }
 
-pub(super) fn setup_style(ctx: &egui::Context) {
+pub fn setup_style(ctx: &egui::Context) {
     // by default egui 0.37 closes the program on Ctrl+Q — in Teka this is FTP: connect
     ctx.options_mut(|o| o.quit_shortcuts.clear());
     use egui::{FontFamily, FontId as F, TextStyle};

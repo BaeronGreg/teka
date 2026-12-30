@@ -1269,10 +1269,6 @@ uk: Моя розкладка {n}
 es: Mi diseño {n}
 uk: Розкладку «{name}» відкрито
 es: Diseño «{name}» abierto
-uk: Список ({n}) відкрито для друку в браузері — там же «Зберегти як PDF»
-es: La lista ({n}) está abierta para imprimir en el navegador; también está «Guardar como PDF»
-uk: Не вдалося підготувати друк: {}
-es: No se pudo preparar la impresión: {}
 uk: Завдання «{}»: теку не знайдено
 es: Tarea «{}»: carpeta no encontrada
 uk: Власної кнопки «{l}» більше немає
@@ -1895,8 +1891,6 @@ uk: Не знайдено 7z.exe — встановіть 7-Zip або NanaZip
 es: No se encontró 7z.exe: instale 7-Zip o NanaZip
 uk: 7z.exe завершився з кодом {}
 es: 7z.exe terminó con el código {}
-uk: Архів захищено паролем — відкрийте його в 7-Zip
-es: El archivo comprimido está protegido con contraseña: ábralo en 7-Zip
 uk: Не вдалося прочитати «{inner}» з архіву
 es: No se pudo leer «{inner}» del archivo comprimido
 uk: Нічого стискати
@@ -6030,3 +6024,209 @@ es: búsqueda detenida
 
 uk: Вибране лежить у різних архівах. Копіюйте файли кожного архіву окремо.
 es: Lo seleccionado está en distintos archivos comprimidos. Copie los de cada uno por separado.
+
+
+uk: Друк: сторінка {} з {}
+es: Impresión: página {} de {}
+
+
+uk: Друк скасовано
+es: Impresión cancelada
+
+uk: Не вдалося надрукувати: {}
+es: No se pudo imprimir: {}
+
+uk: такої сторінки немає, усього сторінок: {}
+es: no existe esa página, páginas en total: {}
+
+
+
+uk: Вікно друку вже відкрите
+es: La ventana de impresión ya está abierta
+
+
+uk: Скасувати друк
+es: Cancelar la impresión
+
+uk: Друкувати далі
+es: Seguir imprimiendo
+
+uk: забагато стовпців для цього аркуша; приберіть зайві або виберіть альбомний
+es: demasiadas columnas para esta hoja; quite algunas o elija la orientación horizontal
+
+uk: Друк уже триває
+es: Ya se está imprimiendo
+
+uk: Друк: сторінка {}
+es: Impresión: página {}
+
+uk: Надіслано на друк, сторінок: {}
+es: Enviado a la impresora, páginas: {}
+
+uk: Готую до друку…
+es: Preparando la impresión…
+
+uk: Попередній друк ще триває. Скасувати його?
+es: La impresión anterior todavía está en curso. ¿Cancelarla?
+
+uk: Друк ще триває.\nЯкщо закрити «Теку» зараз, вийдуть не всі сторінки.
+es: La impresión todavía está en curso.\nSi cierra Teka ahora, no saldrán todas las páginas.
+
+uk: Друк
+es: Impresión
+
+uk: Друкувати…
+es: Imprimir…
+
+uk: Немає чого друкувати
+es: No hay nada que imprimir
+
+uk: Зачекайте, доки файл відкриється
+es: Espere a que se abra el archivo
+
+uk: Цей документ показує інша програма: відкрийте його в ній і друкуйте звідти
+es: Este documento lo muestra otro programa: ábralo en él e imprima desde allí
+
+uk: сторінку {} не вдалося намалювати
+es: no se pudo dibujar la página {}
+
+uk: Копії
+es: Copias
+
+uk: Аркушів: {}
+es: Hojas: {}
+
+uk: Сторінок: {}…
+es: Páginas: {}…
+
+uk: Готую сторінки…
+es: Preparando las páginas…
+
+uk: Принтер
+es: Impresora
+
+uk: Принтерів немає
+es: No hay impresoras
+
+uk: Сторінки
+es: Páginas
+
+uk: Вибрані
+es: Elegidas
+
+uk: Усі
+es: Todas
+
+uk: Орієнтація
+es: Orientación
+
+uk: Горизонтальна
+es: Horizontal
+
+uk: Вертикальна
+es: Vertical
+
+uk: Папір
+es: Papel
+
+uk: Двосторонній
+es: Doble cara
+
+uk: За довгим краєм
+es: Por el lado largo
+
+uk: За коротким краєм
+es: Por el lado corto
+
+uk: Колір
+es: Color
+
+uk: Кольоровий
+es: En color
+
+uk: Чорно-білий
+es: Blanco y negro
+
+uk: Вікно друку Windows…
+es: Ventana de impresión de Windows…
+
+uk: Властивості принтера…
+es: Propiedades de la impresora…
+
+uk: Друкувати
+es: Imprimir
+
+uk: Поля
+es: Márgenes
+
+uk: Найменші
+es: Los mínimos
+
+uk: Вузькі, {} мм
+es: Estrechos, {} mm
+
+uk: Широкі, {} мм
+es: Anchos, {} mm
+
+uk: Звичайні, {} мм
+es: Normales, {} mm
+
+uk: Попередня сторінка
+es: Página anterior
+
+uk: Наступна сторінка
+es: Página siguiente
+
+uk: Сторінка {}
+es: Página {}
+
+uk: У Windows немає жодного принтера
+es: Windows no tiene ninguna impresora
+
+uk: Принтер «{}» не відповідає
+es: La impresora «{}» no responde
+
+uk: Принтер «{}» ще не відповів: можливо, він спить або вимкнений. Зачекайте або виберіть інший.
+es: La impresora «{}» aún no ha respondido: puede estar en reposo o apagada. Espere o elija otra.
+
+uk: Вийшло б {} сторінок: мабуть, далеко внизу чи праворуч аркуша є зайва клітинка
+es: Saldrían {} páginas: probablemente haya una celda sobrante muy abajo o a la derecha de la hoja
+
+uk: Потрібен пароль до архіву
+es: El archivo comprimido necesita una contraseña
+
+uk: Windows не змогла розшифрувати файл
+es: Windows no pudo descifrar el archivo
+
+uk: Файл зашифровано.
+es: El archivo está cifrado.
+
+uk: Файли в цьому архіві зашифровано.
+es: Los archivos de este archivo comprimido están cifrados.
+
+uk: Ввести пароль…
+es: Introducir la contraseña…
+
+uk: Архів із паролем
+es: Archivo comprimido con contraseña
+
+uk: Пароль для «{}»:
+es: Contraseña de «{}»:
+
+uk: «Тека» пам'ятає його, доки її не закрито; на диск він не записується.
+es: Teka la recuerda hasta que se cierra; no se guarda en el disco.
+
+uk: Щоб відкрити такий архів із паролем, потрібен 7-Zip або NanaZip
+es: Para abrir un archivo comprimido así con contraseña hace falta 7-Zip o NanaZip
+
+uk: Аркуш
+es: Hoja
+
+uk: Усі аркуші
+es: Todas las hojas
+
+uk: Скасовую друк…
+es: Cancelando la impresión…
+
+uk: Пароль не підходить до цього файлу, або файл пошкоджено
+es: La contraseña no corresponde a este archivo, o el archivo está dañado

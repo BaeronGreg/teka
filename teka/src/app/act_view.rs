@@ -95,6 +95,7 @@ impl App {
                 self.manual_sizes.extend(dirs);
                 self.sizes_dirty = true;
             }
+            Action::ArcKey(arc, file) => self.ask_key(arc, file, AfterKey::Nothing),
             Action::OpenArchiver(z) => {
                 let own = Some(PathBuf::from(&self.nav.archive_app)).filter(|p| p.is_file());
                 match own.or_else(|| crate::archive::archivers().into_iter().next().map(|a| a.1)) {

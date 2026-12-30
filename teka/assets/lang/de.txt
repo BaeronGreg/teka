@@ -1269,10 +1269,6 @@ uk: Моя розкладка {n}
 de: Mein Layout {n}
 uk: Розкладку «{name}» відкрито
 de: Layout „{name}“ geöffnet
-uk: Список ({n}) відкрито для друку в браузері — там же «Зберегти як PDF»
-de: Die Liste ({n}) ist zum Drucken im Browser geöffnet — dort gibt es auch „Als PDF speichern“
-uk: Не вдалося підготувати друк: {}
-de: Druck konnte nicht vorbereitet werden: {}
 uk: Завдання «{}»: теку не знайдено
 de: Aufgabe „{}“: Ordner nicht gefunden
 uk: Власної кнопки «{l}» більше немає
@@ -1895,8 +1891,6 @@ uk: Не знайдено 7z.exe — встановіть 7-Zip або NanaZip
 de: 7z.exe nicht gefunden — installieren Sie 7-Zip oder NanaZip
 uk: 7z.exe завершився з кодом {}
 de: 7z.exe wurde mit Code {} beendet
-uk: Архів захищено паролем — відкрийте його в 7-Zip
-de: Das Archiv ist passwortgeschützt — öffnen Sie es in 7-Zip
 uk: Не вдалося прочитати «{inner}» з архіву
 de: „{inner}“ konnte nicht aus dem Archiv gelesen werden
 uk: Нічого стискати
@@ -6030,3 +6024,209 @@ de: Suche angehalten
 
 uk: Вибране лежить у різних архівах. Копіюйте файли кожного архіву окремо.
 de: Die Auswahl liegt in verschiedenen Archiven. Kopieren Sie die Dateien jedes Archivs einzeln.
+
+
+uk: Друк: сторінка {} з {}
+de: Drucken: Seite {} von {}
+
+
+uk: Друк скасовано
+de: Drucken abgebrochen
+
+uk: Не вдалося надрукувати: {}
+de: Drucken nicht möglich: {}
+
+uk: такої сторінки немає, усього сторінок: {}
+de: diese Seite gibt es nicht, Seiten insgesamt: {}
+
+
+
+uk: Вікно друку вже відкрите
+de: Das Druckfenster ist bereits geöffnet
+
+
+uk: Скасувати друк
+de: Druck abbrechen
+
+uk: Друкувати далі
+de: Weiter drucken
+
+uk: забагато стовпців для цього аркуша; приберіть зайві або виберіть альбомний
+de: zu viele Spalten für dieses Blatt; blenden Sie einige aus oder wählen Sie Querformat
+
+uk: Друк уже триває
+de: Es wird bereits gedruckt
+
+uk: Друк: сторінка {}
+de: Drucken: Seite {}
+
+uk: Надіслано на друк, сторінок: {}
+de: An den Drucker gesendet, Seiten: {}
+
+uk: Готую до друку…
+de: Druck wird vorbereitet…
+
+uk: Попередній друк ще триває. Скасувати його?
+de: Der vorige Druck läuft noch. Abbrechen?
+
+uk: Друк ще триває.\nЯкщо закрити «Теку» зараз, вийдуть не всі сторінки.
+de: Es wird noch gedruckt.\nWenn Sie Teka jetzt schließen, kommen nicht alle Seiten heraus.
+
+uk: Друк
+de: Drucken
+
+uk: Друкувати…
+de: Drucken…
+
+uk: Немає чого друкувати
+de: Es gibt nichts zu drucken
+
+uk: Зачекайте, доки файл відкриється
+de: Warten Sie, bis die Datei geöffnet ist
+
+uk: Цей документ показує інша програма: відкрийте його в ній і друкуйте звідти
+de: Dieses Dokument zeigt ein anderes Programm: Öffnen Sie es dort und drucken Sie von dort
+
+uk: сторінку {} не вдалося намалювати
+de: Seite {} konnte nicht gezeichnet werden
+
+uk: Копії
+de: Kopien
+
+uk: Аркушів: {}
+de: Blätter: {}
+
+uk: Сторінок: {}…
+de: Seiten: {}…
+
+uk: Готую сторінки…
+de: Seiten werden vorbereitet…
+
+uk: Принтер
+de: Drucker
+
+uk: Принтерів немає
+de: Keine Drucker
+
+uk: Сторінки
+de: Seiten
+
+uk: Вибрані
+de: Ausgewählte
+
+uk: Усі
+de: Alle
+
+uk: Орієнтація
+de: Ausrichtung
+
+uk: Горизонтальна
+de: Querformat
+
+uk: Вертикальна
+de: Hochformat
+
+uk: Папір
+de: Papier
+
+uk: Двосторонній
+de: Beidseitig
+
+uk: За довгим краєм
+de: Lange Kante
+
+uk: За коротким краєм
+de: Kurze Kante
+
+uk: Колір
+de: Farbe
+
+uk: Кольоровий
+de: Farbig
+
+uk: Чорно-білий
+de: Schwarzweiß
+
+uk: Вікно друку Windows…
+de: Druckfenster von Windows…
+
+uk: Властивості принтера…
+de: Druckereigenschaften…
+
+uk: Друкувати
+de: Drucken
+
+uk: Поля
+de: Ränder
+
+uk: Найменші
+de: Kleinste
+
+uk: Вузькі, {} мм
+de: Schmal, {} mm
+
+uk: Широкі, {} мм
+de: Breit, {} mm
+
+uk: Звичайні, {} мм
+de: Normal, {} mm
+
+uk: Попередня сторінка
+de: Vorige Seite
+
+uk: Наступна сторінка
+de: Nächste Seite
+
+uk: Сторінка {}
+de: Seite {}
+
+uk: У Windows немає жодного принтера
+de: In Windows ist kein Drucker eingerichtet
+
+uk: Принтер «{}» не відповідає
+de: Der Drucker „{}“ antwortet nicht
+
+uk: Принтер «{}» ще не відповів: можливо, він спить або вимкнений. Зачекайте або виберіть інший.
+de: Der Drucker „{}“ hat noch nicht geantwortet: Vielleicht schläft er oder ist aus. Warten Sie oder wählen Sie einen anderen.
+
+uk: Вийшло б {} сторінок: мабуть, далеко внизу чи праворуч аркуша є зайва клітинка
+de: Das ergäbe {} Seiten: Wahrscheinlich steht weit unten oder rechts auf dem Blatt eine überflüssige Zelle
+
+uk: Потрібен пароль до архіву
+de: Das Archiv braucht ein Passwort
+
+uk: Windows не змогла розшифрувати файл
+de: Windows konnte die Datei nicht entschlüsseln
+
+uk: Файл зашифровано.
+de: Die Datei ist verschlüsselt.
+
+uk: Файли в цьому архіві зашифровано.
+de: Die Dateien in diesem Archiv sind verschlüsselt.
+
+uk: Ввести пароль…
+de: Passwort eingeben…
+
+uk: Архів із паролем
+de: Archiv mit Passwort
+
+uk: Пароль для «{}»:
+de: Passwort für „{}“:
+
+uk: «Тека» пам'ятає його, доки її не закрито; на диск він не записується.
+de: Teka merkt es sich, bis es geschlossen wird; auf das Laufwerk wird es nicht geschrieben.
+
+uk: Щоб відкрити такий архів із паролем, потрібен 7-Zip або NanaZip
+de: Um ein solches Archiv mit Passwort zu öffnen, brauchen Sie 7-Zip oder NanaZip
+
+uk: Аркуш
+de: Blatt
+
+uk: Усі аркуші
+de: Alle Blätter
+
+uk: Скасовую друк…
+de: Drucken wird abgebrochen…
+
+uk: Пароль не підходить до цього файлу, або файл пошкоджено
+de: Das Passwort passt nicht zu dieser Datei, oder die Datei ist beschädigt

@@ -159,15 +159,34 @@ pub fn pane_ui(ui: &mut Ui, pi: usize, pane: &mut Pane, cx: &mut Cx) {
                         if e == crate::pane::READING.t() {
                             busy(ui, tab.uid, e);
                         } else {
+                            let locked = *e == crate::arckey::need() || *e == crate::arckey::wrong();
                             ui.colored_label(crate::theme::pal().error, format!("⚠ {e}"));
                             ui.add_space(6.0);
+                            if locked && ui.button(crate::i18n::t("Ввести пароль…")).clicked() {
+                                cx.actions.push(Action::ArcKey(z.clone(), None));
+                            }
                             if ui.button(crate::i18n::t("Відкрити в архіваторі")).clicked() {
                                 cx.actions.push(Action::OpenArchiver(z.clone()));
                             }
                         }
                     });
                 } else {
-                    crate::list::list_view(ui, pi, tab, cx, z.parent().unwrap_or(Path::new("")), true, None)
+                    // some files open only with a password
+                    if crate::arckey::asks(&z) {
+                        egui::Frame::default().fill(crate::theme::pal().toolbar).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.set_width(ui.available_width());
+                                crate::app::dialog_style(ui);
+                                if ui.button(crate::i18n::t("Ввести пароль…")).clicked() {
+                                    cx.actions.push(Action::ArcKey(z.clone(), None));
+                                }
+                                ui.add(egui::Label::new(crate::i18n::t("Файли в цьому архіві зашифровано.")).truncate());
+                            });
+                        });
+                    }
+                    // (the list takes all of its place for clicks beside the files: the line above it is not a part of that)
+                    let rest = ui.available_rect_before_wrap();
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rest), |ui| crate::list::list_view(ui, pi, tab, cx, z.parent().unwrap_or(Path::new("")), true, None)).inner
                 }
             }
             Loc::Ftp(..) | Loc::Recycle | Loc::Network(_) => {

@@ -3,8 +3,8 @@ app/act_files.rs: 3 × status(e)
 app/act_nav.rs: 1 × Err(e)
 app/act_nav.rs: 1 × status(e)
 app/act_tools.rs: 1 × tr!("Не вдалося зберегти: {e}", e)
+app/act_tools.rs: 2 × status(e)
 app/act_tools.rs: 2 × tr!("«{}»: {}", c.label, e)
-app/act_tools.rs: 3 × status(e)
 app/frame.rs: 5 × status(e)
 app/init.rs: 2 × Err(e)
 app/init.rs: 4 × status(e)
@@ -44,6 +44,8 @@ pdfview_tests.rs: 1 × {e:?}
 preview.rs: 1 × Err(e)
 preview.rs: 1 × Failed(e)
 preview.rs: 2 × {e}
+print.rs: 1 × tr!("Не вдалося надрукувати: {}", e)
+printdoc.rs: 1 × tr!("Вийшло б {} сторінок: мабуть, далеко внизу чи праворуч аркуша є зайва клітинка", n)
 propwin.rs: 2 × Err(e)
 rename.rs: 1 × {e}
 rhaiscript.rs: 2 × {e}

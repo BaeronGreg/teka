@@ -429,13 +429,19 @@ fn cached_with(arc: &Path, part: &mut dyn FnMut(Vec<crate::rarlist::Row>)) -> Re
 fn read_items(arc: &Path, part: &mut dyn FnMut(Vec<crate::rarlist::Row>)) -> Result<Vec<crate::rarlist::Row>, String> {
     if is_zip(arc) {
         if let Some(ix) = crate::ziplist::index(arc) {
+            crate::arckey::note(arc, crate::ziplist::locked(&ix));
             return Ok(ix.items.iter().map(|x| (x.name.clone(), x.dir, x.size, x.time)).collect());
         }
         return zip_items(arc);
     }
     if is_rar(arc) {
         match crate::rarlist::list(arc) {
-            Ok(l) => return Ok(l.rows),
+            Ok(l) => {
+                crate::arckey::note(arc, l.locked);
+                return Ok(l.rows);
+            }
+            // the names are locked too: 7-Zip reads them when it has the password
+            Err(crate::rarlist::Fail::Locked) if seven::exe().is_some() => return if crate::arckey::key(arc).is_some() { seven::items(arc) } else { Err(crate::arckey::need()) },
             Err(crate::rarlist::Fail::Locked) => return Err(crate::libarc::locked()),
             Err(crate::rarlist::Fail::Unknown) => {}
         }
@@ -510,9 +516,9 @@ fn while_watched<R>(mut look: impl FnMut() -> bool + Send, work: impl FnOnce() -
     })
 }
 
-/// Files of the archive that open only with a password, as its list says (7-Zip; empty — it says nothing).
+/// Files of the archive that cannot be read for want of a password, as its list says (empty — it says nothing).
 pub fn locked_files(arc: &Path) -> std::collections::HashSet<String> {
-    if is_zip(arc) { Default::default() } else { seven::locked_files(arc) }
+    crate::arckey::locked(arc).filter(|_| crate::arckey::key(arc).is_none()).map(|l| (*l).clone()).unwrap_or_default()
 }
 
 /// The same after a failure: a RAR is listed by Teka itself, so 7-Zip is asked now.
@@ -521,6 +527,16 @@ pub fn locked_after_all(arc: &Path) -> std::collections::HashSet<String> {
         let _ = seven::items(arc);
     }
     locked_files(arc)
+}
+
+/// Whether a password opens an archive that 7-Zip reads.
+pub fn try_seven(arc: &Path, text: &str, odd: Option<&str>, stop: &std::sync::atomic::AtomicBool) -> Result<(), String> {
+    seven::try_key(arc, text, odd, stop)
+}
+
+/// Whether Teka can open such an archive at all if it has the password.
+pub fn takes_password(arc: &Path) -> bool {
+    is_zip(arc) || seven_available()
 }
 
 /// Size of a file inside an archive — from the listing.
@@ -534,12 +550,16 @@ pub fn times(arc: &Path, inner: &str) -> usize {
 }
 
 /// Runs another archiver; “Cancel” ends it. `far` gets what it writes to its output.
-fn run_watched(mut c: std::process::Command, p: Option<&crate::copier::Progress>, mut far: impl FnMut(&[u8]) + Send) -> std::io::Result<std::process::Output> {
+/// `say` — what it reads from its input: a password.
+fn run_watched(mut c: std::process::Command, say: Option<String>, p: Option<&crate::copier::Progress>, stop: Option<&std::sync::atomic::AtomicBool>, mut far: impl FnMut(&[u8]) + Send) -> std::io::Result<std::process::Output> {
     use std::process::Stdio;
     use std::sync::atomic::Ordering::Relaxed;
-    let Some(p) = p else { return c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).output() };
-    p.no_pause.store(true, Relaxed);
-    let mut child = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut child = c.stdin(if say.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    tell(&mut child, say);
+    if p.is_none() && stop.is_none() {
+        return child.wait_with_output();
+    }
+    p.inspect(|p| p.no_pause.store(true, Relaxed));
     let (mut o, mut e) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
     std::thread::scope(|s| {
         let out = s.spawn(move || {
@@ -559,7 +579,7 @@ fn run_watched(mut c: std::process::Command, p: Option<&crate::copier::Progress>
             all
         });
         let status = loop {
-            if p.cancel.load(Relaxed) {
+            if p.is_some_and(|p| p.cancel.load(Relaxed)) || stop.is_some_and(|s| s.load(Relaxed)) {
                 let _ = child.kill();
                 break child.wait()?;
             }
@@ -570,6 +590,13 @@ fn run_watched(mut c: std::process::Command, p: Option<&crate::copier::Progress>
         };
         Ok(std::process::Output { status, stdout: out.join().unwrap_or_default(), stderr: err.join().unwrap_or_default() })
     })
+}
+
+/// Gives a program its password; its input is closed after that.
+fn tell(child: &mut std::process::Child, say: Option<String>) {
+    if let (Some(mut i), Some(s)) = (child.stdin.take(), say) {
+        let _ = i.write_all(s.as_bytes());
+    }
 }
 
 /// The UnRAR program that WinRAR installs: it reads what the Windows library cannot (old solid RARs).
@@ -594,7 +621,7 @@ mod unrar {
             c.arg(s);
         }
         c.creation_flags(0x0800_0000);
-        let out = super::run_watched(c, p, |_| {}).ok()?;
+        let out = super::run_watched(c, None, p, None, |_| {}).ok()?;
         out.status.success().then_some(out.stdout)
     }
 
@@ -931,7 +958,7 @@ fn zip_extract(zip: &Path, selected: &[String], dest: &Path, p: Option<&crate::c
     let len = f.metadata().map_err(|e| crate::model::io_err(&e))?.len();
     let shared = Shared { f: std::sync::Arc::new(f), pos: 0, len };
     let source = match crate::ziplist::index(zip) {
-        Some(ix) => Source::Own(ix, shared),
+        Some(ix) => Source::Own(ix, shared, crate::arckey::key(zip)),
         None => Source::Lib(zip::ZipArchive::new(shared).map_err(io)?),
     };
     let doubles = source.doubles();
@@ -1073,7 +1100,7 @@ fn copy_seen(from: &mut dyn Read, to: &mut std::fs::File, p: Option<&crate::copi
 /// Where the files of a ZIP come from while it is extracted: by our own list, or by `zip` if the list is unusual.
 #[derive(Clone)]
 enum Source {
-    Own(std::sync::Arc<crate::ziplist::Index>, Shared),
+    Own(std::sync::Arc<crate::ziplist::Index>, Shared, Option<std::sync::Arc<crate::arckey::Key>>),
     Lib(zip::ZipArchive<Shared>),
 }
 
@@ -1081,14 +1108,14 @@ impl Source {
     /// By the numbers of the items; “/” at the end of a folder.
     fn names(&self) -> Result<Vec<Option<String>>, String> {
         match self {
-            Source::Own(ix, _) => Ok(ix.items.iter().map(|x| Some(if x.dir { format!("{}/", x.name) } else { x.name.clone() })).collect()),
+            Source::Own(ix, ..) => Ok(ix.items.iter().map(|x| Some(if x.dir { format!("{}/", x.name) } else { x.name.clone() })).collect()),
             Source::Lib(a) => crate::zipnames::of_archive(&mut a.clone()),
         }
     }
 
     fn doubles(&self) -> Vec<(usize, String, bool)> {
         match self {
-            Source::Own(ix, _) => crate::ziplist::doubles(ix).into_iter().map(|d| (d.0, d.1.to_string(), d.2)).collect(),
+            Source::Own(ix, ..) => crate::ziplist::doubles(ix).into_iter().map(|d| (d.0, d.1.to_string(), d.2)).collect(),
             Source::Lib(_) => Vec::new(),
         }
     }
@@ -1096,9 +1123,9 @@ impl Source {
 
 fn zip_one(a: &mut Source, i: usize, out: &Path, p: Option<&crate::copier::Progress>) -> Result<(), String> {
     match a {
-        Source::Own(ix, f) => {
+        Source::Own(ix, f, key) => {
             let it = &ix.items[i];
-            let mut r = crate::ziplist::unpack(f.clone(), it).map_err(|e| crate::tr!("«{}»: {}", it.name, e))?;
+            let mut r = crate::ziplist::unpack(f.clone(), it, key.as_ref().map(|k| &k.zip[..])).map_err(|e| crate::tr!("«{}»: {}", it.name, e))?;
             put(&mut r, it.time, out, p)
         }
         Source::Lib(a) => {
@@ -1383,14 +1410,68 @@ mod seven {
         .as_deref()
     }
 
-    fn run(args: &[std::ffi::OsString], cwd: Option<&Path>) -> Result<String, String> {
-        run_seen(args, cwd, None)
+    /// The password for 7-Zip goes through its input (in the encoding of `-scc`). With an empty `-p` it asks nobody and refuses at once.
+    fn password(c: &mut Command, arc: &Path) -> Option<String> {
+        with_password(c, crate::arckey::key(arc).map(|k| k.text.clone()))
     }
 
-    fn run_seen(args: &[std::ffi::OsString], cwd: Option<&Path>, p: Option<&crate::copier::Progress>) -> Result<String, String> {
+    fn with_password(c: &mut Command, key: Option<String>) -> Option<String> {
+        if key.is_none() {
+            c.arg("-p");
+        }
+        key.map(|k| k + "\n")
+    }
+
+    /// Whether this password opens the archive: a file of it is unpacked into nothing.
+    pub fn try_key(arc: &Path, text: &str, odd: Option<&str>, stop: &AtomicBool) -> Result<(), String> {
+        let exe = exe().ok_or(crate::i18n::t("Не знайдено 7z.exe — встановіть 7-Zip або NanaZip"))?;
+        let ask = |args: &[std::ffi::OsString], names: &[String]| {
+            let mut c = Command::new(exe);
+            c.args(args).creation_flags(CREATE_NO_WINDOW);
+            let say = with_password(&mut c, Some(text.to_string()));
+            c.args([os("--"), os(arc)]).args(names);
+            let out = super::run_watched(c, say, None, Some(stop), |_| {}).map_err(|e| format!("7z.exe: {}", crate::model::io_err(&e)))?;
+            let all = String::from_utf8_lossy(&out.stdout).into_owned() + &*String::from_utf8_lossy(&out.stderr);
+            if out.status.success() {
+                Ok(all)
+            } else if stop.load(Relaxed) {
+                Err(crate::i18n::t("Скасовано").to_string())
+            } else if all.contains("Wrong password") {
+                Err(crate::arckey::wrong())
+            } else {
+                Err(crate::i18n::t("Архів пошкоджено").to_string())
+            }
+        };
+        let list = ask(&[os("l"), os("-slt"), os("-sccUTF-8")], &[])?;
+        // the first locked file: in a solid archive all before a file is unpacked too
+        let (mut name, mut first, mut size) = (String::new(), None, 0u64);
+        for l in list.split_once("\n----------").map_or("", |x| x.1).lines().map(|l| l.trim_end_matches('\r')) {
+            if let Some(n) = l.strip_prefix("Path = ") {
+                (name, size) = (n.to_string(), 0);
+            } else if let Some(n) = l.strip_prefix("Size = ") {
+                size = n.parse().unwrap_or(0);
+            } else if l == "Encrypted = +" && first.is_none() && size > 0 && odd.is_none_or(|o| super::clean_name(&name) == o) {
+                first = Some(name.clone());
+            }
+        }
+        match first {
+            Some(n) => ask(&[os("t"), os("-ssc"), os("-spd"), os("-sccUTF-8")], &[n]).map(drop),
+            None => Ok(()),
+        }
+    }
+
+    fn run(args: &[std::ffi::OsString], cwd: Option<&Path>) -> Result<String, String> {
+        run_seen(args, None, cwd, None)
+    }
+
+    /// `arc` — the archive that is read, if it may need a password; the arguments up to “--” come first.
+    fn run_seen(args: &[std::ffi::OsString], arc: Option<&Path>, cwd: Option<&Path>, p: Option<&crate::copier::Progress>) -> Result<String, String> {
         let exe = exe().ok_or(crate::i18n::t("Не знайдено 7z.exe — встановіть 7-Zip або NanaZip"))?;
         let mut c = Command::new(exe);
-        c.args(args).creation_flags(CREATE_NO_WINDOW);
+        let (way, rest) = args.split_at(1);
+        c.args(way).creation_flags(CREATE_NO_WINDOW);
+        let say = arc.and_then(|a| password(&mut c, a));
+        c.args(rest);
         if let Some(d) = cwd {
             c.current_dir(d);
         }
@@ -1411,7 +1492,7 @@ mod seven {
                 tail.clear();
             }
         };
-        let out = super::run_watched(c, p, far).map_err(|e| format!("7z.exe: {}", crate::model::io_err(&e)))?;
+        let out = super::run_watched(c, say, p, None, far).map_err(|e| format!("7z.exe: {}", crate::model::io_err(&e)))?;
         if p.is_some_and(|p| p.cancel.load(std::sync::atomic::Ordering::Relaxed)) {
             return Err(crate::i18n::t("Скасовано").into());
         }
@@ -1430,7 +1511,7 @@ mod seven {
         Err(if msg.is_empty() {
             crate::tr!("7z.exe завершився з кодом {}", out.status.code().unwrap_or(-1))
         } else if msg.iter().any(|m| m.contains("password") || m.contains("Wrong password")) {
-            crate::i18n::t("Архів захищено паролем — відкрийте його в 7-Zip").into()
+            if arc.is_some_and(|a| crate::arckey::key(a).is_some()) { crate::arckey::wrong() } else { crate::arckey::need() }
         } else {
             // the words of 7-Zip are English
             let all = msg.join(" ").to_lowercase();
@@ -1463,7 +1544,7 @@ mod seven {
 
     /// All items: (path with “/”, is it a folder, size, time).
     pub fn items(arc: &Path) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>, String> {
-        let out = run(&[os("l"), os("-slt"), os("-sccUTF-8"), os("-p"), os("--"), os(arc)], None)?;
+        let out = run_seen(&[os("l"), os("-slt"), os("-sccUTF-8"), os("--"), os(arc)], Some(arc), None, None)?;
         let rows = parse_list(&out);
         note_locked(arc, &out);
         let mut names = std::collections::HashMap::new();
@@ -1557,15 +1638,17 @@ mod seven {
     /// One archive file into memory: `7z e -so`.
     pub fn read(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
         let exe = exe().ok_or(crate::i18n::t("Не знайдено 7z.exe — встановіть 7-Zip або NanaZip"))?;
-        let out = Command::new(exe)
-            .args([os("e"), os("-so"), os("-ssc"), os("-spd"), os("-sccUTF-8"), os("-p"), os("--"), os(arc)])
-            .args(real(arc, &[inner.to_string()]))
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| format!("7z.exe: {}", crate::model::io_err(&e)))?;
+        let mut c = Command::new(exe);
+        c.args([os("e"), os("-so"), os("-ssc"), os("-spd"), os("-sccUTF-8")]).creation_flags(CREATE_NO_WINDOW);
+        let say = password(&mut c, arc);
+        let known = say.is_some();
+        c.args([os("--"), os(arc)]).args(real(arc, &[inner.to_string()]));
+        let out = super::run_watched(c, say, None, None, |_| {}).map_err(|e| format!("7z.exe: {}", crate::model::io_err(&e)))?;
         if !out.status.success() || out.stdout.is_empty() && super::size_of(arc, inner) != Some(0) {
+            if String::from_utf8_lossy(&out.stderr).contains("Wrong password") {
+                crate::arckey::doubt(arc, inner);
+                return Err(if known { crate::arckey::wrong() } else { crate::arckey::need() });
+            }
             return Err(crate::tr!("Не вдалося прочитати «{inner}» з архіву", inner));
         }
         // a file added to a .tar again: 7z gives all its versions one after another, the last one is the file
@@ -1582,17 +1665,20 @@ mod seven {
         let mut seen = std::collections::HashSet::new();
         let names: Vec<String> = real(arc, names).into_iter().filter(|n| seen.insert(n.clone())).collect();
         let names = Names::new(&names).ok()?;
-        let mut child = Command::new(exe()?)
-            .args([os("e"), os("-so"), os("-ssc"), os("-spd"), os("-sccUTF-8"), os("-p")])
+        let mut c = Command::new(exe()?);
+        c.args([os("e"), os("-so"), os("-ssc"), os("-spd"), os("-sccUTF-8")]);
+        let say = password(&mut c, arc);
+        let mut child = c
             .args(names.switch())
             .args([os("--"), os(arc)])
             .args(&names.0)
-            .stdin(Stdio::null())
+            .stdin(if say.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .ok()?;
+        super::tell(&mut child, say);
         let mut out = child.stdout.take()?;
         let child = std::sync::Mutex::new(child);
         let kill = || drop(child.lock().unwrap_or_else(|e| e.into_inner()).kill());
@@ -1672,13 +1758,6 @@ mod seven {
         Some(b)
     }
 
-    /// What the lists of the last archives said about passwords.
-    static LOCKED: std::sync::Mutex<Vec<(PathBuf, std::collections::HashSet<String>)>> = std::sync::Mutex::new(Vec::new());
-
-    pub fn locked_files(arc: &Path) -> std::collections::HashSet<String> {
-        LOCKED.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|x| x.0 == arc).map(|x| x.1.clone()).unwrap_or_default()
-    }
-
     fn note_locked(arc: &Path, out: &str) {
         let (mut name, mut v) = ("", std::collections::HashSet::new());
         for l in out.split_once("\n----------").map_or("", |x| x.1).lines().map(|l| l.trim_end_matches('\r')) {
@@ -1688,14 +1767,7 @@ mod seven {
                 v.insert(super::clean_name(name));
             }
         }
-        let mut s = LOCKED.lock().unwrap_or_else(|e| e.into_inner());
-        s.retain(|x| x.0 != arc);
-        if !v.is_empty() {
-            s.push((arc.to_path_buf(), v));
-            if s.len() > 8 {
-                s.remove(0);
-            }
-        }
+        crate::arckey::note(arc, v);
     }
 
     /// The names for 7z: a few go on the command line, many — in a file, because a command line in Windows is not
@@ -1762,7 +1834,7 @@ mod seven {
         // -aot: of two items with one name both are kept, the earlier one gets a new name (in a .tar the later one is the newer
         // version; the folder is new, nothing else can be in the way). -ssc: “readme.txt” is not “README.txt”. -spd: “?” and “*”
         // in a name are not a pattern
-        let mut args = vec![os("x"), os("-y"), os("-aot"), os("-ssc"), os("-spd"), os("-sccUTF-8"), os("-p"), {
+        let mut args = vec![os("x"), os("-y"), os("-aot"), os("-ssc"), os("-spd"), os("-sccUTF-8"), {
             let mut o = os("-o");
             o.push(&stage);
             o
@@ -1774,7 +1846,7 @@ mod seven {
         args.extend(names.switch());
         args.extend([os("--"), os(arc)]);
         args.extend(names.0.iter().cloned());
-        let res = run_seen(&args, None, p).and_then(|_| place(&stage, selected, dest));
+        let res = run_seen(&args, Some(arc), None, p).and_then(|_| place(&stage, selected, dest));
         let _ = std::fs::remove_dir_all(&stage);
         let created = res?;
         Ok((!created.is_empty()).then_some(Undo::Recycle(created)))
@@ -2018,7 +2090,7 @@ mod tests {
         // what cannot be unpacked is said, and nothing is left behind
         let good = raw(b"good.txt", 0, b"good");
         for (n, bad, want) in [
-            ("locked", Raw { flags: 1, ..raw(b"x.txt", 0, b"secret") }, "Цей вид архіву не підтримується"),
+            ("locked", Raw { flags: 1, ..raw(b"x.txt", 0, b"secret") }, "Потрібен пароль до архіву"),
             ("bzip2", Raw { method: 12, ..raw(b"x.txt", 0, b"packed") }, "Цей вид архіву не підтримується"),
             ("sum", Raw { crc: 1, ..raw(b"x.txt", 0, b"damaged") }, "x.txt"),
             ("short", Raw { size: 100, ..raw(b"x.txt", 0, b"cut") }, "x.txt"),
@@ -2267,7 +2339,7 @@ mod tests {
                 writeln!(out, "== {p}").unwrap();
                 let Some(ix) = crate::ziplist::index(Path::new(p)) else { writeln!(out, "cannot").unwrap(); continue };
                 for (i, it) in ix.items.iter().enumerate() {
-                    let sum = match crate::ziplist::unpack(std::io::BufReader::with_capacity(256 << 10, std::fs::File::open(p).unwrap()), it) { Ok(mut f) => crc(&mut f), Err(_) => "error".into() };
+                    let sum = match crate::ziplist::unpack(std::io::BufReader::with_capacity(256 << 10, std::fs::File::open(p).unwrap()), it, None) { Ok(mut f) => crc(&mut f), Err(_) => "error".into() };
                     writeln!(out, "{i} {sum} {}", it.name).unwrap();
                 }
             }

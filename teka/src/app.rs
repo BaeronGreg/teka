@@ -102,6 +102,17 @@ pub struct App {
     update_backup: Option<(win::Late<()>, Instant)>,
     #[allow(clippy::type_complexity)]
     renaming: Option<(win::Late<(Vec<(PathBuf, PathBuf)>, Option<String>)>, bool, bool)>,
+    /// The list goes to the printer (`print.rs`), and what has been said of it last.
+    printing: Option<Printing>,
+    print_win: Option<crate::printwin::PrintWin>,
+    /// The list of an archive is being read to know whether what waits needs a password.
+    #[allow(clippy::type_complexity)]
+    arc_look: Vec<(win::Late<()>, PathBuf, Vec<String>, AfterKey)>,
+    /// Items to open in other windows when their password is there: the window, the pane, the archive, the item.
+    arc_open: Vec<(u32, usize, PathBuf, PathBuf)>,
+    /// A password is being tried.
+    #[allow(clippy::type_complexity)]
+    arc_try: Option<(win::Late<Result<(), String>>, PathBuf, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
     extract_wait: Option<(std::sync::mpsc::Receiver<Option<Option<Vec<PathBuf>>>>, PathBuf, PathBuf)>,
     status: Option<(String, Instant)>,
     /// What scripts of events have said lately: (event, words, when).
@@ -541,6 +552,8 @@ impl eframe::App for App {
         self.poll_columns();
         self.poll_extract();
         self.poll_renaming();
+        self.poll_printing();
+        self.poll_arckey();
         self.poll_received();
         self.poll_ftp(ctx);
         self.poll_net();
@@ -564,6 +577,7 @@ impl eframe::App for App {
         self.window_body(root, ctx, true);
         crate::crashlog::doing(String::new());
         crate::textmenu::frame(ctx);
+        self.show_print_win(ctx);
         let mut vi = 0;
         while vi < self.imgviews.len() {
             self.imgviews[vi].confirm = self.nav.confirm_recycle;
@@ -602,6 +616,7 @@ impl eframe::App for App {
                         Ok(()) => self.status(crate::i18n::t("Шпалери змінено")),
                         Err(e) => self.status(e),
                     },
+                    crate::imgview::ViewOut::Print(what, from) => self.start_printing(*what, from, true, ctx),
                     crate::imgview::ViewOut::OpenExternal(p) => {
                         win::open_bg(move || Ok(p));
                     }

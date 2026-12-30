@@ -114,6 +114,8 @@ pub enum Action {
     ComputeSizes,
     /// Open an archive with a separate program (password-protected or in an unknown format).
     OpenArchiver(PathBuf),
+    /// Ask for the password of an archive; for this file of it.
+    ArcKey(PathBuf, Option<PathBuf>),
     /// The pointer rested on a folder — count its size.
     HoverSize(PathBuf),
     ToggleFolderSizes,
@@ -249,6 +251,16 @@ pub enum Action {
 }
 
 /// What to do after “Yes” in the confirmation window.
+pub struct Printing {
+    pub job: crate::print::Job,
+    /// What has been said of it last.
+    pub said: crate::print::State,
+    /// The viewer that has asked for it: it is told there.
+    pub viewer: Option<isize>,
+    /// The user has cancelled it; what came of it is still to be told.
+    pub stopping: bool,
+}
+
 pub enum ConfirmThen {
     Recycle(Vec<PathBuf>),
     /// Deleting from a server: the items (path, is it a folder) and the caption for the log.
@@ -257,6 +269,8 @@ pub enum ConfirmThen {
     Script,
     /// Open the backups of the settings.
     Backups,
+    /// Give up the list that is being printed.
+    StopPrint,
     /// Undo of a log entry whose files have been changed since.
     Undo(u64),
     /// A new name with another extension.
@@ -283,7 +297,20 @@ pub enum ConfirmThen {
     Quit,
 }
 
+/// What waits for the password of an archive.
+#[derive(Clone)]
+pub enum AfterKey {
+    Nothing,
+    /// An item was opened: the window, its pane, the archive, the item.
+    Open(u32, usize, PathBuf, PathBuf),
+    Op(FileOp, Vec<PathBuf>, Option<PathBuf>),
+    /// The whole archive: into this folder, or into a new one beside it.
+    All(PathBuf, Option<PathBuf>),
+}
+
 pub enum Dialog {
+    /// The password of an archive: the archive, what is typed, what goes on then; it is being tried; what was wrong.
+    ArcKey { arc: PathBuf, file: Option<String>, text: String, first: bool, then: AfterKey, busy: bool, wrong: Option<String> },
     /// A “Yes / No” question in Teka's style (instead of a Windows window).
     Confirm { title: String, text: String, danger: bool, then: ConfirmThen },
     Rename { path: PathBuf, text: String, first: bool },

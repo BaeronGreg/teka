@@ -206,7 +206,33 @@ impl Pal {
 
 static PAL: RwLock<Option<Pal>> = RwLock::new(None);
 
+thread_local! {
+    static PAPER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// While it lives, this thread draws for white paper, whatever the theme is.
+pub struct OnPaper(());
+
+pub fn on_paper() -> OnPaper {
+    PAPER.set(true);
+    OnPaper(())
+}
+
+impl Drop for OnPaper {
+    fn drop(&mut self) {
+        PAPER.set(false);
+    }
+}
+
+/// Drawing for paper: nothing can be moved sideways there.
+pub fn paper() -> bool {
+    PAPER.get()
+}
+
 pub fn pal() -> Pal {
+    if PAPER.get() {
+        return base(ThemeKind::Light, [0, 95, 184]);
+    }
     PAL.read().ok().and_then(|p| *p).unwrap_or_else(|| base(ThemeKind::Dark, [58, 150, 221]))
 }
 

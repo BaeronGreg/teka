@@ -123,6 +123,7 @@ impl App {
         self.dialog = Some(match name {
             "new_file" => Dialog::NewFile { dir, text: "Sample.txt".into(), first },
             "password" => Dialog::FtpPassword { base: "sftp://demo@files.example.com".into(), text: String::new(), save: false, first },
+            "arckey" => Dialog::ArcKey { arc: dir.join("Sample.zip"), file: None, text: String::new(), first, then: AfterKey::Nothing, busy: false, wrong: Some(crate::arckey::wrong()) },
             "hostkey" => Dialog::HostKey { base: "sftp://demo@files.example.com".into(), fp: "SHA256:uNiVztksCsDhcc0u9e8BrLJ5m2mFJbF1bFvDk3xT0aQ".into() },
             "cloud" => Dialog::CloudLogin { base: "gdrive://personal".into() },
             "tab_label" => Dialog::TabLabel { pane: 0, idx: 0, text, first },
@@ -344,6 +345,7 @@ impl App {
             ConfirmThen::Recycle(_) | ConfirmThen::ServerDelete(..) => (k!("Видалити"), k!("Скасувати")),
             ConfirmThen::RecyclePurge(_) | ConfirmThen::ForGood(_) => (k!("Видалити назавжди"), k!("Скасувати")),
             ConfirmThen::Backups => (k!("Резервні копії…"), k!("Закрити")),
+            ConfirmThen::StopPrint => (k!("Скасувати друк"), k!("Друкувати далі")),
             ConfirmThen::Rename(..) => (k!("Перейменувати"), k!("Скасувати")),
             ConfirmThen::UndoForGood(_) => (k!("Видалити назавжди"), k!("Залишити")),
             ConfirmThen::Undo(_) => (k!("Прибрати в Кошик"), k!("Залишити")),
@@ -414,6 +416,7 @@ impl App {
             }
             (ConfirmThen::ReplaceAll(zip, d), true) => self.extract_all(zip, d, true),
             (ConfirmThen::Quit, true) => self.quit(ctx),
+            (ConfirmThen::StopPrint, true) => self.stop_printing(),
             (ConfirmThen::Join(parts, out), true) => self.join(parts, out),
             (ConfirmThen::EmptyBin, true) => {
                 self.jobs.submit(crate::i18n::t("Очищення Кошика"), || crate::recycle::empty().map(|_| None));
@@ -474,6 +477,7 @@ impl App {
             Dialog::TypeSummary(_) => crate::i18n::t("Зведення типів файлів"),
             Dialog::CollectionName { rename: Some(_), .. } => crate::i18n::t("Перейменувати колекцію"),
             Dialog::ZipName { .. } => crate::i18n::t("Стиснути в архів"),
+            Dialog::ArcKey { .. } => crate::i18n::t("Архів із паролем"),
             Dialog::FtpPassword { .. } => crate::i18n::t("Вхід на сервер"),
             Dialog::CloudLogin { .. } => crate::i18n::t("Вхід у хмарне сховище"),
             Dialog::HostKey { .. } => crate::i18n::t("Невідомий сервер SFTP"),
@@ -814,6 +818,33 @@ impl App {
                         });
                     }
                     match dialog_buttons(ui, Some((crate::i18n::t("   Увійти через браузер   "), ok)), crate::i18n::t("Скасувати"), |_| {}) {
+                        Some(true) => submit = true,
+                        Some(false) => close = true,
+                        None => {}
+                    }
+                }
+                Dialog::ArcKey { arc, text, first, busy, wrong, .. } => {
+                    ui.set_max_width(380.0);
+                    let name = arc.file_name().unwrap_or_default().to_string_lossy();
+                    ui.add(egui::Label::new(crate::tr!("Пароль для «{}»:", name)).wrap());
+                    let r = ui.add_enabled(!*busy, TextEdit::singleline(text).password(true).desired_width(360.0));
+                    if *first {
+                        select_all(ui, &r, text);
+                        r.request_focus();
+                        *first = false;
+                    }
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) && !text.is_empty() && !*busy {
+                        submit = true;
+                    }
+                    if let Some(w) = wrong {
+                        ui.add(egui::Label::new(RichText::new(w.as_str()).color(crate::theme::pal().error)).wrap());
+                    }
+                    ui.add(egui::Label::new(RichText::new(crate::i18n::t("«Тека» пам'ятає його, доки її не закрито; на диск він не записується.")).small().color(crate::theme::pal().dim)).wrap());
+                    match dialog_buttons(ui, Some((crate::i18n::t("Відкрити"), !text.is_empty() && !*busy)), crate::i18n::t("Скасувати"), |ui| {
+                        if *busy {
+                            ui.spinner();
+                        }
+                    }) {
                         Some(true) => submit = true,
                         Some(false) => close = true,
                         None => {}

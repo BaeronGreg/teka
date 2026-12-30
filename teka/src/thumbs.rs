@@ -83,6 +83,11 @@ impl Thumbs {
         }
     }
 
+    /// The files of an archive are read anew: there is a password now.
+    pub fn forget(&mut self, arc: &Path) {
+        self.tex.retain(|k, _| !k.0.starts_with(arc));
+    }
+
     /// There will be no picture: the file is gone or damaged. (While it is only not ready — false.)
     pub fn none(&self, path: &Path, size: u32, mtime: u64) -> bool {
         self.tex.get(&(path.to_path_buf(), size, mtime)).is_some_and(|t| t.0.is_none())

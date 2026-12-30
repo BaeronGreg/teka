@@ -913,6 +913,13 @@ impl App {
             v
         });
         let res = res.map_err(|e| {
+            // the names in the archive are locked too
+            if let Loc::Archive(z, _) = &loc {
+                if e == crate::arckey::need() && crate::archive::takes_password(z) {
+                    asks = Some(Dialog::ArcKey { arc: z.clone(), file: None, text: String::new(), first: true, then: AfterKey::Nothing, busy: false, wrong: None });
+                }
+                return e;
+            }
             if e == crate::ftp::NEED_PASSWORD.t() {
                 let Loc::Ftp(b, _) = &loc else { return e };
                 if let Some((site, _, _)) = crate::ftp::parse(b).filter(|x| x.0.cloud > 0) {

@@ -335,6 +335,9 @@ impl App {
                 let overlay = self.dialog.is_some() || self.settings.is_some() || self.sync.as_ref().is_some_and(|w| !w.docked) || self.dupes.is_some() || self.props.is_some() || self.backup_win.is_some();
                 let save = self.viewer.ui(ui, e, &mut self.thumbs, pending, &mut tf, overlay);
                 self.text_focus |= tf;
+                if let Some((arc, file)) = self.viewer.ask_key.take() {
+                    self.actions.push(Action::ArcKey(arc, Some(file)));
+                }
                 if let Some(m) = save {
                     let name = m.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     self.jobs.submit(crate::tr!("Властивості «{name}»", name), move || {
@@ -608,6 +611,7 @@ impl App {
     /// Everything that belongs to one window: keys, menus, panes, dialogs, actions (0.28 — for the second window
     /// too).
     pub(super) fn window_body(&mut self, root: &mut egui::Ui, ctx: &egui::Context, main: bool) {
+        self.open_waiting();
         crate::ctxmenu::DUAL.store(self.dual, std::sync::atomic::Ordering::Relaxed);
         self.sync_linked();
         self.ensure_loaded();
@@ -797,7 +801,7 @@ impl App {
             }
         }
         // “still going on” would no longer be true
-        if crate::copier::current().is_none() && self.jobs.busy() == 0 {
+        if crate::copier::current().is_none() && self.jobs.busy() == 0 && !self.prints() {
             if let Some(Dialog::Confirm { text, then: ConfirmThen::Quit, danger, .. }) = &mut self.dialog {
                 *text = crate::i18n::t("Роботу тим часом закінчено, «Теку» можна закривати.").into();
                 *danger = false;

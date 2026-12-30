@@ -1052,6 +1052,45 @@ impl DocUi {
         (i, if h > 0.0 { ((y - self.tops[i]) / h).clamp(0.0, 1.0) } else { 0.0 })
     }
 
+    /// How wide the text has to be in points of egui for so many points of paper, if the letters are to have their true size.
+    pub fn true_width(&self, paper: f32) -> f32 {
+        (paper * BODY / self.doc.body_pt.max(1.0)).clamp(200.0, 4000.0)
+    }
+
+    /// Draws the document from a height on, as high as the place is: for the printer (pages go one after another). Returns the whole
+    /// height and whether pictures are still to come.
+    pub fn printed(&mut self, ui: &mut Ui, from: f64, c: &Colors) -> (f64, bool) {
+        self.pics.begin(ui.ctx());
+        let r = ui.max_rect();
+        let (width, ppp) = (r.width().floor(), ui.pixels_per_point());
+        if self.width != width || self.ppp != ppp || self.colors.as_ref() != Some(c) {
+            self.renew(width, ppp, c);
+        }
+        let n = self.units.len();
+        let first = if n == 0 { 0 } else { self.place(from).0 };
+        let mut i = first;
+        while i < n && self.tops[i] < from + r.height() as f64 {
+            if !self.known[i] || !self.laid.contains_key(&i) {
+                let by = self.lay(i, ui, c) as f64 - (self.tops[i + 1] - self.tops[i]);
+                self.known[i] = true;
+                if by != 0.0 {
+                    self.tops[i + 1..].iter_mut().for_each(|t| *t += by);
+                }
+            }
+            i += 1;
+        }
+        let id = ui.scope_id();
+        let mut clicked = None;
+        for k in first..i {
+            if let Some(l) = self.laid.get(&k) {
+                let y = r.top() + (self.tops[k] - from) as f32;
+                paint(ui, l, vec2(r.left(), (y * ppp).round() / ppp), id.with(k), c, &self.doc, &self.words, &mut self.pics, &mut clicked);
+            }
+        }
+        self.laid.retain(|k, _| *k >= first);
+        (self.tops[n], self.pics.busy.is_some())
+    }
+
     pub fn ui(&mut self, ui: &mut Ui, c: &Colors) {
         self.pics.begin(ui.ctx());
         if std::mem::take(&mut self.copy) {
@@ -1497,6 +1536,8 @@ pub struct BookUi {
     /// Bring the selected tab into view once.
     reveal: bool,
     pub pieces: Option<Pieces>,
+    /// The end of the columns that are printed, by sheets.
+    last_col: HashMap<usize, u32>,
 }
 
 /// Where a part of the table lies: the rectangle on the screen and the place of the sheet at its corner.
@@ -1523,6 +1564,7 @@ impl BookUi {
             zoom: 1.0,
             reveal: true,
             pieces: None,
+            last_col: HashMap::new(),
         }
     }
 
@@ -1545,13 +1587,103 @@ impl BookUi {
     }
 
     /// Sheets in their order: number, name, hidden. Hidden ones are here too: the caller decides about them.
-    #[cfg(test)]
     pub fn sheets(&self) -> impl Iterator<Item = (usize, &str, bool)> {
         self.book.sheets.iter().enumerate().map(|(i, s)| (i, s.name.as_str(), s.hidden))
     }
 
+    /// Rows and columns with something in them, also under pictures and charts.
+    fn used(&self, si: usize) -> Option<(u32, u32)> {
+        let s = self.book.sheets.get(si)?;
+        let (mut rows, mut cols) = (0, 0);
+        for row in 0..s.size.0 {
+            for x in s.row(row).iter().filter(|x| !x.is_empty() || self.book.style(x).fill.is_some()) {
+                (rows, cols) = (row + 1, cols.max(x.col as u32 + 1));
+            }
+        }
+        let (r, c) = (rows, cols);
+        for j in s.joined.iter().filter(|j| j[0] < r && j[1] < c) {
+            (rows, cols) = (rows.max(j[2] + 1), cols.max(j[3] + 1));
+        }
+        for o in &s.objects {
+            (rows, cols) = (rows.max(o.to.0 + 1), cols.max(o.to.2 + 1));
+        }
+        (rows > 0 && cols > 0).then_some((rows, cols))
+    }
+
+    /// How wide a sheet is in points; None — it is empty.
+    pub fn print_width(&self, si: usize) -> Option<f32> {
+        let (rows, cols) = self.used(si)?;
+        let s = &self.book.sheets[si];
+        let g = Grid::new(s);
+        let cells = g.x(cols) as f32;
+        // a long text of the last cell in a row goes on past the table; one endless text must not make all the rest tiny
+        let mut most = cells;
+        for row in 0..rows {
+            let Some(x) = s.row(row).iter().rfind(|x| !x.is_empty()) else { continue };
+            let st = self.book.style(x);
+            if !st.wrap && !x.is_number() {
+                let n = self.book.shown(s, x, &self.locale).text.lines().next().unwrap_or("").chars().count();
+                most = most.max(g.x(x.col as u32) as f32 + n as f32 * FONT * 0.56 * st.size + 2.0 * PAD);
+            }
+        }
+        Some(most.min(cells * 1.5))
+    }
+
+    /// The pages of a sheet: first row, first column, the ones after the last. Rows and columns are not cut in two.
+    /// Too many pages (one cell at the end of the sheet makes millions) — their number.
+    pub fn print_parts(&mut self, si: usize, page: Vec2) -> Result<Vec<[u32; 4]>, usize> {
+        let Some((rows, cols)) = self.used(si) else { return Ok(Vec::new()) };
+        self.last_col.insert(si, cols);
+        let g = Grid::new(&self.book.sheets[si]);
+        let split = |n: u32, room: f32, at: &dyn Fn(u32) -> f64| {
+            let mut out = Vec::new();
+            let mut from = 0;
+            for i in 1..=n {
+                if at(i) - at(from) > room as f64 + 0.5 && i > from + 1 {
+                    out.push((from, i - 1));
+                    from = i - 1;
+                }
+            }
+            out.push((from, n));
+            out
+        };
+        let down = split(rows, page.y, &|r| g.y(r));
+        let across = split(cols, page.x, &|c| g.x(c));
+        let n = across.len() * down.len();
+        if n > 20_000 {
+            return Err(n);
+        }
+        // as Excel: all the way down, then the next columns
+        Ok(across.into_iter().flat_map(|c| down.iter().map(move |r| [r.0, c.0, r.1, c.1])).collect())
+    }
+
+    /// Draws one of these pages; true — charts or pictures are still to come. No lines between the cells, as Excel does it.
+    pub fn printed(&mut self, ui: &mut Ui, si: usize, [r0, c0, r1, c1]: [u32; 4], c: &Colors) -> bool {
+        let s = &mut self.book.sheets[si];
+        s.no_grid = true;
+        let g = self.grids.entry(si).or_insert_with(|| Grid::new(s));
+        let all = ui.max_rect();
+        let (x, y) = (g.x(c0), g.y(r0));
+        // a long text of the last column goes on over the empty ones
+        let w = if self.last_col.get(&si).is_some_and(|l| c1 >= *l) { all.width() } else { (g.x(c1) - x) as f32 };
+        let rect = Rect::from_min_size(all.min, vec2(w, (g.y(r1) - y) as f32)).intersect(all);
+        let part = Part { rect, x, y };
+        let s = &self.book.sheets[si];
+        cells(ui, &self.book, s, g, &part, &self.locale, None, c);
+        let Some(pieces) = self.pieces.as_mut().filter(|_| !s.objects.is_empty()) else { return false };
+        pieces.poll(ui.ctx());
+        let p = ui.painter().with_clip_rect(rect);
+        for o in &s.objects {
+            let r = g.object(s, o);
+            let r = Rect::from_min_max(rect.min + vec2((r[0] - x) as f32, (r[1] - y) as f32), rect.min + vec2((r[2] - x) as f32, (r[3] - y) as f32));
+            if r.expand(o.margin as f32 * 2.0).intersects(rect) {
+                object(&p, pieces, si, o, r, c, &self.words);
+            }
+        }
+        pieces.have.values().any(|p| !p.done && p.seen == pieces.now)
+    }
+
     /// The number of the sheet in view.
-    #[cfg(test)]
     pub fn sheet(&self) -> usize {
         self.sheet
     }

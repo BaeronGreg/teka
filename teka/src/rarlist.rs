@@ -21,6 +21,8 @@ pub enum Fail {
 pub struct Listing {
     pub rows: Vec<Row>,
     pub solid: bool,
+    /// Files whose contents need a password.
+    pub locked: std::collections::HashSet<String>,
 }
 
 const SIG5: &[u8] = b"Rar!\x1A\x07\x01\x00";
@@ -107,7 +109,7 @@ fn skip<R: Read + Seek>(r: &mut BufReader<R>, n: u64) -> Result<(), Fail> {
 // ---------------------------------------------------------------- RAR 5
 
 fn v5<R: Read + Seek>(mut r: BufReader<R>, len: u64) -> Result<Listing, Fail> {
-    let mut out = Listing { rows: Vec::new(), solid: false };
+    let mut out = Listing { rows: Vec::new(), solid: false, locked: Default::default() };
     let mut pos = 8u64;
     while pos + 7 < len {
         // CRC32 (4) and the header size (a vint of up to 3 bytes)
@@ -174,7 +176,7 @@ fn block5(c: &mut Cur, out: &mut Listing) -> Option<(u64, u64)> {
     c.vint()?; // system
     let n = c.vint()? as usize;
     let name = String::from_utf8_lossy(c.take(n)?).into_owned();
-    let mut link = false;
+    let (mut link, mut locked) = (false, false);
     let mut ex = Cur(c.0.get(c.0.len().checked_sub(extra)?..)?);
     while !ex.0.is_empty() {
         let n = ex.vint()? as usize;
@@ -186,12 +188,16 @@ fn block5(c: &mut Cur, out: &mut Listing) -> Option<(u64, u64)> {
                     time = if f & 1 != 0 { unix(rec.u32()?) } else { filetime(rec.u64()?) };
                 }
             }
+            1 => locked = true,
             5 => link = true,
             _ => {}
         }
     }
     let name = clean(name);
     if !name.is_empty() && !link {
+        if locked && ff & 1 == 0 {
+            out.locked.insert(crate::archive::clean_name(&name));
+        }
         out.rows.push((name, ff & 1 != 0, if ff & 8 != 0 { 0 } else { size }, time));
     }
     Some((kind, data))
@@ -200,7 +206,7 @@ fn block5(c: &mut Cur, out: &mut Listing) -> Option<(u64, u64)> {
 // ---------------------------------------------------------------- RAR 2.9–4
 
 fn v4<R: Read + Seek>(mut r: BufReader<R>, len: u64) -> Result<Listing, Fail> {
-    let mut out = Listing { rows: Vec::new(), solid: false };
+    let mut out = Listing { rows: Vec::new(), solid: false, locked: Default::default() };
     let mut pos = 7u64;
     while pos + 7 <= len {
         let mut b = [0u8; 7];
@@ -259,6 +265,9 @@ fn file4(c: &mut Cur, kind: u8, flags: u16, out: &mut Listing) -> Option<u64> {
         let time = crate::win::local_to_system(1980 + (d >> 9), (d >> 5) & 15, d & 31, t >> 11, (t >> 5) & 63, (t & 31) * 2);
         if !name.is_empty() {
             let is_dir = flags & 0xE0 == 0xE0;
+            if flags & 4 != 0 && !is_dir {
+                out.locked.insert(crate::archive::clean_name(&name));
+            }
             out.rows.push((name, is_dir, if is_dir { 0 } else { size }, time));
         }
     }

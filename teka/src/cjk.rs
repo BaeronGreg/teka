@@ -119,9 +119,23 @@ fn offset_factor(main: (f32, f32, f32), face: (f32, f32, f32)) -> f32 {
 /// Every frame: add fonts for the characters that have appeared (in the window thread, once per font).
 pub fn apply(ctx: &egui::Context) {
     let want = SEEN.load(Relaxed) & !LOADED.load(Relaxed);
-    if want == 0 {
-        return;
+    if want != 0 {
+        LOADED.fetch_or(want, Relaxed);
+        add(ctx, want);
     }
+}
+
+/// The same for an egui of its own, without a window (`paper.rs`): `have` — the fonts it has got. True — there are new ones.
+pub fn add_missing(ctx: &egui::Context, have: &mut u8) -> bool {
+    let want = SEEN.load(Relaxed) & !*have;
+    if want != 0 {
+        *have |= want;
+        add(ctx, want);
+    }
+    want != 0
+}
+
+fn add(ctx: &egui::Context, want: u8) {
     let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
     // the main fonts of the two families (see `setup_style` and egui's defaults): Segoe UI and Hack
     let segoe_file = "segoeui.ttf";
@@ -135,7 +149,6 @@ pub fn apply(ctx: &egui::Context) {
         if want & k == 0 {
             continue;
         }
-        LOADED.fetch_or(k, Relaxed);
         for (name, file) in files(k) {
             let Ok(b) = std::fs::read(format!("{windir}\\Fonts\\{file}")) else { continue };
             let data = egui::FontData::from_owned(b);

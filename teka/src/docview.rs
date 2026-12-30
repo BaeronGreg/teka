@@ -425,6 +425,30 @@ fn build(path: &Path, real: PathBuf, bytes: Option<(Vec<u8>, bool)>) -> DocView 
     DocView::Host { file: real, host: None, error: None, still: Default::default(), before: Default::default() }
 }
 
+/// Why a PDF or slides cannot be shown.
+pub fn pdf_fault(e: &crate::pdfview::Reason) -> String {
+    use crate::pdfview::Reason;
+    match e {
+        Reason::Read(e) => e.clone(),
+        Reason::Password => crate::i18n::t("Файл захищено паролем.").into(),
+        Reason::TooBig => crate::i18n::t("Файл завеликий для перегляду.").into(),
+        Reason::Empty | Reason::Damaged(_) => crate::i18n::t("Файл пошкоджено — показати його не вдалося.").into(),
+        Reason::NoRenderer(_) => crate::i18n::t("У Windows немає переглядача для цього типу файлів.").into(),
+    }
+}
+
+/// The same for Word and Excel; None — it is something else.
+pub fn office_fault(e: crate::office::Why) -> Option<String> {
+    use crate::office::Why;
+    match e {
+        Why::Other => None,
+        Why::Password => Some(crate::i18n::t("Файл захищено паролем.").to_string()),
+        Why::TooBig => Some(crate::i18n::t("Файл завеликий для перегляду.").to_string()),
+        Why::Damaged => Some(crate::i18n::t("Файл пошкоджено — показати його не вдалося.").to_string()),
+        Why::Read(e) => Some(e),
+    }
+}
+
 fn rows_of(n: usize) -> String {
     crate::model::plural(n, crate::i18n::t("рядок"), crate::i18n::t("рядки"), crate::i18n::t("рядків"))
 }
@@ -464,18 +488,14 @@ impl DocView {
         match self {
             DocView::Loading { .. } => {}
             DocView::Pdf { src, pdf, dark, slides } => {
-                use crate::pdfview::{Pdf, Reason, State};
+                use crate::pdfview::{Pdf, State};
                 if let Some(s) = src.take() {
                     let ctx = ui.ctx().clone();
                     *pdf = Some(if *slides { Pdf::open_slides(s, ctx) } else { Pdf::open(s, ctx) });
                 }
                 let Some(p) = pdf else { return };
                 let why = match p.state() {
-                    State::Failed(Reason::Read(e)) => e.clone(),
-                    State::Failed(Reason::Password) => crate::i18n::t("Файл захищено паролем.").into(),
-                    State::Failed(Reason::TooBig) => crate::i18n::t("Файл завеликий для перегляду.").into(),
-                    State::Failed(Reason::Empty | Reason::Damaged(_)) => crate::i18n::t("Файл пошкоджено — показати його не вдалося.").into(),
-                    State::Failed(Reason::NoRenderer(_)) => crate::i18n::t("У Windows немає переглядача для цього типу файлів.").into(),
+                    State::Failed(e) => pdf_fault(e),
                     _ => {
                         let dark = *dark && crate::preview::is_dark();
                         ui.painter().rect_filled(rect, 0.0, if dark { Color32::from_rgb(18, 18, 18) } else { on });
@@ -499,13 +519,7 @@ impl DocView {
                     ui.ctx().request_repaint();
                     return;
                 }
-                let why = match e {
-                    Why::Other => None,
-                    Why::Password => Some(crate::i18n::t("Файл захищено паролем.").to_string()),
-                    Why::TooBig => Some(crate::i18n::t("Файл завеликий для перегляду.").to_string()),
-                    Why::Damaged => Some(crate::i18n::t("Файл пошкоджено — показати його не вдалося.").to_string()),
-                    Why::Read(e) => Some(e),
-                };
+                let why = office_fault(e);
                 *self = DocView::NoViewer { why, pressed: None };
                 ui.ctx().request_repaint();
             }
@@ -717,6 +731,31 @@ impl DocView {
         *rows = if text.len() > BIG_TEXT && !*markdown { split_rows(text) } else { Vec::new() };
     }
 
+    /// For the printer; the error says why there is nothing.
+    pub fn to_print(&self, path: &Path) -> Result<crate::print::What, String> {
+        use crate::office::{Office, Shown};
+        use crate::print::What;
+        use crate::printdoc::What as Doc;
+        let p = path.to_path_buf();
+        Ok(What::Doc(match self {
+            DocView::Pdf { slides, .. } => Doc::Pdf { path: p, slides: *slides },
+            DocView::Office { doc: Office::Ready(Shown::Doc(_)), .. } => Doc::Word(p),
+            DocView::Office { doc: Office::Ready(Shown::Book(b)), .. } => Doc::Excel(p, Some(b.sheet())),
+            DocView::Text { markdown: true, text, .. } => Doc::Markdown(p, text.clone()),
+            DocView::Text { text, .. } => return Ok(What::List(crate::printdoc::plain(path.display().to_string(), self.describe(), text))),
+            DocView::Loading { .. } | DocView::Office { .. } => return Err(crate::i18n::t("Зачекайте, доки файл відкриється").into()),
+            // shown by the preview of another program, but Teka can read it too
+            DocView::Host { .. } if draws(&ext_of(path)) && matches!(doc_group(&ext_of(path)), "pdf" | "ppt" | "word" | "excel") => match doc_group(&ext_of(path)) {
+                "pdf" => Doc::Pdf { path: p, slides: false },
+                "ppt" => Doc::Pdf { path: p, slides: true },
+                "word" => Doc::Word(p),
+                _ => Doc::Excel(p, None),
+            },
+            DocView::Host { .. } => return Err(crate::i18n::t("Цей документ показує інша програма: відкрийте його в ній і друкуйте звідти").into()),
+            DocView::Hex { .. } | DocView::Error(_) | DocView::NoViewer { .. } => return Err(crate::i18n::t("Немає чого друкувати").into()),
+        }))
+    }
+
     pub fn describe(&self) -> String {
         match self {
             DocView::Host { host: Some(_), .. } => crate::i18n::t("обробник перегляду Windows").into(),
@@ -894,7 +933,22 @@ fn share(need: Vec<f32>, room: f32) -> Vec<f32> {
         }
         left -= w;
     }
-    need.iter().map(|w| w.min(limit.max(40.0))).collect()
+    // on paper everything has to fit, however narrow
+    let least = if crate::theme::paper() { 8.0 } else { 40.0 };
+    need.iter().map(|w| w.min(limit.max(least))).collect()
+}
+
+/// How wide a page has to be for the tables of a Markdown text to be read: a column has at least the room of a short word.
+pub fn table_room(text: &str) -> f32 {
+    let mut most = 0;
+    let mut code = false;
+    for l in text.lines().map(str::trim_start) {
+        code ^= l.starts_with("```");
+        if !code && l.starts_with('|') {
+            most = most.max(cells(l).len());
+        }
+    }
+    most as f32 * (64.0 + 2.0 * CELL.x)
 }
 
 fn font(size: f32, bold: bool) -> FontId {
@@ -958,7 +1012,9 @@ fn block_ui(ui: &mut Ui, lines: &[&str], mut i: usize, pics: &mut crate::mdpics:
         }
         egui::Frame::default().fill(pl.hover).corner_radius(6).inner_margin(16).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.add(egui::Label::new(RichText::new(code.join("\n")).monospace().size(14.0).line_height(Some(20.0))).extend());
+            let l = egui::Label::new(RichText::new(code.join("\n")).monospace().size(14.0).line_height(Some(20.0)));
+            // (long lines go on in the next one: paper cannot be moved sideways)
+            ui.add(if crate::theme::paper() { l.wrap() } else { l.extend() });
         });
         ui.add_space(MD_GAP);
         return i + 1;

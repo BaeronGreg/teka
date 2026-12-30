@@ -103,7 +103,7 @@ impl App {
         match crate::update::state() {
             // the file is ready: save the settings, replace the exe, start the new version
             // (a restart would cut a copy, a move or the unpacking in two: it waits)
-            State::Ready(_) | State::Applied if self.renaming.is_some() || self.jobs.busy() > 0 || crate::copier::current().is_some() => {}
+            State::Ready(_) | State::Applied if self.prints() || self.renaming.is_some() || self.jobs.busy() > 0 || crate::copier::current().is_some() => {}
             State::Ready(r) => {
                 if self.update_backup.is_none() {
                     self.save_config();

@@ -50,6 +50,8 @@ pub struct Viewer {
     ours: Option<(PathBuf, bool)>,
     /// The handler was shown in this frame.
     used: bool,
+    /// The button “Enter the password…” was pressed: for this archive and file.
+    pub ask_key: Option<(PathBuf, PathBuf)>,
 }
 
 type Reading<T> = (PathBuf, Option<SystemTime>, std::sync::mpsc::Receiver<T>);
@@ -122,6 +124,15 @@ impl Viewer {
                 let p = e.path.clone();
                 let r = if crate::win::is_net_path(&p) { Some(true) } else if crate::win::is_slow_path(&p) { crate::win::quick(&e.path, move || p.exists()) } else { Some(p.exists()) };
                 self.real = r.map(|r| (e.path.clone(), r));
+            }
+            // a file in an archive with a password
+            if let Some(arc) = crate::arckey::holder(&e.path) {
+                ui.add_space(8.0);
+                ui.label(crate::i18n::t("Файл зашифровано."));
+                if ui.button(crate::i18n::t("Ввести пароль…")).clicked() {
+                    self.ask_key = Some((arc, e.path.clone()));
+                }
+                return;
             }
             let real = self.real.as_ref().is_some_and(|r| r.1);
             // a document Teka draws itself (PDF, Word, Excel, Markdown)
@@ -341,6 +352,11 @@ impl Viewer {
     }
 
     /// Whether the file is inside of an archive (asked once per file: it looks at the drive).
+    /// Reads the file anew: there is a password now.
+    pub fn forget(&mut self) {
+        (self.cache, self.own, self.text_rx) = (None, None, None);
+    }
+
     fn packed(&mut self, p: &Path) -> bool {
         if self.arc.as_ref().is_none_or(|a| a.0 != p) {
             self.arc = Some((p.to_path_buf(), crate::archive::virtual_parts(p).is_some()));

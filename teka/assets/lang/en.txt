@@ -1269,10 +1269,6 @@ uk: Моя розкладка {n}
 en: My layout {n}
 uk: Розкладку «{name}» відкрито
 en: Layout “{name}” opened
-uk: Список ({n}) відкрито для друку в браузері — там же «Зберегти як PDF»
-en: The list ({n}) is open for printing in the browser — “Save as PDF” is there too
-uk: Не вдалося підготувати друк: {}
-en: Could not prepare printing: {}
 uk: Завдання «{}»: теку не знайдено
 en: Task “{}”: folder not found
 uk: Власної кнопки «{l}» більше немає
@@ -1895,8 +1891,6 @@ uk: Не знайдено 7z.exe — встановіть 7-Zip або NanaZip
 en: 7z.exe not found — install 7-Zip or NanaZip
 uk: 7z.exe завершився з кодом {}
 en: 7z.exe exited with code {}
-uk: Архів захищено паролем — відкрийте його в 7-Zip
-en: The archive is password-protected — open it in 7-Zip
 uk: Не вдалося прочитати «{inner}» з архіву
 en: Could not read “{inner}” from the archive
 uk: Нічого стискати
@@ -6030,3 +6024,209 @@ en: search stopped
 
 uk: Вибране лежить у різних архівах. Копіюйте файли кожного архіву окремо.
 en: The selected files are in different archives. Copy the files of each archive separately.
+
+
+uk: Друк: сторінка {} з {}
+en: Printing: page {} of {}
+
+
+uk: Друк скасовано
+en: Printing cancelled
+
+uk: Не вдалося надрукувати: {}
+en: Could not print: {}
+
+uk: такої сторінки немає, усього сторінок: {}
+en: there is no such page, pages in all: {}
+
+
+
+uk: Вікно друку вже відкрите
+en: The print window is already open
+
+
+uk: Скасувати друк
+en: Cancel printing
+
+uk: Друкувати далі
+en: Go on printing
+
+uk: забагато стовпців для цього аркуша; приберіть зайві або виберіть альбомний
+en: too many columns for this sheet; hide some or choose landscape
+
+uk: Друк уже триває
+en: Printing is already under way
+
+uk: Друк: сторінка {}
+en: Printing: page {}
+
+uk: Надіслано на друк, сторінок: {}
+en: Sent to the printer, pages: {}
+
+uk: Готую до друку…
+en: Preparing for printing…
+
+uk: Попередній друк ще триває. Скасувати його?
+en: The previous printing is still going on. Cancel it?
+
+uk: Друк ще триває.\nЯкщо закрити «Теку» зараз, вийдуть не всі сторінки.
+en: Printing is still going on.\nIf you close Teka now, not all pages will come out.
+
+uk: Друк
+en: Printing
+
+uk: Друкувати…
+en: Print…
+
+uk: Немає чого друкувати
+en: There is nothing to print
+
+uk: Зачекайте, доки файл відкриється
+en: Wait until the file has opened
+
+uk: Цей документ показує інша програма: відкрийте його в ній і друкуйте звідти
+en: Another program shows this document: open it there and print from it
+
+uk: сторінку {} не вдалося намалювати
+en: page {} could not be drawn
+
+uk: Копії
+en: Copies
+
+uk: Аркушів: {}
+en: Sheets: {}
+
+uk: Сторінок: {}…
+en: Pages: {}…
+
+uk: Готую сторінки…
+en: Preparing the pages…
+
+uk: Принтер
+en: Printer
+
+uk: Принтерів немає
+en: No printers
+
+uk: Сторінки
+en: Pages
+
+uk: Вибрані
+en: Chosen ones
+
+uk: Усі
+en: All
+
+uk: Орієнтація
+en: Orientation
+
+uk: Горизонтальна
+en: Landscape
+
+uk: Вертикальна
+en: Portrait
+
+uk: Папір
+en: Paper
+
+uk: Двосторонній
+en: Two-sided
+
+uk: За довгим краєм
+en: Flip on the long edge
+
+uk: За коротким краєм
+en: Flip on the short edge
+
+uk: Колір
+en: Colour
+
+uk: Кольоровий
+en: In colour
+
+uk: Чорно-білий
+en: Black and white
+
+uk: Вікно друку Windows…
+en: Print window of Windows…
+
+uk: Властивості принтера…
+en: Printer properties…
+
+uk: Друкувати
+en: Print
+
+uk: Поля
+en: Margins
+
+uk: Найменші
+en: Smallest
+
+uk: Вузькі, {} мм
+en: Narrow, {} mm
+
+uk: Широкі, {} мм
+en: Wide, {} mm
+
+uk: Звичайні, {} мм
+en: Normal, {} mm
+
+uk: Попередня сторінка
+en: Previous page
+
+uk: Наступна сторінка
+en: Next page
+
+uk: Сторінка {}
+en: Page {}
+
+uk: У Windows немає жодного принтера
+en: Windows has no printers
+
+uk: Принтер «{}» не відповідає
+en: The printer “{}” does not answer
+
+uk: Принтер «{}» ще не відповів: можливо, він спить або вимкнений. Зачекайте або виберіть інший.
+en: The printer “{}” has not answered yet: it may be asleep or off. Wait or choose another one.
+
+uk: Вийшло б {} сторінок: мабуть, далеко внизу чи праворуч аркуша є зайва клітинка
+en: That would be {} pages: there is probably a stray cell far down or to the right on the sheet
+
+uk: Потрібен пароль до архіву
+en: The archive needs a password
+
+uk: Windows не змогла розшифрувати файл
+en: Windows could not decrypt the file
+
+uk: Файл зашифровано.
+en: The file is encrypted.
+
+uk: Файли в цьому архіві зашифровано.
+en: The files in this archive are encrypted.
+
+uk: Ввести пароль…
+en: Enter the password…
+
+uk: Архів із паролем
+en: Archive with a password
+
+uk: Пароль для «{}»:
+en: Password for “{}”:
+
+uk: «Тека» пам'ятає його, доки її не закрито; на диск він не записується.
+en: Teka remembers it until it is closed; it is not written to the drive.
+
+uk: Щоб відкрити такий архів із паролем, потрібен 7-Zip або NanaZip
+en: To open such an archive with a password you need 7-Zip or NanaZip
+
+uk: Аркуш
+en: Sheet
+
+uk: Усі аркуші
+en: All sheets
+
+uk: Скасовую друк…
+en: Cancelling the printing…
+
+uk: Пароль не підходить до цього файлу, або файл пошкоджено
+en: The password does not fit this file, or the file is damaged

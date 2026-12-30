@@ -351,6 +351,12 @@ fn monitor_info(m: isize) -> Option<([i32; 2], [i32; 4])> {
     Some(([(r.left + r.right) / 2, (r.top + r.bottom) / 2], [w.left, w.top, w.right, w.bottom]))
 }
 
+/// Whether a window is kept above all others.
+pub fn is_topmost(hwnd: *mut c_void) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TOPMOST};
+    !hwnd.is_null() && unsafe { GetWindowLongPtrW(hwnd as _, GWL_EXSTYLE) } & WS_EX_TOPMOST as isize != 0
+}
+
 /// Put a window in the middle of the monitor that has this point, no larger than its free area; `false` — there is no such monitor any more.
 pub fn move_to_monitor(hwnd: *mut c_void, at: [i32; 2]) -> bool {
     use windows_sys::Win32::Foundation::{POINT, RECT};

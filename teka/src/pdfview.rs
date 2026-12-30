@@ -631,7 +631,7 @@ fn inside(r: Rect, part: Rect) -> Rect {
 /// COM for the threads of this module. The multithreaded apartment is entered once for the whole process and never left:
 /// `windows` keeps the class factories for good, and when the last such thread had called `CoUninitialize`, their DLL was
 /// unloaded and the next document ended in an access violation.
-fn com() {
+pub fn com() {
     static ONCE: OnceLock<()> = OnceLock::new();
     ONCE.get_or_init(|| {
         let _ = unsafe { CoIncrementMTAUsage() };
@@ -655,7 +655,7 @@ fn work(src: Source, link: &Link, ctx: &egui::Context) {
             last = doc.GetPage(i).ok().map(|p| (i, p));
         }
         let size = sizes.get(i as usize).copied().unwrap_or(vec2(1.0, 1.0));
-        last.as_ref().and_then(|(_, p)| render(p, size, job).ok().flatten())
+        last.as_ref().and_then(|(_, p)| render(p, size, job.size, cut(job.size, &job.id)).ok().flatten())
     });
     if let Some((_, p)) = last {
         let _ = p.Close();
@@ -677,23 +677,73 @@ fn read(src: Source) -> Result<Vec<u8>, Reason> {
     }
 }
 
-/// The same for a presentation.
-fn work_slides(src: Source, link: &Link, ctx: &egui::Context) {
+fn load_slides(src: Source) -> Result<(crate::office::pptx::Deck, Vec2), Reason> {
     use crate::office::{ooxml::Fault, pptx};
-    let deck = read(src).and_then(|b| {
-        pptx::open_vec(b).map_err(|f| match f {
-            Fault::Password => Reason::Password,
-            Fault::TooBig => Reason::TooBig,
-            _ => Reason::Damaged(0),
-        })
-    });
-    let deck = match deck {
-        Ok(d) if !d.is_empty() => d,
-        Ok(_) => return fail(link, ctx, Reason::Empty),
-        Err(e) => return fail(link, ctx, e),
-    };
+    let deck = pptx::open_vec(read(src)?).map_err(|f| match f {
+        Fault::Password => Reason::Password,
+        Fault::TooBig => Reason::TooBig,
+        _ => Reason::Damaged(0),
+    })?;
+    if deck.is_empty() {
+        return Err(Reason::Empty);
+    }
     let (w, h) = deck.size_emu();
     let size = vec2((w / 9525.0).clamp(1.0, 20_000.0) as f32, (h / 9525.0).clamp(1.0, 20_000.0) as f32);
+    Ok((deck, size))
+}
+
+/// The pages for the printer: whole ones, one after another, in the thread that asks (`com` first).
+pub enum Paged {
+    Pdf(Opened),
+    Slides(Box<crate::office::pptx::Deck>, Vec2),
+}
+
+impl Paged {
+    pub fn open(src: Source, slides: bool) -> Result<Paged, Reason> {
+        if slides {
+            load_slides(src).map(|(d, s)| Paged::Slides(Box::new(d), s))
+        } else {
+            load(src, &|| false).map(Paged::Pdf)
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        match self {
+            Paged::Pdf(o) => o.1.len(),
+            Paged::Slides(d, _) => d.len(),
+        }
+    }
+
+    /// In points, 96 to an inch.
+    pub fn size(&self, n: usize) -> Vec2 {
+        match self {
+            Paged::Pdf(o) => o.1[n],
+            Paged::Slides(_, s) => *s,
+        }
+    }
+
+    pub fn draw(&self, n: usize, px: [u32; 2]) -> Option<ColorImage> {
+        match self {
+            Paged::Pdf((doc, sizes, _)) => {
+                let p = doc.GetPage(n as u32).ok()?;
+                let r = render(&p, sizes[n], px, [0, 0, px[0], px[1]]).ok().flatten();
+                let _ = p.Close();
+                r
+            }
+            Paged::Slides(d, _) => {
+                let (w, h, rgba) = d.render(n, px[0]).ok()?;
+                Some(ColorImage::new([w as usize, h as usize], rgba.chunks_exact(4).map(|p| Color32::from_rgb(p[0], p[1], p[2])).collect()))
+            }
+        }
+    }
+}
+
+/// The same for a presentation.
+fn work_slides(src: Source, link: &Link, ctx: &egui::Context) {
+    let (deck, size) = match load_slides(src) {
+        Ok(d) => d,
+        Err(e) => return fail(link, ctx, e),
+    };
     // a slide is drawn as a whole; big ones are asked for in parts
     let mut last: Option<(u32, u32, (u32, u32, Vec<u8>))> = None;
     serve(link, ctx, vec![size; deck.len()], |job| {
@@ -769,7 +819,7 @@ fn serve(link: &Link, ctx: &egui::Context, sizes: Vec<Vec2>, mut draw: impl FnMu
     }
 }
 
-type Opened = (PdfDocument, Vec<Vec2>, InMemoryRandomAccessStream);
+pub type Opened = (PdfDocument, Vec<Vec2>, InMemoryRandomAccessStream);
 
 fn load(src: Source, stop: &dyn Fn() -> bool) -> Result<Opened, Reason> {
     let broken = |e: windows::core::Error| match e.code().0 {
@@ -845,9 +895,7 @@ fn load(src: Source, stop: &dyn Fn() -> bool) -> Result<Opened, Reason> {
 }
 
 /// One part of a page as a picture; None — Windows gave something unexpected.
-fn render(page: &PdfPage, size: Vec2, job: &Job) -> windows::core::Result<Option<ColorImage>> {
-    let [w, h] = job.size;
-    let [l, t, r, b] = cut(job.size, &job.id);
+fn render(page: &PdfPage, size: Vec2, [w, h]: [u32; 2], [l, t, r, b]: [u32; 4]) -> windows::core::Result<Option<ColorImage>> {
     let o = PdfPageRenderOptions::new()?;
     o.SetBitmapEncoderId(BMP)?;
     // the look is made here: the high contrast of Windows would be turned over once more

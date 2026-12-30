@@ -525,41 +525,17 @@ impl App {
                     self.status(crate::i18n::t("Виберіть архів"));
                     return None;
                 };
-                let dest = if to_other {
-                    match self.cur_dir(1 - p).filter(|_| self.dual) {
-                        Some(d) => d,
-                        None => {
-                            self.status(crate::i18n::t("В іншій панелі відкрийте теку призначення"));
-                            return None;
-                        }
-                    }
-                } else {
-                    let stem = zip.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| crate::i18n::t("архів").into());
-                    // without an answer nothing is unpacked: the folder may be there, and its files would be replaced unasked
-                    let Some(d) = win::free_name(|n| zip.with_file_name(if n == 1 { stem.clone() } else { format!("{stem} ({n})") })) else {
-                        self.status(crate::tr!("«{}» не відповідає", zip.display()));
+                let other = if to_other {
+                    let d = self.cur_dir(1 - p).filter(|_| self.dual);
+                    if d.is_none() {
+                        self.status(crate::i18n::t("В іншій панелі відкрийте теку призначення"));
                         return None;
-                    };
+                    }
                     d
+                } else {
+                    None
                 };
-                if to_other {
-                    // the names are read in the background: 7-Zip or a slow drive would stop the window
-                    let (tx, rx) = std::sync::mpsc::channel();
-                    let (z, to) = (zip.clone(), dest.clone());
-                    std::thread::spawn(move || {
-                        let names = crate::archive::items(&z).ok().map(|v| {
-                            let mut tops: Vec<PathBuf> = v.iter().filter_map(|it| it.0.split('/').next()).map(|n| PathBuf::from(crate::archive::for_windows(n))).collect();
-                            tops.sort();
-                            tops.dedup();
-                            there_already(&tops, &to)
-                        });
-                        let _ = tx.send(names);
-                        crate::win::wake();
-                    });
-                    self.extract_wait = Some((rx, zip, dest));
-                    return None;
-                }
-                self.extract_all(zip, dest, to_other);
+                self.extract_start(zip, other);
             }
             Action::StartZip => {
                 let files = self.sel();

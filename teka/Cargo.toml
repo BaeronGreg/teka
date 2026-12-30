@@ -1,6 +1,6 @@
 [package]
 name = "teka"
-version = "0.60.2"
+version = "0.61.0"
 edition = "2021"
 description = "Teka — a two-pane file manager for Windows"
 
@@ -61,7 +61,7 @@ features = [
     "Win32_UI_Controls_Dialogs",
     "Win32_System_Diagnostics_Debug",
     "Win32_System_Kernel",
-    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_Graphics_Printing", "Win32_System_ApplicationInstallationAndServicing",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
     "Win32_UI_Shell_PropertiesSystem",

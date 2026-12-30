@@ -159,6 +159,9 @@ impl App {
             Action::Open(i, path, is_dir) if matches!(self.tab(i).loc, Loc::Archive(..)) => {
                 let Loc::Archive(z, _) = self.tab(i).loc.clone() else { return None };
                 let inner = crate::archive::inner_of(&z, &path);
+                if !is_dir && self.waits_for_key(&z, std::slice::from_ref(&inner), AfterKey::Open(self.cur_win(), i, z.clone(), path.clone())) {
+                    return None;
+                }
                 if !is_dir && crate::imaging::is_photo(&path) {
                     self.apply(Action::ViewImage(i, path), ctx);
                     return None;

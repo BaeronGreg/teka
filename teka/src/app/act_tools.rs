@@ -20,19 +20,15 @@ impl App {
                     self.quit(ctx);
                 }
             }
+            // a printer that does not answer would hold the printing for ever
+            Action::PrintList if self.prints() => self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Друк").into(), text: crate::i18n::t("Попередній друк ще триває. Скасувати його?").into(), danger: false, then: ConfirmThen::StopPrint }),
+            Action::PrintList if self.printing.is_some() => self.status(crate::i18n::t("Вікно друку вже відкрите")),
             Action::PrintList => {
                 let t = self.tab(p);
                 // several selected — only those, otherwise the whole visible list
                 let only = if t.selected.len() > 1 { t.selected.clone() } else { Default::default() };
-                let (html, n) = crate::list::print_html(t, &self.sizes, &only);
-                let path = std::env::temp_dir().join("teka-print.html");
-                match std::fs::write(&path, html) {
-                    Ok(()) => match win::open(&path) {
-                        Ok(()) => self.status(crate::tr!("Список ({n}) відкрито для друку в браузері — там же «Зберегти як PDF»", n)),
-                        Err(e) => self.status(e),
-                    },
-                    Err(e) => self.status(crate::tr!("Не вдалося підготувати друк: {}", crate::model::io_err(&e))),
-                }
+                let table = crate::list::print_table(t, &self.sizes, &only);
+                self.start_printing(crate::print::What::List(table), crate::print::owner(), false, ctx);
             }
             Action::OpenSyncTask(i) => {
                 if let Some(t) = self.sync_tasks.get(i).cloned() {
@@ -364,7 +360,7 @@ impl App {
                 }
             }
             // the restart ends this Teka, and the copy with it
-            Action::RestartAdmin if self.renaming.is_some() || self.jobs.busy() > 0 || crate::copier::current().is_some() => self.status(crate::i18n::t("Спершу закінчіть або скасуйте те, що зараз триває")),
+            Action::RestartAdmin if self.prints() || self.renaming.is_some() || self.jobs.busy() > 0 || crate::copier::current().is_some() => self.status(crate::i18n::t("Спершу закінчіть або скасуйте те, що зараз триває")),
             Action::RestartAdmin => {
                 self.save_config();
                 crate::config::flush();

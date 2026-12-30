@@ -134,6 +134,11 @@ impl Pics {
     }
 
     /// A link to a heading has been clicked: all blocks are to be gone through.
+    /// Pictures are still being read.
+    pub fn waits(&self) -> bool {
+        self.map.values().any(|p| matches!(p, Pic::Loading(..)))
+    }
+
     pub fn going(&self) -> bool {
         self.go.is_some()
     }

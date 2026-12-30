@@ -31,6 +31,8 @@ pub enum ViewOut {
     Prefs(u8, bool, bool),
     /// The window keeps its size, or follows the photos again.
     Fixed(bool),
+    /// Print; the window it belongs to.
+    Print(Box<crate::print::What>, isize),
 }
 
 /// Viewer background: 0 — dark, 1 — black, 2 — white, 3 — checkerboard.
@@ -61,6 +63,7 @@ impl Pic {
 enum After {
     Copy,
     Crop,
+    Print,
 }
 
 struct Loaded {
@@ -102,6 +105,8 @@ pub struct ImgView {
     /// All the pixels of the current photo when `shown` has fewer: being read or ready.
     whole: Option<(PathBuf, Option<Arc<Image>>)>,
     after: Option<After>,
+    /// Goes to the printer with this frame.
+    to_print: Option<Box<crate::print::What>>,
     /// The greatest side of the monitor in pixels.
     screen: u32,
     error: Option<String>,
@@ -199,6 +204,7 @@ enum Cmd {
     External,
     Wallpaper,
     CopyPath,
+    Print,
     Props,
     Close,
 }
@@ -270,6 +276,7 @@ impl ImgView {
             shown: None,
             whole: None,
             after: None,
+            to_print: None,
             screen: crate::win::largest_monitor_side(),
             error: None,
             zoom: None,
@@ -416,6 +423,7 @@ impl ImgView {
                 match self.after.take() {
                     Some(After::Copy) => self.copy(),
                     Some(After::Crop) => self.crop_save(),
+                    Some(After::Print) => self.print(),
                     None => {}
                 }
             }
@@ -757,6 +765,9 @@ impl ImgView {
             }
             ctx.request_repaint();
         }
+        if let Some(w) = self.to_print.take() {
+            out.push(ViewOut::Print(w, self.hwnd));
+        }
         if std::mem::take(&mut self.prefs_changed) {
             out.push(ViewOut::Prefs(self.bg, self.on_top, self.info));
         }
@@ -851,6 +862,7 @@ impl ImgView {
                 Key::H if mods.ctrl => self.toggle_hex(),
                 Key::C if mods.ctrl => self.copy(),
                 Key::S if mods.ctrl => self.crop_save(),
+                Key::P if mods.ctrl => self.print(),
                 Key::C => self.sel_mode = !self.sel_mode,
                 Key::Escape if self.sel.is_some() => self.sel = None,
                 Key::F10 => {
@@ -963,6 +975,39 @@ impl ImgView {
         let what = if self.sel.is_some() { crate::i18n::t("виділене") } else { crate::i18n::t("фото") };
         let m = if crate::win::clipboard_set_image(w, h, &px) { crate::tr!("Скопійовано в буфер обміну {what}: {w} × {h}", what, w, h) } else { crate::i18n::t("Буфер обміну зайнятий іншою програмою").into() };
         self.set_note(m);
+    }
+
+    /// Ctrl+P: the selected area, the whole photo as it is shown, or the document.
+    fn print(&mut self) {
+        let Some(cur) = self.current().cloned() else { return };
+        if let Some(d) = &self.doc {
+            match d.to_print(&cur) {
+                Ok(w) => self.to_print = Some(Box::new(w)),
+                Err(e) => self.set_note(e),
+            }
+            return;
+        }
+        if self.need_full() {
+            self.after = Some(After::Print);
+            return;
+        }
+        // (the photo before this one may still be on the screen)
+        if !self.current_shown() {
+            self.set_note(crate::i18n::t("Зачекайте, доки файл відкриється").into());
+            return;
+        }
+        let Some((w, h, rgba)) = self.rendered() else { return };
+        let name = cur.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self.to_print = Some(Box::new(crate::print::What::Doc(crate::printdoc::What::Photo { name, w, h, rgba })));
+    }
+
+    /// What the printing says: this window has asked for it.
+    pub fn told(&mut self, hwnd: isize, s: &str) -> bool {
+        if self.hwnd != hwnd {
+            return false;
+        }
+        self.set_note(s.into());
+        true
     }
 
     /// Ctrl+S: save the selected area as a new file next to the original (for an archive — next to the archive).
@@ -1091,6 +1136,7 @@ impl ImgView {
                 }
             }
             Cmd::Reveal => out.extend(cur.map(ViewOut::Reveal)),
+            Cmd::Print => self.print(),
             Cmd::External => out.extend(cur.map(ViewOut::OpenExternal)),
             Cmd::Wallpaper => out.extend(cur.map(ViewOut::Wallpaper)),
             Cmd::CopyPath => {
@@ -1152,6 +1198,7 @@ impl ImgView {
             mi(ui, pick, "crop", Tone::Purple, t("Обрізати й зберегти"), "Ctrl+S", seen, Cmd::Crop);
         }
         mi(ui, pick, "clipboard-list", Tone::Text, t("Копіювати шлях"), "", true, Cmd::CopyPath);
+        mi(ui, pick, "printer", Tone::Text, t("Друкувати…"), "Ctrl+P", seen, Cmd::Print);
         ui.separator();
         // a picture inside an archive is not a file yet: nothing for other programs
         if !virt {
@@ -1230,6 +1277,7 @@ impl ImgView {
                 ui.separator();
                 mi(ui, &mut cmd, "folder-open", Tone::Yellow, crate::i18n::t("Показати в теці"), "", true, Cmd::Reveal);
                 mi(ui, &mut cmd, "external-link", Tone::Blue, crate::i18n::t("Відкрити в програмі Windows"), "", !virt, Cmd::External);
+                mi(ui, &mut cmd, "printer", Tone::Text, crate::i18n::t("Друкувати…"), "Ctrl+P", true, Cmd::Print);
                 if !doc {
                     ui.separator();
                     mi(ui, &mut cmd, "crop", Tone::Purple, crate::i18n::t("Зберегти виділене як файл"), "Ctrl+S", self.sel.is_some(), Cmd::Crop);

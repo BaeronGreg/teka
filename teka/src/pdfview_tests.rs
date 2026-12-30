@@ -62,7 +62,7 @@ fn pictures(file: Vec<u8>, jobs: &[Job]) -> Vec<ColorImage> {
     std::thread::spawn(move || {
         com();
         let (doc, sizes, _s) = load(file.into(), &|| false).unwrap();
-        jobs.iter().map(|j| render(&doc.GetPage(j.id.page).unwrap(), sizes[j.id.page as usize], j).unwrap().unwrap()).collect()
+        jobs.iter().map(|j| render(&doc.GetPage(j.id.page).unwrap(), sizes[j.id.page as usize], j.size, cut(j.size, &j.id)).unwrap().unwrap()).collect()
     })
     .join()
     .unwrap()
@@ -270,7 +270,8 @@ fn pdf_times() {
             let mut dark = 0.0;
             for (i, s) in sizes.iter().enumerate().take(40) {
                 let t = Instant::now();
-                let img = render(&doc.GetPage(i as u32).unwrap(), *s, &job(i as u32, [1000, (1000.0 * s.y / s.x) as u32]));
+                let j = job(i as u32, [1000, (1000.0 * s.y / s.x) as u32]);
+                let img = render(&doc.GetPage(i as u32).unwrap(), *s, j.size, cut(j.size, &j.id));
                 each.push(ms(t));
                 let t = Instant::now();
                 if let Ok(Some(mut i)) = img {

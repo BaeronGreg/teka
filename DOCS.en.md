@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.60.2)
+## Features (version 0.61)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -112,6 +112,15 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.61
+
+- **Printing from the viewer**: Ctrl+P (or File → Print…, or the menu of the right button on a photo) prints what is open in it. A photo as it is shown: turned, mirrored, only the selected area if there is one. PDF pages, slides, texts with the numbers of their lines, Markdown, and Word and Excel files, also without Office: they are printed as Teka draws them, so the pages of Word may break elsewhere. Of an Excel file one sheet or all of them are printed, as chosen in the window; a wide Markdown table is made smaller, and long lines of code go on in the next one; a row or column bigger than the paper is cut off at its edge. HTML and documents that only another program can show are printed from that program.
+- **A print window with the pages in it**: Ctrl+P shows them as they will come out. At the right are the printer, the pages (“1-5, 8”), copies, orientation, margins, paper, both sides and colour, as far as the printer can do it; under the pages — the number of the page and the zoom. “Printer properties…” opens the settings of its driver, and the print window of Windows is one press away (Ctrl+Shift+P).
+- **The list of files is printed without the browser**: Teka lays out the pages itself: the heads of the columns stand on every page, with the page number at the bottom, and long names go on in the next line.
+- “Microsoft Print to PDF” saves any of this as a PDF. While something is being printed, Teka asks before it closes, and an update waits; Ctrl+P in a pane offers to cancel the printing.
+- **Archives with a password**: Teka asks for it, and then pictures, documents, the panel (F3), thumbnails, extracting, copying to the other pane, printing and the search work as in any other archive. ZIPs with both kinds of encryption (the old one and AES) Teka reads itself, 7z and RAR with 7-Zip or NanaZip, also when the names of the files are locked. Until now such files could not be opened, and nothing said why.
+- The password is tried at once, and a wrong one is told. Teka remembers it until it is closed and does not write it to the drive or into the command line of 7-Zip, where other programs could see it. An archive whose files have different passwords cannot be extracted as a whole yet.
 
 ### What's new in 0.60.2
 
@@ -964,7 +973,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **File types** (Settings → File list → File types): for extensions (`jpg; png`) — your own program on double-click (arguments `{path}` `{name}` `{dir}`) and your own lines in the hover tooltip (`{name}` `{ext}` `{size}` `{modified}` `{created}` `{type}` `{dir}` `{path}`).
 - **Tab strip at the top**: Settings → Interface → Animations and layout (by default — under the list, together with the status bar).
 - **Tab groups**: right-click a tab → Tab groups → “Save the pane's tabs as a group…”; later the group can be opened instead of the pane's tabs, added to them, opened in the other pane or deleted. Folders, formats, labels and colors of the tabs are saved.
-- **Printing the file list**: File → Print file list… or Ctrl+P. The columns of the current tab are printed (if several files are selected — only they); the page opens in the browser with the print dialog, which also offers “Save as PDF”.
+- **Printing the file list**: File → Print file list… or Ctrl+P. The columns of the current tab are printed (if several files are selected — only they); the print window shows the pages beforehand (until 0.61 — a page in the browser); to save a PDF choose the printer “Microsoft Print to PDF”.
 - **Resuming FTP/SFTP transfers**: files are transferred as “name.number.teka-part” and renamed after the transfer is complete. If the connection breaks, just copy again — the transfer continues where it stopped (both to and from the server) when the file has not changed since.
 - File → Exit in background mode now really closes Teka (closing the window still only hides it to the tray).
 
@@ -1116,7 +1125,7 @@ Menu, button and setting names below are given as they appear in the English int
 
 ### Archives (ZIP, 7z, RAR, TAR, GZ, ISO, CAB…)
 - **Enter / double-click on an archive** opens it as a folder (read-only); the path bar shows the archive and the folders inside, Up leaves the archive.
-- Teka reads ZIP, RAR, 7z, TAR, GZ and CAB by itself (since 0.46); the other formats — through `7z.exe` from **7-Zip or NanaZip** (found automatically, including NanaZip from the Microsoft Store). Password-protected archives are not opened — use 7-Zip for them.
+- Teka reads ZIP, RAR, 7z, TAR, GZ and CAB by itself (since 0.46); the other formats — through `7z.exe` from **7-Zip or NanaZip** (found automatically, including NanaZip from the Microsoft Store). Archives with a password open too (0.61): ZIP by Teka itself, 7z and RAR with 7-Zip or NanaZip.
 - A file from an archive opens with a double-click (it is extracted temporarily).
 - **Extract**: copying from an archive to the other pane (button, menu or dragging), “Extract here (to a folder named after the archive)”, “Extract the whole archive to the other pane”. Protection from malicious “../” paths in archives.
 - **Compress to archive…** (right-click or the Archive button) — from the selected files and folders; a name ending in **.7z** creates a 7z archive (needs 7-Zip or NanaZip).
@@ -1197,7 +1206,7 @@ The full list (including your changes) is in the program: Help → Keyboard shor
 - **2026-12-09 — 0.44.2.** More compact path bar with free space at the right and without “This PC” at the start; OneDrive icon from the registry; garbled names shown properly.
 - **2026-12-09 — 0.44.1.** Restoring a backup and resetting are applied without restarting the program; clipboard and a context menu in text fields.
 - **2026-12-09 — 0.44.** The Settings backups window: saving and restoring parts of the settings, a list of backups with descriptions, portable Teka on a USB drive, a reset that keeps what you choose; your own backup folder.
-- **2026-12-09 — 0.43.** Automatic settings backups (daily and before updates), “Save as…” and “Browse…” for backups, a fixed “Backups” folder, keeping a damaged teka.json; property column names from Windows; Windows dialogs on top of the window; translated drop-down lists; animations in the README.
+- **2026-12-09 — 0.43.** Automatic settings backups (daily and before updates), saving a backup elsewhere and “Browse…” for backups, a fixed “Backups” folder, keeping a damaged teka.json; property column names from Windows; Windows dialogs on top of the window; translated drop-down lists; animations in the README.
 - **2026-12-09 — 0.42.** Interface languages: English, Polish, German, Spanish, French; by default the Windows language (English if there is no translation); built-in menu items on custom toolbars; the pane split is remembered; Explorer replacement modes and Win+E; “Show in folder”; column resizing that affects only one column; system folder names in the Windows language.
 - **2026-12-09 — 0.41.** Teka's own Properties window, Yes/No prompts in Teka's style, a new viewer look and several viewer windows, no white flash, a faster context menu.
 - **2026-12-09 — 0.40.** The `TekaSetup.exe` installer with a choice of folder (Program Files by default), shortcuts and background mode; uninstalling through Installed apps.
