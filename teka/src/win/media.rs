@@ -11,19 +11,58 @@ pub fn com_init() {
     }
 }
 
-/// A thumbnail or a big icon of a file through IShellItemImageFactory (the thread must have COM). Returns (width,
-/// height, RGBA, whether premultiplied).
-pub fn thumbnail(path: &Path, size: i32) -> Option<(usize, usize, Vec<u8>, bool)> {
+/// Width, height, RGBA, whether premultiplied.
+pub type Pixels = (usize, usize, Vec<u8>, bool);
+
+pub enum Thumb {
+    Got(Pixels),
+    /// Windows is still making it (files of a cloud take seconds).
+    Later,
+    None,
+}
+
+/// A thumbnail of a file through IShellItemImageFactory (the thread must have COM).
+pub fn thumbnail(path: &Path, size: i32) -> Thumb {
+    use windows::Win32::UI::Shell::SIIGBF_THUMBNAILONLY;
+    const PENDING: i32 = 0x8004_B205_u32 as i32; // WTS_E_EXTRACTIONPENDING
+    // a check without a cloud: so many answers are “not yet”
+    #[cfg(debug_assertions)]
+    if crate::testapi::enabled() {
+        use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+        static LEFT: std::sync::OnceLock<AtomicI32> = std::sync::OnceLock::new();
+        let left = LEFT.get_or_init(|| AtomicI32::new(std::env::var("TEKA_TEST_THUMB").ok().and_then(|v| v.parse().ok()).unwrap_or(0)));
+        if left.fetch_sub(1, Relaxed) > 0 {
+            return Thumb::Later;
+        }
+    }
+    match shell_picture(path, size, SIIGBF_THUMBNAILONLY) {
+        Ok(Some(t)) => Thumb::Got(t),
+        Err(e) if e.code().0 == PENDING => Thumb::Later,
+        _ => Thumb::None,
+    }
+}
+
+/// A thumbnail or, when there is none, a big icon.
+pub fn thumbnail_or_icon(path: &Path, size: i32) -> Option<Pixels> {
+    shell_picture(path, size, windows::Win32::UI::Shell::SIIGBF_RESIZETOFIT).ok()?
+}
+
+/// The icon of a file; no thumbnail is tried once more.
+pub fn big_icon(path: &Path, size: i32) -> Option<Pixels> {
+    shell_picture(path, size, windows::Win32::UI::Shell::SIIGBF_ICONONLY).ok()?
+}
+
+fn shell_picture(path: &Path, size: i32, how: windows::Win32::UI::Shell::SIIGBF) -> windows::core::Result<Option<Pixels>> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::SIZE;
-    use windows::Win32::UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_RESIZETOFIT};
+    use windows::Win32::UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName};
     unsafe {
         let w = wide(path);
-        let f: IShellItemImageFactory = SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None).ok()?;
-        let hbm = f.GetImage(SIZE { cx: size, cy: size }, SIIGBF_RESIZETOFIT).ok()?;
+        let f: IShellItemImageFactory = SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None)?;
+        let hbm = f.GetImage(SIZE { cx: size, cy: size }, how)?;
         let r = hbitmap_rgba(hbm.0);
         DeleteObject(hbm.0 as _);
-        r
+        Ok(r)
     }
 }
 

@@ -4,7 +4,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::SystemTime;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant, SystemTime};
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureId, TextureOptions};
 
@@ -101,35 +102,130 @@ impl Thumbs {
     }
 }
 
+/// How long a thumbnail that Windows is still making is asked for again, each pause twice as long as the one before.
+const FIRST_PAUSE: Duration = Duration::from_millis(250);
+const TRIES: u32 = 7;
+
+/// The thumbnail of a file on a drive. `Err(())` — Windows is still making it: until then it gives the icon of the program that opens
+/// such files, and that icon stayed instead of the photo (until 0.60; mostly in a folder of a cloud). A photo that lies on the drive
+/// Teka reads itself then, but not one that is only in a cloud: it would be downloaded for it. `last` — no more waiting.
+fn of_file(path: &Path, size: u32, last: bool) -> Result<Img, ()> {
+    use std::os::windows::fs::MetadataExt;
+    let here = |m: &std::fs::Metadata| m.file_attributes() & crate::erase::ATTR_CLOUD == 0;
+    // (a check without a cloud; Windows makes no thumbnails of files with the attribute “offline”)
+    #[cfg(debug_assertions)]
+    let here = |m: &std::fs::Metadata| here(m) && !(crate::testapi::enabled() && std::env::var_os("TEKA_TEST_CLOUD").is_some());
+    let read = || crate::imaging::decode_file(path, Some(size)).ok().map(|i| (i.width as usize, i.height as usize, i.rgba, false));
+    // formats that Teka or an outer decoder reads better than Windows
+    let own = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) || crate::decoders::handles(path) || crate::decoders::ext_for(path).is_some();
+    if own && std::fs::metadata(path).is_ok_and(|m| here(&m)) {
+        return Ok(read());
+    }
+    let found = crate::win::thumbnail(path, size as i32);
+    if let crate::win::Thumb::Got(t) = found {
+        return Ok(Some(t));
+    }
+    // gone, or a server that is off: it is not asked for the icon as well, thumbnails of other drives wait behind it
+    let Ok(md) = std::fs::metadata(path) else { return Ok(None) };
+    if crate::imaging::is_image(path) && here(&md) {
+        if let Some(t) = read() {
+            return Ok(Some(t));
+        }
+    }
+    if matches!(found, crate::win::Thumb::Later) && !last {
+        return Err(());
+    }
+    Ok(if md.is_dir() { crate::win::thumbnail_or_icon(path, size as i32) } else { crate::win::big_icon(path, size as i32) })
+}
+
+/// The same for a thread that has the time to wait; `meanwhile` gets the icon until the thumbnail is ready.
+pub fn of_file_wait(path: &Path, size: u32, stop: &AtomicBool, meanwhile: impl Fn(Img)) -> Img {
+    for n in 0..TRIES {
+        if let Ok(t) = of_file(path, size, stop.load(Ordering::Relaxed)) {
+            return t;
+        }
+        if n == 0 {
+            meanwhile(crate::win::big_icon(path, size as i32));
+        }
+        std::thread::sleep(FIRST_PAUSE * 2u32.pow(n));
+    }
+    of_file(path, size, true).ok()?
+}
+
 fn worker(st: Arc<(Mutex<State>, Condvar)>, ctx: egui::Context) {
     crate::win::com_init();
     let (m, cv) = &*st;
+    // thumbnails that are not ready yet: when to ask again, how many times it has been done
+    let mut later: Vec<(Instant, Key, u32)> = Vec::new();
     loop {
-        let k = {
+        let (k, tries) = {
             let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 // LIFO: the freshest requests (those visible now) go first
                 if let Some(k) = s.queue.pop() {
-                    break k;
+                    break (k, 0);
                 }
-                s = cv.wait(s).unwrap_or_else(|e| e.into_inner());
+                let next = later.iter().enumerate().min_by_key(|x| x.1 .0).map(|(i, x)| (i, x.0));
+                s = match next {
+                    None => cv.wait(s).unwrap_or_else(|e| e.into_inner()),
+                    Some((i, at)) => {
+                        let left = at.saturating_duration_since(Instant::now());
+                        if left.is_zero() {
+                            let (_, k, n) = later.swap_remove(i);
+                            break (k, n);
+                        }
+                        cv.wait_timeout(s, left).unwrap_or_else(|e| e.into_inner()).0
+                    }
+                };
             }
         };
         // a damaged picture must not take the thumbnails of all the others with it
         let img = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match crate::archive::virtual_parts(&k.0) {
             // a photo inside an archive: read into memory and decode downscaled
-            Some((arc, inner)) if crate::imaging::is_image(&k.0) && !crate::archive::slow_files(&arc) => crate::archive::read_bytes(&arc, &inner)
+            Some((arc, inner)) if crate::imaging::is_image(&k.0) && !crate::archive::slow_files(&arc) => Ok(crate::archive::read_bytes(&arc, &inner)
                 .ok()
                 .and_then(|b| crate::imaging::decode_for(&k.0, &b, Some(k.1)).ok())
-                .map(|i| (i.width as usize, i.height as usize, i.rgba, false)),
-            Some(_) => None,
-            None if k.0.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) || crate::decoders::handles(&k.0) || crate::decoders::ext_for(&k.0).is_some() => crate::imaging::decode_file(&k.0, Some(k.1))
-                .ok()
-                .map(|i| (i.width as usize, i.height as usize, i.rgba, false)),
-            None => crate::win::thumbnail(&k.0, k.1 as i32),
+                .map(|i| (i.width as usize, i.height as usize, i.rgba, false))),
+            Some(_) => Ok(None),
+            None => of_file(&k.0, k.1, tries >= TRIES),
         }))
-        .unwrap_or(None);
+        .unwrap_or(Ok(None));
+        let Ok(img) = img else {
+            later.push((Instant::now() + FIRST_PAUSE * 2u32.pow(tries), k, tries + 1));
+            continue;
+        };
         m.lock().unwrap_or_else(|e| e.into_inner()).done.push((k, img));
         ctx.request_repaint();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A photo gives a picture of itself in its own proportions, whatever program opens photos on this PC; a file that is no picture
+    /// still has its icon.
+    #[test]
+    fn a_photo_is_a_photo() {
+        crate::win::com_init();
+        let d = std::env::temp_dir().join(format!("teka-thumb-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let px: Vec<u8> = (0..600 * 200).flat_map(|_| [200u8, 30, 30, 255]).collect();
+        for n in ["a.jpg", "b.png"] {
+            crate::imaging::save_rgba(600, 200, &px, &d.join(n)).unwrap();
+            for size in [96u32, 256, 1024] {
+                let (w, h, rgba, _) = of_file(&d.join(n), size, true).unwrap().unwrap();
+                assert!((w as f32 / h as f32 - 3.0).abs() < 0.15, "{n} {size}: {w}×{h}");
+                let mid = &rgba[(h / 2 * w + w / 2) * 4..][..3];
+                assert!(mid[0] > 170 && mid[1] < 70, "{n} {size}: {mid:?}");
+            }
+        }
+        std::fs::write(d.join("c.jpg"), "not a picture").unwrap();
+        std::fs::write(d.join("d.xyz"), "x").unwrap();
+        // (whether Windows has an icon for them depends on the PC)
+        for n in ["c.jpg", "d.xyz"] {
+            let _ = of_file(&d.join(n), 96, true);
+        }
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

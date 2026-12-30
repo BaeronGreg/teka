@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.60)
+## Features (version 0.60.1)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -112,6 +112,10 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.60.1
+
+- **Photos are shown instead of the icon of the program that opens them**: in a OneDrive folder Windows makes thumbnails with a delay and gives that icon until then, and Teka kept it. Now a photo on the drive is shown at once, and for one that is only in the cloud Teka waits until its thumbnail is ready, without downloading the file. The same goes for videos and documents: in the panel (F3), the hint, the thumbnails and the properties.
 
 ### What's new in 0.60
 

@@ -322,7 +322,13 @@ impl PropWin {
                     s.dims = dims;
                 }
                 ctx.request_repaint();
-                let th = crate::win::thumbnail(&path, 192);
+                let th = if is_dir { crate::win::thumbnail_or_icon(&path, 192) } else { {
+                    let show = |t| {
+                        slow.lock().unwrap_or_else(|e| e.into_inner()).thumb = t;
+                        ctx.request_repaint();
+                    };
+                    crate::thumbs::of_file_wait(&path, 192, &cancel, show)
+                } };
                 slow.lock().unwrap_or_else(|e| e.into_inner()).thumb = th;
                 ctx.request_repaint();
                 if is_dir && !drive {

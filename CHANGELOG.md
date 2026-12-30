@@ -2,6 +2,10 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.60.1
+
+- **Photos are shown instead of the icon of the program that opens them**: in a OneDrive folder Windows makes thumbnails with a delay and gives that icon until then, and Teka kept it. Now a photo on the drive is shown at once, and for one that is only in the cloud Teka waits until its thumbnail is ready, without downloading the file. The same goes for videos and documents: in the panel (F3), the hint, the thumbnails and the properties.
+
 ### What's new in 0.60
 
 - **The search looks inside archives**: with “In archives” ticked, Teka also finds text in files inside ZIP, 7z, RAR, TAR and others, not only their names. Conditions about the text in the advanced mode and “Refine” work there too, and so do old encodings. A found file opens like any other (F3, Enter). Files over 64 MB and archives inside archives are not looked into.

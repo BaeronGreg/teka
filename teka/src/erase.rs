@@ -35,7 +35,7 @@ const ATTR_READONLY: u32 = 1;
 /// Compressed, encrypted or sparse: Windows writes the new content to another place on the drive.
 const ATTR_MOVED: u32 = 0x800 | 0x4000 | 0x200;
 /// The content is in the cloud: offline, recall on open, recall on data access.
-const ATTR_CLOUD: u32 = 0x1000 | 0x4_0000 | 0x40_0000;
+pub const ATTR_CLOUD: u32 = 0x1000 | 0x4_0000 | 0x40_0000;
 /// Folder with the filling of the free space.
 pub const WIPE: &str = "teka-wipe-";
 
