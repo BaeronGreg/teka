@@ -24,7 +24,7 @@ pub(crate) struct Busy {
 
 impl Busy {
     pub fn new(file: PathBuf) -> Self {
-        Busy { dir: file.is_dir(), file, found: Arc::default(), looking: false, next: Instant::now(), list: None, sure: None, asked: None, said: None }
+        Busy { dir: crate::win::look(&file) == Some(crate::win::Kind::Dir), file, found: Arc::default(), looking: false, next: Instant::now(), list: None, sure: None, asked: None, said: None }
     }
 
     fn look(&mut self, ctx: &egui::Context) {

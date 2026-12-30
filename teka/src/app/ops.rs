@@ -93,6 +93,13 @@ impl App {
         if op != FileOp::Copy && self.in_archive(&paths) {
             return;
         }
+        // files of a collection may lie in several archives: only one can be unpacked at a time
+        if op == FileOp::Copy {
+            let from: HashSet<Option<PathBuf>> = paths.iter().map(|p| if crate::ftp::is_ftp_path(p) { None } else { crate::archive::holder(p) }).collect();
+            if from.len() > 1 {
+                return self.status(crate::i18n::t("Вибране лежить у різних архівах. Копіюйте файли кожного архіву окремо."));
+            }
+        }
         // the copy engine asks about every file that exists; archives and servers go past it and replaced silently (until
         // 0.54), so the question is asked here
         if let Some(d) = dest.as_ref().filter(|_| matches!(op, FileOp::Copy | FileOp::Move)) {
@@ -106,7 +113,7 @@ impl App {
                 } else {
                     paths.iter().filter_map(|p| p.file_name()).map(PathBuf::from).collect()
                 };
-                let taken = self.taken(&names, d);
+                let Some(taken) = self.taken(&names, d) else { return };
                 if !taken.is_empty() {
                     self.ask_replace(&taken, d, ConfirmThen::Replace(op, paths, d.clone()));
                     return;
@@ -156,11 +163,47 @@ impl App {
         self.all_tabs().any(|t| t.loaded && matches!(&t.loc, Loc::Ftp(b, path) if format!("{b}{path}").trim_end_matches('/') == want))
     }
 
-    /// Those of the names that the folder already has; for a folder on a server — by the list on the screen.
-    pub(super) fn taken(&self, names: &[PathBuf], dir: &Path) -> Vec<PathBuf> {
-        if !crate::ftp::is_ftp_path(dir) {
-            return names.iter().filter(|n| std::fs::symlink_metadata(dir.join(n)).is_ok()).cloned().collect();
+    /// Those of the files that lie on a drive (not in an archive, not on a server); `None` — the drive does not answer, which is said: a
+    /// part of the selection must not go on as if it were all of it.
+    pub(super) fn on_drive(&mut self, v: Vec<PathBuf>) -> Option<Vec<PathBuf>> {
+        let mut out = Vec::new();
+        for f in v {
+            match win::stands(&f) {
+                Some(win::Kind::Nothing) => {}
+                Some(_) => out.push(f),
+                None => {
+                    self.status(crate::tr!("«{}» не відповідає", f.display()));
+                    return None;
+                }
+            }
         }
+        Some(out)
+    }
+
+    /// Whether the drive of this path answers; if it does not, it is said. Before single actions done in the window thread.
+    pub(super) fn answers(&mut self, p: &Path) -> bool {
+        let yes = win::stands(p).is_some();
+        if !yes {
+            self.status(crate::tr!("«{}» не відповідає", p.display()));
+        }
+        yes
+    }
+
+    /// Those of the names that the folder already has; for a folder on a server — by the list on the screen.
+    /// `None` — the drive does not answer, and without knowing it nothing may be replaced; it has been said.
+    pub(super) fn taken(&mut self, names: &[PathBuf], dir: &Path) -> Option<Vec<PathBuf>> {
+        if crate::ftp::is_ftp_path(dir) {
+            return Some(self.taken_there(names, dir));
+        }
+        let (v, d) = (names.to_vec(), dir.to_path_buf());
+        let r = if win::is_slow_path(dir) { win::quick_in(dir, win::ANSWER_WAIT, move || there_already(&v, &d)).flatten() } else { there_already(&v, &d) };
+        if r.is_none() {
+            self.status(crate::tr!("«{}» не відповідає", dir.display()));
+        }
+        r
+    }
+
+    fn taken_there(&self, names: &[PathBuf], dir: &Path) -> Vec<PathBuf> {
         let want = dir.to_string_lossy().trim_end_matches('/').to_string();
         let there: std::collections::HashSet<&str> = self
             .all_tabs()
@@ -173,7 +216,8 @@ impl App {
     /// Items inside an archive can only be opened and extracted: `true` — they are such, and it has been said. Asked before any
     /// question: until 0.58.1 “Delete” asked about the Recycle Bin first and refused after the answer.
     pub(super) fn in_archive(&mut self, paths: &[PathBuf]) -> bool {
-        let yes = paths.first().is_some_and(|p| !crate::ftp::is_ftp_path(p) && crate::archive::holder(p).is_some());
+        // (in a collection or among results they lie beside ordinary files: then nothing is done to a part of them)
+        let yes = paths.iter().any(|p| !crate::ftp::is_ftp_path(p) && crate::archive::holder(p).is_some());
         if yes {
             self.status(crate::i18n::t("Архів відкрито лише для читання: можна відкривати й розпаковувати"));
         }
@@ -190,12 +234,60 @@ impl App {
         if crate::ftp::is_ftp_path(dir) {
             text += &format!("\n{}", crate::i18n::t("На сервері Кошика немає: старі файли повернути не вийде."));
         } else {
-            let lost: Vec<PathBuf> = taken.iter().map(|n| dir.join(n)).filter(|p| win::no_way_back(p).is_some()).collect();
+            let lost: Vec<PathBuf> = win::lost_of(&taken.iter().map(|n| dir.join(n)).collect::<Vec<_>>());
             if !lost.is_empty() {
                 text += &format!("\n{}", crate::tr!("Повернути не вийде, бо Кошик їх не прийме: {}", if lost.len() == taken.len() { what_of(&lost) } else { some_names(&lost, 4, ", ") }));
             }
         }
         self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Файл уже існує").into(), text, danger: true, then });
+    }
+
+    /// On a server a thousand names take their time: beside the window.
+    pub(super) fn start_renaming(&mut self, plan: Vec<(PathBuf, PathBuf)>, close: bool, undo: bool) {
+        if self.renaming.is_some() {
+            return;
+        }
+        if let Some(Dialog::BatchRename(br)) = &mut self.dialog {
+            br.busy = true;
+        }
+        self.renaming = Some((win::Late::read(move || crate::rename::execute(&plan)), close, undo));
+        self.poll_renaming();
+    }
+
+    pub(super) fn poll_renaming(&mut self) {
+        let Some((late, close, back)) = &mut self.renaming else { return };
+        let (Some((done, wrong)), close, back) = (late.get().map(std::mem::take), *close, *back) else { return };
+        self.renaming = None;
+        self.follow_names(&done);
+        // (the user may have closed that window and opened another one)
+        let ours = match &mut self.dialog {
+            Some(Dialog::BatchRename(br)) => std::mem::take(&mut br.busy),
+            _ => false,
+        };
+        if !done.is_empty() {
+            let what = plural(done.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
+            if back {
+                // in the log — as a separate action: Ctrl+Z brings the new names back
+                self.jobs.record(crate::tr!("Відміна пакетного перейменування: {what}", what), Some(Undo::Rename(done.clone())));
+            } else {
+                self.status(crate::tr!("Перейменовано: {what} (Ctrl+Z — скасувати)", what));
+                self.jobs.record(crate::tr!("Пакетне перейменування: {what}", what), Some(Undo::Rename(done.clone())));
+            }
+            if let Some(Dialog::BatchRename(br)) = self.dialog.as_mut().filter(|_| ours) {
+                if back {
+                    br.undone(&done);
+                } else {
+                    br.applied(done);
+                }
+            }
+        }
+        if let Some(e) = wrong {
+            self.status(e);
+        }
+        if close && ours {
+            self.dialog = None;
+        }
+        self.reload_all();
     }
 
     /// In background mode, too, this really closes Teka.
@@ -213,11 +305,11 @@ impl App {
         let now = crate::copier::current();
         // a question of the copy is on the screen already and would cover this one
         let asking = now.as_ref().is_some_and(|c| c.conflict.lock().unwrap_or_else(|e| e.into_inner()).is_some() || c.failure.lock().unwrap_or_else(|e| e.into_inner()).is_some());
-        if asking || now.is_none() && self.jobs.busy() == 0 {
+        if asking || now.is_none() && self.jobs.busy() == 0 && self.renaming.is_none() {
             return false;
         }
         let now_kind = now.as_ref().map(|c| c.kind);
-        let what = self.jobs.running_title().unwrap_or_else(|| now.map(|c| c.title().to_string()).unwrap_or_default());
+        let what = self.jobs.running_title().or_else(|| self.renaming.as_ref().map(|_| crate::i18n::t("Пакетне перейменування").to_string())).unwrap_or_else(|| now.map(|c| c.title().to_string()).unwrap_or_default());
         let text = if now_kind == Some(crate::copier::Kind::Extract) {
             crate::tr!("Ще триває: {}.\nЯкщо закрити «Теку» зараз, уже розпаковане буде прибрано, а ваші файли лишаться як є.", what)
         } else {
@@ -234,6 +326,10 @@ impl App {
 
     /// Undo a log entry; when it would throw away files changed since then, it asks first.
     pub(super) fn undo_entry(&mut self, i: usize, sure: bool) {
+        // it is not in the log yet: the action before it would be taken back
+        if self.renaming.is_some() {
+            return self.status(crate::i18n::t("Спершу закінчіть або скасуйте те, що зараз триває"));
+        }
         let c = if sure { crate::jobs::Checked { all: true, ..Default::default() } } else { self.jobs.check(i) };
         let (changed, away) = (c.changed, c.away);
         // the user has deleted the originals since then: what the undo takes away is all there is
@@ -379,14 +475,15 @@ impl App {
         };
         let Some((_, zip, dest)) = self.extract_wait.take() else { return };
         match names {
-            Some(v) => {
-                let taken = self.taken(&v, &dest);
+            Some(None) => self.status(crate::tr!("«{}» не відповідає", dest.display())),
+            Some(Some(taken)) => {
                 if taken.is_empty() {
                     self.extract_all(zip, dest, true);
                 } else {
                     self.ask_replace(&taken, &dest, ConfirmThen::ReplaceAll(zip, dest.clone()));
                 }
             }
+            // (which of the names are there already has been found out beside the window too)
             // extracting would fail the same way, or replace what nobody was asked about
             None => self.status(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося")),
         }
@@ -402,7 +499,7 @@ impl App {
     /// Every deletion the user asks for goes through here, wherever the item stood (the list, the tree, the path bar): to the
     /// Recycle Bin after the question if the settings want it; for good — Windows itself always asks.
     pub(super) fn delete_paths(&mut self, paths: Vec<PathBuf>, perm: bool) {
-        if self.in_archive(&paths) {
+        if self.in_archive(&paths) || !paths.iter().any(|p| crate::ftp::is_ftp_path(p)) && !win::one_of_each(&paths).iter().all(|p| self.answers(p)) {
             return;
         }
         if !perm && self.nav.confirm_recycle && !paths.is_empty() {
@@ -543,7 +640,11 @@ impl App {
                     t.push_str(".zip");
                 }
                 let out = dir.join(&t);
-                if bad(text.trim()) || out.exists() {
+                if !bad(text.trim()) && !self.answers(&out) {
+                    self.dialog = Some(Dialog::ZipName { text, first: true, files, dir });
+                    return;
+                }
+                if bad(text.trim()) || win::stands(&out) != Some(win::Kind::Nothing) {
                     self.status(if bad(text.trim()) { crate::i18n::t("Назва не може бути порожньою чи містити \\ / : * ? \" < > |").to_string() } else { crate::tr!("«{}» уже є в цій теці", t) });
                     self.dialog = Some(Dialog::ZipName { text, first: true, files, dir });
                     return;
@@ -567,6 +668,7 @@ impl App {
                             for tab in &mut pane.tabs {
                                 if tab.loc == Loc::Collection(old.clone()) {
                                     tab.loc = Loc::Collection(t.clone());
+                                    tab.loaded = false;
                                 }
                             }
                         }
@@ -589,6 +691,10 @@ impl App {
                 }
                 if crate::ftp::is_ftp_path(&dir) {
                     self.jobs.submit_net(crate::tr!("Нова тека «{t}» на сервері", t), move || crate::ftp::mkdir(&dir, &t).map(|_| None));
+                    return;
+                }
+                if !self.answers(&dir) {
+                    self.dialog = Some(Dialog::NewFolder { dir, text, first: true });
                     return;
                 }
                 let new = dir.join(&t);
@@ -687,7 +793,21 @@ impl App {
                 let to = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| dest.display().to_string());
                 self.jobs.submit(crate::tr!("{} з фільтром → «{to}»", if mv { crate::i18n::t("Переміщення") } else { crate::i18n::t("Копіювання") }, to), move || {
                     let (items, unread) = f.collect(&sel, &dest)?;
-                    crate::copyfilter::run(items, mv, unread)
+                    // the folders made on the way: the undo took the files back and left them empty
+                    let mut made: Vec<PathBuf> = Vec::new();
+                    for d in items.iter().filter(|_| mv).flat_map(|(_, to)| to.ancestors().take_while(|a| *a != dest.as_path() && a.starts_with(&dest))) {
+                        if !made.iter().any(|m| m == d) && win::gone(d) {
+                            made.push(d.to_path_buf());
+                        }
+                    }
+                    let add = |u: Undo| if made.is_empty() { u } else { Undo::Steps(vec![u, Undo::Empty(made)]) };
+                    let r = crate::copyfilter::run(items, mv, unread);
+                    if r.is_err() {
+                        let mut part = crate::copier::PART.lock().unwrap_or_else(|e| e.into_inner());
+                        *part = part.take().map(add);
+                        return r;
+                    }
+                    r.map(|u| u.map(add))
                 });
             }
             Some(Dialog::Convert(files, c)) if c.suffix.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) => {
@@ -748,6 +868,8 @@ impl App {
                         let n = e.name.to_lowercase();
                         pats.is_empty() || pats.iter().any(|pt| if pt.contains(['*', '?']) { wild_match(&n, pt) } else { n.contains(pt.as_str()) })
                     })
+                    // (a file of a silent server has no size yet: 0 is not its size)
+                    .filter(|e| (min.is_none() && max.is_none()) || e.attrs & crate::model::ATTR_UNKNOWN == 0)
                     .filter(|e| (min.is_none() && max.is_none()) || (!e.is_dir && min.is_none_or(|m| e.size >= m) && max.is_none_or(|m| e.size <= m)))
                     .filter(|e| newer.is_none_or(|t| e.modified.is_some_and(|m| m >= t)))
                     .filter(|e| older.is_none_or(|t| e.modified.is_some_and(|m| m < t)))

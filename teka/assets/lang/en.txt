@@ -2427,8 +2427,6 @@ uk: шлях до теки
 en: folder path
 uk: Додати введену теку (порожнє поле — теку іншої панелі)
 en: Add the entered folder (empty field — the other pane’s folder)
-uk: Шукати й назви файлів усередині архівів (ZIP, а з 7-Zip — 7z, RAR тощо)
-en: Also search file names inside archives (ZIP, and with 7-Zip — 7z, RAR etc.)
 uk: Без запитів доступу
 en: No access prompts
 uk: Мовчки пропускати теки, до яких немає доступу
@@ -6011,3 +6009,24 @@ en: “{}”: a link to a folder, left out
 
 uk: Не вдалося прочитати теку
 en: Could not read the folder
+
+uk: «{}» не відповідає
+en: “{}” does not answer
+
+uk: Перейменування…
+en: Renaming…
+
+uk: Шукати й усередині архівів: за назвами файлів і за текстом у них. Великі архіви 7z і RAR читаються довше.
+en: Search inside archives too: by file names and by the text in the files. Big 7z and RAR archives take longer to read.
+
+uk: Архівів, прочитаних не повністю: {}
+en: Archives not read completely: {}
+
+uk:   ·  пошук зупинено, переглянуто {}
+en:   ·  search stopped, {} looked through
+
+uk: пошук зупинено
+en: search stopped
+
+uk: Вибране лежить у різних архівах. Копіюйте файли кожного архіву окремо.
+en: The selected files are in different archives. Copy the files of each archive separately.

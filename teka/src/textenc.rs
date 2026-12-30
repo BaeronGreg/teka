@@ -94,12 +94,33 @@ fn one_word(body: &[u8], s: &str, oem: bool) -> Option<Decoded> {
     let odd = |c: char| matches!(c as u32, 0x370..=0x385 | 0x48A..=0x5CF | 0x700..=0x8FF | 0x3400..=0x4DBF);
     let mut far = s.chars().filter(|c| !c.is_ascii());
     let (a, b, more) = (far.next()?, far.next(), far.next());
-    if more.is_some() || !odd(a) || b.is_some_and(|b| !odd(b)) {
+    // “ВІ”, “ЖІ”, “тієї” — a small number above the line, a letter of Africa, a place without a letter: only when nothing else is there
+    // (“m²”, “5³” are what they seem)
+    let lone = b.is_none() && matches!(a as u32, 0xB2 | 0xB3 | 0x180..=0x24F | 0x3_0000..) && !s.chars().any(|c| c.is_ascii_alphanumeric());
+    if !lone && (more.is_some() || !odd(a) || b.is_some_and(|b| !odd(b))) {
         return None;
     }
     let page = guess(body, usual(oem));
     let text = read(body, page);
     text.chars().all(|c| c.is_ascii() || CYRILLIC_ALL.contains(c.to_lowercase().next().unwrap_or(c))).then_some(Decoded { text, page, guessed: true })
+}
+
+/// Encodings chosen by hand, by the file: the viewer and the panel (F3) know them both, until Teka is closed.
+static CHOSEN: std::sync::Mutex<Vec<(std::path::PathBuf, u32)>> = std::sync::Mutex::new(Vec::new());
+
+/// What a view has to do with its text now. `clicked` — what has been chosen in it (`Some(None)` — “by itself”); otherwise what was
+/// chosen for this file before or in the other view.
+pub fn change(clicked: Option<Option<u32>>, path: &std::path::Path, page: u32, by_hand: bool) -> Option<Option<u32>> {
+    let mut all = CHOSEN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(to) = clicked {
+        all.retain(|c| c.0 != path);
+        all.extend(to.map(|p| (path.to_path_buf(), p)));
+        return clicked;
+    }
+    match all.iter().find(|c| c.0 == path) {
+        Some(c) => (!by_hand || c.1 != page).then_some(Some(c.1)),
+        None => by_hand.then_some(None),
+    }
 }
 
 /// UTF-8 with a damaged place (a log that several programs write to, a file cut off in the middle of a letter).
@@ -647,10 +668,10 @@ mod tests {
         if here() != 1251 {
             return; // elsewhere such a file is something else
         }
-        for w in ["Ні", "дії", "ТІ", "ЦІ", "Рік", "Ні\r\n"] {
+        for w in ["Ні", "дії", "ТІ", "ЦІ", "Рік", "Ні\r\n", "ВІ", "ЖІ", "тієї"] {
             assert_eq!(decode(&bytes(1251, w), false).unwrap().text, w);
         }
-        for w in ["Ні", "é", "ї", "日", "ș", "€", "ґ", "Ωμέγα", "қ а", "한"] {
+        for w in ["Ні", "é", "ї", "日", "ș", "€", "ґ", "Ωμέγα", "қ а", "한", "m²", "5³", "²x"] {
             let d = decode(w.as_bytes(), false).unwrap();
             assert_eq!((d.text.as_str(), d.page), (w, UTF8), "{w}");
         }

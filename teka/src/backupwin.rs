@@ -76,6 +76,8 @@ pub struct BackupWin {
     note: String,
     save_g: Vec<bool>,
     dir: String,
+    /// The list that is being read.
+    late: Option<crate::win::Late<Vec<Info>>>,
     list: Vec<Info>,
     sel: Option<usize>,
     rest_g: Vec<bool>,
@@ -128,12 +130,13 @@ impl BackupWin {
         let dir = dir_text(own_dir);
         let n = GROUPS.len();
         let drives = removable();
-        BackupWin {
+        let mut w = BackupWin {
             page: 0,
             name: backups::default_name(),
             note: String::new(),
             save_g: vec![true; n],
-            list: backups::list(std::path::Path::new(&dir)),
+            list: Vec::new(),
+            late: None,
             dir,
             sel: None,
             rest_g: vec![true; n],
@@ -151,13 +154,34 @@ impl BackupWin {
             pass: String::new(),
             confirm: false,
             msg: None,
-        }
+        };
+        w.refresh();
+        w
     }
 
     pub fn refresh(&mut self) {
-        let path = self.sel.and_then(|i| self.list.get(i)).map(|i| i.path.clone());
-        self.list = backups::list(std::path::Path::new(&self.dir));
-        self.sel = path.and_then(|p| self.list.iter().position(|i| i.path == p));
+        // the folder may be on a server or in a cloud: it is read beside the window
+        let dir = PathBuf::from(&self.dir);
+        self.late = Some(crate::win::Late::read(move || backups::list(&dir)));
+        self.take_list();
+    }
+
+    fn take_list(&mut self) {
+        if let Some(v) = self.late.as_mut().and_then(|l| l.get()).map(std::mem::take) {
+            self.late = None;
+            // what is chosen now, not when the reading began: another copy would be restored
+            let now = self.sel.and_then(|i| self.list.get(i)).cloned();
+            self.list = v;
+            self.sel = now.as_ref().and_then(|n| self.list.iter().position(|i| i.path == n.path));
+            // “Another file…” is not in this folder
+            if let Some(n) = now.filter(|n| self.sel.is_none() && n.path.parent() != Some(std::path::Path::new(&self.dir))) {
+                self.list.insert(0, n);
+                self.sel = Some(0);
+            }
+            if self.sel.is_none() && self.page == 1 {
+                self.confirm = false;
+            }
+        }
     }
 
     /// Start a portable copy in the background (`App` has already written the settings).
@@ -177,6 +201,7 @@ impl BackupWin {
     }
 
     pub fn ui(&mut self, ctx: &egui::Context, text_focus: &mut bool) -> Option<BackupOut> {
+        self.take_list();
         let pl = crate::theme::pal();
         let mut out = None;
         let mut open = true;
@@ -292,6 +317,8 @@ impl BackupWin {
                 let own = if d.is_empty() || std::path::Path::new(&d) == crate::settings::default_backup_dir() { String::new() } else { d };
                 self.dir = dir_text(&own);
                 *out = Some(BackupOut::SetDir(own));
+                self.sel = None;
+                self.confirm = false;
                 self.refresh();
             }
         });
@@ -316,8 +343,11 @@ impl BackupWin {
     /// the question too, as if nothing had happened.
     fn foot(ui: &mut egui::Ui, high: f32, add: impl FnOnce(&mut egui::Ui)) {
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::hover());
-        let up = (r.bottom() - ui.clip_rect().bottom()).max(0.0);
-        let r = r.translate(vec2(0.0, -up));
+        let view = ui.clip_rect();
+        let up = (r.bottom() - view.bottom()).max(0.0);
+        let mut r = r.translate(vec2(0.0, -up));
+        // in a narrow window the page goes sideways too, and its button stays
+        r.max.x = r.max.x.min(view.right() - 8.0).max(r.min.x + 160.0);
         if up > 0.0 {
             // nothing under it can be pressed
             ui.interact(r, ui.scope_id().with("foot"), Sense::click_and_drag());
@@ -396,7 +426,7 @@ impl BackupWin {
             egui::ScrollArea::vertical().id_salt("bk-list").max_height(176.0).min_scrolled_height(176.0).auto_shrink([false, false]).show(ui, |ui| {
                 if self.list.is_empty() {
                     ui.add_space(8.0);
-                    ui.label(RichText::new(t("У цій теці копій немає.")).color(pl.dim));
+                    ui.label(RichText::new(if self.late.is_some() { crate::pane::READING.t() } else { t("У цій теці копій немає.") }).color(pl.dim));
                 }
                 for (i, b) in self.list.iter().enumerate() {
                     let (r, resp) = ui.allocate_exact_size(vec2(w - 16.0, 22.0), Sense::click());

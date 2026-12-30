@@ -85,7 +85,6 @@ pub struct ImgView {
     /// The window cloaked for the first frames after showing (0 — none).
     cloaked: isize,
     /// Encodings chosen by hand in this window.
-    encodings: std::collections::HashMap<PathBuf, u32>,
     /// The OS window (0 — not found yet) and the monitor: where to open it, later — where it is.
     hwnd: isize,
     pub monitor: Option<[i32; 2]>,
@@ -222,7 +221,7 @@ struct Apps {
 }
 
 fn is_virtual(p: &Path) -> bool {
-    !p.exists()
+    crate::archive::virtual_parts(p).is_some()
 }
 
 /// `side` — the greatest side that is enough, None — all the pixels.
@@ -259,7 +258,6 @@ impl ImgView {
             frames: 0,
             born: Instant::now(),
             cloaked: 0,
-            encodings: Default::default(),
             hwnd: 0,
             monitor: None,
             sized_for: None,
@@ -771,7 +769,7 @@ impl ImgView {
     /// To the Recycle Bin: at once, or after the question if the settings want it.
     fn delete(&mut self, p: PathBuf, out: &mut Vec<ViewOut>) {
         // where there is no bin it is always asked: the file would be gone for good
-        if self.confirm || crate::win::no_way_back(&p).is_some() {
+        if self.confirm || !crate::win::lost_of(std::slice::from_ref(&p)).is_empty() {
             self.ask = Some(p);
         } else {
             out.push(ViewOut::Delete(p));
@@ -919,10 +917,7 @@ impl ImgView {
     fn read_as(&mut self, to: Option<u32>) {
         let Some(cur) = self.current().cloned() else { return };
         self.doc.iter_mut().for_each(|d| d.read_as(to, &cur));
-        match to {
-            Some(p) => self.encodings.insert(cur, p),
-            None => self.encodings.remove(&cur),
-        };
+        crate::textenc::change(Some(to), &cur, 0, true);
     }
 
     fn toggle_hex(&mut self) {
@@ -981,16 +976,16 @@ impl ImgView {
         }
         let Some(src) = self.current().cloned() else { return };
         let Some((w, h, px)) = self.rendered() else { return };
-        let dir = if is_virtual(&src) { src.ancestors().find(|a| a.is_file()).and_then(Path::parent) } else { src.parent() };
-        let Some(dir) = dir.map(Path::to_path_buf) else { return };
+        let dir = if is_virtual(&src) { crate::archive::holder(&src).as_deref().and_then(Path::parent).map(Path::to_path_buf) } else { src.parent().map(Path::to_path_buf) };
+        let Some(dir) = dir else { return };
         let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let ext = src.extension().map(|e| e.to_string_lossy().to_lowercase()).filter(|e| crate::imaging::save_fmt(e).is_some()).unwrap_or_else(|| "png".into());
-        let mut out = dir.join(crate::tr!("{stem} (обрізано).{ext}", stem, ext));
-        let mut n = 2;
-        while out.exists() {
-            out = dir.join(crate::tr!("{stem} (обрізано {n}).{ext}", stem, n, ext));
-            n += 1;
-        }
+        let free = crate::win::free_name(|n| dir.join(if n == 1 { crate::tr!("{stem} (обрізано).{ext}", stem, ext) } else { crate::tr!("{stem} (обрізано {n}).{ext}", stem, n, ext) }));
+        // the picture is written right into this name: without an answer it could be over another one
+        let Some(out) = free else {
+            self.set_note(crate::tr!("«{}» не відповідає", dir.display()));
+            return;
+        };
         let m = match crate::imaging::save_rgba(w, h, &px, &out) {
             Ok(()) => {
                 // the new file is next to this one in the row, and the counter knows of it
@@ -1393,9 +1388,9 @@ impl ImgView {
                 ui.label(RichText::new(d.describe()).small().color(dim));
             }
             if let Some((page, by_hand)) = self.doc.as_ref().and_then(|d| d.encoding()) {
-                // chosen before the user went to another file and back
-                let kept = self.current().and_then(|c| self.encodings.get(c)).copied().filter(|p| !by_hand || *p != page);
-                if let Some(to) = crate::textenc::button(ui, page, by_hand).or(kept.map(Some)) {
+                // chosen before the user went to another file and back, or in the panel
+                let clicked = crate::textenc::button(ui, page, by_hand);
+                if let Some(to) = self.current().and_then(|c| crate::textenc::change(clicked, c, page, by_hand)) {
                     self.read_as(to);
                 }
             }

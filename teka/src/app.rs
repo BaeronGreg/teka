@@ -96,7 +96,13 @@ pub struct App {
     /// “Extract to the other pane”: the names in the archive are being read; the archive, where to.
     /// Files another program is still giving (`virtdrop`): (their folder, where to).
     receiving: Vec<(PathBuf, PathBuf)>,
-    extract_wait: Option<(std::sync::mpsc::Receiver<Option<Vec<PathBuf>>>, PathBuf, PathBuf)>,
+    /// A batch rename (or its undo) goes on beside the window: the result, whether to close the dialog then, whether it is an undo.
+    #[allow(clippy::type_complexity)]
+    /// The backup before an update is being made, since when.
+    update_backup: Option<(win::Late<()>, Instant)>,
+    #[allow(clippy::type_complexity)]
+    renaming: Option<(win::Late<(Vec<(PathBuf, PathBuf)>, Option<String>)>, bool, bool)>,
+    extract_wait: Option<(std::sync::mpsc::Receiver<Option<Option<Vec<PathBuf>>>>, PathBuf, PathBuf)>,
     status: Option<(String, Instant)>,
     /// What scripts of events have said lately: (event, words, when).
     said: Vec<(String, String, Instant)>,
@@ -228,9 +234,16 @@ pub struct App {
     /// background: (place, read once more when finished, result).
     net_lists: Vec<(Loc, bool, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>)>,
     /// Labels from NTFS streams still being read in the background (0.46.3).
+    /// Rules that read files: what they are, what they have said, and the readings that go on.
+    rule_src: Vec<crate::filters::Filter>,
+    rule_known: load::RuleKnown,
+    #[allow(clippy::type_complexity)]
+    rule_reads: Vec<(Loc, std::sync::mpsc::Receiver<(PathBuf, (u64, Option<std::time::SystemTime>, u8))>, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
     label_reads: Vec<(Loc, std::sync::mpsc::Receiver<std::collections::HashMap<PathBuf, u8>>)>,
     /// Watching network folders — in a thread of its own (`net_watch`).
     net_watch: std::sync::mpsc::Sender<HashSet<PathBuf>>,
+    /// Collections that were read lately: when, and how to stop it.
+    coll_reads: Vec<(Loc, Instant, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
     ftp_lists: Vec<(usize, Loc, std::sync::mpsc::Receiver<Result<Vec<crate::model::Entry>, String>>, bool)>,
     hotkey: Option<crate::system::Hotkey>,
     /// Background mode (0.26): the tray icon, the hook for double clicks on the desktop, the first-run window.
@@ -527,6 +540,7 @@ impl eframe::App for App {
         self.poll_searches(ctx);
         self.poll_columns();
         self.poll_extract();
+        self.poll_renaming();
         self.poll_received();
         self.poll_ftp(ctx);
         self.poll_net();

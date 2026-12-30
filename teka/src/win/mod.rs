@@ -84,9 +84,44 @@ pub use openwith::*;
 pub use menuskin::*;
 pub use holders::*;
 
+/// A program of the console for a test. Without this flag Windows opened a terminal for each of them, and once eleven stayed on the
+/// screen of the owner.
+#[cfg(test)]
+pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut c = std::process::Command::new(program);
+    c.creation_flags(0x0800_0000);
+    c
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Tests start programs of the console by `quiet`, or by `creation_flags` in the same expression.
+    #[test]
+    fn tests_open_no_terminals() {
+        fn walk(d: &Path, bad: &mut Vec<String>) {
+            for e in std::fs::read_dir(d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, bad);
+                } else if let Ok(s) = std::fs::read_to_string(&p) {
+                    let s = s.replace('\r', "");
+                    let Some((_, tests)) = s.split_once("#[cfg(test)]\nmod tests {") else { continue };
+                    for part in tests.split(concat!("Command", "::new(")).skip(1) {
+                        let end = [".spawn()", ".output()", ".status()"].iter().filter_map(|x| part.find(x)).min().unwrap_or(part.len());
+                        if !part[..end].contains("creation_flags") {
+                            bad.push(format!("{}: {}", p.display(), part.lines().next().unwrap_or_default()));
+                        }
+                    }
+                }
+            }
+        }
+        let mut bad = Vec::new();
+        walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut bad);
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
 
     #[test]
     fn shortcut_round_trip() {

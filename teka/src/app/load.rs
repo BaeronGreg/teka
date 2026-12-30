@@ -2,6 +2,99 @@
 //! `impl App` moved out of app.rs (0.31).
 
 use super::*;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// What rules that read files have said: path → (size, time, label; 0 — none).
+pub(super) type RuleKnown = std::collections::HashMap<PathBuf, (u64, Option<std::time::SystemTime>, u8)>;
+
+/// “Filter → label” rules of the library.
+pub(super) struct Rules {
+    /// The rule, its label, whether it reads the file itself.
+    list: Vec<(crate::filters::Compiled, u8, bool)>,
+    /// Items that a rule which reads files has to look at.
+    ask: Vec<crate::model::Entry>,
+}
+
+impl Rules {
+    /// The label by the first rule that fits; `None` — before that comes one that reads the file.
+    fn first(&self, e: &crate::model::Entry, virt: bool) -> Option<u8> {
+        for (c, l, slow) in &self.list {
+            if *slow && !virt && !e.is_dir {
+                return None;
+            }
+            if c.matches(&crate::filters::Item::from_entry(e, virt)) {
+                return Some(*l);
+            }
+        }
+        Some(0)
+    }
+
+    fn any(&self, e: &crate::model::Entry) -> u8 {
+        self.list.iter().find(|r| r.0.matches(&crate::filters::Item::from_entry(e, false))).map_or(0, |r| r.1)
+    }
+}
+
+/// Items of a collection. What is not there any more is left out; files on a drive that does not answer stay in the list, and the drive
+/// is asked once, not for every file. `far` — whom to ask: 0 nobody who may take his time, 1 drives of this PC too, 2 servers
+/// too; the other files are shown as they were in `old`, or by their names alone. `stop` — a newer reading has begun.
+fn collection_entries(paths: &[String], old: &std::collections::HashMap<PathBuf, crate::model::Entry>, far: u8, stop: &AtomicBool) -> Vec<crate::model::Entry> {
+    // (two servers may take longer than what is remembered below)
+    let mut dead: HashSet<PathBuf> = HashSet::new();
+    let mut archives: std::collections::HashMap<PathBuf, Packed> = Default::default();
+    // who has been silent a moment ago is not asked again with every change of the collection
+    static SILENT: std::sync::Mutex<Vec<(PathBuf, Instant)>> = std::sync::Mutex::new(Vec::new());
+    let root = |p: &Path| p.components().next().map(|c| PathBuf::from(c.as_os_str())).unwrap_or_default();
+    let silent = |r: &Path| {
+        let mut v = SILENT.lock().unwrap_or_else(|e| e.into_inner());
+        v.retain(|x| x.1.elapsed() < Duration::from_secs(10));
+        v.iter().any(|x| x.0 == r)
+    };
+    paths
+        .iter()
+        .take_while(|_| !stop.load(Ordering::Relaxed))
+        .filter_map(|p| {
+            let p = PathBuf::from(p);
+            let name = p.file_name()?.to_string_lossy().into_owned();
+            if far >= distance(&p) && !dead.contains(&root(&p)) && !silent(&root(&p)) {
+                match std::fs::metadata(&p) {
+                    Ok(md) => return Some(crate::model::make_entry(p, name, &md)),
+                    // found by a search inside an archive: until 0.60 such files were in the collection and not on the screen
+                    Err(no) if matches!(no.raw_os_error(), Some(2 | 3)) && crate::archive::holder(&p).is_some() => {
+                        let arc = crate::archive::holder(&p)?;
+                        let list = archives.entry(arc.clone()).or_insert_with(|| crate::archive::items(&arc).ok().map(|v| v.into_iter().map(|x| (x.0.to_lowercase(), (x.1, x.2, x.3))).collect()));
+                        if let Some(list) = list {
+                            let (is_dir, size, modified) = *list.get(&crate::archive::inner_of(&arc, &p).to_lowercase())?;
+                            let ext = if is_dir { String::new() } else { p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() };
+                            return Some(crate::model::Entry { skey: win::sort_key(&name), name, path: p, ext, is_dir, size, modified, attrs: if is_dir { crate::model::ATTR_DIRECTORY } else { 0x20 }, ..crate::model::Entry::blank() });
+                        }
+                        // damaged, or with a password: the name stays
+                    }
+                    // (2, 3 — not there; anything else says nothing about the file)
+                    Err(e) if matches!(e.raw_os_error(), Some(2 | 3)) || !win::is_net_path(&p) => return None,
+                    Err(_) => {
+                        dead.insert(root(&p));
+                        SILENT.lock().unwrap_or_else(|e| e.into_inner()).push((root(&p), Instant::now()));
+                    }
+                }
+            }
+            if let Some(e) = old.get(&p) {
+                return Some(e.clone());
+            }
+            let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+            Some(crate::model::Entry { skey: win::sort_key(&name), name, path: p, ext, attrs: crate::model::ATTR_UNKNOWN, ..crate::model::Entry::blank() })
+        })
+        .collect()
+}
+
+/// 0 — a drive that answers at once, 1 — one that may sleep, 2 — a server.
+fn distance(p: &Path) -> u8 {
+    // (the list of an archive has to be read)
+    let packed = p.ancestors().skip(1).any(crate::archive::is_archive);
+    if win::is_net_path(p) { 2 } else { (packed || win::is_slow_path(p)) as u8 }
+}
+
+/// Files inside one archive: name (small letters, “/”) → folder or not, size, time. `None` — it cannot be read.
+type Packed = Option<std::collections::HashMap<String, (bool, u64, Option<std::time::SystemTime>)>>;
 
 impl App {
     /// Paths from other launches (Teka <path>, Explorer replacement) — open them in the tabs of the Teka window that
@@ -213,6 +306,9 @@ impl App {
         if let Some((_, text)) = self.tell.take_if(|u| fin.iter().any(|(t, e, _)| e.is_empty() && *t == u.0)) {
             self.status(text);
         }
+        for done in crate::jobs::take_renamed() {
+            self.follow_names(&done);
+        }
         if !fin.is_empty() {
             self.reload_all();
             // the “operation finished” event (0.32) — after the folders are read again
@@ -222,11 +318,11 @@ impl App {
 
     /// Put the labels from the database into the items of a tab. true — labels from NTFS streams are needed that are
     /// not there yet (`labels_ready`): the background reads them (`label_streams_bg`), the list does not wait.
-    pub(super) fn apply_labels(labels: &std::collections::HashMap<String, u8>, marks: &std::collections::HashMap<String, u8>, rules: &[(crate::filters::Compiled, u8)], ads: bool, tab: &mut Tab) -> bool {
+    pub(super) fn apply_labels(labels: &std::collections::HashMap<String, u8>, marks: &std::collections::HashMap<String, u8>, rules: &mut Rules, known: &RuleKnown, ads: bool, tab: &mut Tab) -> bool {
         // labels from NTFS streams — only for ordinary folders of reasonable size (a separate read for every file)
         // (in a network folder it is a request to the server for every file — only labels from the settings there)
         let ads = ads && tab.loc.dir().is_some_and(|d| matches!(tab.loc, Loc::Dir(_)) && !win::is_net_path(d)) && tab.entries.len() <= crate::model::MAX_LABEL_FILES;
-        if labels.is_empty() && marks.is_empty() && rules.is_empty() && !ads {
+        if labels.is_empty() && marks.is_empty() && rules.list.is_empty() && !ads {
             return false;
         }
         let virt = tab.loc.is_virtual() && !matches!(tab.loc, Loc::Search(..) | Loc::Collection(_));
@@ -241,9 +337,17 @@ impl App {
             }
             // a label set by hand has priority; otherwise — the first matching filter
             if e.label == 0 {
-                if let Some((_, l)) = rules.iter().find(|(c, _)| c.matches(&crate::filters::Item::from_entry(e, virt))) {
-                    e.label = *l;
-                }
+                e.label = match rules.first(e, virt) {
+                    Some(l) => l,
+                    // a rule that reads the file: what it said about this very file, or it is asked beside the window
+                    None => match known.get(&e.path).filter(|k| (k.0, k.1) == (e.size, e.modified)) {
+                        Some(k) => k.2,
+                        None => {
+                            rules.ask.push(e.clone());
+                            0
+                        }
+                    },
+                };
             }
         }
         ads && !ready
@@ -265,44 +369,99 @@ impl App {
                 }
             };
             let (loc, _) = self.label_reads.remove(i);
-            let rules = self.label_rules();
+            let mut rules = self.label_rules();
             for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc && t.loaded) {
                 let before: Vec<u8> = t.entries.iter().map(|e| e.label).collect();
                 for e in &mut t.entries {
                     e.label = m.get(&e.path).copied().unwrap_or(0);
                 }
                 t.labels_ready = true;
-                Self::apply_labels(&self.labels, &self.status_marks, &rules, self.nav.label_ads, t);
+                Self::apply_labels(&self.labels, &self.status_marks, &mut rules, &self.rule_known, self.nav.label_ads, t);
                 if t.entries.iter().map(|e| e.label).ne(before) {
                     t.resort();
                 }
             }
+            self.start_rules(loc, rules);
+        }
+        self.poll_rules();
+    }
+
+    /// Rules by contents or by properties of Windows read every file: in a folder of a server that took minutes, and the window stood
+    /// still (until 0.59).
+    fn start_rules(&mut self, loc: Loc, mut rules: Rules) {
+        // a file shown by its name alone cannot be read now; those of servers come last and hold up nobody
+        rules.ask.retain(|e| e.modified.is_some());
+        rules.ask.sort_by_key(|e| win::is_net_path(&e.path));
+        // (also when there is nothing to read any more: the rules have changed)
+        for old in self.rule_reads.extract_if(.., |r| r.0 == loc) {
+            old.2.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        if rules.ask.is_empty() {
+            return;
+        }
+        let (stop, (tx, rx)) = (std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), std::sync::mpsc::channel());
+        self.rule_reads.push((loc, rx, stop.clone()));
+        std::thread::spawn(move || {
+            win::com_init();
+            for e in &rules.ask {
+                if stop.load(std::sync::atomic::Ordering::Relaxed) || tx.send((e.path.clone(), (e.size, e.modified, rules.any(e)))).is_err() {
+                    return;
+                }
+            }
+            drop(tx);
+            win::wake();
+        });
+    }
+
+    fn poll_rules(&mut self) {
+        for i in (0..self.rule_reads.len()).rev() {
+            let (loc, rx, stop) = &self.rule_reads[i];
+            let shown = all_panes!(self).flat_map(|pn| pn.tabs.iter()).any(|t| t.loc == *loc);
+            let mut new = RuleKnown::new();
+            let over = loop {
+                match rx.try_recv() {
+                    Ok((p, k)) => drop(new.insert(p, k)),
+                    Err(e) => break e == std::sync::mpsc::TryRecvError::Disconnected,
+                }
+            };
+            if !shown {
+                stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            let loc = loc.clone();
+            if over || !shown {
+                self.rule_reads.remove(i);
+            }
+            for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| t.loc == loc) {
+                let mut any = false;
+                for e in t.entries.iter_mut().filter(|e| e.label == 0) {
+                    if let Some(k) = new.get(&e.path).filter(|k| k.2 > 0 && (k.0, k.1) == (e.size, e.modified)) {
+                        (e.label, any) = (k.2, true);
+                    }
+                }
+                if any {
+                    t.resort();
+                }
+            }
+            if self.rule_known.len() > 200_000 {
+                self.rule_known.clear();
+            }
+            self.rule_known.extend(new);
         }
     }
 
     /// “Filter → label” rules from the library.
-    pub(super) fn label_rules(&self) -> Vec<(crate::filters::Compiled, u8)> {
-        self.filters.iter().filter(|f| f.label > 0).filter_map(|f| f.root.compile().ok().map(|c| (c, f.label))).collect()
+    pub(super) fn label_rules(&mut self) -> Rules {
+        let own: Vec<crate::filters::Filter> = self.filters.iter().filter(|f| f.label > 0).cloned().collect();
+        // other rules: what is known came from the old ones
+        if own != self.rule_src {
+            self.rule_known.clear();
+            self.rule_src = own;
+        }
+        Rules { list: self.rule_src.iter().filter_map(|f| f.root.compile().ok().map(|c| (c, f.label, f.root.reads_files()))).collect(), ask: Vec::new() }
     }
 
     pub(super) fn coll_names(&self) -> Vec<String> {
         self.collections.iter().map(|c| c.name.clone()).collect()
-    }
-
-    /// Items of a collection (paths that do not exist are skipped).
-    pub(super) fn collection_entries(&mut self, name: &str) -> Vec<crate::model::Entry> {
-        let paths: Vec<String> = self.collections.iter().find(|c| c.name == name).map(|c| c.paths.clone()).unwrap_or_default();
-        paths
-            .iter()
-            .filter_map(|p| {
-                let p = PathBuf::from(p);
-                let md = std::fs::metadata(&p).ok()?;
-                let name = p.file_name()?.to_string_lossy().into_owned();
-                let mut e = crate::model::make_entry(p, name, &md);
-                e.type_name = self.types.of(&e);
-                Some(e)
-            })
-            .collect()
     }
 
     /// The folder for new files of the tools: the other pane (if it has a folder), otherwise the current one.
@@ -445,6 +604,10 @@ impl App {
         for p in self.visible_panes() {
             if !self.tab(p).loaded {
                 if self.defer_net(p) {
+                    continue;
+                }
+                // while a search adds to a collection it changes three times a second: a silent server is not asked anew each time
+                if matches!(self.tab(p).loc, Loc::Collection(_)) && self.ftp_lists.iter().any(|x| x.1 == self.tab(p).loc) && self.coll_reads.iter().any(|r| r.0 == self.tab(p).loc && r.1.elapsed() < Duration::from_secs(2)) {
                     continue;
                 }
                 if self.tab(p).loc == Loc::ThisPc {
@@ -594,16 +757,62 @@ impl App {
                         tab.fmt = crate::pane::search_format(tab.sticky.clone());
                         tab.fmt_pending = false;
                     }
-                    let entries = self.collection_entries(&name);
-                    let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
-                    tab.entries = entries;
-                    tab.resort();
+                    // the files may lie on a server that is off: they are asked for beside the window, the list stays meanwhile
+                    let paths: Vec<String> = self.collections.iter().find(|c| c.name == name).map(|c| c.paths.clone()).unwrap_or_default();
+                    let old: std::collections::HashMap<PathBuf, crate::model::Entry> = tab.entries.iter().filter(|e| distance(&e.path) > 0).map(|e| (e.path.clone(), e.clone())).collect();
+                    let (loc, stop) = (tab.loc.clone(), std::sync::Arc::new(AtomicBool::new(false)));
+                    self.coll_reads.retain(|r| {
+                        if r.0 == loc {
+                            r.2.store(true, Ordering::Relaxed);
+                        }
+                        r.0 != loc && r.1.elapsed() < Duration::from_secs(600)
+                    });
+                    self.coll_reads.push((loc, Instant::now(), stop.clone()));
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || {
+                        // first what is at hand: a server that is off kept the files of this PC out of sight for 20 s
+                        // then a sleeping drive of this PC, a server at last
+                        let mut steps: Vec<u8> = paths.iter().map(|p| distance(Path::new(p))).chain([0]).collect();
+                        steps.sort();
+                        steps.dedup();
+                        for far in steps {
+                            let _ = tx.send(Ok(collection_entries(&paths, &old, far, &stop)));
+                            win::wake();
+                        }
+                        drop(tx);
+                        win::wake();
+                    });
+                    // the last list that comes in time, and whether more will come
+                    let (until, mut res) = (Instant::now() + win::LIST_WAIT, None);
+                    let more = loop {
+                        match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                            Ok(r) => res = Some(r),
+                            Err(e) => break e == std::sync::mpsc::RecvTimeoutError::Timeout,
+                        }
+                    };
+                    let loc = self.tab(p).loc.clone();
+                    self.ftp_lists.retain(|x| x.1 != loc);
+                    let tab = self.panes[p].tab_mut();
+                    tab.reading = true;
+                    if res.is_none() && tab.entries.is_empty() {
+                        tab.error = Some(crate::pane::READING.t().into());
+                    }
+                    if more {
+                        self.ftp_lists.push((p, loc.clone(), rx, res.is_some()));
+                    }
+                    if let Some(r) = res {
+                        self.remote_ready(loc, r, more);
+                    }
                 }
-                let rules = self.label_rules();
+                let mut rules = self.label_rules();
                 let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
-                if Self::apply_labels(&self.labels, &self.status_marks, &rules, self.nav.label_ads, tab) {
+                let loc = tab.loc.clone();
+                let streams = Self::apply_labels(&self.labels, &self.status_marks, &mut rules, &self.rule_known, self.nav.label_ads, tab);
+                self.start_rules(loc, rules);
+                let tab = self.panes[p].tabs.get_mut(self.panes[p].active).unwrap();
+                if streams {
                     let loc = tab.loc.clone();
-                    let files = tab.entries.iter().map(|e| e.path.clone()).collect();
+                    let files = tab.entries.iter().filter(|e| e.modified.is_some()).map(|e| e.path.clone()).collect();
                     self.label_reads.retain(|x| x.0 != loc);
                     self.label_reads.push((loc, crate::model::label_streams_bg(files)));
                 }
@@ -731,6 +940,21 @@ impl App {
             t.reading = more;
             t.resort();
         }
+        if matches!(loc, Loc::Collection(_)) {
+            let mut rules = self.label_rules();
+            let mut streams = None;
+            for t in all_panes!(self).flat_map(|pn| pn.tabs.iter_mut()).filter(|t| to.contains(&t.uid)) {
+                if Self::apply_labels(&self.labels, &self.status_marks, &mut rules, &self.rule_known, self.nav.label_ads, t) {
+                    streams = Some(t.entries.iter().filter(|e| e.modified.is_some()).map(|e| e.path.clone()).collect::<Vec<_>>());
+                }
+            }
+            if let Some(files) = streams {
+                self.label_reads.retain(|x| x.0 != loc);
+                self.label_reads.push((loc.clone(), crate::model::label_streams_bg(files)));
+            }
+            self.start_rules(loc, rules);
+            self.sizes_dirty = true;
+        }
         if self.dialog.is_none() {
             self.dialog = asks;
         }
@@ -767,7 +991,7 @@ impl App {
                     }
                     tab.resort();
                 }
-                tab.search = Some(SearchInfo { running: job.running(), dirs: job.dirs(), error: job.error() });
+                tab.search = Some(SearchInfo { running: job.running(), stopped: job.stopped(), dirs: job.dirs(), error: job.error() });
                 if job.running() {
                     ctx.request_repaint_after(Duration::from_millis(300));
                 }
@@ -775,8 +999,15 @@ impl App {
         }
         self.searches.retain(|id, _| live.contains(id));
         let mut changed = Vec::new();
-        for (job, name) in self.coll_jobs.values_mut() {
+        let mut said = None;
+        // asked before the results are taken: those that come in between are not lost
+        let over: Vec<u64> = self.coll_jobs.iter().filter(|(_, (j, _))| !j.running()).map(|(id, _)| *id).collect();
+        for (id, (job, name)) in self.coll_jobs.iter_mut() {
             let new = job.take_found();
+            if over.contains(id) {
+                // archives and folders that could not be read
+                said = job.error().map(|e| format!("«{name}» · {e}")).or(said);
+            }
             if new.is_empty() {
                 continue;
             }
@@ -790,8 +1021,11 @@ impl App {
                 changed.push(name.clone());
             }
         }
-        let running = self.coll_jobs.values().any(|(j, _)| j.running());
-        self.coll_jobs.retain(|_, (j, _)| j.running());
+        self.coll_jobs.retain(|id, _| !over.contains(id));
+        let running = !self.coll_jobs.is_empty();
+        if let Some(s) = said {
+            self.status(s);
+        }
         if !changed.is_empty() {
             for pane in all_panes!(self) {
                 for t in &mut pane.tabs {
@@ -800,9 +1034,10 @@ impl App {
                     }
                 }
             }
-            if !running {
-                self.save_config();
-            }
+        }
+        // (also when the last portion was empty)
+        if !over.is_empty() {
+            self.save_config();
         }
         if running {
             ctx.request_repaint_after(Duration::from_millis(300));
@@ -856,5 +1091,60 @@ impl App {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What is at hand comes at once, a file of a server that is off by its name or as it was; a deleted one is left out.
+    #[test]
+    fn collection_at_once() {
+        let d = std::env::temp_dir().join(format!("teka-coll-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("own.txt"), "abc").unwrap();
+        let far = |n: &str| format!("\\\\10.255.255.1\\share\\{n}");
+        let paths: Vec<String> = [d.join("own.txt").display().to_string(), d.join("gone.txt").display().to_string(), far("a.txt"), far("b.txt")].into();
+        let seen = crate::model::Entry { name: "b.txt".into(), path: far("b.txt").into(), size: 77, ..crate::model::Entry::blank() };
+        let t = Instant::now();
+        let v = collection_entries(&paths, &[(seen.path.clone(), seen)].into(), 1, &AtomicBool::new(false));
+        assert!(t.elapsed().as_millis() < 500);
+        assert_eq!(v.iter().find(|e| e.name == "own.txt").unwrap().size_val(), Some(3));
+        assert!(!v.iter().any(|e| e.name == "gone.txt"));
+        assert_eq!(v.iter().find(|e| e.name == "a.txt").unwrap().size_val(), None);
+        assert_eq!(v.iter().filter(|e| e.path.starts_with("\\\\10.255.255.1\\share")).map(|e| e.size).collect::<Vec<_>>(), [0, 77]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Files found inside archives are in the list with their size; those that are not in the archive any more are left out.
+    #[test]
+    fn collection_of_packed_files() {
+        use std::io::Write;
+        let d = std::env::temp_dir().join(format!("teka-collz-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let mut z = zip::ZipWriter::new(std::fs::File::create(d.join("a.zip")).unwrap());
+        z.start_file("Dir/in.txt", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"12345").unwrap();
+        z.finish().unwrap();
+        std::fs::write(d.join("bad.zip"), "x").unwrap();
+        let paths: Vec<String> = ["a.zip\\Dir\\in.txt", "a.zip\\Dir\\gone.txt", "bad.zip\\x.txt"].iter().map(|n| d.join(n).display().to_string()).collect();
+        let list = |far| collection_entries(&paths, &Default::default(), far, &AtomicBool::new(false)).into_iter().map(|e| (e.name.clone(), e.size_val())).collect::<Vec<_>>();
+        assert_eq!(list(2), [("in.txt".to_string(), Some(5)), ("x.txt".into(), None)]);
+        assert_eq!(list(0).len(), 3);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// The first rule that fits decides, also when one before it has to read the file.
+    #[test]
+    fn rules_in_their_order() {
+        use crate::filters::{Cond, Field, Node};
+        let node = |field, a: &str| Node::Cond(Cond { field, a: a.into(), ..Cond::default() });
+        assert!(node(Field::Content, "x").reads_files() && !node(Field::Name, "x").reads_files());
+        let rules = |v: Vec<(Node, u8)>| Rules { list: v.into_iter().map(|(n, l)| (n.compile().unwrap(), l, n.reads_files())).collect(), ask: Vec::new() };
+        let e = crate::model::Entry { name: "note.txt".into(), path: PathBuf::from("C:\\note.txt"), ext: "txt".into(), ..crate::model::Entry::blank() };
+        assert_eq!(rules(vec![(node(Field::Name, "note"), 3), (node(Field::Content, "x"), 5)]).first(&e, false), Some(3));
+        assert_eq!(rules(vec![(node(Field::Content, "x"), 5), (node(Field::Name, "note"), 3)]).first(&e, false), None);
+        assert_eq!(rules(vec![(node(Field::Name, "other"), 3)]).first(&e, false), Some(0));
     }
 }

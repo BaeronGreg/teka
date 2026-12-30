@@ -2427,8 +2427,6 @@ uk: шлях до теки
 es: ruta de la carpeta
 uk: Додати введену теку (порожнє поле — теку іншої панелі)
 es: Añadir la carpeta introducida (campo vacío: la carpeta del otro panel)
-uk: Шукати й назви файлів усередині архівів (ZIP, а з 7-Zip — 7z, RAR тощо)
-es: Buscar también nombres de archivos dentro de archivos comprimidos (ZIP y, con 7-Zip, 7z, RAR, etc.)
 uk: Без запитів доступу
 es: Sin solicitudes de acceso
 uk: Мовчки пропускати теки, до яких немає доступу
@@ -6011,3 +6009,24 @@ es: «{}»: enlace a una carpeta, omitido
 
 uk: Не вдалося прочитати теку
 es: No se pudo leer la carpeta
+
+uk: «{}» не відповідає
+es: «{}» no responde
+
+uk: Перейменування…
+es: Cambiando nombres…
+
+uk: Шукати й усередині архівів: за назвами файлів і за текстом у них. Великі архіви 7z і RAR читаються довше.
+es: Buscar también dentro de los archivos comprimidos: por nombre y por el texto de los archivos. Los 7z y RAR grandes tardan más.
+
+uk: Архівів, прочитаних не повністю: {}
+es: Comprimidos no leídos por completo: {}
+
+uk:   ·  пошук зупинено, переглянуто {}
+es:   ·  búsqueda detenida, {} revisadas
+
+uk: пошук зупинено
+es: búsqueda detenida
+
+uk: Вибране лежить у різних архівах. Копіюйте файли кожного архіву окремо.
+es: Lo seleccionado está en distintos archivos comprimidos. Copie los de cada uno por separado.

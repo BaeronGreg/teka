@@ -103,13 +103,27 @@ impl App {
         match crate::update::state() {
             // the file is ready: save the settings, replace the exe, start the new version
             // (a restart would cut a copy, a move or the unpacking in two: it waits)
-            State::Ready(_) | State::Applied if self.jobs.busy() > 0 || crate::copier::current().is_some() => {}
+            State::Ready(_) | State::Applied if self.renaming.is_some() || self.jobs.busy() > 0 || crate::copier::current().is_some() => {}
             State::Ready(r) => {
-                self.save_config();
-                crate::config::flush();
-                if self.nav.backup_auto {
-                    let _ = crate::settings::auto_backup(self.nav.backup_keep as usize, 0, true);
+                if self.update_backup.is_none() {
+                    self.save_config();
+                    crate::config::flush();
                 }
+                if self.nav.backup_auto {
+                    let keep = self.nav.backup_keep as usize;
+                    // its folder may be on a server that is off: that must hold neither the window nor the update
+                    let (made, since) = self.update_backup.get_or_insert_with(|| {
+                        std::thread::spawn(|| {
+                            std::thread::sleep(Duration::from_secs(10));
+                            win::wake();
+                        });
+                        (win::Late::read(move || drop(crate::settings::auto_backup(keep, 0, true))), Instant::now())
+                    });
+                    if made.get().is_none() && since.elapsed() < Duration::from_secs(10) {
+                        return;
+                    }
+                }
+                self.update_backup = None;
                 crate::update::apply_async(r);
             }
             State::Applied => {

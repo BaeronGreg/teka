@@ -147,7 +147,8 @@ impl FindState {
         let mut roots = Vec::new();
         for l in &self.locs {
             let p = PathBuf::from(crate::win::expand_env(l.to_string_lossy().trim().trim_matches('"')));
-            if !p.is_dir() {
+            // (a server that does not answer yet is asked by the search itself)
+            if crate::win::look(&p).is_some_and(|k| k != crate::win::Kind::Dir) {
                 return Err(crate::tr!("Теку «{}» не знайдено", l.display()));
             }
             roots.push(p);
@@ -740,7 +741,7 @@ impl FindPanel {
         });
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut s.subfolders, crate::i18n::t("У підтеках"));
-            ui.checkbox(&mut s.archives, crate::i18n::t("В архівах")).on_hover_text(crate::i18n::t("Шукати й назви файлів усередині архівів (ZIP, а з 7-Zip — 7z, RAR тощо)"));
+            ui.checkbox(&mut s.archives, crate::i18n::t("В архівах")).on_hover_text(crate::i18n::t("Шукати й усередині архівів: за назвами файлів і за текстом у них. Великі архіви 7z і RAR читаються довше."));
             ui.checkbox(&mut s.quiet_denied, crate::i18n::t("Без запитів доступу")).on_hover_text(crate::i18n::t("Мовчки пропускати теки, до яких немає доступу"));
             ui.checkbox(&mut s.hidden, crate::i18n::t("Приховані й системні"));
         });

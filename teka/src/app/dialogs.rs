@@ -17,7 +17,7 @@ impl App {
         let file = match f.code {
             _ if f.space => None,
             32 | 33 => Some(&f.src),
-            5 if f.dst.is_file() => Some(&f.dst),
+            5 if win::look(&f.dst) == Some(win::Kind::File) => Some(&f.dst),
             _ => None,
         };
         if self.holders.as_ref().map(|h| &h.file) != file {
@@ -28,7 +28,7 @@ impl App {
         let fname = f.src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| f.src.display().to_string());
         let title = if f.space { crate::i18n::t("Не вистачає місця") } else if p.kind == crate::copier::Kind::Delete { crate::i18n::t("Не вдалося видалити") } else if p.mv { crate::i18n::t("Не вдалося перемістити") } else { crate::i18n::t("Не вдалося скопіювати") };
         // a program works in this folder: `Busy` says what to do
-        let in_folder = file.is_some_and(|p| p.is_dir());
+        let in_folder = file.is_some_and(|p| win::look(p) == Some(win::Kind::Dir));
         egui::Window::new(title)
             .id(egui::Id::unique("copy-error-dialog"))
             .order(egui::Order::Foreground) // above the window of the progress, which covered its buttons
@@ -515,7 +515,7 @@ impl App {
                     let out = TextEdit::singleline(text).desired_width(380.0).show(ui);
                     if *first {
                         out.response.request_focus();
-                        let stem = if !new_folder && !path.is_dir() {
+                        let stem = if !new_folder && win::stands(path) != Some(win::Kind::Dir) {
                             text.rfind('.').filter(|&i| i > 0).map(|i| text[..i].chars().count())
                         } else {
                             None
@@ -1010,43 +1010,11 @@ impl App {
                     self.rename_last = Some(last);
                     self.save_config();
                 }
-                let (undo, wrong) = crate::rename::execute(&plan);
-                {
-                    if !undo.is_empty() {
-                        let what = plural(undo.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
-                        self.status(crate::tr!("Перейменовано: {what} (Ctrl+Z — скасувати)", what));
-                        self.jobs.record(crate::tr!("Пакетне перейменування: {what}", what), Some(Undo::Rename(undo.clone())));
-                        match &mut self.dialog {
-                            Some(Dialog::BatchRename(br)) if !close => br.applied(undo),
-                            _ => self.dialog = None,
-                        }
-                    }
-                    if let Some(e) = wrong {
-                        self.status(e);
-                        if close {
-                            self.dialog = None;
-                        }
-                    }
-                }
-                self.reload_all();
+                self.start_renaming(plan, close, false);
                 return;
             }
             Some(Outcome::Undo(list)) => {
-                let (redo, wrong) = crate::rename::execute(&list);
-                {
-                    if !redo.is_empty() {
-                        let what = plural(redo.len(), crate::i18n::t("об'єкт"), crate::i18n::t("об'єкти"), crate::i18n::t("об'єктів"));
-                        // in the log — as a separate action: Ctrl+Z brings the new names back
-                        self.jobs.record(crate::tr!("Відміна пакетного перейменування: {what}", what), Some(Undo::Rename(redo.clone())));
-                        if let Some(Dialog::BatchRename(br)) = &mut self.dialog {
-                            br.undone(&redo);
-                        }
-                    }
-                    if let Some(e) = wrong {
-                        self.status(e);
-                    }
-                }
-                self.reload_all();
+                self.start_renaming(list, false, true);
                 return;
             }
             Some(Outcome::Cancel) => close = true,

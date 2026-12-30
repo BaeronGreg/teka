@@ -112,7 +112,7 @@ fn md5_bytes(b: &[u8], limit: Option<u64>) -> Option<Vec<u8>> {
 
 /// A file inside an archive (the path is “archive\\inside”).
 fn is_virtual(p: &Path) -> bool {
-    !p.exists()
+    crate::archive::virtual_parts(p).is_some()
 }
 
 /// MD5 of a file on disk or in an archive.
@@ -676,7 +676,7 @@ impl DupWin {
                         let r = ui.add_enabled(!marked.is_empty() && !all_in_group && !busy, crate::menuicons::gbutton(ui, crate::menuicons::raw(txt.clone())));
                         if r.clicked() {
                             // by the name alone they may be quite different files: always asked
-                            if self.confirm || self.opts.method != Method::Content || marked.iter().any(|p| crate::win::no_way_back(p).is_some()) {
+                            if self.confirm || self.opts.method != Method::Content || !crate::win::lost_of(&marked).is_empty() {
                                 self.ask = Some(marked);
                             } else {
                                 self.recycle(ctx, marked);

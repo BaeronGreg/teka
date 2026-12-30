@@ -537,7 +537,7 @@ impl App {
             return;
         }
         // files in archives and on servers do not exist on disk — they can be dragged only inside Teka
-        if !pl.paths.iter().any(|p| p.exists()) {
+        if !pl.paths.iter().any(|p| win::there(p)) {
             return;
         }
         let paths = pl.paths.clone();
@@ -709,7 +709,8 @@ impl App {
             Some(BackupOut::Close) => self.backup_win = None,
             Some(BackupOut::Save { name, note, groups, pass }) => {
                 self.save_config();
-                let r = crate::backups::save(&crate::settings::backup_dir(), &name, &groups, &note, pass.as_deref());
+                let dir = crate::settings::backup_dir();
+                let r = if win::stands(&dir).is_none() { Err(crate::tr!("«{}» не відповідає", dir.display())) } else { crate::backups::save(&dir, &name, &groups, &note, pass.as_deref()) };
                 if let Some(w) = &mut self.backup_win {
                     w.msg = Some(match &r {
                         Ok(p) => (crate::tr!("Резервну копію збережено: {}", p.display()), true),
@@ -719,6 +720,12 @@ impl App {
                 }
             }
             Some(BackupOut::Restore { path, groups, replace, pass }) => {
+                if win::stands(&path).is_none() {
+                    if let Some(w) = &mut self.backup_win {
+                        w.msg = Some((crate::tr!("«{}» не відповідає", path.display()), false));
+                    }
+                    return;
+                }
                 self.save_config();
                 let r = crate::backups::restore(&path, &groups, replace, &pass);
                 let held = r == Ok(true);
@@ -980,12 +987,8 @@ impl App {
                         Err(e) => self.status(e),
                     }
                 }
-                Some(crate::settings::SettingsOut::RestartAdmin) => {
-                    self.save_config();
-                    crate::config::flush();
-                    self.status(crate::i18n::t("Запит прав адміністратора…"));
-                    crate::system::restart_as_admin(ctx);
-                }
+                // (the way of the menu: it does not cut a copy or a renaming in two)
+                Some(crate::settings::SettingsOut::RestartAdmin) => self.actions.push(Action::RestartAdmin),
                 None => {}
             }
         }

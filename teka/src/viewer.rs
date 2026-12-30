@@ -311,7 +311,8 @@ impl Viewer {
                     }
                     Some(Text::Shown { text, cut, page, raw, by_hand }) => {
                         if !raw.is_empty() {
-                            if let Some(to) = crate::textenc::button(ui, *page, *by_hand) {
+                            let clicked = crate::textenc::button(ui, *page, *by_hand);
+                            if let Some(to) = crate::textenc::change(clicked, &e.path, *page, *by_hand) {
                                 let auto = crate::textenc::decode(raw, crate::textenc::of_console(&e.path)).filter(|_| to.is_none());
                                 (*text, *page) = match (auto, to) {
                                     (Some(d), _) => (d.text, d.page),

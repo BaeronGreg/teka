@@ -876,8 +876,12 @@ impl SyncWin {
     /// What will be deleted or replaced and could not be brought back.
     fn lost(&self) -> Vec<PathBuf> {
         let p = plan(&self.left, &self.right, &self.items);
-        let replaced = p.to_right.iter().chain(&p.to_left).filter(|(_, d)| d.exists()).map(|(_, d)| d.clone());
-        p.delete.iter().cloned().chain(replaced).filter(|d| crate::win::no_way_back(d).is_some()).collect()
+        // (a side that does not answer: all of its files may be lost)
+        let silent: Vec<&Path> = [&self.left, &self.right].into_iter().filter(|r| crate::win::stands(r).is_none()).map(|r| r.as_path()).collect();
+        let dead = |d: &Path| silent.iter().any(|r| d.starts_with(r));
+        let (mut lost, ask): (Vec<PathBuf>, Vec<PathBuf>) = p.delete.iter().chain(p.to_right.iter().chain(&p.to_left).map(|(_, d)| d)).cloned().partition(|d| dead(d));
+        lost.extend(crate::win::lost_of(&ask.into_iter().filter(|d| d.exists()).collect::<Vec<_>>()));
+        lost
     }
 
     /// The synchronization as a job for the queue: its title, details, and the work.
@@ -1105,7 +1109,7 @@ mod tests {
             std::fs::create_dir_all(r.join(f).parent().unwrap()).unwrap();
             std::fs::write(r.join(f), "x").unwrap();
         }
-        assert!(std::process::Command::new("attrib").arg("+h").arg(r.join("extra/deep/b.txt")).status().unwrap().success());
+        assert!(crate::win::quiet("attrib").arg("+h").arg(r.join("extra/deep/b.txt")).status().unwrap().success());
         let mut o = Opts { recursive: true, content: false, hidden: false, ignore_dst: false, ignore_secs: false, delete_first: false };
         let (no, n) = (AtomicBool::new(false), AtomicU64::new(0));
         let c = compare(&l, &r, o, Mode::Mirror, &no, &n, None);

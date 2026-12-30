@@ -143,6 +143,8 @@ pub struct Item<'a> {
     pub status: u8,
     /// An item inside an archive: text and properties are not available.
     pub virt: bool,
+    /// The text of an item inside an archive, when it has been read.
+    pub text: Option<&'a str>,
 }
 
 impl<'a> Item<'a> {
@@ -161,11 +163,12 @@ impl<'a> Item<'a> {
             label,
             status,
             virt: false,
+            text: None,
         }
     }
 
     pub fn from_entry(e: &'a crate::model::Entry, virt: bool) -> Self {
-        Item { path: &e.path, name: &e.name, is_dir: e.is_dir, size: e.size, modified: e.modified, created: e.created, attrs: e.attrs, label: e.label, status: e.status, virt }
+        Item { path: &e.path, name: &e.name, is_dir: e.is_dir, size: e.size, modified: e.modified, created: e.created, attrs: e.attrs, label: e.label, status: e.status, virt, text: None }
     }
 }
 
@@ -275,6 +278,14 @@ impl Node {
         })
     }
 
+    /// Whether a condition needs the file itself, not only what the list of the folder says.
+    pub fn reads_files(&self) -> bool {
+        match self {
+            Node::Cond(c) => matches!(c.field, Field::Content | Field::Prop(_)),
+            Node::Group { items, .. } => items.iter().any(Node::reads_files),
+        }
+    }
+
     /// Whether Windows properties are needed (then the search thread needs COM).
     pub fn uses_props(&self) -> bool {
         match self {
@@ -311,6 +322,26 @@ impl Node {
 }
 
 impl Compiled {
+    /// `matches` for an item of an archive before its text is read; `None` — the text decides.
+    pub fn without_text(&self, it: &Item) -> Option<bool> {
+        match self {
+            Compiled::Leaf(Field::Content, _) if !it.is_dir => None,
+            Compiled::Group { any, not, items } if !items.is_empty() => {
+                let all: Vec<Option<bool>> = items.iter().map(|c| c.without_text(it)).collect();
+                // one “yes” is enough for OR, one “no” for AND, whatever the text says
+                let r = if all.contains(&Some(*any)) {
+                    Some(*any)
+                } else if all.contains(&None) {
+                    None
+                } else {
+                    Some(!*any)
+                };
+                r.map(|r| r != *not)
+            }
+            _ => Some(self.matches(it)),
+        }
+    }
+
     pub fn matches(&self, it: &Item) -> bool {
         match self {
             Compiled::Group { any, not, items } => {
@@ -336,6 +367,9 @@ fn leaf(f: Field, t: &Test, it: &Item) -> bool {
             Field::Ext => Some((if it.is_dir { String::new() } else { Path::new(it.name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() }, None)),
             Field::Path => Some((it.path.to_string_lossy().to_lowercase(), None)),
             Field::Content => {
+                if let Some(t) = it.text {
+                    return Some((t.to_lowercase(), None));
+                }
                 if it.is_dir || it.virt {
                     return None;
                 }
@@ -367,7 +401,7 @@ fn leaf(f: Field, t: &Test, it: &Item) -> bool {
         Test::Range(lo, hi) => {
             let v = match f {
                 Field::Size => {
-                    if it.is_dir {
+                    if it.is_dir || it.attrs & crate::model::ATTR_UNKNOWN != 0 {
                         return false;
                     }
                     Some(it.size as f64)
@@ -721,6 +755,7 @@ mod tests {
             label: 0,
             status: 0,
             virt: false,
+            text: None,
         }
     }
 

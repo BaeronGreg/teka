@@ -296,7 +296,7 @@ impl App {
             tab.selected.insert(c.clone());
         }
         tab.anchor = Some(c.clone());
-        if !next && c.is_dir() {
+        if !next && win::stands(&c) == Some(win::Kind::Dir) {
             self.sizes.forget([&c]);
             self.manual_sizes.insert(c);
             self.sizes_dirty = true;

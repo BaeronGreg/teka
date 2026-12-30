@@ -14,7 +14,7 @@ Menu, button and setting names below are given as they appear in the English int
 - Building from source: `build.ps1` (Rust with the MSVC toolchain; Visual Studio Build Tools 2022 with C++ and the Windows SDK are required). See [README.md](README.md).
 - Code map for developers — [STRUCTURE.en.md](STRUCTURE.en.md); feature plan — [ROADMAP.en.md](ROADMAP.en.md).
 
-## Features (version 0.59)
+## Features (version 0.60)
 
 ### Window
 - **Folder tree** on the left: Home, Favorites, Desktop, This PC → drives → subfolders, Network, Recycle Bin, Cloud storage, Collections, Libraries, Servers. It follows the folder of the active pane; the order and visibility of the sections are in the settings.
@@ -49,7 +49,7 @@ Menu, button and setting names below are given as they appear in the English int
 - **Ctrl+F** (or the Search button, or the Tools menu) opens and closes the panel; the cursor is in the Name field right away, Enter searches, Esc closes.
 - **“Search in” follows the active pane**: switch to another pane, tab or folder and the search folder changes with it (for This PC — all local drives). As soon as you remove or add a folder yourself (✕ / “+”; an empty field + “+” adds the other pane's folder), the link is turned off; the link button turns it back on.
 - Conditions on the left: **Name** (with history ▾; regular expression, any word, case, ignore diacritics (é = e), partial or whole match), **Text** inside files (regular expression, any word, case, “assume UTF-8”), **Type** (files and folders / files only / folders only + extensions), **Date** (newer than / older than / between / exactly / in the last N days), **Time** of day modified (after / before / between, including across midnight), **Size** (more than / less than / between / exactly; B–GB).
-- On the right: several search folders, **In subfolders**, **In archives** (names of files inside ZIP, RAR, 7z, TAR; rare formats — with 7-Zip), **Without access prompts** (otherwise the status bar shows how many folders were skipped for lack of access), **Hidden and system**, **Exclude** (by default `$Recycle.Bin\*`, `System Volume Information\*`; a name pattern or a path relative to the search folder), **Indexed search** with Everything (+ your own Everything query), **Show results in**: the active pane / the other pane / a new tab / a collection, **Clear previous results** (otherwise — a new tab or adding to the collection).
+- On the right: several search folders, **In subfolders**, **In archives** (names of files and the text in them inside ZIP, RAR, 7z, TAR; rare formats — with 7-Zip), **Without access prompts** (otherwise the status bar shows how many folders were skipped for lack of access), **Hidden and system**, **Exclude** (by default `$Recycle.Bin\*`, `System Volume Information\*`; a name pattern or a path relative to the search folder), **Indexed search** with Everything (+ your own Everything query), **Show results in**: the active pane / the other pane / a new tab / a collection, **Clear previous results** (otherwise — a new tab or adding to the collection).
 - **Refine** — search only among what the active tab shows now (results, a folder, a collection). **Presets ▾** — save/load/delete a set of conditions; **Reset** — clear the conditions (folders, exclusions and history stay). Conditions and presets are kept between launches.
 - While searching, the panel header shows a counter, a progress indicator and “Stop”.
 - When **Everything** (voidtools) is running, the “Indexed search (Everything)” checkbox is available: names come from its index, the other conditions (size, date, content) are checked as usual. Quick search uses it by itself (Settings → Startup and navigation → File index for search).
@@ -112,6 +112,22 @@ Menu, button and setting names below are given as they appear in the English int
 - **Settings** (Ctrl+,): groups and search on the left, “OK / Cancel / Apply” — changes take effect after Apply or OK.
 
 ## Version history (what's new)
+
+### What's new in 0.60
+
+- **The search looks inside archives**: with “In archives” ticked, Teka also finds text in files inside ZIP, 7z, RAR, TAR and others, not only their names. Conditions about the text in the advanced mode and “Refine” work there too, and so do old encodings. A found file opens like any other (F3, Enter). Files over 64 MB and archives inside archives are not looked into.
+- **An archive that could not be read completely is said**: a damaged one, one with a password, and a .tgz when 7-Zip is installed (it shows only a .tar in it). Such archives used to be passed over without a word.
+- **Columns of the Recycle Bin and of search results stay there**: after a click on a title the tab took “Original location” and “Date deleted” along into ordinary folders. Tabs that already have them get the ordinary columns back. A format saved for a folder is not changed there either. In return, the order chosen in a collection holds until its tab is closed or goes elsewhere.
+- **Files found inside archives are shown in collections**, with their size and date: a search that puts its results into a collection used to hide them. After “Stop” the search says that it was stopped, not finished.
+- **Teka does not freeze when a server or a NAS is off**: what the window asks a drive is now read beside it, and an action that has to know waits a second and a half at most and then says “… does not answer”. This concerns collections, labels given by filters, texts and hex in the viewer, properties, the batch rename, extracting, the backups, the settings and paths typed by hand. The window used to stand still for 20 s and more.
+- **Collections keep files of a server that is off**: they stay in the list by name, without a size and a date, until the server is back (they used to vanish from it). The files of this PC are shown at once and do not wait for the server. “Reading…” at the bottom says that the list is not complete yet.
+- **Labels, status icons and collections go along with renamed files**: with one file, a folder and all that is in it, a batch rename, and with their undoing. A file renamed in a collection used to fall out of it, and its label was gone.
+- **Labels by contents or by properties of Windows** come one after another while the folder is open already, and a file that has not changed is not read again.
+- **The batch rename asks the drive once**, not with every letter you type, and the renaming itself does not hold the window.
+- **Undoing “Move with a filter” leaves no empty folders** where the files had been moved.
+- **An encoding chosen by hand** in the viewer is known to the panel (F3) too, and the other way round, until Teka is closed.
+- **Very short Ukrainian texts** (“ВІ”, “ЖІ”, “тієї”) in the old Windows encoding are read correctly.
+- **The backups window in a narrow window of Teka**: its main button is in view.
 
 ### What's new in 0.59
 

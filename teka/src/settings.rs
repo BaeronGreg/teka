@@ -271,6 +271,7 @@ pub struct SettingsWin {
     lock_on: bool,
     /// Backups without a password in the folder, and the work of giving them one.
     lock_open: Vec<std::path::PathBuf>,
+    lock_read: Option<crate::win::Late<Vec<std::path::PathBuf>>>,
     lock_job: Option<std::sync::Arc<std::sync::Mutex<Option<(usize, Option<String>)>>>>,
 }
 
@@ -336,7 +337,8 @@ impl SettingsWin {
             lock_off: false,
             lock_msg: crate::seal::kept().err().map(|e| (e, false)),
             lock_on: crate::seal::is_on(),
-            lock_open: if crate::seal::is_on() { crate::backups::open_ones(&backup_dir()) } else { Vec::new() },
+            lock_open: Vec::new(),
+            lock_read: crate::seal::is_on().then(basic::read_open),
             lock_job: None,
             applied: s.clone(),
             s,

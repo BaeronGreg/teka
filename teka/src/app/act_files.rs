@@ -137,12 +137,11 @@ impl App {
             }
             Action::StartNewFolder => {
                 if let Some(dir) = self.cur_dir(p) {
-                    let mut text = crate::i18n::t("Нова тека").to_string();
-                    let mut n = 2;
-                    while dir.join(&text).exists() {
-                        text = crate::tr!("Нова тека ({n})", n);
-                        n += 1;
-                    }
+                    let free = win::free_name(|n| dir.join(if n == 1 { crate::i18n::t("Нова тека").to_string() } else { crate::tr!("Нова тека ({n})", n) }));
+                    let Some(text) = free.and_then(|f| Some(f.file_name()?.to_string_lossy().into_owned())) else {
+                        self.status(crate::tr!("«{}» не відповідає", dir.display()));
+                        return None;
+                    };
                     self.dialog = Some(Dialog::NewFolder { dir, text, first: true });
                 }
             }
@@ -244,6 +243,9 @@ impl App {
                 self.status(crate::tr!("Виділено {what}: ліворуч {l}, праворуч {r}", what, l, r));
             }
             Action::SelectEmptyDirs => {
+                if self.cur_dir(p).is_some_and(|d| !crate::ftp::is_ftp_path(&d) && !self.answers(&d)) {
+                    return None;
+                }
                 let t = self.tab_mut(p);
                 let virt = t.loc.is_virtual() && !matches!(t.loc, Loc::Search(..) | Loc::Collection(_));
                 if virt {
@@ -286,7 +288,7 @@ impl App {
                 }
             }
             // the question of a copy that is not finished is open, or the copy runs: “Undo” took back the one before it
-            Action::UndoRename if crate::copier::current().is_some() => self.status(crate::i18n::t("Спершу закінчіть або скасуйте те, що зараз триває")),
+            Action::UndoRename if self.renaming.is_some() || crate::copier::current().is_some() => self.status(crate::i18n::t("Спершу закінчіть або скасуйте те, що зараз триває")),
             Action::UndoRename => match self.jobs.last_undoable() {
                 Some(i) => self.undo_entry(i, false),
                 None => self.status(crate::i18n::t("Немає операції, яку можна скасувати")),
@@ -305,9 +307,9 @@ impl App {
             Action::SetLabel(l) => {
                 let sel = self.sel();
                 if self.nav.label_ads {
-                    for f in sel.iter().filter(|f| f.exists()) {
-                        crate::tools::write_label_stream(f, l);
-                    }
+                    let (slow, quick): (Vec<PathBuf>, Vec<PathBuf>) = sel.iter().cloned().partition(|f| win::is_slow_path(f));
+                    crate::tools::write_labels(&quick, l);
+                    crate::tools::write_labels_later(slow, l);
                 }
                 for f in &sel {
                     let k = crate::tools::label_key(f);
@@ -366,7 +368,7 @@ impl App {
             Action::DropMenu { paths, dest } => {
                 use crate::ctxmenu::item;
                 // archive entries and server files do not exist on disk: they can only be copied
-                let real = paths.iter().all(|f| f.exists() && !crate::virtdrop::is_ours(f)) && dest.is_dir();
+                let real = paths.iter().all(|f| win::there(f) && !crate::virtdrop::is_ours(f)) && win::stands(&dest) == Some(win::Kind::Dir);
                 let same = paths.iter().all(|f| f.parent() == Some(dest.as_path()));
                 let mut items = vec![item(k!("Копіювати сюди"), "", Action::Transfer { paths: paths.clone(), dest: dest.clone(), mv: false })];
                 if real && !same {
@@ -400,7 +402,7 @@ impl App {
                 let sel = self.sel();
                 if sel.is_empty() {
                     self.status(crate::i18n::t("Виберіть файли або теки"));
-                } else if !sel.iter().all(|f| std::fs::symlink_metadata(f).is_ok()) || self.tab(p).loc == Loc::Recycle {
+                } else if !sel.iter().all(|f| win::there(f)) || self.tab(p).loc == Loc::Recycle {
                     self.status(crate::i18n::t("Стерти можна лише те, що лежить на диску: не в архіві, не на сервері й не в Кошику"));
                 } else if let Some(f) = sel.iter().find(|f| crate::erase::closed(f)) {
                     self.status(crate::tr!("«{}»: {}", f.display(), crate::i18n::t("це місце належить Windows або програмам")));
@@ -424,10 +426,13 @@ impl App {
             }
             Action::JoinParts => {
                 let any = self.tab(p).cursor_entry().map(|e| e.path.clone());
+                if any.as_ref().is_some_and(|f| !crate::ftp::is_ftp_path(f) && !self.answers(f)) {
+                    return None;
+                }
                 match (any.as_deref().and_then(crate::tools::join_parts), self.target_dir()) {
                     (Some((parts, name)), Some(d)) => {
                         let out = d.join(&name);
-                        match crate::tools::join_doubt(&parts).filter(|_| !out.exists()) {
+                        match crate::tools::join_doubt(&parts).filter(|_| !win::there(&out)) {
                             Some(why) => {
                                 let text = format!("{why}\n{}", crate::i18n::t("Об'єднати все одно?"));
                                 self.dialog = Some(Dialog::Confirm { title: crate::i18n::t("Об'єднати частини").into(), text, danger: false, then: ConfirmThen::Join(parts, out) });
@@ -530,24 +535,23 @@ impl App {
                     }
                 } else {
                     let stem = zip.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| crate::i18n::t("архів").into());
-                    let mut d = zip.with_file_name(&stem);
-                    let mut n = 2;
-                    while d.exists() {
-                        d = zip.with_file_name(format!("{stem} ({n})"));
-                        n += 1;
-                    }
+                    // without an answer nothing is unpacked: the folder may be there, and its files would be replaced unasked
+                    let Some(d) = win::free_name(|n| zip.with_file_name(if n == 1 { stem.clone() } else { format!("{stem} ({n})") })) else {
+                        self.status(crate::tr!("«{}» не відповідає", zip.display()));
+                        return None;
+                    };
                     d
                 };
                 if to_other {
                     // the names are read in the background: 7-Zip or a slow drive would stop the window
                     let (tx, rx) = std::sync::mpsc::channel();
-                    let z = zip.clone();
+                    let (z, to) = (zip.clone(), dest.clone());
                     std::thread::spawn(move || {
                         let names = crate::archive::items(&z).ok().map(|v| {
-                            let mut tops: Vec<PathBuf> = v.iter().filter_map(|it| it.0.split('/').next()).map(PathBuf::from).collect();
+                            let mut tops: Vec<PathBuf> = v.iter().filter_map(|it| it.0.split('/').next()).map(|n| PathBuf::from(crate::archive::for_windows(n))).collect();
                             tops.sort();
                             tops.dedup();
-                            tops
+                            there_already(&tops, &to)
                         });
                         let _ = tx.send(names);
                         crate::win::wake();
@@ -572,12 +576,11 @@ impl App {
                 } else {
                     dir.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| crate::i18n::t("архів").into())
                 };
-                let mut text = format!("{stem}.zip");
-                let mut n = 2;
-                while dir.join(&text).exists() {
-                    text = format!("{stem} ({n}).zip");
-                    n += 1;
-                }
+                let free = win::free_name(|n| dir.join(if n == 1 { format!("{stem}.zip") } else { format!("{stem} ({n}).zip") }));
+                let Some(text) = free.and_then(|f| Some(f.file_name()?.to_string_lossy().into_owned())) else {
+                    self.status(crate::tr!("«{}» не відповідає", dir.display()));
+                    return None;
+                };
                 self.dialog = Some(Dialog::ZipName { text, first: true, files, dir });
             }
             Action::CopyNames => {
@@ -593,7 +596,8 @@ impl App {
                 if self.in_archive(&self.sel()) {
                     return None;
                 }
-                let sel: Vec<PathBuf> = self.sel().into_iter().filter(|f| f.exists()).collect();
+                let sel = self.sel();
+                let Some(sel) = self.on_drive(sel) else { return None };
                 let dest = if self.dual { self.cur_dir(1 - p) } else { None };
                 match dest {
                     _ if sel.is_empty() => self.status(crate::i18n::t("Виберіть файли або теки (на диску)")),

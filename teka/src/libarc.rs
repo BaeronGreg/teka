@@ -368,7 +368,7 @@ pub fn read(arc: &Path, inner: &str) -> Result<Vec<u8>, String> {
 }
 
 /// Several files in one pass (`archive::ahead`); false — not everything was read.
-pub fn read_many(arc: &Path, files: &[(String, u64)], on: &mut dyn FnMut(&str, Vec<u8>)) -> bool {
+pub fn read_many(arc: &Path, files: &[(String, u64)], stop: Option<&std::sync::atomic::AtomicBool>, on: &mut dyn FnMut(&str, Vec<u8>)) -> bool {
     let names: Vec<String> = files.iter().map(|f| f.0.clone()).collect();
     if cfg!(test) {
         return many_here(arc, &names, &mut |i, b| on(&names[i], b)).is_ok();
@@ -379,7 +379,7 @@ pub fn read_many(arc: &Path, files: &[(String, u64)], on: &mut dyn FnMut(&str, V
             on(n, d[z + 1..].to_vec());
         }
     };
-    ask_with("many", arc, Path::new("."), &names, &mut part, None).is_ok()
+    ask_with("many", arc, Path::new("."), &names, &mut part, stop).is_ok()
 }
 
 /// Extract the selected items (an empty list — everything) into `dest`; returns the created top-level items.
@@ -602,25 +602,36 @@ fn read_here(arc: &Path, inner: &str, times: usize) -> Result<Vec<u8>, String> {
 }
 
 fn many_here(arc: &Path, names: &[String], on: &mut dyn FnMut(usize, Vec<u8>)) -> Result<(), String> {
-    let mut want: std::collections::HashMap<&str, usize> = names.iter().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
+    // a name may stand there several times (versions in a .tar): each takes its turn
+    let mut want: std::collections::HashMap<&str, std::collections::VecDeque<usize>> = Default::default();
+    for (i, n) in names.iter().enumerate() {
+        want.entry(n).or_default().push_back(i);
+    }
     let mut r = Reader::open(arc)?;
     while !want.is_empty() {
         let Some(it) = r.next()? else { break };
         if it.is_dir {
             continue;
         }
-        let Some(i) = want.remove(it.name.as_str()) else { continue };
+        let Some(turns) = want.get_mut(it.name.as_str()) else { continue };
+        let Some(i) = turns.pop_front() else { continue };
+        if !turns.is_empty() {
+            continue; // an older version
+        }
+        want.remove(it.name.as_str());
         if it.locked {
             return Err(locked());
         }
         let mut v = Vec::new();
         r.read(|b| {
             v.extend_from_slice(b);
-            Ok(())
+            // (the length in the list is a promise, and often there is none)
+            if v.len() as u64 > super::archive::PASS_FILE { Err(crate::i18n::t("Файл завеликий для перегляду.").into()) } else { Ok(()) }
         })?;
         on(i, v);
     }
-    Ok(())
+    // not found is not read
+    if want.is_empty() { Ok(()) } else { Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into()) }
 }
 
 fn extract_here(arc: &Path, selected: &[String], dest: &Path, far: &mut dyn FnMut(u64, &str)) -> Result<Vec<PathBuf>, String> {

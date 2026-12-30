@@ -2427,8 +2427,6 @@ uk: шлях до теки
 pl: ścieżka folderu
 uk: Додати введену теку (порожнє поле — теку іншої панелі)
 pl: Dodaj wprowadzony folder (puste pole — folder drugiego panelu)
-uk: Шукати й назви файлів усередині архівів (ZIP, а з 7-Zip — 7z, RAR тощо)
-pl: Przeszukuj też nazwy plików w archiwach (ZIP, a z 7-Zip — 7z, RAR itd.)
 uk: Без запитів доступу
 pl: Bez pytań o dostęp
 uk: Мовчки пропускати теки, до яких немає доступу
@@ -6011,3 +6009,24 @@ pl: „{}”: dowiązanie do folderu, pominięto
 
 uk: Не вдалося прочитати теку
 pl: Nie udało się odczytać folderu
+
+uk: «{}» не відповідає
+pl: „{}” nie odpowiada
+
+uk: Перейменування…
+pl: Zmienianie nazw…
+
+uk: Шукати й усередині архівів: за назвами файлів і за текстом у них. Великі архіви 7z і RAR читаються довше.
+pl: Szukaj także w archiwach: według nazw plików i tekstu w plikach. Duże archiwa 7z i RAR czyta się dłużej.
+
+uk: Архівів, прочитаних не повністю: {}
+pl: Archiwa nieodczytane w całości: {}
+
+uk:   ·  пошук зупинено, переглянуто {}
+pl:   ·  wyszukiwanie zatrzymane, przejrzano {}
+
+uk: пошук зупинено
+pl: wyszukiwanie zatrzymane
+
+uk: Вибране лежить у різних архівах. Копіюйте файли кожного архіву окремо.
+pl: Zaznaczone pliki są w różnych archiwach. Kopiuj pliki z każdego archiwum osobno.

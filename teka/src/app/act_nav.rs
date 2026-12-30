@@ -43,9 +43,18 @@ impl App {
                     if s.len() == 2 && s.ends_with(':') {
                         path = PathBuf::from(format!("{s}\\"));
                     }
-                    if win::is_dir_quick(&path).unwrap_or_else(|| path.extension().is_none() || path.is_dir()) {
+                    let q = path.clone();
+                    // a name with an extension on a server: a file or a folder is known only there
+                    let kind = match win::is_dir_quick(&path) {
+                        Some(true) => Some(win::Kind::Dir),
+                        None if path.extension().is_none() => Some(win::Kind::Dir),
+                        _ => win::quick_in(&path, win::ANSWER_WAIT, move || win::kind_of(&q)).flatten(),
+                    };
+                    if kind.is_none() {
+                        self.status(crate::tr!("«{}» не відповідає", s));
+                    } else if kind == Some(win::Kind::Dir) {
                         self.tab_mut(i).navigate(Loc::Dir(path));
-                    } else if path.is_file() && self.image_viewer && crate::imaging::is_photo(&path) {
+                    } else if kind == Some(win::Kind::File) && self.image_viewer && crate::imaging::is_photo(&path) {
                         // a photo given by its path — in the built-in viewer (with the photos of the same folder)
                         if let Some(dir) = path.parent() {
                             self.tab_mut(i).navigate(Loc::Dir(dir.to_path_buf()));
@@ -56,12 +65,12 @@ impl App {
                             t.scroll_to_cursor = true;
                         }
                         self.apply(Action::ViewImage(i, path), ctx);
-                    } else if path.is_file() && crate::archive::is_archive(&path) {
+                    } else if kind == Some(win::Kind::File) && crate::archive::is_archive(&path) {
                         self.tab_mut(i).navigate(Loc::Archive(path, String::new()));
                     } else if let Some((arc, inner)) = crate::archive::virtual_parts(&path) {
                         // a path inside an archive: “…\archive.zip\folder”
                         self.tab_mut(i).navigate(Loc::Archive(arc, inner));
-                    } else if path.is_file() {
+                    } else if kind == Some(win::Kind::File) {
                         win::open_bg(move || Ok(path));
                     } else {
                         self.status(crate::tr!("Шлях не знайдено: {s}", s));

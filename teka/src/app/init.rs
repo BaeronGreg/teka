@@ -91,6 +91,7 @@ fn broken_settings() -> Option<Dialog> {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, cfg: Config, startup: Vec<String>) -> Self {
+        win::this_draws();
         crate::trace::step("App::new: window and OpenGL ready");
         // the entry of the previous run — before this run can make its own
         let crash_report = crate::crashlog::take_new().map(|s| (s, true));
@@ -169,7 +170,7 @@ impl App {
         .filter_map(|(n, id)| win::known_folder(id).map(|p| (n.to_string(), p)))
         .collect();
 
-        let deff = cfg.formats.default.clone();
+        let deff = cfg.formats.default.clone().plain();
         let mut panes = panes_from(&cfg);
         if cfg.nav.startup != 0 {
             let loc = if cfg.nav.startup == 1 { Loc::ThisPc } else { home_loc(&cfg.nav) };
@@ -200,6 +201,8 @@ impl App {
             dialog: broken_settings(),
             dialog_err: None,
             holders: None,
+            renaming: None,
+            update_backup: None,
             extract_wait: None,
             receiving: Vec::new(),
             // automatic backups stop when their password cannot be read: this must not go unnoticed
@@ -227,7 +230,7 @@ impl App {
             viewer_monitor: cfg.viewer_monitor,
             sizes: DirSizes::new(cc.egui_ctx.clone()),
             thumbs: Thumbs::new(cc.egui_ctx.clone()),
-            formats: cfg.formats,
+            formats: cfg.formats.healed(),
             folder_sizes: cfg.folder_sizes,
             manual_sizes: HashSet::new(),
             hover_size: None,
@@ -306,8 +309,12 @@ impl App {
             script_item: None,
             rhai_target: None,
             net_lists: Vec::new(),
+            rule_src: Vec::new(),
+            rule_known: Default::default(),
+            rule_reads: Vec::new(),
             label_reads: Vec::new(),
             net_watch,
+            coll_reads: Vec::new(),
             ftp_lists: Vec::new(),
             hotkey,
             tray,
@@ -363,7 +370,7 @@ impl App {
         }
         // tabs and second windows; the OS windows of the former second windows will close, because they are no
         // longer drawn
-        let deff = cfg.formats.default.clone();
+        let deff = cfg.formats.default.clone().plain();
         self.panes = panes_from(&cfg);
         self.wins = if cfg.nav.restore_windows { wins::restore(&cfg.extra_windows, &deff) } else { Vec::new() };
         self.next_win = self.next_win.max(self.wins.len() as u32 + 1000);
@@ -379,7 +386,7 @@ impl App {
         self.labels = cfg.labels;
         self.status_marks = cfg.status_marks;
         self.collections = cfg.collections;
-        self.formats = cfg.formats;
+        self.formats = cfg.formats.healed();
         self.folder_sizes = cfg.folder_sizes;
         self.sizes_dirty = true;
         self.find = {
@@ -592,7 +599,7 @@ impl App {
 /// Tabs of both panes of the main window from the settings (an empty pane — “This PC” / “Downloads”).
 pub(super) fn panes_from(cfg: &Config) -> [Pane; 2] {
     let downloads = win::known_folder(&folders::DOWNLOADS).map(Loc::Dir).unwrap_or(Loc::ThisPc);
-    let deff = cfg.formats.default.clone();
+    let deff = cfg.formats.default.clone().plain();
     let mk = |v: &Vec<String>, fmts: &Vec<FolderFormat>, metas: &Vec<crate::config::TabMeta>, act: usize, default: Loc| {
         let mut tabs: Vec<Tab> = v
             .iter()

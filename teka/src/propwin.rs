@@ -39,6 +39,21 @@ struct Slow {
     link: Option<(LinkKind, crate::win::ShortcutInfo)>,
 }
 
+/// What the window has to know before it can show anything.
+struct Facts {
+    md: Option<std::fs::Metadata>,
+    blocked: bool,
+    link: Option<(LinkKind, crate::win::ShortcutInfo)>,
+}
+
+impl Facts {
+    fn of(path: &Path) -> Self {
+        let md = std::fs::metadata(path).ok();
+        let is_dir = md.as_ref().is_some_and(|m| m.is_dir());
+        Facts { blocked: !is_dir && is_blocked(path), link: if path.parent().is_none() { None } else { reparse_link(path) }, md }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum LinkKind {
     Shortcut,
@@ -85,6 +100,10 @@ pub struct PropWin {
     attrs: u32,
     blocked: bool,
     slow: Arc<Mutex<Slow>>,
+    /// The drive has said what the file is like.
+    known: bool,
+    /// Still being read: the file lies on a drive that takes its time.
+    facts: Option<crate::win::Late<Facts>>,
     cancel: Arc<AtomicBool>,
     thumb: Option<egui::TextureHandle>,
     first: bool,
@@ -224,14 +243,61 @@ impl PropWin {
     }
 
     pub fn new(path: PathBuf, ctx: &egui::Context) -> Self {
-        use std::os::windows::fs::MetadataExt;
-        let md = std::fs::metadata(&path).ok();
-        let is_dir = md.as_ref().is_some_and(|m| m.is_dir());
         let drive = path.parent().is_none();
+        let q = path.clone();
+        let facts = crate::win::Late::of(&[&path], move || Facts::of(&q));
+        let slow = Arc::new(Mutex::new(Slow::default()));
+        let mut w = PropWin {
+            name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string_lossy().into_owned()),
+            type_name: String::new(),
+            size: 0,
+            created: String::new(),
+            modified: String::new(),
+            accessed: String::new(),
+            attrs: 0,
+            blocked: false,
+            is_dir: false,
+            drive,
+            path,
+            slow,
+            known: false,
+            facts: Some(facts),
+            cancel: Arc::new(AtomicBool::new(false)),
+            thumb: None,
+            first: true,
+            app_changing: 0,
+            is_lnk: false,
+            card_h: [0.0; 4],
+        };
+        w.take_facts(ctx);
+        w
+    }
+
+    /// The facts are here: fill in the window and start what takes longer.
+    fn take_facts(&mut self, ctx: &egui::Context) {
+        use std::os::windows::fs::MetadataExt;
+        if self.facts.as_mut().is_none_or(|f| f.get().is_none()) {
+            return;
+        }
+        let Some(crate::win::Late::Ready(Facts { md, blocked, link })) = self.facts.take() else { return };
+        let md = md.as_ref();
+        self.known = md.is_some();
+        let (path, drive) = (self.path.clone(), self.drive);
+        let is_dir = md.is_some_and(|m| m.is_dir());
         let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
         let is_lnk = !is_dir && ext == "lnk";
-        let slow = Arc::new(Mutex::new(Slow { counting: is_dir && !drive, link: if drive { None } else { reparse_link(&path) }, ..Default::default() }));
-        let cancel = Arc::new(AtomicBool::new(false));
+        self.type_name = crate::win::type_name(&ext, is_dir);
+        self.size = md.map_or(0, |m| m.len());
+        self.created = fmt_time(md.and_then(|m| m.created().ok()));
+        self.modified = fmt_time(md.and_then(|m| m.modified().ok()));
+        self.accessed = fmt_time(md.and_then(|m| m.accessed().ok()));
+        self.attrs = md.map_or(0, |m| m.file_attributes());
+        (self.blocked, self.is_dir, self.is_lnk) = (blocked, is_dir, is_lnk);
+        {
+            let mut s = self.slow.lock().unwrap_or_else(|e| e.into_inner());
+            (s.counting, s.link) = (is_dir && !drive, link);
+        }
+        let (slow, cancel) = (self.slow.clone(), self.cancel.clone());
         {
             let (path, slow, cancel, ctx) = (path.clone(), slow.clone(), cancel.clone(), ctx.clone());
             std::thread::spawn(move || {
@@ -267,26 +333,6 @@ impl PropWin {
                 }
             });
         }
-        PropWin {
-            name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string_lossy().into_owned()),
-            type_name: crate::win::type_name(&ext, is_dir),
-            size: md.as_ref().map_or(0, |m| m.len()),
-            created: fmt_time(md.as_ref().and_then(|m| m.created().ok())),
-            modified: fmt_time(md.as_ref().and_then(|m| m.modified().ok())),
-            accessed: fmt_time(md.as_ref().and_then(|m| m.accessed().ok())),
-            attrs: md.as_ref().map_or(0, |m| m.file_attributes()),
-            blocked: !is_dir && is_blocked(&path),
-            is_dir,
-            drive,
-            path,
-            slow,
-            cancel,
-            thumb: None,
-            first: true,
-            app_changing: 0,
-            is_lnk,
-            card_h: [0.0; 4],
-        }
     }
 
     fn start_hash(&self, ctx: &egui::Context) {
@@ -307,6 +353,15 @@ impl PropWin {
         let pl = crate::theme::pal();
         let mut out = None;
         let mut open = true;
+        self.take_facts(ctx);
+        if self.facts.is_some() {
+            egui::Window::new(crate::tr!("Властивості — {}", self.name)).id(egui::Id::unique("prop-wait")).collapsible(false).resizable(false).default_pos(ctx.content_rect().center() - vec2(160.0, 60.0)).open(&mut open).show(ctx, |ui| {
+                crate::app::dialog_style(ui);
+                ui.set_width(320.0);
+                ui.label(RichText::new(crate::pane::READING.t()).color(pl.dim));
+            });
+            return (!open).then_some(PropOut::Close);
+        }
         if let Some((w, h, px, premul)) = self.slow.lock().unwrap_or_else(|e| e.into_inner()).thumb.take() {
             let img = if premul { egui::ColorImage::from_rgba_premultiplied([w, h], &px) } else { egui::ColorImage::from_rgba_unmultiplied([w, h], &px) };
             self.thumb = Some(ctx.load_texture("prop-thumb", img, egui::TextureOptions::LINEAR));
@@ -413,7 +468,7 @@ impl PropWin {
                     if self.is_dir {
                         sub.push(if counting { format!("{}…", fmt_size(total)) } else { fmt_size(total) });
                     } else {
-                        sub.push(fmt_size(self.size));
+                        sub.push(if self.known { fmt_size(self.size) } else { crate::tr!("«{}» не відповідає", self.name) });
                     }
                     sub.extend(dims.clone());
                     ui.label(RichText::new(sub.join(" · ")).color(pl.dim));
@@ -505,7 +560,7 @@ impl PropWin {
                         let inside = format!("{}, {}", plural(files, crate::i18n::t("файл"), crate::i18n::t("файли"), crate::i18n::t("файлів")), plural(dirs, crate::i18n::t("тека"), crate::i18n::t("теки"), crate::i18n::t("тек")));
                         row(ui, crate::i18n::t("Вміст"), &if counting { format!("{inside}…") } else { inside });
                     } else {
-                        row(ui, crate::i18n::t("Розмір"), &size_text(self.size));
+                        row(ui, crate::i18n::t("Розмір"), &if self.known { size_text(self.size) } else { "—".into() });
                         row(ui, crate::i18n::t("Розмір на диску"), &on_disk.map(size_text).unwrap_or_else(|| "…".into()));
                         if let Some(d) = &dims {
                             row(ui, crate::i18n::t("Розміри"), d);
@@ -539,7 +594,8 @@ impl PropWin {
                     };
                     nat[2] = card(ui, "link", head, "prop-link", mins[2], &mut |ui| {
                         let tp = PathBuf::from(&l.target);
-                        let found = l.is_path && std::fs::symlink_metadata(&tp).is_ok();
+                        let kind = if l.is_path { crate::win::look(&tp) } else { None };
+                        let found = kind.is_some_and(|k| k != crate::win::Kind::Nothing);
                         ui.label(RichText::new(crate::i18n::t("Об'єкт")).color(pl.dim));
                         if l.target.is_empty() {
                             ui.label("—");
@@ -547,7 +603,7 @@ impl PropWin {
                             if ui.add(egui::Label::new(RichText::new(&l.target).color(pl.accent)).truncate().sense(egui::Sense::click())).on_hover_text(crate::tr!("{}\n\nКлацніть, щоб показати в теці", l.target)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 out = Some(PropOut::Reveal(tp.clone()));
                             }
-                        } else if l.is_path {
+                        } else if kind == Some(crate::win::Kind::Nothing) {
                             let t = crate::tr!("{} (не знайдено)", l.target);
                             ui.add(egui::Label::new(RichText::new(&t).color(pl.error)).truncate()).on_hover_text(&t);
                         } else {

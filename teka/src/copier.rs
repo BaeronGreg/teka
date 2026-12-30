@@ -1832,7 +1832,7 @@ assert!(r.is_ok() && asked == 0);
         std::fs::write(s.join("x"), "x").unwrap();
         std::fs::create_dir_all(b.join("to")).unwrap();
         let me = std::env::var("USERNAME").unwrap();
-        let i = |a: &[&str]| std::process::Command::new("icacls").arg(&s).args(a).output().unwrap();
+        let i = |a: &[&str]| crate::win::quiet("icacls").arg(&s).args(a).output().unwrap();
         i(&["/deny", &format!("{me}:(RD)")]);
         assert!(std::fs::read_dir(&s).is_err());
         let (r, _) = go_with(Answer::Skip, vec![b.join("src")], b.join("to"), false);

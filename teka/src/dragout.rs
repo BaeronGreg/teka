@@ -62,7 +62,7 @@ pub(crate) fn data_object(paths: &[PathBuf]) -> Option<IDataObject> {
 /// Hand the drag to Windows. Returns the action the target carried out (`None` — cancelled or failed). The thread is
 /// the window thread (winit has already initialised OLE for accepting drags).
 pub fn start(hwnd: *mut core::ffi::c_void, paths: &[PathBuf], right: bool) -> Option<DROPEFFECT> {
-    let paths: Vec<PathBuf> = paths.iter().filter(|p| p.exists()).cloned().collect();
+    let paths: Vec<PathBuf> = paths.iter().filter(|p| crate::win::there(p)).cloned().collect();
     let data = data_object(&paths)?;
     let h = HWND(hwnd);
     // released during the hand-off: the target would see no button at all and copy or move the files

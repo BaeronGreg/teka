@@ -117,6 +117,8 @@ impl App {
                 let k = k.to_string();
                 self.formats.update(&k, &fmt);
             }
+            // the columns of these places are their own: folders opened later in this tab must not get them
+            None if matches!(tab.loc, Loc::Recycle | Loc::Search(..) | Loc::Collection(_) | Loc::Network(_)) => {}
             None => tab.sticky = fmt,
         }
         tab.resort();
@@ -131,7 +133,7 @@ impl App {
         let old = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let t = text.trim();
         let bad = t.is_empty() || t.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']);
-        if bad || ext(&old).is_none() || ext(&old) == ext(t) || path.is_dir() {
+        if bad || ext(&old).is_none() || ext(&old) == ext(t) || win::stands(&path) == Some(win::Kind::Dir) {
             return self.rename_typed(path, text);
         }
         let text = crate::tr!("Після зміни розширення файл може не відкриватися.\nПерейменувати «{}» на «{}»?", old, t);
@@ -146,7 +148,7 @@ impl App {
         let (name, from) = (text.trim().to_string(), path.clone());
         let ok = self.rename_one(path.clone(), text);
         let bad = name.is_empty() || name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']);
-        if !ok && local && !bad && !path.with_file_name(&name).exists() && self.ask_busy(path, name.clone()) {
+        if !ok && local && !bad && win::stands(&path.with_file_name(&name)) == Some(win::Kind::Nothing) && self.ask_busy(path, name.clone()) {
             self.status = before; // the window says it
             return true;
         }
@@ -166,7 +168,7 @@ impl App {
             // FTP servers replace a file with this name without a word
             let full = path.to_string_lossy().into_owned();
             let (dir, old) = full.rsplit_once('/').unwrap_or((full.as_str(), ""));
-            if t != old && !self.taken(std::slice::from_ref(&PathBuf::from(&t)), Path::new(dir)).is_empty() {
+            if t != old && self.taken(std::slice::from_ref(&PathBuf::from(&t)), Path::new(dir)).is_none_or(|v| !v.is_empty()) {
                 self.status(crate::tr!("«{}» уже існує", t));
                 return false;
             }
@@ -182,11 +184,14 @@ impl App {
         if new == path {
             return true;
         }
+        if !self.answers(&path) {
+            return false;
+        }
         let path_was = path.clone();
         match win::rename_new(&path, &new) {
             Ok(()) => {
                 self.jobs.record(crate::tr!("Перейменування «{old_name}» → «{t}»", old_name, t), Some(Undo::Rename(vec![(new.clone(), path)])));
-                self.follow_rename(&path_was, &new);
+                self.follow_names(&[(new.clone(), path_was.clone())]);
                 if let Some(w) = &mut self.props {
                     w.renamed(&path_was, &new);
                 }
@@ -200,17 +205,38 @@ impl App {
         }
     }
 
-    /// Tabs that stand in a renamed folder or inside it go on under the new name (until 0.54 they said “Could not open the
-    /// folder”).
-    fn follow_rename(&mut self, old: &Path, new: &Path) {
-        for p in all_panes!(self) {
-            for t in &mut p.tabs {
-                let Loc::Dir(d) = &t.loc else { continue };
-                if let Ok(rest) = d.strip_prefix(old) {
-                    t.loc = Loc::Dir(if rest.as_os_str().is_empty() { new.to_path_buf() } else { new.join(rest) });
-                    t.loaded = false;
+    /// What Teka remembers by the path goes along with renamed files, (new, old) as `rename::execute` gives them: tabs that stand in a
+    /// renamed folder, collections, labels and status icons (until 0.59 a file renamed in a collection fell out of it, and its label
+    /// was gone).
+    pub(super) fn follow_names(&mut self, done: &[(PathBuf, PathBuf)]) {
+        if done.is_empty() {
+            return;
+        }
+        let moves = crate::rename::Moves::new(done);
+        let now = |p: &Path| moves.now(p);
+        for t in all_panes!(self).flat_map(|p| p.tabs.iter_mut()) {
+            if let Some(n) = t.loc.dir().and_then(now).filter(|_| matches!(t.loc, Loc::Dir(_))) {
+                (t.loc, t.loaded) = (Loc::Dir(n), false);
+            }
+        }
+        let mut any = false;
+        for c in &mut self.collections {
+            let mut here = false;
+            for p in &mut c.paths {
+                if let Some(n) = now(Path::new(p)) {
+                    (*p, here) = (n.to_string_lossy().into_owned(), true);
                 }
             }
+            if here {
+                // a file deleted long ago may have had this name
+                let mut seen = HashSet::new();
+                c.paths.retain(|p| seen.insert(p.to_lowercase()));
+                any = true;
+            }
+        }
+        any |= move_keys(&mut self.labels, done) | move_keys(&mut self.status_marks, done);
+        if any {
+            self.save_config();
         }
     }
 
@@ -281,7 +307,7 @@ impl App {
                     None
                 };
                 match target {
-                    Some(t) if win::is_dir_quick(&t).unwrap_or_else(|| t.is_dir()) => self.panes[1 - k].tab_mut().navigate(Loc::Dir(t)),
+                    Some(t) if win::is_dir_quick(&t).unwrap_or_else(|| win::stands(&t) == Some(win::Kind::Dir)) => self.panes[1 - k].tab_mut().navigate(Loc::Dir(t)),
                     Some(t) => self.status(crate::tr!("Пов'язана панель: немає теки «{}»", t.display())),
                     None => {}
                 }

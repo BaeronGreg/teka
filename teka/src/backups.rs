@@ -139,6 +139,7 @@ pub fn groups_in(v: &Value) -> Vec<&'static str> {
 }
 
 /// A backup in the list of the “Backups” window.
+#[derive(Clone)]
 pub struct Info {
     pub path: PathBuf,
     pub name: String,

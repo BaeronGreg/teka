@@ -34,6 +34,8 @@ pub enum Undo {
     Steps(Vec<Undo>),
     /// Folders that a move has removed.
     Folders(Vec<PathBuf>),
+    /// Folders made for files that have gone back: they go too if nothing is in them, deeper ones first.
+    Empty(Vec<PathBuf>),
     /// Deleted for good: it only says so. Without it “Undo” went on to the action before.
     Gone(Vec<PathBuf>),
     /// Replaced files whose old versions are nowhere: the last step, it only says so.
@@ -50,6 +52,18 @@ pub enum Undo {
     Attrs(Vec<(PathBuf, u32, Option<SystemTime>, Option<SystemTime>)>),
     /// Previous metadata: (file, [(index of the field in `win::META_FIELDS`, value)]).
     Meta(Vec<(PathBuf, Vec<(usize, String)>)>),
+}
+
+/// Renamings carried out in the queue (an undo, an assistant), (new, old) as `rename::execute` gives them: labels and collections go along (`App::follow_names`).
+static RENAMED: Mutex<Vec<Vec<(PathBuf, PathBuf)>>> = Mutex::new(Vec::new());
+
+/// Renamed in the queue: the window hears of it (`App::poll_ops`).
+pub fn renamed(done: Vec<(PathBuf, PathBuf)>) {
+    RENAMED.lock().unwrap_or_else(|e| e.into_inner()).push(done);
+}
+
+pub fn take_renamed() -> Vec<Vec<(PathBuf, PathBuf)>> {
+    std::mem::take(&mut *RENAMED.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// Of a file that is in two places after a move only the original stays. The copy goes only when both are the same at this
@@ -326,6 +340,12 @@ impl Undo {
                 Err(crate::tr!("Другу копію залишено, бо вона вже не така, як оригінал, або зайнята: {}", crate::app::what_of(&left)))
             }
             Undo::Folders(v) => v.iter().try_for_each(|d| std::fs::create_dir_all(d)).map_err(|e| crate::model::io_err(&e)),
+            Undo::Empty(mut v) => {
+                v.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
+                // (one that somebody has put something into stays, and that is right)
+                v.iter().for_each(|d| drop(std::fs::remove_dir(d)));
+                Ok(())
+            }
             Undo::Gone(v) => Err(crate::tr!("Видалено назавжди, повернути не можна: {}", crate::app::what_of(&v))),
             Undo::Lost(v) => {
                 let names: Vec<String> = v.iter().take(4).filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
@@ -371,7 +391,11 @@ impl Undo {
                 }
                 if errs.is_empty() { Ok(()) } else { Err(errs.join("; ")) }
             }
-            Undo::Rename(v) => crate::rename::execute(&v).1.map_or(Ok(()), Err),
+            Undo::Rename(v) => {
+                let (done, wrong) = crate::rename::execute(&v);
+                renamed(done);
+                wrong.map_or(Ok(()), Err)
+            }
             Undo::Attrs(v) => {
                 for (p, a, m, c) in v {
                     win::set_attrs(&p, a)?;
@@ -876,6 +900,18 @@ pub fn move_job(paths: Vec<PathBuf>, dest: PathBuf) -> impl FnOnce() -> Result<O
 
 #[cfg(test)]
 mod tests {
+
+    /// Folders made for files go when they are empty; one with something of the user in it stays.
+    #[test]
+    fn empty_folders_go() {
+        let d = std::env::temp_dir().join(format!("teka-emptyf-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("a\\b")).unwrap();
+        std::fs::create_dir_all(d.join("c\\d")).unwrap();
+        std::fs::write(d.join("c\\own.txt"), "x").unwrap();
+        Undo::Empty(vec![d.join("a"), d.join("a\\b"), d.join("c"), d.join("c\\d")]).run().unwrap();
+        assert!(!d.join("a").exists() && !d.join("c\\d").exists() && d.join("c\\own.txt").exists());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     /// A fault in a job does not stop the queue; an undo taken out of the queue can be asked for again.
     #[test]

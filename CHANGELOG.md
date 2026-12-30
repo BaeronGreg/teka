@@ -2,6 +2,22 @@
 
 English release notes. The release description on GitHub is taken from the “What's new in X.Y” section below, followed by the Ukrainian notes from [DOCS.md](DOCS.md).
 
+### What's new in 0.60
+
+- **The search looks inside archives**: with “In archives” ticked, Teka also finds text in files inside ZIP, 7z, RAR, TAR and others, not only their names. Conditions about the text in the advanced mode and “Refine” work there too, and so do old encodings. A found file opens like any other (F3, Enter). Files over 64 MB and archives inside archives are not looked into.
+- **An archive that could not be read completely is said**: a damaged one, one with a password, and a .tgz when 7-Zip is installed (it shows only a .tar in it). Such archives used to be passed over without a word.
+- **Columns of the Recycle Bin and of search results stay there**: after a click on a title the tab took “Original location” and “Date deleted” along into ordinary folders. Tabs that already have them get the ordinary columns back. A format saved for a folder is not changed there either. In return, the order chosen in a collection holds until its tab is closed or goes elsewhere.
+- **Files found inside archives are shown in collections**, with their size and date: a search that puts its results into a collection used to hide them. After “Stop” the search says that it was stopped, not finished.
+- **Teka does not freeze when a server or a NAS is off**: what the window asks a drive is now read beside it, and an action that has to know waits a second and a half at most and then says “… does not answer”. This concerns collections, labels given by filters, texts and hex in the viewer, properties, the batch rename, extracting, the backups, the settings and paths typed by hand. The window used to stand still for 20 s and more.
+- **Collections keep files of a server that is off**: they stay in the list by name, without a size and a date, until the server is back (they used to vanish from it). The files of this PC are shown at once and do not wait for the server. “Reading…” at the bottom says that the list is not complete yet.
+- **Labels, status icons and collections go along with renamed files**: with one file, a folder and all that is in it, a batch rename, and with their undoing. A file renamed in a collection used to fall out of it, and its label was gone.
+- **Labels by contents or by properties of Windows** come one after another while the folder is open already, and a file that has not changed is not read again.
+- **The batch rename asks the drive once**, not with every letter you type, and the renaming itself does not hold the window.
+- **Undoing “Move with a filter” leaves no empty folders** where the files had been moved.
+- **An encoding chosen by hand** in the viewer is known to the panel (F3) too, and the other way round, until Teka is closed.
+- **Very short Ukrainian texts** (“ВІ”, “ЖІ”, “тієї”) in the old Windows encoding are read correctly.
+- **The backups window in a narrow window of Teka**: its main button is in view.
+
 ### What's new in 0.59
 
 - **Texts in old encodings are read correctly**: Chinese (GBK, Big5), Japanese (Shift-JIS, EUC-JP), Korean, Western and Central European, Greek, Turkish, and old Cyrillic ones (CP866, KOI8-U). Teka finds the encoding by the letters a language uses most. Everything that was not Unicode used to be read in the encoding of your Windows. This works in the viewer, the preview panel (F3), the search for text in files, filters and scripts.

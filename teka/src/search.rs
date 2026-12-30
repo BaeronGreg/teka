@@ -3,7 +3,7 @@
 //! Everything mode: names come from the index of a running Everything (`everything.rs`), Teka checks the other
 //! conditions itself.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Read;
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -130,7 +130,9 @@ impl SearchSpec {
 }
 
 /// The biggest file in which text is searched for.
-const MAX_CONTENT: u64 = 64 << 20;
+const MAX_CONTENT: u64 = crate::archive::PASS_FILE;
+/// How long the files of an archive that could not be read in one go are looked for one by one.
+const RETRY_TIME: Duration = Duration::from_secs(20);
 const MAX_RESULTS: usize = 200_000;
 
 /// Default exclusions.
@@ -139,6 +141,8 @@ pub const DEFAULT_EXCLUDE: [&str; 2] = ["$Recycle.Bin\\*", "System Volume Inform
 struct Shared {
     found: Mutex<Vec<Entry>>,
     cancel: AtomicBool,
+    /// The user has ended it.
+    stopped: AtomicBool,
     done: AtomicBool,
     dirs: AtomicU64,
     error: Mutex<Option<String>>,
@@ -154,6 +158,7 @@ impl SearchJob {
         let shared = Arc::new(Shared {
             found: Mutex::new(Vec::new()),
             cancel: AtomicBool::new(false),
+            stopped: AtomicBool::new(false),
             done: AtomicBool::new(false),
             dirs: AtomicU64::new(0),
             error: Mutex::new(None),
@@ -224,7 +229,13 @@ impl SearchJob {
         self.shared.error.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    pub fn stopped(&self) -> bool {
+        self.shared.stopped.load(Ordering::Relaxed)
+    }
+
     pub fn cancel(&self) {
+        // (one that has ended by itself is not incomplete)
+        self.shared.stopped.fetch_or(self.running(), Ordering::Relaxed);
         self.shared.cancel.store(true, Ordering::Relaxed);
     }
 }
@@ -441,7 +452,6 @@ fn run_index(spec: &SearchSpec, m: &Matcher, root: &Path, total: &mut usize, sh:
 /// entry, so the files of one folder are taken from its listing. false — enough results or cancelled.
 #[allow(clippy::too_many_arguments)]
 fn take_candidates(spec: &SearchSpec, m: &Matcher, root: &Path, paths: Vec<PathBuf>, buf: &mut Vec<Entry>, last: &mut Instant, total: &mut usize, sh: &Shared, ctx: &egui::Context) -> bool {
-    use std::collections::{HashMap, HashSet};
     let mut order: Vec<PathBuf> = Vec::new();
     let mut by_dir: HashMap<PathBuf, HashSet<std::ffi::OsString>> = HashMap::new();
     for p in paths {
@@ -522,7 +532,7 @@ fn run(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context, roots: 
     const REPARSE: u32 = 0x400;
     let mut queue: VecDeque<(usize, PathBuf)> = roots.iter().cloned().enumerate().collect();
     let mut buf: Vec<Entry> = Vec::new();
-    let mut denied = 0usize;
+    let (mut denied, mut unread) = (0usize, 0usize);
     let mut last = Instant::now();
     'outer: while let Some((ri, d)) = queue.pop_front() {
         if sh.cancel.load(Ordering::Relaxed) {
@@ -558,24 +568,36 @@ fn run(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context, roots: 
                 queue.push_back((ri, path.clone()));
             }
             if !is_dir && spec.archives && crate::archive::is_archive(&path) {
-                search_archive(spec, m, &path, &mut buf, &mut total, sh);
+                unread += !search_archive(spec, m, &path, None, &mut buf, &mut last, &mut total, sh, ctx) as usize;
             }
             if accept(spec, m, &path, &name, &md) && !push(&mut buf, make_entry(path, name, &md), &mut total, sh) {
                 break 'outer;
             }
         }
-        if !buf.is_empty() && (buf.len() >= 500 || last.elapsed() > Duration::from_millis(150)) {
-            sh.found.lock().unwrap_or_else(|e| e.into_inner()).append(&mut buf);
-            last = Instant::now();
-            ctx.request_repaint();
-        }
+        flush(&mut buf, &mut last, sh, ctx);
     }
     sh.found.lock().unwrap_or_else(|e| e.into_inner()).append(&mut buf);
-    if denied > 0 && !spec.quiet_denied && !sh.cancel.load(Ordering::Relaxed) {
-        let mut err = sh.error.lock().unwrap_or_else(|e| e.into_inner());
-        if err.is_none() {
-            *err = Some(crate::tr!("Пропущено тек без доступу: {denied}", denied));
-        }
+    if spec.quiet_denied {
+        denied = 0;
+    }
+    say_unread(denied, unread, sh);
+}
+
+/// What was not looked at is said: “not found” would be a wrong answer.
+fn say_unread(denied: usize, unread: usize, sh: &Shared) {
+    if sh.cancel.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut v = Vec::new();
+    if denied > 0 {
+        v.push(crate::tr!("Пропущено тек без доступу: {denied}", denied));
+    }
+    if unread > 0 {
+        v.push(crate::tr!("Архівів, прочитаних не повністю: {}", unread));
+    }
+    let mut err = sh.error.lock().unwrap_or_else(|e| e.into_inner());
+    if err.is_none() && !v.is_empty() {
+        *err = Some(v.join(" · "));
     }
 }
 
@@ -583,6 +605,8 @@ fn run(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context, roots: 
 fn run_within(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context) {
     let mut buf = Vec::new();
     let mut total = 0;
+    // items of archives: each archive is gone through once
+    let mut packed: Vec<(PathBuf, HashSet<PathBuf>)> = Vec::new();
     for p in &spec.within {
         if sh.cancel.load(Ordering::Relaxed) {
             break;
@@ -594,76 +618,167 @@ fn run_within(spec: &SearchSpec, m: &Matcher, sh: &Shared, ctx: &egui::Context) 
                     break;
                 }
             }
-            // an archive item: its name, type and size are checked by the list of its parent
             Err(_) => {
-                if let Some((arc, inner)) = crate::archive::virtual_parts(p) {
-                    let parent = inner.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
-                    if let Ok(list) = crate::archive::list(&arc, &parent) {
-                        if let Some(e) = list.into_iter().find(|e| &e.path == p) {
-                            if accept_virtual(spec, m, &e) {
-                                buf.push(e);
-                            }
-                        }
+                if let Some((arc, _)) = crate::archive::virtual_parts(p) {
+                    match packed.iter_mut().rfind(|x| x.0 == arc) {
+                        Some(x) => drop(x.1.insert(p.clone())),
+                        None => packed.push((arc, HashSet::from([p.clone()]))),
                     }
                 }
             }
         }
     }
+    let (mut last, mut unread) = (Instant::now(), 0);
+    for (arc, items) in packed {
+        if sh.cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        unread += !search_archive(spec, m, &arc, Some(&items), &mut buf, &mut last, &mut total, sh, ctx) as usize;
+    }
+    say_unread(0, unread, sh);
     sh.found.lock().unwrap_or_else(|e| e.into_inner()).append(&mut buf);
     ctx.request_repaint();
 }
 
-/// Archive items that match by name, type, size and date (the text inside is not searched).
-fn search_archive(spec: &SearchSpec, m: &Matcher, arc: &Path, buf: &mut Vec<Entry>, total: &mut usize, sh: &Shared) {
-    let Ok(items) = crate::archive::items(arc) else { return };
-    for (inner, is_dir, size, mtime) in items {
-        let name = inner.rsplit('/').next().unwrap_or(&inner).to_string();
-        if name.is_empty() {
+/// Items of an archive that match; `only` — these of them (refining). The text is looked for in those that match by everything else,
+/// in one pass through the archive. `false` — not all of it could be read.
+#[allow(clippy::too_many_arguments)]
+fn search_archive(spec: &SearchSpec, m: &Matcher, arc: &Path, only: Option<&HashSet<PathBuf>>, buf: &mut Vec<Entry>, last: &mut Instant, total: &mut usize, sh: &Shared, ctx: &egui::Context) -> bool {
+    let Ok(items) = crate::archive::items(arc) else { return false };
+    // the same name again is a newer version of the file: that one is opened, and that one is shown
+    let mut newest: HashMap<&str, usize> = HashMap::new();
+    for (n, it) in items.iter().enumerate() {
+        newest.insert(&it.0, n);
+    }
+    let locked = crate::archive::locked_files(arc);
+    let mut ask: Vec<Entry> = Vec::new();
+    let mut places: HashMap<&str, usize> = HashMap::new();
+    for (n, (inner, is_dir, size, mtime)) in items.iter().enumerate() {
+        let name = inner.rsplit('/').next().unwrap_or(inner).to_string();
+        let path = arc.join(inner.replace('/', "\\"));
+        if name.is_empty() || newest.get(inner.as_str()) != Some(&n) || only.is_some_and(|o| !o.contains(&path)) {
             continue;
         }
-        let ext = if is_dir { String::new() } else { Path::new(&name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() };
-        let e = Entry {
-            skey: crate::win::sort_key(&name),
-            path: arc.join(inner.replace('/', "\\")),
-            is_dir,
-            size,
-            modified: mtime,
-            created: None,
-            dir_size: None,
-            depth: 0,
-            label: 0,
-            status: 0,
-            attrs: if is_dir { ATTR_DIRECTORY } else { 0x20 },
-            ext,
-            type_name: String::new(),
-            accessed: None,
-            extra: Vec::new(),
-            name,
-        };
-        if accept_virtual(spec, m, &e) && !push(buf, e, total, sh) {
-            return;
+        let ext = if *is_dir { String::new() } else { Path::new(&name).extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default() };
+        let e = Entry { skey: crate::win::sort_key(&name), path, is_dir: *is_dir, size: *size, modified: *mtime, attrs: if *is_dir { ATTR_DIRECTORY } else { 0x20 }, ext, name, ..Entry::blank() };
+        match accept_virtual(spec, m, &e) {
+            Some(false) => {}
+            Some(true) => {
+                if !push(buf, e, total, sh) {
+                    return true;
+                }
+            }
+            None => {
+                places.insert(inner, ask.len());
+                ask.push(e);
+            }
         }
+    }
+    flush(buf, last, sh, ctx);
+    // with 7-Zip a .tgz is an archive with one .tar in it, and that one is not opened
+    let mut whole = !matches!(&items[..], [one] if !one.1 && one.0.to_lowercase().ends_with(".tar"));
+    whole &= !places.keys().any(|n| locked.contains(*n));
+    // all versions of a file in the order of the archive: they come one after another
+    let zip = crate::archive::is_zip(arc);
+    let files: Vec<(String, u64)> = items.iter().enumerate().filter(|(n, it)| !it.1 && places.contains_key(it.0.as_str()) && !locked.contains(&it.0) && (!zip || newest.get(it.0.as_str()) == Some(n))).map(|(_, it)| (it.0.clone(), it.2)).collect();
+    if zip {
+        // each file is found by itself and checked by its sum; results come while a big archive is being read
+        for f in &files {
+            let mut hit = None;
+            whole &= crate::archive::read_pass(arc, std::slice::from_ref(f), &sh.cancel, None, &mut |inner, b| hit = places.get(inner).copied().filter(|&i| text_fits(m, &ask[i], &b)));
+            if sh.cancel.load(Ordering::Relaxed) || hit.is_some_and(|i| !push(buf, ask[i].clone(), total, sh)) {
+                return true;
+            }
+            flush(buf, last, sh, ctx);
+        }
+        return whole;
+    }
+    // what cannot be read in one go is halved: a damaged file must not hide the others. But not for long: every try may unpack all
+    // of the archive again
+    let mut parts: Vec<Vec<(String, u64)>> = if files.is_empty() { Vec::new() } else { vec![files] };
+    let mut until: Option<Instant> = None;
+    while let Some(mut files) = parts.pop() {
+        let mut fits: HashMap<usize, bool> = HashMap::new();
+        let ok = crate::archive::read_pass(arc, &files, &sh.cancel, until, &mut |inner, b| {
+            if let Some(&i) = places.get(inner) {
+                fits.insert(i, text_fits(m, &ask[i], &b));
+            }
+        });
+        if sh.cancel.load(Ordering::Relaxed) {
+            return true;
+        }
+        if ok {
+            let mut hits: Vec<usize> = fits.into_iter().filter(|f| f.1).map(|f| f.0).collect();
+            hits.sort();
+            for i in hits {
+                if !push(buf, ask[i].clone(), total, sh) {
+                    return true;
+                }
+            }
+            flush(buf, last, sh, ctx);
+            continue;
+        }
+        whole = false;
+        let first_time = until.is_none();
+        if Instant::now() > *until.get_or_insert_with(|| Instant::now() + RETRY_TIME) {
+            return false;
+        }
+        if first_time {
+            let locked = crate::archive::locked_after_all(arc);
+            let all = files.len();
+            files.retain(|f| !locked.contains(&f.0));
+            // without those with a password the rest is mostly read in one go
+            if files.len() < all {
+                parts.extend((!files.is_empty()).then_some(files));
+                continue;
+            }
+        }
+        // (all versions of a file stay together)
+        let mut seen = HashSet::new();
+        let names: Vec<&str> = files.iter().map(|f| f.0.as_str()).filter(|n| seen.insert(*n)).collect();
+        if names.len() > 1 {
+            let first: HashSet<&str> = names[..names.len() / 2].iter().copied().collect();
+            let (a, b): (Vec<_>, Vec<_>) = files.iter().cloned().partition(|f| first.contains(f.0.as_str()));
+            parts.extend([b, a]);
+        }
+    }
+    whole
+}
+
+/// Show what has been found so far.
+fn flush(buf: &mut Vec<Entry>, last: &mut Instant, sh: &Shared, ctx: &egui::Context) {
+    if !buf.is_empty() && (buf.len() >= 500 || last.elapsed() > Duration::from_millis(150)) {
+        sh.found.lock().unwrap_or_else(|e| e.into_inner()).append(buf);
+        *last = Instant::now();
+        ctx.request_repaint();
     }
 }
 
-fn accept_virtual(spec: &SearchSpec, m: &Matcher, e: &Entry) -> bool {
-    if !m.content.is_any() {
+/// An item of an archive by everything that its list says; `None` — its text decides.
+fn accept_virtual(spec: &SearchSpec, m: &Matcher, e: &Entry) -> Option<bool> {
+    if !(kind_ok(spec, e.is_dir, &e.ext) && m.name_ok(&e.name) && size_ok(spec, e.is_dir, e.size) && m.date_ok(spec, e.modified)) {
+        return Some(false);
+    }
+    let item = crate::filters::Item::from_entry(e, true);
+    let by_filter = m.filter.as_ref().map_or(Some(true), |f| f.without_text(&item));
+    let readable = !e.is_dir && e.size <= MAX_CONTENT;
+    match by_filter {
+        Some(false) => Some(false),
+        Some(true) if m.content.is_any() => Some(true),
+        _ if readable => None,
+        // too big to be read, like a file on a drive
+        _ => Some(m.content.is_any() && m.filter.as_ref().is_none_or(|f| f.matches(&item))),
+    }
+}
+
+/// The conditions about the text for a file of an archive that has been read.
+fn text_fits(m: &Matcher, e: &Entry, bytes: &[u8]) -> bool {
+    if !m.content.is_any() && !any_reading(&e.path, bytes, m.utf8, |t| file_contains_text(t, m)).unwrap_or(false) {
         return false;
     }
-    let base = kind_ok(spec, e.is_dir, &e.ext) && m.name_ok(&e.name) && size_ok(spec, e.is_dir, e.size) && m.date_ok(spec, e.modified);
-    base && m.filter.as_ref().is_none_or(|f| {
-        f.matches(&crate::filters::Item {
-            path: &e.path,
-            name: &e.name,
-            is_dir: e.is_dir,
-            size: e.size,
-            modified: e.modified,
-            created: e.created,
-            attrs: e.attrs,
-            label: 0,
-            status: 0,
-            virt: true,
-        })
+    m.filter.as_ref().is_none_or(|f| {
+        let text = both_readings(&e.path, bytes);
+        f.matches(&crate::filters::Item { text: text.as_deref(), ..crate::filters::Item::from_entry(e, true) })
     })
 }
 
@@ -708,6 +823,7 @@ fn accept(spec: &SearchSpec, m: &Matcher, path: &Path, name: &str, md: &std::fs:
             label: spec.labels.get(&crate::tools::label_key(path)).copied().unwrap_or(0),
             status: spec.statuses.get(&crate::tools::label_key(path)).copied().unwrap_or(0),
             virt: false,
+            text: None,
         };
         if !f.matches(&item) {
             return false;
@@ -770,8 +886,12 @@ fn any_reading(p: &Path, bytes: &[u8], utf8: bool, mut ok: impl FnMut(&str) -> b
 
 /// The text of a file for a filter: in both encodings if there are two (`any_reading`).
 pub fn read_both(p: &Path) -> Option<String> {
+    both_readings(p, &read_bytes(p)?)
+}
+
+fn both_readings(p: &Path, bytes: &[u8]) -> Option<String> {
     let mut all = String::new();
-    any_reading(p, &read_bytes(p)?, false, |t| {
+    any_reading(p, bytes, false, |t| {
         if !all.is_empty() {
             all.push('\n');
         }
@@ -907,6 +1027,168 @@ mod tests {
         assert_eq!(wait(SearchJob::start(spec, ctx)), vec!["cafe menu.txt"]);
         std::fs::remove_dir_all(&base).unwrap();
         std::fs::remove_dir_all(&other).unwrap();
+    }
+
+    /// Text inside archives: old encodings, a filter with a text in it, refining, a damaged file beside whole ones.
+    #[test]
+    fn text_inside_archives() {
+        use crate::filters::{Cond, Field, Node, Op};
+        use std::io::Write;
+        let base = std::env::temp_dir().join(format!("teka-search5-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let cp1251: Vec<u8> = b"\xc4\xee\xe3\xee\xe2\xb3\xf0 \xef\xf0\xee \xee\xf0\xe5\xed\xe4\xf3 \xb3 \xf1\xef\xeb\xe0\xf2\xf3 \xe7\xe0 \xe3\xf0\xf3\xe4\xe5\xed\xfc".to_vec();
+        let files: [(&str, Vec<u8>); 5] = [
+            ("new.txt", "Договір про оренду".into()),
+            ("d/old.txt", cp1251),
+            ("d/other.txt", "Рахунок".into()),
+            ("pic.jpg", [b"\xff\xd8\0\0".as_slice(), "Договір".as_bytes()].concat()),
+            ("bad.txt", "Договір зіпсований".into()),
+        ];
+        let make = |name: &str| {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(base.join(name)).unwrap());
+            for (n, b) in &files {
+                z.start_file(*n, zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)).unwrap();
+                z.write_all(b).unwrap();
+            }
+            z.finish().unwrap();
+        };
+        make("whole.zip");
+        make("hurt.zip");
+        let mut b = std::fs::read(base.join("hurt.zip")).unwrap();
+        let at = b.windows(8).rposition(|w| w == &"зіпс".as_bytes()[..8]).unwrap();
+        b[at] ^= 1;
+        std::fs::write(base.join("hurt.zip"), b).unwrap();
+        let ctx = egui::Context::default();
+        let spec = |f: &dyn Fn(&mut SearchSpec)| {
+            let mut s = SearchSpec { root: base.clone(), recursive: true, kind: Kind::Files, archives: true, ..Default::default() };
+            f(&mut s);
+            s
+        };
+        let find = |s: SearchSpec| wait(SearchJob::start(s, ctx.clone()));
+        assert_eq!(find(spec(&|s| s.content = "договір".into())), ["bad.txt", "new.txt", "new.txt", "old.txt", "old.txt"]);
+        assert_eq!(find(spec(&|s| (s.content, s.name) = ("договір".into(), "old".into()))), ["old.txt", "old.txt"]);
+        assert!(find(spec(&|s| (s.content, s.archives) = ("договір".into(), false))).is_empty());
+        // an incomplete answer says so
+        let mut job = SearchJob::start(spec(&|s| s.content = "договір".into()), ctx.clone());
+        while job.running() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        job.take_found();
+        assert!(job.error().is_some_and(|e| e.ends_with('1')), "{:?}", job.error());
+        let c = |field, op, a: &str| Node::Cond(Cond { field, op, a: a.into(), ..Default::default() });
+        let not = Node::Group { any: false, not: false, items: vec![c(Field::Content, Op::NotMatch, "договір"), c(Field::Ext, Op::Match, "txt")] };
+        assert_eq!(find(spec(&|s| (s.filter, s.name) = (Some(Box::new(not.clone())), "other;new;old".into()))), ["other.txt", "other.txt"]);
+        let or = Node::Group { any: true, not: false, items: vec![c(Field::Content, Op::Match, "рахунок"), c(Field::Name, Op::Match, "pic")] };
+        assert_eq!(find(spec(&|s| s.filter = Some(Box::new(or.clone())))), ["other.txt", "other.txt", "pic.jpg", "pic.jpg"]);
+        // refining goes only through what was found
+        let within = vec![base.join("whole.zip\\new.txt"), base.join("whole.zip\\d\\other.txt")];
+        assert_eq!(find(spec(&|s| (s.within, s.content) = (within.clone(), "договір".into()))), ["new.txt"]);
+        assert_eq!(find(spec(&|s| (s.within, s.name) = (within.clone(), "other".into()))), ["other.txt"]);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// A file whose length nobody knows beforehand is not taken into memory whole; the older version of a file in a .tar is not looked at.
+    #[test]
+    fn lengths_and_versions() {
+        let base = std::env::temp_dir().join(format!("teka-search7-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let tar = |a: &[&str]| crate::win::quiet(crate::win::system_program("tar.exe")).current_dir(&base).args(a).status().is_ok_and(|s| s.success());
+        let find = |name: &str, f: &dyn Fn(&mut SearchSpec)| {
+            let one = base.join(format!("{name}-dir"));
+            std::fs::create_dir_all(&one).unwrap();
+            let _ = std::fs::rename(base.join(name), one.join(name));
+            let mut s = SearchSpec { root: one, recursive: true, kind: Kind::Files, archives: true, content: "нове".into(), ..Default::default() };
+            f(&mut s);
+            let mut job = SearchJob::start(s, egui::Context::default());
+            while job.running() {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            // (the archive itself does not contain the word either)
+            (job.take_found().into_iter().map(|e| e.name).filter(|n| n != name).collect::<Vec<_>>(), job.error().is_some())
+        };
+        // 70 MB of spaces and the word behind them
+        let mut big = vec![b' '; 70 << 20];
+        big.extend_from_slice("нове".as_bytes());
+        std::fs::write(base.join("dump.sql"), big).unwrap();
+        if crate::archive::seven_available() {
+            crate::archive::create(&[base.join("dump.sql")], &base.join("dump.7z")).unwrap();
+            assert_eq!(find("dump.7z", &|_| ()), (vec![], false));
+        }
+        // versions: tar -r adds the file again
+        std::fs::write(base.join("a.txt"), "старе").unwrap();
+        std::fs::write(base.join("b.txt"), "нове").unwrap();
+        std::fs::write(base.join("none.txt"), "").unwrap();
+        if tar(&["-cf", "v.tar", "a.txt", "b.txt", "none.txt"]) {
+            std::fs::write(base.join("a.txt"), "тепер нове").unwrap();
+            std::fs::write(base.join("b.txt"), "тепер інше").unwrap();
+            assert!(tar(&["-rf", "v.tar", "a.txt", "b.txt"]));
+            assert_eq!(find("v.tar", &|_| ()), (vec!["a.txt".to_string()], false));
+            // an empty file is read too: it does not contain the word
+            use crate::filters::{Cond, Field, Node, Op};
+            let not = Node::Cond(Cond { field: Field::Content, op: Op::NotMatch, a: "нове".into(), ..Default::default() });
+            let (mut v, e) = find("v.tar", &|s| (s.content, s.filter) = (String::new(), Some(Box::new(not.clone()))));
+            v.sort();
+            assert_eq!((v, e), (vec!["b.txt".to_string(), "none.txt".into()], false));
+            // sizes that would take all the memory: refused, and an older version is not taken at all
+            let one = base.join("v.tar-dir\\v.tar");
+            let ask = |files: &[(String, u64)]| crate::archive::read_pass(&one, files, &AtomicBool::new(false), None, &mut |_, _| {});
+            // (the library of Windows goes by the names and does not need the sizes)
+            assert!(!ask(&[("b.txt".into(), 1), ("a.txt".into(), 1 << 50)]) || !crate::archive::seven_available());
+            assert!(!ask(&[("a.txt".into(), 1 << 50), ("a.txt".into(), 1)]) || !crate::archive::seven_available());
+            let mut got = Vec::new();
+            let sizes = |n: &str| crate::archive::items(&one).unwrap().into_iter().filter(|x| x.0 == n).map(|x| (x.0, x.2)).collect::<Vec<_>>();
+            assert!(crate::archive::read_pass(&one, &sizes("a.txt"), &AtomicBool::new(false), None, &mut |n, b| got.push((n.to_string(), String::from_utf8(b).unwrap()))));
+            assert_eq!(got, [("a.txt".to_string(), "тепер нове".to_string())]);
+            let files = [("a.txt".to_string(), 1), ("a.txt".into(), 1)];
+            for (stop, until) in [(true, None), (false, Some(Instant::now()))] {
+                assert!(!crate::archive::read_pass(&one, &files, &AtomicBool::new(stop), until, &mut |_, _| {}));
+            }
+            let (v, e) = find("v.tar", &|s| (s.content, s.filter, s.name) = (String::new(), Some(Box::new(not.clone())), "none".into()));
+            assert_eq!((v, e), (vec!["none.txt".to_string()], false));
+        }
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// The same in archives that are read in one pass (made by the archiver of Windows).
+    #[test]
+    fn text_inside_a_tar() {
+        let base = std::env::temp_dir().join(format!("teka-search6-{}", std::process::id()));
+        std::fs::create_dir_all(base.join("in")).unwrap();
+        for i in 0..60 {
+            std::fs::write(base.join(format!("in\\f{i:02}.txt")), if i % 20 == 7 { format!("знайди мене {i}") } else { format!("порожньо {i}") }).unwrap();
+        }
+        let tar = |how: &str, name: &str| crate::win::quiet(crate::win::system_program("tar.exe")).current_dir(&base).args([how, name, "in"]).status().is_ok_and(|s| s.success());
+        let mut made = vec![];
+        made.extend(tar("-cf", "a.tar").then_some("a.tar"));
+        made.extend(tar("-czf", "a.tgz").then_some("a.tgz"));
+        if crate::archive::seven_available() {
+            // a file with an empty one before it, and names that take more than a command line
+            std::fs::write(base.join("in\\empty.txt"), "").unwrap();
+            for i in 0..400 {
+                std::fs::write(base.join(format!("in\\довга назва файлу без нічого цікавого {i}.txt")), "порожньо").unwrap();
+            }
+            crate::archive::create(&[base.join("in")], &base.join("a.7z")).unwrap();
+            made.push("a.7z");
+        }
+        std::fs::remove_dir_all(base.join("in")).unwrap();
+        for name in made {
+            let one = base.join(name).with_extension("");
+            std::fs::create_dir_all(&one).unwrap();
+            std::fs::rename(base.join(name), one.join(name)).unwrap();
+            let s = SearchSpec { root: one.clone(), recursive: true, kind: Kind::Files, archives: true, content: "знайди мене".into(), ..Default::default() };
+            let mut job = SearchJob::start(s.clone(), egui::Context::default());
+            while job.running() {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            job.take_found();
+            if name == "a.tgz" && crate::archive::seven_available() {
+                assert!(job.error().is_some(), "{name}");
+            } else {
+                assert_eq!((wait(SearchJob::start(s, egui::Context::default())), job.error()), (vec!["f07.txt".to_string(), "f27.txt".into(), "f47.txt".into()], None), "{name}");
+            }
+            std::fs::remove_dir_all(&one).unwrap();
+        }
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

@@ -84,6 +84,8 @@ impl Entry {
     pub fn size_val(&self) -> Option<u64> {
         if self.is_dir {
             self.dir_size
+        } else if self.attrs & ATTR_UNKNOWN != 0 {
+            None
         } else {
             Some(self.size)
         }
@@ -97,6 +99,9 @@ pub struct TypeNames(HashMap<String, String>);
 /// Set in `Entry::attrs` beside the attributes of Windows (it uses no such bit): a symbolic link or a junction. The attribute
 /// “reparse point” alone says nothing, files of a cloud have it too.
 pub const ATTR_LINK: u32 = 0x4000_0000;
+
+/// Also a bit of our own: only the name is known, the drive has not answered yet (a file of a collection).
+pub const ATTR_UNKNOWN: u32 = 0x8000_0000;
 
 impl TypeNames {
     /// The type of an item: a link is called a link.

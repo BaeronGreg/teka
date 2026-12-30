@@ -27,7 +27,7 @@ impl SettingsWin {
                         look::field(ui, names, k!("Програма:"), |ui, w| {
                             let ok = t.program.trim().is_empty() || {
                                 let p = crate::win::expand_env(t.program.trim());
-                                std::path::Path::new(&p).is_file() || !p.contains('\\')
+                                !p.contains('\\') || crate::win::look(std::path::Path::new(&p)).is_none_or(|k| k == crate::win::Kind::File)
                             };
                             let r = look::path_field(ui, &mut t.program, w, crate::i18n::t(r"C:\Program Files\…\program.exe (порожньо — як у Windows)"), false);
                             if !ok {
@@ -167,7 +167,7 @@ impl SettingsWin {
                 for (i, p) in crate::decoders::PRESETS.iter().enumerate() {
                     let at = n.ext_decoders.iter().position(|d| d.id == p.id);
                     // the file the user has shown goes before the one that was found
-                    let own = at.map(|k| std::path::PathBuf::from(&n.ext_decoders[k].program)).filter(|f| std::fs::symlink_metadata(f).is_ok());
+                    let own = at.map(|k| std::path::PathBuf::from(&n.ext_decoders[k].program)).filter(|f| crate::win::look(f).is_none_or(|k| k != crate::win::Kind::Nothing));
                     let file = own.or_else(|| found.as_ref().and_then(|f| f[i].clone()));
                     let mut on = file.is_some() && at.is_some_and(|k| n.ext_decoders[k].on);
                     ui.add_space(6.0);
@@ -424,7 +424,7 @@ impl SettingsWin {
                     ui.horizontal(|ui| {
                         picks.row(ui, i);
                         ui.add_sized([NAME, 28.0], TextEdit::singleline(a).hint_text(crate::i18n::t("робота")));
-                        let ok = p.trim().is_empty() || std::path::Path::new(&crate::win::expand_env(p.trim())).is_dir();
+                        let ok = p.trim().is_empty() || crate::win::look(std::path::Path::new(&crate::win::expand_env(p.trim()))).is_none_or(|k| k == crate::win::Kind::Dir);
                         let w = ui.available_width();
                         let r = look::path_field(ui, p, w, crate::i18n::t(r"D:\Робота"), true);
                         if !ok {

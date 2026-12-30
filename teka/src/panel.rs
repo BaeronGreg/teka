@@ -1164,6 +1164,11 @@ fn status_line(ui: &mut Ui, tab: &Tab, cx: &Cx) {
             if sn > 0 {
                 s += &crate::tr!("  ·  обрано {} ({})", sn, fmt_size(ssize));
             }
+            // a collection with files on a server that has not answered yet
+            if tab.reading {
+                s += "  ·  ";
+                s += crate::pane::READING.t();
+            }
             if !tab.filter.is_empty() {
                 s += &crate::tr!("  ·  фільтр «{}»", tab.filter);
             }
@@ -1175,6 +1180,8 @@ fn status_line(ui: &mut Ui, tab: &Tab, cx: &Cx) {
                 s = format!("{}: {s}", if flat { crate::i18n::t("Усі файли") } else { crate::i18n::t("Знайдено") });
                 s += &if si.running {
                     crate::tr!("  ·  шукаю… переглянуто {}", plural(si.dirs as usize, crate::i18n::t("теку"), crate::i18n::t("теки"), crate::i18n::t("тек")))
+                } else if si.stopped {
+                    crate::tr!("  ·  пошук зупинено, переглянуто {}", plural(si.dirs as usize, crate::i18n::t("теку"), crate::i18n::t("теки"), crate::i18n::t("тек")))
                 } else {
                     crate::tr!("  ·  пошук завершено, переглянуто {}", plural(si.dirs as usize, crate::i18n::t("теку"), crate::i18n::t("теки"), crate::i18n::t("тек")))
                 };

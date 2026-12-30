@@ -146,7 +146,9 @@ impl App {
                 p.display().to_string(),
                 Box::new(move || {
                     let new = p.with_file_name(&n);
-                    win::rename_new(&p, &new).map(|_| Some(Undo::Rename(vec![(new, p)]))).map_err(|e| io_err(&e))
+                    win::rename_new(&p, &new).map_err(|e| io_err(&e))?;
+                    crate::jobs::renamed(vec![(new.clone(), p.clone())]);
+                    Ok(Some(Undo::Rename(vec![(new, p)])))
                 }),
             ),
             Change::Copy(v, d) => (crate::tr!("Помічник: копіювання {} → «{}»", what(&v), name(&d)), crate::jobs::detail(&v, Some(&d)), Box::new(copy_job(v, d))),

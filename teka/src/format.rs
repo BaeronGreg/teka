@@ -74,6 +74,9 @@ pub struct FolderFormat {
     pub big_icons: bool,
 }
 
+/// The columns of search results and collections.
+pub const SEARCH_COLS: [SortKey; 5] = [SortKey::Name, SortKey::Location, SortKey::Size, SortKey::Type, SortKey::Modified];
+
 impl Default for FolderFormat {
     fn default() -> Self {
         FolderFormat {
@@ -93,6 +96,23 @@ impl Default for FolderFormat {
 }
 
 impl FolderFormat {
+    /// The format for ordinary folders: without the columns of the Recycle Bin and of the search results. A tab took them along into
+    /// folders when something was changed there, by a click on a title even (until 0.60); this also heals what was saved then.
+    pub fn plain(mut self) -> Self {
+        let own = |k: &SortKey| matches!(k, SortKey::DeletedFrom | SortKey::Deleted);
+        let bin = self.cols.iter().any(own);
+        if bin || self.cols == SEARCH_COLS {
+            self.cols = FolderFormat::default().cols;
+        }
+        if own(&self.sort) || self.sort == SortKey::Location && !self.cols.contains(&SortKey::Location) {
+            (self.sort, self.asc) = (SortKey::Name, true);
+        }
+        if matches!(&self.group, GroupKey::Col(k) if own(k) || *k == SortKey::Location && !self.cols.contains(k)) {
+            self.group = GroupKey::None;
+        }
+        self
+    }
+
     pub fn toggle_col(&mut self, k: SortKey) {
         if k == SortKey::Name {
             return;
@@ -170,6 +190,15 @@ pub struct Formats {
     pub saved: Vec<SavedFormat>,
 }
 
+impl Formats {
+    /// See `FolderFormat::plain`.
+    pub fn healed(mut self) -> Self {
+        self.default = self.default.plain();
+        self.saved.iter_mut().for_each(|s| s.fmt = std::mem::take(&mut s.fmt).plain());
+        self
+    }
+}
+
 /// Where a tab took its current format from.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub enum FmtSource {
@@ -238,6 +267,21 @@ impl Formats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn columns_of_the_bin_stay_there() {
+        let d = FolderFormat::default;
+        let bin = FolderFormat { row_scale: 1.5, ..crate::pane::recycle_format(d()) };
+        let by = |sort, asc| FolderFormat { sort, asc, ..bin.clone() };
+        for f in [bin.clone(), by(SortKey::DeletedFrom, true)] {
+            assert_eq!(f.plain(), FolderFormat { row_scale: 1.5, ..d() });
+        }
+        assert_eq!(by(SortKey::Size, false).plain(), FolderFormat { sort: SortKey::Size, asc: false, row_scale: 1.5, ..d() });
+        assert_eq!(FolderFormat { sort: SortKey::Location, ..crate::pane::search_format(d()) }.plain(), d());
+        // what the user has chosen for folders stays
+        let own = FolderFormat { cols: vec![SortKey::Name, SortKey::Location, SortKey::Ext], sort: SortKey::Location, ..d() };
+        assert_eq!(own.clone().plain(), own);
+    }
 
     #[test]
     fn drives_format() {

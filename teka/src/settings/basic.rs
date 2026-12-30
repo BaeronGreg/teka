@@ -183,10 +183,14 @@ impl SettingsWin {
             ui.horizontal(|ui| {
                 open = ui.button(if self.lock_on { crate::i18n::t("Змінити пароль…") } else { crate::i18n::t("Задати пароль…") }).clicked();
                 if self.lock_on && ui.button(crate::i18n::t("Вимкнути шифрування")).clicked() {
+                    // no answer from the folder of the copies: the warning comes without a number of them
                     let old = locked();
-                    if old > 0 && !self.lock_off {
+                    if old.is_none() && !self.lock_off {
                         self.lock_off = true;
-                        self.lock_msg = Some((crate::tr!("«Тека» забуде пароль, а вже зашифровані копії ({}) відкриються лише ним. Якщо пароль записано, натисніть «Вимкнути шифрування» ще раз.", old), false));
+                        self.lock_msg = Some((crate::tr!("«{}» не відповідає", backup_dir().display()), false));
+                    } else if old.is_some_and(|n| n > 0) && !self.lock_off {
+                        self.lock_off = true;
+                        self.lock_msg = Some((crate::tr!("«Тека» забуде пароль, а вже зашифровані копії ({}) відкриються лише ним. Якщо пароль записано, натисніть «Вимкнути шифрування» ще раз.", old.unwrap_or(0)), false));
                     } else {
                         self.lock_off = false;
                         self.lock_msg = crate::seal::keep(None).err().map(|e| (e, false));
@@ -202,22 +206,25 @@ impl SettingsWin {
         if let Some(pass) = done {
             self.lock = None;
             if let Some(p) = pass {
-                let old = if self.lock_on { locked() } else { 0 };
+                let old = if self.lock_on { locked().unwrap_or(0) } else { 0 };
                 self.lock_msg = Some(match crate::seal::keep(Some(&p)) {
                     Ok(()) if old > 0 => (crate::tr!("Пароль задано. Копії, зашифровані раніше ({}), відкриваються попереднім паролем: не загубіть його.", old), true),
                     Ok(()) => (crate::i18n::t("Пароль задано.").into(), true),
                     Err(e) => (e, false),
                 });
                 self.lock_on = crate::seal::is_on();
-                self.lock_open = crate::backups::open_ones(&backup_dir());
+                self.lock_read = Some(read_open());
             }
+        }
+        if let Some(v) = self.lock_read.as_mut().and_then(|l| l.get()).map(std::mem::take) {
+            (self.lock_open, self.lock_read) = (v, None);
         }
         // what lies open beside them makes the new backups with a password useless
         if let Some(job) = &self.lock_job {
             let ready = job.lock().unwrap_or_else(|e| e.into_inner()).take();
             if let Some((n, error)) = ready {
                 self.lock_job = None;
-                self.lock_open = crate::backups::open_ones(&backup_dir());
+                self.lock_read = Some(read_open());
                 self.lock_msg = Some(match error {
                     None => (crate::tr!("Зашифровано копій: {n}", n), true),
                     Some(e) => (e, false),
@@ -265,6 +272,15 @@ impl SettingsWin {
 }
 
 /// How many backups open only with a password.
-fn locked() -> usize {
-    crate::backups::list(&backup_dir()).iter().filter(|b| b.locked).count()
+fn locked() -> Option<usize> {
+    let dir = backup_dir();
+    let d = dir.clone();
+    crate::win::quick_in(&dir, crate::win::ANSWER_WAIT, move || crate::backups::list(&d).iter().filter(|b| b.locked).count())
+}
+
+/// Copies without a password beside the locked ones; their folder may be on a server.
+pub(super) fn read_open() -> crate::win::Late<Vec<std::path::PathBuf>> {
+    let dir = backup_dir();
+    let d = dir.clone();
+    crate::win::Late::of(&[&dir], move || crate::backups::open_ones(&d))
 }

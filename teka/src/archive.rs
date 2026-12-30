@@ -85,14 +85,12 @@ fn to_time(d: Option<zip::DateTime>) -> Option<SystemTime> {
 
 /// The archive file that the item lies in; None — it is not in an archive.
 pub fn holder(p: &Path) -> Option<PathBuf> {
-    p.ancestors().skip(1).find(|a| is_archive(a) && a.is_file()).map(Path::to_path_buf)
+    // (by the name first: most paths have nothing of an archive in them, and a server need not be asked)
+    p.ancestors().skip(1).find(|a| is_archive(a) && crate::win::look_or_ask(a).is_none_or(|k| k == crate::win::Kind::File)).map(Path::to_path_buf)
 }
 
 /// For the virtual path of an archive item: (the archive file, the inner path “a/b”).
 pub fn virtual_parts(p: &Path) -> Option<(PathBuf, String)> {
-    if p.exists() {
-        return None;
-    }
     let arc = holder(p)?;
     let inner = inner_of(&arc, p);
     Some((arc, inner))
@@ -296,7 +294,7 @@ mod ahead {
                 }
                 GOT.notify_all();
             };
-            let ok = if seven::exe().is_some() { seven::read_many(&k2.0, &g, &mut on) } else { crate::libarc::read_many(&k2.0, &g, &mut on) };
+            let ok = if seven::exe().is_some() { seven::read_many(&k2.0, &g, None, &mut on) } else { crate::libarc::read_many(&k2.0, &g, None, &mut on) };
             if !ok {
                 // the bytes may belong to other files: do not keep them
                 super::RECENT.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| !(x.0 == k2.0 && g.iter().any(|n| n.0 == x.3)));
@@ -337,6 +335,7 @@ pub fn inner_of(zip: &Path, p: &Path) -> String {
 }
 
 /// Items of the folder `inner` inside an archive (direct children; implicit folders are shown too).
+#[cfg(test)]
 pub fn list(arc: &Path, inner: &str) -> Result<Vec<Entry>, String> {
     Ok(children(&cached(arc)?, arc, inner))
 }
@@ -456,6 +455,72 @@ pub fn slow_files(arc: &Path) -> bool {
         return false;
     }
     !is_rar(arc) || crate::rarlist::list(arc).map_or(true, |l| l.solid)
+}
+
+/// The biggest file that a pass takes into memory, whatever the archive promises: the length of a .bz2 is not known beforehand, and a
+/// dump of a database in it would take all the memory of the PC.
+pub const PASS_FILE: u64 = 64 << 20;
+
+/// Files of an archive (name, size) in its order, one after another in a single pass; of a file that stands in it several times `files`
+/// names all versions, and `on` gets the last one. `false` — not all of them were read, or the bytes may belong to other files: nothing of what `on` got may be used
+/// then. `stop` and `until` end it at once, also in the middle of a long unpacking.
+pub fn read_pass(arc: &Path, files: &[(String, u64)], stop: &std::sync::atomic::AtomicBool, until: Option<std::time::Instant>, on: &mut dyn FnMut(&str, Vec<u8>)) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    if is_zip(arc) {
+        return files.iter().all(|f| !stop.load(Relaxed) && read_fresh(arc, &f.0).is_ok_and(|b| b.len() as u64 <= PASS_FILE && { on(&f.0, b); true }));
+    }
+    let ended = || stop.load(Relaxed) || until.is_some_and(|t| std::time::Instant::now() > t);
+    if ended() {
+        return false;
+    }
+    let halt = AtomicBool::new(false);
+    while_watched(
+        || {
+            halt.fetch_or(ended(), Relaxed);
+            false
+        },
+        || match files {
+            [one] if seven::exe().is_some() => seven::read_one(arc, &one.0, &halt).map(|b| on(&one.0, b)).is_some(),
+            _ if seven::exe().is_some() => seven::read_many(arc, files, Some(&halt), on),
+            _ => crate::libarc::read_many(arc, files, Some(&halt), on),
+        },
+    )
+}
+
+/// Does `work`; `look` is asked every 30 ms beside it until it says `true`.
+fn while_watched<R>(mut look: impl FnMut() -> bool + Send, work: impl FnOnce() -> R) -> R {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    // (also when `work` ends by a panic: the scope would wait for ever)
+    struct Over<'a>(&'a AtomicBool, std::thread::Thread);
+    impl Drop for Over<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Relaxed);
+            self.1.unpark();
+        }
+    }
+    let over = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let h = s.spawn(|| {
+            while !over.load(Relaxed) && !look() {
+                std::thread::park_timeout(std::time::Duration::from_millis(30));
+            }
+        });
+        let _over = Over(&over, h.thread().clone());
+        work()
+    })
+}
+
+/// Files of the archive that open only with a password, as its list says (7-Zip; empty — it says nothing).
+pub fn locked_files(arc: &Path) -> std::collections::HashSet<String> {
+    if is_zip(arc) { Default::default() } else { seven::locked_files(arc) }
+}
+
+/// The same after a failure: a RAR is listed by Teka itself, so 7-Zip is asked now.
+pub fn locked_after_all(arc: &Path) -> std::collections::HashSet<String> {
+    if is_rar(arc) && seven::exe().is_some() {
+        let _ = seven::items(arc);
+    }
+    locked_files(arc)
 }
 
 /// Size of a file inside an archive — from the listing.
@@ -1292,6 +1357,7 @@ mod seven {
     use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
     use std::sync::OnceLock;
     use std::time::SystemTime;
 
@@ -1399,6 +1465,7 @@ mod seven {
     pub fn items(arc: &Path) -> Result<Vec<(String, bool, u64, Option<SystemTime>)>, String> {
         let out = run(&[os("l"), os("-slt"), os("-sccUTF-8"), os("-p"), os("--"), os(arc)], None)?;
         let rows = parse_list(&out);
+        note_locked(arc, &out);
         let mut names = std::collections::HashMap::new();
         for r in &rows {
             // the item and the folders it is in
@@ -1498,7 +1565,7 @@ mod seven {
             .creation_flags(CREATE_NO_WINDOW)
             .output()
             .map_err(|e| format!("7z.exe: {}", crate::model::io_err(&e)))?;
-        if !out.status.success() || out.stdout.is_empty() {
+        if !out.status.success() || out.stdout.is_empty() && super::size_of(arc, inner) != Some(0) {
             return Err(crate::tr!("Не вдалося прочитати «{inner}» з архіву", inner));
         }
         // a file added to a .tar again: 7z gives all its versions one after another, the last one is the file
@@ -1510,33 +1577,125 @@ mod seven {
         Ok(b)
     }
 
-    /// Several files in one pass: `7z e -so` gives them one after another in the order of the archive; where each one
-    /// ends is known from the sizes. False — the sizes did not match.
-    pub fn read_many(arc: &Path, files: &[(String, u64)], on: &mut dyn FnMut(&str, Vec<u8>)) -> bool {
-        use std::io::Read;
-        let Some(exe) = exe() else { return false };
-        let child = Command::new(exe)
-            .args([os("e"), os("-so"), os("-ssc"), os("-spd"), os("-sccUTF-8"), os("-p"), os("--"), os(arc)])
-            .args(real(arc, &files.iter().map(|f| f.0.clone()).collect::<Vec<_>>()))
+    /// Runs `7z e -so` for these names; `work` reads its output. `None` — it did not end well, or `halt` has ended it.
+    fn output_of<R>(arc: &Path, names: &[String], halt: Option<&AtomicBool>, work: impl FnOnce(&mut std::process::ChildStdout) -> Option<R>) -> Option<R> {
+        let mut seen = std::collections::HashSet::new();
+        let names: Vec<String> = real(arc, names).into_iter().filter(|n| seen.insert(n.clone())).collect();
+        let names = Names::new(&names).ok()?;
+        let mut child = Command::new(exe()?)
+            .args([os("e"), os("-so"), os("-ssc"), os("-spd"), os("-sccUTF-8"), os("-p")])
+            .args(names.switch())
+            .args([os("--"), os(arc)])
+            .args(&names.0)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .creation_flags(CREATE_NO_WINDOW)
-            .spawn();
-        let Ok(mut child) = child else { return false };
-        let Some(mut out) = child.stdout.take() else { return false };
-        let mut good = true;
-        for (name, size) in files {
-            let mut b = vec![0u8; *size as usize];
-            if out.read_exact(&mut b).is_err() {
-                good = false;
-                break;
+            .spawn()
+            .ok()?;
+        let mut out = child.stdout.take()?;
+        let child = std::sync::Mutex::new(child);
+        let kill = || drop(child.lock().unwrap_or_else(|e| e.into_inner()).kill());
+        let read = || {
+            let r = work(&mut out);
+            if r.is_none() {
+                kill(); // it would wait for ever for somebody to read the rest
             }
-            on(name, b);
+            drop(out);
+            r
+        };
+        let r = match halt {
+            None => read(),
+            Some(h) => super::while_watched(
+                || {
+                    let end = h.load(Relaxed);
+                    if end {
+                        kill();
+                    }
+                    end
+                },
+                read,
+            ),
+        };
+        let ended = child.into_inner().unwrap_or_else(|e| e.into_inner()).wait().is_ok_and(|s| s.success());
+        r.filter(|_| ended && !halt.is_some_and(|h| h.load(Relaxed)))
+    }
+
+    /// Several files in one pass: `7z e -so` gives them one after another in the order of the archive; where each one
+    /// ends is known from the sizes. False — the sizes did not match.
+    pub fn read_many(arc: &Path, files: &[(String, u64)], halt: Option<&AtomicBool>, on: &mut dyn FnMut(&str, Vec<u8>)) -> bool {
+        use std::io::Read;
+        let names: Vec<String> = files.iter().map(|f| f.0.clone()).collect();
+        let last: std::collections::HashMap<&str, usize> = files.iter().enumerate().map(|(i, f)| (f.0.as_str(), i)).collect();
+        // before anything is taken: a size in the list is only a promise
+        if last.values().any(|&i| files[i].1 > super::PASS_FILE) {
+            return false;
         }
-        good = good && out.read(&mut [0u8; 1]).is_ok_and(|n| n == 0);
-        drop(out);
-        good & child.wait().is_ok_and(|s| s.success())
+        output_of(arc, &names, halt, |out| {
+            for (i, (name, size)) in files.iter().enumerate() {
+                if last.get(name.as_str()) != Some(&i) {
+                    // an older version, however long
+                    if std::io::copy(&mut out.by_ref().take(*size), &mut std::io::sink()).ok()? != *size {
+                        return None;
+                    }
+                    continue;
+                }
+                let mut b = vec![0u8; *size as usize];
+                out.read_exact(&mut b).ok()?;
+                on(name, b);
+            }
+            (out.read(&mut [0u8; 1]).ok()? == 0).then_some(())
+        })
+        .is_some()
+    }
+
+    /// One file, whatever its size in the list (that of a .bz2 is not there); `None` — bigger than `PASS_FILE`, or not read.
+    pub fn read_one(arc: &Path, inner: &str, halt: &AtomicBool) -> Option<Vec<u8>> {
+        use std::io::Read;
+        let mut b = output_of(arc, &[inner.to_string()], Some(halt), |out| {
+            let mut b = Vec::new();
+            out.take(super::PASS_FILE + 1).read_to_end(&mut b).ok()?;
+            (b.len() as u64 <= super::PASS_FILE).then_some(b)
+        })?;
+        let rows = super::cached(arc).ok()?;
+        let sizes: Vec<u64> = rows.iter().filter(|x| x.0 == inner && !x.1).map(|x| x.2).collect();
+        let last = *sizes.last()?;
+        // all versions of the file came: the last one is the file. In an archive of one file the size may be unknown or only a part
+        if sizes.len() > 1 {
+            if sizes.iter().sum::<u64>() != b.len() as u64 {
+                return None;
+            }
+            b.drain(..b.len() - last as usize);
+        } else if rows.len() > 1 && last > 0 && last != b.len() as u64 {
+            return None;
+        }
+        Some(b)
+    }
+
+    /// What the lists of the last archives said about passwords.
+    static LOCKED: std::sync::Mutex<Vec<(PathBuf, std::collections::HashSet<String>)>> = std::sync::Mutex::new(Vec::new());
+
+    pub fn locked_files(arc: &Path) -> std::collections::HashSet<String> {
+        LOCKED.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|x| x.0 == arc).map(|x| x.1.clone()).unwrap_or_default()
+    }
+
+    fn note_locked(arc: &Path, out: &str) {
+        let (mut name, mut v) = ("", std::collections::HashSet::new());
+        for l in out.split_once("\n----------").map_or("", |x| x.1).lines().map(|l| l.trim_end_matches('\r')) {
+            if let Some(n) = l.strip_prefix("Path = ") {
+                name = n;
+            } else if l == "Encrypted = +" {
+                v.insert(super::clean_name(name));
+            }
+        }
+        let mut s = LOCKED.lock().unwrap_or_else(|e| e.into_inner());
+        s.retain(|x| x.0 != arc);
+        if !v.is_empty() {
+            s.push((arc.to_path_buf(), v));
+            if s.len() > 8 {
+                s.remove(0);
+            }
+        }
     }
 
     /// The names for 7z: a few go on the command line, many — in a file, because a command line in Windows is not
@@ -2002,7 +2161,7 @@ mod tests {
         std::fs::write(nest.join("2/readme.txt"), "SMALL").unwrap();
         for n in ["n.zip", "n.7z", "n.tar"] {
             let arc = base.join(n);
-            let ok = std::process::Command::new(&tar).args(["-a", "-cf"]).arg(&arc).arg("-C").arg(nest.join("1")).args(["docs", "README.txt", "-C"]).arg(nest.join("2")).args(["docs", "readme.txt"]).status().is_ok_and(|s| s.success());
+            let ok = crate::win::quiet(&tar).args(["-a", "-cf"]).arg(&arc).arg("-C").arg(nest.join("1")).args(["docs", "README.txt", "-C"]).arg(nest.join("2")).args(["docs", "readme.txt"]).status().is_ok_and(|s| s.success());
             if !ok || !is_archive(&arc) {
                 continue;
             }
@@ -2026,7 +2185,7 @@ mod tests {
                 continue; // 7z shows the .tar inside
             }
             let arc = base.join(n);
-            let made = std::process::Command::new(&tar).args(["-a", "-cf"]).arg(&arc).arg("-C").arg(&all).arg(".").status().is_ok_and(|s| s.success());
+            let made = crate::win::quiet(&tar).args(["-a", "-cf"]).arg(&arc).arg("-C").arg(&all).arg(".").status().is_ok_and(|s| s.success());
             if !made || !is_archive(&arc) {
                 continue;
             }
@@ -2055,7 +2214,7 @@ mod tests {
         assert!(std::fs::read_dir(&base).unwrap().flatten().filter(|e| e.path().is_dir()).all(|d| !std::fs::read_dir(d.path()).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with(".teka"))), "no folder of Teka stays");
         // a file added again to a .tar: the newer version is the file
         let two = base.join("two.tar");
-        let run = |how: &str| std::process::Command::new(&tar).arg(how).arg(&two).arg("-C").arg(&base).arg("v.txt").status().is_ok_and(|s| s.success());
+        let run = |how: &str| crate::win::quiet(&tar).arg(how).arg(&two).arg("-C").arg(&base).arg("v.txt").status().is_ok_and(|s| s.success());
         std::fs::write(base.join("v.txt"), "old").unwrap();
         let ok = run("-cf");
         std::fs::write(base.join("v.txt"), "newer").unwrap();
@@ -2233,7 +2392,7 @@ mod tests {
         let g = ahead::group(&rows, &format!("src/{}", name(0)));
         assert!(g.len() > 1);
         let mut n = 0;
-        assert!(crate::libarc::read_many(&z, &g, &mut |x, b| {
+        assert!(crate::libarc::read_many(&z, &g, None, &mut |x, b| {
             n += 1;
             let i: usize = x[x.len() - 8..x.len() - 4].parse().unwrap();
             assert_eq!(b, body(i));

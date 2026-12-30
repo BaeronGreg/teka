@@ -51,6 +51,21 @@ impl App {
             }
             match &step {
                 Step::If(c) => {
+                    // neither branch is right when nobody knows. (A stick that is not plugged in is an answer: it does not exist)
+                    let file = self.script_subst(c.trim());
+                    let file = file.trim_start_matches('!').trim().strip_prefix("exists ").map(|f| win::expand_env(f.trim())).filter(|_| running);
+                    let silent = |f: &String| {
+                        let q = PathBuf::from(f);
+                        // (a server that says an error at once has not answered either)
+                        win::is_slow_path(&q) && win::quick_in(Path::new(f), win::ANSWER_WAIT, move || win::kind_of(&q).is_none() && win::is_net_path(&q)).unwrap_or(true)
+                    };
+                    if let Some(f) = file.filter(silent) {
+                        self.status(crate::tr!("«{}» не відповідає", f));
+                        self.script.clear();
+                        self.script_if.clear();
+                        self.script_item = None;
+                        break;
+                    }
                     let v = running && self.script_cond(c);
                     self.script_if.push((running, v, false));
                     continue;
@@ -182,6 +197,7 @@ impl App {
                 }
                 Step::Recycle(paths) => self.recycle_now(paths),
                 // it is there already: nothing was made, so there is nothing to undo
+                Step::MkDir(d) if win::stands(&d).is_none() => self.status(crate::tr!("«{}» не відповідає", d.display())),
                 Step::MkDir(d) if d.is_dir() => {}
                 Step::MkDir(d) => match std::fs::create_dir_all(&d) {
                     Ok(()) => {
@@ -278,7 +294,8 @@ impl App {
         if let Some(e) = self.tab(self.active).entries.iter().find(|e| e.path == path) {
             return Some(e.clone());
         }
-        let md = std::fs::metadata(path).ok()?;
+        let q = path.to_path_buf();
+        let md = if win::is_slow_path(path) { win::quick_in(path, win::ANSWER_WAIT, move || std::fs::metadata(q).ok()).flatten()? } else { std::fs::metadata(path).ok()? };
         let name = path.file_name()?.to_string_lossy().into_owned();
         let e = crate::model::make_entry(path.to_path_buf(), name, &md);
         Some(e)
@@ -305,7 +322,7 @@ impl App {
         let v = if lower == "selected" {
             !self.sel().is_empty()
         } else if let Some(p) = c.strip_prefix("exists ") {
-            Path::new(win::expand_env(p.trim()).as_str()).exists()
+            win::there(Path::new(win::expand_env(p.trim()).as_str()))
         } else if let Some(exts) = lower.strip_prefix("ext ") {
             let sel = self.sel();
             !sel.is_empty() && sel.iter().all(|f| {

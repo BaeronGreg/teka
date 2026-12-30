@@ -161,6 +161,8 @@ pub enum Row {
 #[derive(Clone, Default)]
 pub struct SearchInfo {
     pub running: bool,
+    /// Ended by the user: not everything was looked through.
+    pub stopped: bool,
     pub dirs: u64,
     pub error: Option<String>,
 }
@@ -260,7 +262,7 @@ impl Tab {
             cursor: None,
             anchor: None,
             filter: String::new(),
-            sticky: fmt.clone(),
+            sticky: fmt.clone().plain(),
             fmt,
             fmt_src: FmtSource::Tab,
             fmt_pending: true,
@@ -292,6 +294,9 @@ impl Tab {
     }
 
     fn reset(&mut self) {
+        self.reading = false;
+        // a format saved for the folder left behind: changes made at the next place went into it
+        self.fmt_src = FmtSource::Tab;
         self.selected.clear();
         self.cursor = None;
         self.anchor = None;
@@ -663,7 +668,7 @@ pub fn network_format(mut f: FolderFormat) -> FolderFormat {
 }
 
 pub fn search_format(mut f: FolderFormat) -> FolderFormat {
-    f.cols = vec![SortKey::Name, SortKey::Location, SortKey::Size, SortKey::Type, SortKey::Modified];
+    f.cols = crate::format::SEARCH_COLS.to_vec();
     f.group = GroupKey::None;
     f.view = crate::format::ViewMode::Details;
     f

@@ -633,7 +633,7 @@ pub fn path_field(ui: &mut Ui, path: &mut String, width: f32, hint: &str, folder
             let picked = if folder {
                 crate::install::pick_folder_titled(&now, tip)
             } else {
-                crate::win::open_file_dialog(tip, now.parent().filter(|d| d.is_dir()), &[(crate::i18n::t("Програми"), "*.exe;*.com;*.bat;*.cmd"), (crate::i18n::t("Усі файли"), "*.*")])
+                crate::win::open_file_dialog(tip, now.parent().filter(|d| crate::win::stands(d) == Some(crate::win::Kind::Dir)), &[(crate::i18n::t("Програми"), "*.exe;*.com;*.bat;*.cmd"), (crate::i18n::t("Усі файли"), "*.*")])
             };
             if let Some(p) = picked {
                 *path = p.to_string_lossy().into_owned();

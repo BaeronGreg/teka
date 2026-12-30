@@ -24,6 +24,9 @@ impl App {
                 if s.running {
                     text = crate::tr!("{text}, переглянуто тек: {}", text, s.dirs);
                 }
+                if s.stopped {
+                    text = format!("{text} · {}", crate::i18n::t("пошук зупинено"));
+                }
                 if let Some(e) = &s.error {
                     text = format!("{text} · {e}");
                 }

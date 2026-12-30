@@ -94,7 +94,14 @@ pub enum Instead {
 }
 
 /// The file to show: where it is (a temporary copy for an archive) and the content, if already read.
-type Fetched = (PathBuf, Option<Vec<u8>>);
+pub enum Fetched {
+    /// A file of an archive: its copy for other programs and its bytes.
+    Packed(PathBuf, Vec<u8>),
+    /// The beginning of a text on a drive that takes its time.
+    Head(Vec<u8>),
+    /// The length of a file for the hex view.
+    Long(u64),
+}
 
 /// Get a file out of an archive in the background.
 fn fetch(path: &Path, hex: bool, arc: PathBuf, inner: String) -> DocView {
@@ -115,7 +122,7 @@ fn fetch_now(path: &Path, hex: bool, arc: &Path, inner: &str) -> Result<Fetched,
     }
     let b = crate::archive::read_bytes(arc, inner)?;
     if hex {
-        return Ok((path.to_path_buf(), Some(b)));
+        return Ok(Fetched::Packed(path.to_path_buf(), b));
     }
     let dir = crate::archive::temp_dir("teka-view");
     let _ = std::fs::create_dir_all(&dir);
@@ -124,7 +131,7 @@ fn fetch_now(path: &Path, hex: bool, arc: &Path, inner: &str) -> Result<Fetched,
     if crate::propwin::is_blocked(arc) {
         crate::virtdrop::mark(&f);
     }
-    Ok((f, Some(b)))
+    Ok(Fetched::Packed(f, b))
 }
 
 /// The source for hex: a file on disk or bytes from an archive.
@@ -139,6 +146,10 @@ const HEX_CHUNK: u64 = 64 << 10;
 pub fn hex(path: &Path) -> DocView {
     match crate::archive::virtual_parts(path) {
         Some((arc, inner)) => fetch(path, true, arc, inner),
+        None if crate::win::is_slow_path(path) => {
+            let p = path.to_path_buf();
+            later(path, true, move || std::fs::metadata(&p).map(|m| Fetched::Long(m.len())).map_err(|e| crate::model::io_err(&e)))
+        }
         None => match std::fs::metadata(path) {
             Ok(m) => DocView::Hex { src: HexSrc::File(path.to_path_buf()), size: m.len(), cache_off: u64::MAX, cache: Vec::new() },
             Err(e) => DocView::Error(crate::model::io_err(&e)),
@@ -174,12 +185,20 @@ fn hex_read<'a>(src: &'a HexSrc, cache_off: &mut u64, cache: &'a mut Vec<u8>, of
                 use std::io::{Seek, SeekFrom};
                 let start = off / HEX_CHUNK * HEX_CHUNK;
                 let want = (off + len - start).div_ceil(HEX_CHUNK) * HEX_CHUNK;
-                cache.clear();
-                if let Ok(mut f) = std::fs::File::open(p) {
-                    if f.seek(SeekFrom::Start(start)).is_ok() {
-                        let _ = f.take(want).read_to_end(cache);
+                let q = p.clone();
+                let read = move || {
+                    let mut b = Vec::new();
+                    if let Ok(mut f) = std::fs::File::open(&q) {
+                        if f.seek(SeekFrom::Start(start)).is_ok() {
+                            let _ = f.take(want).read_to_end(&mut b);
+                        }
                     }
-                }
+                    b
+                };
+                // a server that is silent: empty rows, and they are asked for again when it speaks
+                let got = if crate::win::is_slow_path(p) { crate::win::quick(p, read) } else { Some(read()) };
+                let Some(got) = got else { return &[] };
+                *cache = got;
                 *cache_off = start;
             }
             let a = ((off - *cache_off) as usize).min(cache.len());
@@ -302,11 +321,62 @@ pub fn open(path: &Path) -> DocView {
     // a file from an archive: text — from memory, the rest — into a temporary folder for the handler
     match crate::archive::virtual_parts(path) {
         Some((arc, inner)) => fetch(path, false, arc, inner),
+        None if crate::win::is_slow_path(path) && reads_text(path) => {
+            let p = path.to_path_buf();
+            later(path, false, move || head_of(&p).map(Fetched::Head))
+        }
         None => build(path, path.to_path_buf(), None),
     }
 }
 
-fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
+/// Read beside the window; an ordinary answer comes in this very frame.
+fn later(path: &Path, hex: bool, work: impl FnOnce() -> Result<Fetched, String> + Send + 'static) -> DocView {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+        crate::win::wake();
+    });
+    match rx.recv_timeout(crate::win::DISK_WAIT) {
+        Ok(r) => got(path, hex, r),
+        Err(_) => DocView::Loading { path: path.to_path_buf(), hex, rx },
+    }
+}
+
+fn got(path: &Path, hex: bool, r: Result<Fetched, String>) -> DocView {
+    match r {
+        Err(e) => DocView::Error(e),
+        Ok(Fetched::Packed(_, b)) if hex => DocView::Hex { size: b.len() as u64, src: HexSrc::Mem(b), cache_off: 0, cache: Vec::new() },
+        Ok(Fetched::Packed(real, b)) => build(path, real, Some((b, false))),
+        Ok(Fetched::Head(b)) => build(path, path.to_path_buf(), Some((b, true))),
+        Ok(Fetched::Long(size)) => DocView::Hex { src: HexSrc::File(path.to_path_buf()), size, cache_off: u64::MAX, cache: Vec::new() },
+    }
+}
+
+/// Whether `build` would read this file as a text.
+fn reads_text(path: &Path) -> bool {
+    let ext = ext_of(path);
+    let handler = crate::preview::handler_clsid(path).is_some();
+    let group = doc_group(&ext);
+    let others = handler && (!draws(&ext) || has_choice(group) && ext != "csv" && BY_OTHERS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|g| g == group));
+    !others && (ext == "csv" || !matches!(group, "pdf" | "ppt" | "word" | "excel")) && (TEXT_EXT.contains(&ext.as_str()) || !handler)
+}
+
+/// No more than is shown: a log of several gigabytes was read into memory whole.
+fn head_of(real: &Path) -> Result<Vec<u8>, String> {
+    let text_ext = TEXT_EXT.contains(&ext_of(real).as_str());
+    match std::fs::metadata(real) {
+        Ok(m) if m.len() as usize > MAX_TEXT * 4 && !text_ext => Err(crate::i18n::t("Немає перегляду для цього типу файлів").into()),
+        _ => std::fs::File::open(real)
+            .and_then(|f| {
+                let mut b = Vec::new();
+                f.take(MAX_TEXT as u64 + 1).read_to_end(&mut b).map(|_| b)
+            })
+            .map_err(|e| crate::model::io_err(&e)),
+    }
+}
+
+/// `bytes` — the contents, and whether they are only the beginning of a file that lies on a drive.
+fn build(path: &Path, real: PathBuf, bytes: Option<(Vec<u8>, bool)>) -> DocView {
     let ext = ext_of(path);
     let text_ext = TEXT_EXT.contains(&ext.as_str());
     let has_handler = crate::preview::handler_clsid(&real).is_some();
@@ -319,30 +389,23 @@ fn build(path: &Path, real: PathBuf, bytes: Option<Vec<u8>>) -> DocView {
     }
     let slides = group == "ppt" && draws(&ext);
     if ext == "pdf" || slides {
-        let src = bytes.map_or_else(|| real.clone().into(), Into::into);
+        let src = bytes.map_or_else(|| real.clone().into(), |b| b.0.into());
         return DocView::Pdf { src: Some(src), pdf: None, dark: crate::preview::darkens(path), slides };
     }
     if draws(&ext) && matches!(group, "word" | "excel") && ext != "csv" {
-        return DocView::Office { file: real.clone(), doc: crate::office::Office::open(real, bytes, group == "excel"), dark: crate::preview::darkens(path) };
+        return DocView::Office { file: real.clone(), doc: crate::office::Office::open(real, bytes.map(|b| b.0), group == "excel"), dark: crate::preview::darkens(path) };
     }
     // PDF and Office without a preview: their bytes say nothing to anybody
     if !has_handler && matches!(doc_group(&ext), "pdf" | "word" | "excel" | "ppt") && ext != "csv" {
         return DocView::NoViewer { why: None, pressed: None };
     }
     if text_ext || !has_handler {
-        let from_disk = bytes.is_none();
+        let from_disk = bytes.as_ref().is_none_or(|b| b.1);
         let data = match bytes {
-            Some(b) => b,
-            None => match std::fs::metadata(&real) {
-                Ok(m) if m.len() as usize > MAX_TEXT * 4 && !text_ext => return DocView::Error(crate::i18n::t("Немає перегляду для цього типу файлів").into()),
-                // no more than is shown: a log of several gigabytes was read into memory whole
-                _ => match std::fs::File::open(&real).and_then(|f| {
-                    let mut b = Vec::new();
-                    f.take(MAX_TEXT as u64 + 1).read_to_end(&mut b).map(|_| b)
-                }) {
-                    Ok(b) => b,
-                    Err(e) => return DocView::Error(crate::model::io_err(&e)),
-                },
+            Some(b) => b.0,
+            None => match head_of(&real) {
+                Ok(b) => b,
+                Err(e) => return DocView::Error(e),
             },
         };
         let cut = head(&data);
@@ -396,11 +459,7 @@ impl DocView {
                 }
                 Err(TryRecvError::Disconnected) => Err(crate::i18n::t("Архів пошкоджено — прочитати його не вдалося").into()),
             };
-            *self = match res {
-                Err(e) => DocView::Error(e),
-                Ok((_, Some(b))) if *hex => DocView::Hex { size: b.len() as u64, src: HexSrc::Mem(b), cache_off: 0, cache: Vec::new() },
-                Ok((real, bytes)) => build(path, real, bytes),
-            };
+            *self = got(path, *hex, res);
         }
         match self {
             DocView::Loading { .. } => {}

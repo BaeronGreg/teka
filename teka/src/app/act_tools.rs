@@ -36,7 +36,7 @@ impl App {
             }
             Action::OpenSyncTask(i) => {
                 if let Some(t) = self.sync_tasks.get(i).cloned() {
-                    if t.left.is_dir() && t.right.is_dir() {
+                    if [&t.left, &t.right].iter().all(|d| win::look(d).is_none_or(|k| k == win::Kind::Dir)) {
                         self.sync = Some(SyncWin::from_task(&t, self.filters.clone(), ctx));
                     } else {
                         self.status(crate::tr!("Завдання «{}»: теку не знайдено", t.name));
@@ -296,7 +296,8 @@ impl App {
                 }
             }
             Action::StartConvert => {
-                let files: Vec<PathBuf> = self.sel().into_iter().filter(|f| crate::imaging::is_photo(f) && f.exists()).collect();
+                let files: Vec<PathBuf> = self.sel().into_iter().filter(|f| crate::imaging::is_photo(f)).collect();
+                let Some(files) = self.on_drive(files) else { return None };
                 if files.is_empty() {
                     self.status(crate::i18n::t("Виберіть зображення (на диску, не в архіві)"));
                 } else {
@@ -363,7 +364,7 @@ impl App {
                 }
             }
             // the restart ends this Teka, and the copy with it
-            Action::RestartAdmin if self.jobs.busy() > 0 || crate::copier::current().is_some() => self.status(crate::i18n::t("Спершу закінчіть або скасуйте те, що зараз триває")),
+            Action::RestartAdmin if self.renaming.is_some() || self.jobs.busy() > 0 || crate::copier::current().is_some() => self.status(crate::i18n::t("Спершу закінчіть або скасуйте те, що зараз триває")),
             Action::RestartAdmin => {
                 self.save_config();
                 crate::config::flush();

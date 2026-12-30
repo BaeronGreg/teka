@@ -98,7 +98,14 @@ impl App {
 
     /// Ctrl+N: a new window with the same folders as the current one.
     pub(super) fn new_window(&mut self) {
-        let mk = |t: &Tab| Pane { tabs: vec![Tab::new(t.loc.clone(), t.fmt.clone())], active: 0 };
+        let mk = |t: &Tab| {
+            let mut n = Tab::new(t.loc.clone(), t.fmt.clone());
+            // from the Recycle Bin or a collection: folders opened there later look as in this tab
+            if !matches!(t.loc, Loc::Dir(_)) {
+                n.sticky = t.sticky.clone();
+            }
+            Pane { tabs: vec![n], active: 0 }
+        };
         self.next_win += 1;
         self.wins.push(WinState::new(self.next_win, [mk(self.tab(0)), mk(self.tab(1))], self.active, self.dual, self.show_tree));
         self.sizes_dirty = true;

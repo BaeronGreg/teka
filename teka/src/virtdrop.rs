@@ -715,7 +715,7 @@ mod tests {
     fn clipboard_live() {
         let ps = "Add-Type -AssemblyName System.Windows.Forms; $b=New-Object byte[] 596; $b[0]=1; $n=[Text.Encoding]::Unicode.GetBytes('from clipboard.txt'); [Array]::Copy($n,0,$b,76,$n.Length); $d=New-Object Windows.Forms.DataObject; $d.SetData('FileGroupDescriptorW',(New-Object IO.MemoryStream(,$b))); $d.SetData('FileContents',(New-Object IO.MemoryStream(,[Text.Encoding]::ASCII.GetBytes('in the clipboard')))); [Windows.Forms.Clipboard]::SetDataObject($d,$true)";
         assert!(std::env::var_os("TEKA_OWN_WINSTA").is_some());
-        println!("{:?}", std::process::Command::new("powershell").args(["-STA", "-NoProfile", "-c", ps]).output());
+        println!("{:?}", crate::win::quiet("powershell").args(["-STA", "-NoProfile", "-c", ps]).output());
         let dir = from_clipboard().expect("files in the clipboard");
         for _ in 0..250 {
             if let Some(r) = poll(&dir) {
